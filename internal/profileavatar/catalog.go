@@ -67,7 +67,11 @@ var labels = func() map[string]map[string]string {
 	return values
 }()
 
-var locales = slices.Sorted(maps.Keys(labels))
+// Go's matcher prefers en-XA over en for tags such as en-GB, so pseudo-locales
+// must never be candidates. localizedLabels still serves them by exact name.
+var locales = slices.DeleteFunc(slices.Sorted(maps.Keys(labels)), func(locale string) bool {
+	return locale == "en-XA" || locale == "ar-XB"
+})
 var matcher = func() language.Matcher {
 	tags := make([]language.Tag, len(locales))
 	for i, locale := range locales {
@@ -77,6 +81,9 @@ var matcher = func() language.Matcher {
 }()
 
 func localizedLabels(locale string) map[string]string {
+	if names, ok := labels[locale]; ok {
+		return names
+	}
 	tag, err := language.Parse(locale)
 	if err == nil {
 		if _, i, confidence := matcher.Match(tag); confidence != language.No {

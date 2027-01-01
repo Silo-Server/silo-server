@@ -262,6 +262,7 @@ type AdminPlaybackSessionCapabilitiesOutputBody struct {
 	Subtitle                  bool     `json:"subtitle" doc:"Rows and admin playback history entries carry subtitle"`
 	Egress                    bool     `json:"egress" doc:"Stream telemetry is enabled: the list accepts include_egress and rows may then carry egress"`
 	MediaTransfers            bool     `json:"media_transfers,omitempty" doc:"This server records media sent outside a playback session, and GET /admin/media-transfers lists it"`
+	LiveTV                    bool     `json:"live_tv,omitempty" doc:"Live TV viewers are not in these session reads; GET /admin/tv/streams lists them and is open to admin:monitor:read keys. Absent on older servers or when unavailable"`
 	AdaptationReasonValues    []string `json:"adaptation_reason_values" doc:"Every adaptation_reasons value this server emits, in the order it reports them. A later server may add values."`
 }
 
@@ -305,6 +306,7 @@ func registerAdminPlaybackSessions(reg *Registry) {
 		out.Body.LifecycleEvents = out.Body.Available && reg.deps.PlaybackLifecycleEvents
 		out.Body.Egress = out.Body.Available && reg.deps.AdminSessionEgress != nil
 		out.Body.MediaTransfers = reg.deps.AdminMediaTransfers != nil
+		out.Body.LiveTV = reg.hasStreams()
 		return out, nil
 	})
 	Register(reg, op("", opListAdminPlaybackSessions, "Read live playback observations; these do not confer control authority. Pagination bounds the SQL source and response using session identity."), func(ctx context.Context, in *AdminPlaybackSessionsInput) (*AdminPlaybackSessionsOutput, error) {

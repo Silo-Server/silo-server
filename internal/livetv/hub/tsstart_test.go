@@ -268,6 +268,19 @@ func TestAStartReadsAllTheSourceGave(t *testing.T) {
 	}
 }
 
+// TestAStartThatIsThereFirstReadsAllTheSourceGave: the packager can ask for its
+// reader before the feed has written anything. What the source had then comes in
+// one go, and all of it is still what the channel starts with.
+func TestAStartThatIsThereFirstReadsAllTheSourceGave(t *testing.T) {
+	r := NewRingOf(livetv.RingBytes)
+	early := r.OpeningReader()
+	// The two starts are of different kinds, to tell them apart.
+	b := writeAll(t, r, tables(streamTypeH264), recoveryUnit(), pUnit(), tables(streamTypeH264), idrUnit(), pUnit())
+	if got := firstTwo(t, early); !bytes.Equal(got, cat(b[0:3]...)) {
+		t.Fatal("the start began at the newest picture, and what came before it was never shown")
+	}
+}
+
 // TestAnMPEG2ReaderBeginsAtASequenceWithAnIPicture: a sequence header with
 // an I picture is a start; an I picture without one, or a sequence with a P
 // picture, is not.

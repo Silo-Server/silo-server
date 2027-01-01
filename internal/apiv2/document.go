@@ -158,8 +158,8 @@ func documentDeclaration(op *Operation, input reflect.Type) {
 // profileHeaderFor documents X-Profile-Id for one profile-resolving
 // operation, structured or raw: the class's rule (profileHeaderParam), with
 // a profile-optional operation documented as optional, the household rule on
-// an operation that runs the household profile gate, and the Apple push
-// display operation's token exception.
+// an operation that runs the household profile gate, and exceptions for the
+// Apple push display token and the profile-specific server invitation.
 func profileHeaderFor(op *Operation) *huma.Param {
 	class := op.Class
 	if op.ProfileOptional {
@@ -172,6 +172,10 @@ func profileHeaderFor(op *Operation) *huma.Param {
 	if op.OperationID == notificationApplePushDisplayOperation {
 		profile.Required = false
 		profile.Description = "Required for access tokens and API keys. Display tokens bind the profile from their claims and ignore this header; a display token is accepted only by this operation."
+	}
+	if op.OperationID == opAdminWrappedInvitation {
+		profile.Required = true
+		profile.Description = "Verified primary profile ID of the authenticated admin account"
 	}
 	return profile
 }

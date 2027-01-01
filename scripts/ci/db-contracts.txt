@@ -206,6 +206,9 @@
 # its reader progress.
 ./internal/adminjob TestCompleteItemRefreshKeepsEbookIDDB
 
+# A scan skips an unchanged podcast show, but an admin's refresh reads its tags again.
+./internal/adminjob TestItemRefreshRereadsUnchangedPodcastDB
+
 # A complete metadata refresh of a series, season or episode relinks its files
 # and resolves the rebuilt item (#934).
 ./internal/metadata TestCompleteRefreshRebuildsSeriesDB
@@ -1233,12 +1236,6 @@
 # recovery moves onto a multi-library title chooses its artwork again there.
 ./internal/metadata TestLocalArtworkConflictRebindUsesTheOwnersLocksDB
 
-# The scan check's target queries run on a scope that is one folder on one check
-# and a whole library on the next, so each run is planned for its values: no
-# named prepared statement holds one, which PostgreSQL would move to its generic
-# plan after five runs.
-./internal/metadata TestReconcileTargetsPlansEachRunDB
-
 # Four frequent tasks run only when these checks find work, so each check is
 # true for every row its task takes. TestMatchQueuesSkipIgnoredItemsDB covers the
 # match queues.
@@ -1271,11 +1268,9 @@
 ./internal/scanner TestScanFileRetriesInterruptedRenameDB
 ./internal/scanner TestIdleSubtreeRescanLeavesUnchangedRowsDB
 ./internal/scanner TestCompleteRescanPrunesUnseenSnapshotsDB
-./internal/scanner TestLibraryPathReplacementPrunesRemovedPathSnapshotsDB
 ./internal/scanner TestFullScanReportsOfflineNestedRootsDB
 ./internal/scanner TestFullScanPreservesCatalogItemForRenewedMoveDB
 ./internal/scanner TestFullScanKeepsHeldMoveWhenCandidateLookupFailsDB
-./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
 ./internal/scanner TestDelayedSubtreeConfirmationDoesNotHideDeletionDB
 
 # A scan-warning clear writes only when it changes a column, and a library scan

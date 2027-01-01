@@ -25,6 +25,8 @@ type Program struct {
 	Number, PCRPID uint16
 	Video, Audio   Track
 	Encrypted      bool
+	// Others reports that the PAT names more programs than this one.
+	Others bool
 }
 
 // SameStreams ignores the clock and tracks the player does not receive.
@@ -45,7 +47,7 @@ func (p Program) Update(info livetv.StreamInfo) livetv.StreamInfo {
 		info.AudioPID, info.AudioCodec, info.AudioType = p.Audio.PID, p.Audio.Codec, p.Audio.Type
 		info.AudioProfile, info.AudioCoreProfile, info.AudioChannels, info.AudioSampleRate = "", "", 0, 0
 	}
-	info.ProgramNumber = p.Number
+	info.ProgramNumber, info.OtherPrograms = p.Number, p.Others
 	return info
 }
 
@@ -55,6 +57,7 @@ func (p Program) Update(info livetv.StreamInfo) livetv.StreamInfo {
 type Tables struct {
 	Current        Program
 	number, pmtPID uint16
+	others         bool
 	pat, pmt       section
 	head           []byte
 }
@@ -102,6 +105,12 @@ func (t *Tables) readPAT(sec, packets []byte) {
 			t.number, t.pmtPID = number, pid
 			t.Current, t.pmt, t.head = Program{}, section{}, nil
 		}
+		// A second section, or another program in this one.
+		t.others = sec[7] > 0
+		for j := i + 4; j+4 <= len(sec)-4; j += 4 {
+			t.others = t.others || binary.BigEndian.Uint16(sec[j:]) != 0
+		}
+		t.Current.Others = t.others && t.Current.Number != 0
 		if t.pat.keep(packets) {
 			t.head = nil
 		}
@@ -118,7 +127,7 @@ func (t *Tables) readPMT(sec, packets []byte) {
 	if i > end {
 		return
 	}
-	p := Program{Number: t.number, PCRPID: binary.BigEndian.Uint16(sec[8:]) & 0x1fff, Encrypted: conditionalAccess(sec[12:i])}
+	p := Program{Number: t.number, Others: t.others, PCRPID: binary.BigEndian.Uint16(sec[8:]) & 0x1fff, Encrypted: conditionalAccess(sec[12:i])}
 	for i < end {
 		if i+5 > end {
 			return

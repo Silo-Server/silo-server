@@ -2919,6 +2919,18 @@
       "value": "Η φωτεινότητα αποθηκεύεται μόνο σε αυτή τη συσκευή. Οι άλλες συσκευές χρησιμοποιούν τις ρυθμίσεις του προφίλ."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια προτιμώμενη γλώσσα υποτίτλων. Χωρίς αυτήν, μπορούν να εμφανιστούν μόνο υποχρεωτικοί υπότιτλοι."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε γλώσσα υποτίτλων"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Φωτεινότητα υποτίτλων"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιείται όταν δεν υπάρχουν υπότιτλοι για έναν τίτλο στη γλώσσα που προτιμάτε."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Εναλλακτική γλώσσα υποτίτλων"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Καμία"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27359,7 +27389,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Όταν ένας χρήστης ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Τι έχει γίνει», το Silo στέλνει κείμενο υποτίτλων από το συγκεκριμένο στοιχείο και τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI» (τώρα: "
+      "value": "Επιτρέπει ανακεφαλαιώσεις και απαντήσεις με AI για αυτή τη βιβλιοθήκη. Όταν οι θεατές παρακολουθούν ή χρησιμοποιούν το Understory, το Silo στέλνει κείμενο υποτίτλων, περιγραφές επεισοδίων και τις ερωτήσεις τους στον πάροχο "
     },
     {
       "type": 1,
@@ -27367,39 +27397,19 @@
     },
     {
       "type": 0,
-      "value": "). Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Όταν ένας θεατής κάνει μια ερώτηση στην ενότητα «Ερώτηση», το Silo στέλνει στον ίδιο πάροχο την ερώτηση και το κείμενο υποτίτλων έως το σημείο όπου βρίσκεται ο θεατής στο συγκεκριμένο στοιχείο και στα προηγούμενα επεισόδιά του. Το Silo δεν αποθηκεύει την ερώτηση ούτε την απάντηση. Η λειτουργία «Μόλις ειπώθηκε» λειτουργεί και χωρίς αυτή την επιλογή."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Όταν ένας χρήστης ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Τι έχει γίνει», το Silo στέλνει κείμενο υποτίτλων από το συγκεκριμένο στοιχείο και τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI». Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Όταν ένας θεατής κάνει μια ερώτηση στην ενότητα «Ερώτηση», το Silo στέλνει στον ίδιο πάροχο την ερώτηση και το κείμενο υποτίτλων έως το σημείο όπου βρίσκεται ο θεατής στο συγκεκριμένο στοιχείο και στα προηγούμενα επεισόδιά του. Το Silo δεν αποθηκεύει την ερώτηση ούτε την απάντηση. Η λειτουργία «Μόλις ειπώθηκε» λειτουργεί και χωρίς αυτή την επιλογή."
+      "value": "Επιτρέπει ανακεφαλαιώσεις και απαντήσεις με AI για αυτή τη βιβλιοθήκη. Όταν οι θεατές παρακολουθούν ή χρησιμοποιούν το Understory, το Silo στέλνει κείμενο υποτίτλων, περιγραφές επεισοδίων και τις ερωτήσεις τους στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI»."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Επεξεργασία διαλόγων"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Όταν κάποιος ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Πού είχαμε μείνει», το Silo στέλνει κείμενο υποτίτλων από αυτό το στοιχείο και από τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI» (τώρα: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Η λειτουργία «Μόλις ειπώθηκε» είναι διαθέσιμη και χωρίς αυτή την επιλογή."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Όταν κάποιος ξεκινά ένα επεισόδιο, θέτει σε παύση ένα επεισόδιο ή μια ταινία ή ανοίγει την ενότητα «Πού είχαμε μείνει», το Silo στέλνει κείμενο υποτίτλων από αυτό το στοιχείο και από τα προηγούμενα επεισόδια που ανακεφαλαιώνει, μαζί με τις περιγραφές αυτών των επεισοδίων, στον πάροχο κειμένου που έχει οριστεί στην ενότητα «Υπηρεσίες AI». Γράφει ανακεφαλαιώσεις, τις μεταφράζει στη γλώσσα της εφαρμογής του θεατή και τις αποθηκεύει σε αυτόν τον διακομιστή. Η λειτουργία «Μόλις ειπώθηκε» είναι διαθέσιμη και χωρίς αυτή την επιλογή."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30802,6 +30812,24 @@
     {
       "type": 0,
       "value": "Προβολή όλων"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Ολοκλήρωση ρύθμισης"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν θα αναζητά στο διαδίκτυο χρόνους παράλειψης εισαγωγών και τίτλων τέλους μέχρι να ολοκληρωθεί η ρύθμιση."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Η ρύθμιση δεν έχει ολοκληρωθεί"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48802,7 +48830,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Αναζήτηση και άνοιγμα ενοτήτων διαχείρισης."
+      "value": "Πληκτρολογήστε ένα όνομα ή μια ερώτηση για να ανοίξετε μια ρύθμιση ή σελίδα."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48840,25 +48868,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Δεν βρέθηκαν ενότητες διαχείρισης"
+      "value": "Δεν βρέθηκαν ρυθμίσεις ή σελίδες που να ταιριάζουν"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις σας"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Ενότητες διαχείρισης"
+      "value": "Ρυθμίσεις και σελίδες διαχείρισης"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης…"
+      "value": "Αναζητήστε ρυθμίσεις ή πληκτρολογήστε μια ερώτηση…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48896,7 +48930,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -50256,13 +50290,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Ερώτηση (Watch Companion)"
+      "value": "Understory – Ερώτηση"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Ανακεφαλαιώσεις Watch Companion"
+      "value": "Understory – Ανακεφαλαιώσεις"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -54125,6 +54159,286 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Κορυφαία προφίλ ανά αναπαραγωγές, με τον χρόνο παρακολούθησης"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Ημέρα της εβδομάδας και ώρα με τον περισσότερο χρόνο παρακολούθησης"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης σε συνεδρίες που ξεκίνησαν σε αυτό το χρονικό διάστημα."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές επεισοδίων"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές ταινιών"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγή επεισοδίου"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγές επεισοδίων"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τη δραστηριότητα προβολής της χρονιάς σε όλα τα προφίλ αυτού του διακομιστή."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " είναι εδώ"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγές ταινιών και επεισοδίων"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει τις επαναλαμβανόμενες αναπαραγωγές. Η συνέχιση μετά από παύση μετρά ως μία αναπαραγωγή."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγή ταινίας"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " αναπαραγωγές ταινιών"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Μέγιστες ταυτόχρονες ροές"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα UTC με δείγματα από τον διακομιστή. Η δειγματοληψία μπορεί να μην εντοπίσει σύντομες κορυφώσεις."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρες UTC με δείγματα από τον διακομιστή. Η δειγματοληψία μπορεί να μην εντοπίσει σύντομες κορυφώσεις."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταυτόχρονη ροή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταυτόχρονες ροές"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Προβολή όλων των προφίλ στο Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ενεργό προφίλ"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ενεργά προφίλ"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Τα σύνολα του διακομιστή περιλαμβάνουν όλες τις καταγεγραμμένες συνεδρίες, ακόμη και στοιχεία που δεν βρίσκονται πλέον στο προσωπικό Ιστορικό."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Χρόνος παρακολούθησης ανά μήνα"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Χρόνος παρακολούθησης σε όλα τα προφίλ"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped διακομιστή"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες ταινίες του καταλόγου βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες σειρές του καταλόγου βάσει χρόνου παρακολούθησης"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -70484,6 +70798,44 @@
       "value": "Χρησιμοποιείται από: Μοντέλο κειμένου. Υποστηρίζει μόνο συνομιλία, όχι ομιλία ή ενσωματώσεις."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιείται για ανακεφαλαιώσεις και απαντήσεις. Από προεπιλογή, χρησιμοποιείται το μοντέλο κειμένου."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Μοντέλο κειμένου ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Δοκιμή μοντέλου"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Δοκιμή μοντέλου…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Μοντέλο Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -70572,6 +70924,12 @@
       "value": "Μετατρέπει ένα υπάρχον κομμάτι υποτίτλων σε άλλη γλώσσα, κατόπιν αιτήματος."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70600,6 +70958,12 @@
     {
       "type": 0,
       "value": "Ανενεργό"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Εμφανίζει ανακεφαλαιώσεις της ιστορίας, τις τελευταίες γραμμές που ειπώθηκαν και απαντήσεις σε ερωτήσεις. Χρησιμοποιεί AI μόνο στις βιβλιοθήκες όπου είναι επίσης ενεργό το Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -79116,6 +79480,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Βρέθηκε κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", αλλά το Silo δεν μπορεί να τη χρησιμοποιήσει."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84852,6 +85230,18 @@
     {
       "type": 0,
       "value": "Κάποιος άλλος άλλαξε αυτή τη ρύθμιση. Ελέγξτε τις ρυθμίσεις και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Εισαγωγή υπαρχουσών ρυθμίσεων"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Αντιγράφει τους ενεργοποιημένους διακομιστές του Silo για αυτό το πρόσθετο, μαζί με τα κλειδιά API τους, καθώς και τους συμβατούς κανόνες δρομολόγησης που χρησιμοποιούνται, χωρίς να αλλάζει τα πρωτότυπα."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -92337,13 +92727,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης ("
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης ("
     },
     {
       "type": 1,
@@ -94188,6 +94578,12 @@
       "value": "Εκκαθάριση εικόνων αφαιρεμένων πολυμέσων"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Εκκαθάριση εκτελέσεων σάρωσης"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -94215,7 +94611,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Διαγράφει τα ληγμένα αρχεία καταγραφής δραστηριότητας και πολιτικής, το ιστορικό εργασιών, τα συμβάντα Autoscan, τις περιόδους σύνδεσης, τα αιτήματα σύνδεσης συσκευών, τις διαδικασίες σύνδεσης OAuth, τα συμβάντα ευρετηρίου αναζήτησης και τις ειδοποιήσεις, και προετοιμάζει τα επόμενα διαμερίσματα αρχείων καταγραφής"
+      "value": "Διαγράφει τα ληγμένα αρχεία καταγραφής δραστηριότητας και πολιτικής, το ιστορικό εργασιών, τα συμβάντα Autoscan, τις εκτελέσεις σάρωσης, τις περιόδους σύνδεσης, τα αιτήματα σύνδεσης συσκευών, τις διαδικασίες σύνδεσης OAuth, τα συμβάντα ευρετηρίου αναζήτησης και τις ειδοποιήσεις, και προετοιμάζει τα επόμενα διαμερίσματα αρχείων καταγραφής"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -94359,7 +94755,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Ελέγχει τα εγκεκριμένα και ενεργά αιτήματα πολυμέσων σε σχέση με το Radarr, το Sonarr και τον κατάλογο του Silo"
+      "value": "Ελέγχει τα εγκεκριμένα και ενεργά αιτήματα πολυμέσων σε σχέση με τα πρόσθετα αιτημάτων και τον κατάλογο του Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94431,7 +94827,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Ανανεώνει την πρόοδο λήψης των αιτημάτων πολυμέσων που κατεβάζει το Radarr, το Sonarr ή άλλο πρόσθετο αιτημάτων"
+      "value": "Ανανεώνει την πρόοδο λήψης των αιτημάτων πολυμέσων που κατεβάζει ένα πρόσθετο αιτημάτων"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -98021,7 +98417,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Μετά από μια αλλαγή, ό,τι προβάλλεται τώρα συνεχίζει μέχρι το τέλος του."
+      "value": "Ό,τι προβάλλεται τώρα συνεχίζει μέχρι το τέλος του, εκτός αν το αντικαταστήσετε κατά την αποθήκευση."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98508,6 +98904,94 @@
       "value": "Νέο κανάλι"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Συνέχιση μέχρι το τέλος"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν παρακολουθεί αυτό το κανάλι αυτή τη στιγμή."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Η εκπομπή «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» προβάλλεται μέχρι τις "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Αφήστε την να ολοκληρωθεί πριν ξεκινήσει το νέο πρόγραμμα ή αντικαταστήστε την τώρα."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Αντικατάσταση τώρα"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Αντικατάσταση της εκπομπής που προβάλλεται τώρα;"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αν την αντικαταστήσετε τώρα, η αναπαραγωγή θα διακοπεί για "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " θεατή που παρακολουθεί αυτή τη στιγμή. Ο θεατής μπορεί να ανοίξει ξανά το κανάλι."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αν την αντικαταστήσετε τώρα, η αναπαραγωγή θα διακοπεί και για τους "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " θεατές που παρακολουθούν αυτή τη στιγμή. Οι θεατές μπορούν να ανοίξουν ξανά το κανάλι."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98634,6 +99118,12 @@
       "value": "Επιλέξτε πηγές, φιλτράρετε με κανόνες και επιλέξτε σειρά αναπαραγωγής. Η προεπισκόπηση ενημερώνεται άμεσα."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Οι βιβλιοθήκες από τις οποίες αναπαράγει περιεχόμενο αυτό το κανάλι διαγράφηκαν. Επιλέξτε από ποιες βιβλιοθήκες θα αναπαράγει από εδώ και πέρα."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98644,6 +99134,12 @@
     {
       "type": 0,
       "value": "Κανόνες"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Μια βιβλιοθήκη από την οποία αναπαρήγαγε περιεχόμενο αυτό το κανάλι διαγράφηκε. Το κανάλι συνεχίζει την αναπαραγωγή από τις υπόλοιπες."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99344,6 +99840,12 @@
       "value": "Εισαγάγετε έγκυρη ελάχιστη διάρκεια στον οδηγό προγράμματος."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Δεν είναι ακόμη δυνατή η αποθήκευση: επιλέξτε βιβλιοθήκη."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -99668,6 +100170,48 @@
     {
       "type": 0,
       "value": "Διαφέρει ανά θεατή ή περιέχει μεμονωμένα επεισόδια"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Οποιαδήποτε έκδοση"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Προγραμματίζει κάθε ταινία και επεισόδιο που ταιριάζει, ακόμη και όσα υπάρχουν μόνο σε 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Με 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Προγραμματίζει μόνο ταινίες και επεισόδια με έκδοση 4K. Οι θεατές μπορούν και πάλι να λάβουν έκδοση χαμηλότερης ανάλυσης, όταν υπάρχει."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Χωρίς αμιγώς 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Παραλείπει ταινίες και επεισόδια που υπάρχουν μόνο σε 4K. Οι θεατές μπορούν και πάλι να παρακολουθήσουν σε 4K, όταν υπάρχει έκδοση 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Διαθέσιμες εκδόσεις"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -103901,6 +104445,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Προσωρινή μνήμη κατά την έναρξη"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Χρόνος μέχρι την έναρξη"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -110780,6 +111336,12 @@
     {
       "type": 0,
       "value": "Θα σταματήσει πρώτο"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Η εκπομπή που προβάλλεται τώρα δεν αντικαταστάθηκε. Θα συνεχιστεί μέχρι το τέλος της."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -161254,6 +161816,30 @@
       "value": "Διακωδικοποίηση"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Προσωρινή μνήμη δίσκου"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " μπροστά"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -164370,6 +164956,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " μη διαθέσιμη βιβλιοθήκη"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " μη διαθέσιμες βιβλιοθήκες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Λόγω διαγραφής ή απόκρυψης"
     }
   ],
   "web.profiles.noLibraries": [
@@ -169486,6 +170112,18 @@
       "value": "Περιήγηση σε τίτλους που μπορούν να ζητηθούν, καθώς και δημιουργία, παρακολούθηση και ακύρωση αιτημάτων πολυμέσων."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Προβολή των προσωπικών καναλιών τηλεόρασης του προφίλ, των κανόνων προγραμματισμού και των διαθέσιμων επιλογών καναλιών."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Προεπισκόπηση, δημιουργία, επεξεργασία και διαγραφή των προσωπικών καναλιών τηλεόρασης του προφίλ. Απαιτεί το δικαίωμα tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -172833,7 +173471,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Δοκιμάστε μια κατηγορία, μια λειτουργία ή το όνομα μιας ρύθμισης."
+      "value": "Δοκιμάστε το όνομα μιας ρύθμισης ή περιγράψτε τι θέλετε να αλλάξετε."
     }
   ],
   "web.settings.interface.addLink": [
@@ -173406,6 +174044,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Εναλλακτικοί υπότιτλοι: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -176382,6 +177030,24 @@
     {
       "type": 0,
       "value": "Αποθηκεύεται μόνο σε αυτό το πρόγραμμα περιήγησης. Τα άλλα προγράμματα περιήγησης και οι εφαρμογές διατηρούν τη δική τους επιλογή."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Διατήρηση προσωρινής μνήμης βίντεο στον δίσκο, ώστε η μετάβαση μέσα σε αυτήν να γίνεται πιο γρήγορα και η αναπαραγωγή να συνεχίζεται αν η σύνδεσή σας επιβραδυνθεί ή διακοπεί. Εκκαθαρίζεται όταν τελειώνει η αναπαραγωγή, και ορισμένα αρχεία αποθηκεύονται προσωρινά σε μικρότερο βαθμό ή δεν τη χρησιμοποιούν. Ισχύει από το επόμενο βίντεο που θα ξεκινήσετε."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Προσωρινή μνήμη δίσκου"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Ανενεργό"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -181558,6 +182224,244 @@
       "value": "Δημιουργία του λογαριασμού διαχειριστή"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Προσθέτει ένα κουμπί «Μετάφραση» στις σελίδες τίτλων όταν μια περιγραφή δεν είναι στη γλώσσα του θεατή."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Ολοκλήρωση χωρίς αναμονή"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Συνδέστε το OpenAI, το Gemini ή έναν πάροχο που εκτελείτε εσείς, όπως το Ollama, και έπειτα επιλέξτε για ποιες λειτουργίες θα τον χρησιμοποιεί το Silo. Αυτό το βήμα είναι προαιρετικό. Μπορείτε να το ρυθμίσετε ή να το αλλάξετε αργότερα στην ενότητα «Διαχείριση»."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ένα μοντέλο."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Μοντέλα προς χρήση"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Δεν έχει συνδεθεί πάροχος. Μπορείτε να ολοκληρώσετε τη ρύθμιση και χωρίς πάροχο."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Πάροχος AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Προτείνει τίτλους με βάση όσα παρακολουθεί κάθε άτομο, με προετοιμασία κατά τη διάρκεια της νύχτας. Ο πάροχος λαμβάνει το όνομα, τα είδη, τους ηθοποιούς και την περιγραφή κάθε τίτλου, όχι ποιος είδε τι."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Αφαίρεση του παρόχου "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Το Silo επανεκκινείται για λίγα δευτερόλεπτα όταν ολοκληρωθεί η ρύθμιση. Κάθε σάρωση σε εξέλιξη συνεχίζεται στη συνέχεια."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Το Silo επανεκκινείται για να εφαρμόσει τις ρυθμίσεις σας. Η ρύθμιση θα ολοκληρωθεί μόλις επανέλθει."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Εφαρμογή των ρυθμίσεών σας"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Λειτουργίες AI"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Εκτελείται στις 04:00 στη ζώνη ώρας του διακομιστή, διατηρεί 7 αντίγραφα και δημιουργεί αντίγραφο ασφαλείας πριν από τις αναβαθμίσεις."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Το Silo δημιουργεί αντίγραφα ασφαλείας της βάσης δεδομένων και των εικόνων, των avatar και των υπότιτλων που έχουν μεταφορτωθεί, όχι των αρχείων πολυμέσων σας. Μπορείτε να αλλάξετε το πρόγραμμα αργότερα στην ενότητα «Διαχείριση»."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων αντιγράφων ασφαλείας του διακομιστή."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιείται το bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Τήρηση αντιγράφων ασφαλείας του διακομιστή σας"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Για συνδέσμους σε προσκλήσεις, email και ειδοποιήσεις. Αφήστε το κενό για χρήση μόνο στο σπίτι. Αυτό δεν ανοίγει το Silo στο διαδίκτυο – αυτό το κάνει ο τομέας σας ή ο αντίστροφος διακομιστής μεσολάβησης."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε μια πλήρη διεύθυνση, όπως https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Διαδικτυακή διεύθυνση εκτός σπιτιού"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Χρήση της διεύθυνσης "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Ολοκλήρωση ρύθμισης"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Οι εφαρμογές που έχουν σχεδιαστεί για το Jellyfin, όπως το Infuse και το Swiftfin, μπορούν να συνδέονται και να αναπαράγουν περιεχόμενο από το Silo. Ενεργό από προεπιλογή – οι εφαρμογές του ίδιου του Silo δεν το χρειάζονται."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Μπορείτε να αλλάξετε οποιαδήποτε από αυτές αργότερα στην ενότητα «Διαχείριση»."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των ρυθμίσεων του διακομιστή."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε μια πλήρη διεύθυνση, όπως http://192.168.1.20:8080, χωρίς διαδρομή."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Το Silo αναζητά πότε ξεκινούν και πότε τελειώνουν οι εισαγωγές, οι ανακεφαλαιώσεις και οι τίτλοι τέλους. Στέλνει αναγνωριστικά ταινιών και σειρών, όχι ονόματα αρχείων, σε διαδικτυακές υπηρεσίες όπως το TheIntroDB."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Παράλειψη εισαγωγών και τίτλων τέλους"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπονται"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Να μην επιτρέπονται"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιεί την υπηρεσία Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε αν θα επιτρέπονται οι ειδοποιήσεις σε τηλέφωνο και tablet."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση ειδοποιήσεων push"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Φόρτωση των πιο πρόσφατων ρυθμίσεων"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση των επιλογών σας."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Μερικές επιλογές"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -181996,10 +182900,40 @@
       "value": "Οι βιβλιοθήκες σας"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Τίτλοι και εικόνες"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Ποιους παρόχους ρωτά το Silo, με ποια σειρά και αν θα διαβάζει αρχεία αποθηκευμένα δίπλα στα πολυμέσα σας."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Νέα βιβλιοθήκη"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Δεν είναι δυνατή η παρακολούθηση αλλαγών"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Προεπισκοπήσεις και εντοπισμός τμημάτων παράλειψης"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Μικρογραφίες κεφαλαίων, προεπισκοπήσεις μετάβασης και εύρεση τμημάτων για παράλειψη. Εκτελούνται στον επεξεργαστή στο παρασκήνιο."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -182068,6 +183002,234 @@
       "value": "Προσθήκη των πολυμέσων σας"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Παρακολουθούνται οι αλλαγές"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η προσθήκη αυτής της βιβλιοθήκης."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Προσθήκη φακέλων"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Προσθήκη…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Νέος έλεγχος"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Αν τα αρχεία σας βρίσκονται απευθείας σε αυτόν τον φάκελο, χρησιμοποιήστε τον ως έχει. Αν περιμένατε φακέλους εδώ, ελέγξτε τη διαδρομή MEDIA_ROOT στο αρχείο .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν φάκελοι στη διαδρομή "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί να διαβάσει αυτόν τον φάκελο. Ελέγξτε ότι ο λογαριασμός με τον οποίο εκτελείται (PUID και PGID) έχει πρόσβαση."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Μια βιβλιοθήκη μπορεί να έχει όσους φακέλους θέλετε, σε οποιονδήποτε δίσκο."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Γλώσσα τίτλων και περιγραφών"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Η σάρωση ξεκινά μόλις προσθέσετε μια βιβλιοθήκη. Αν το αλλάξετε αργότερα, θα πρέπει να ανακτηθούν ξανά όλα."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Προσθήκη πολυμέσων αργότερα"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των βιβλιοθηκών σας."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Δημιουργήστε μια βιβλιοθήκη για κάθε είδος πολυμέσων. Το Silo μόνο διαβάζει τα αρχεία σας και δεν τα αλλάζει, δεν τα μετακινεί ούτε τα διαγράφει ποτέ."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ανάγνωση των φακέλων σε αυτόν τον διακομιστή."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Οι βιβλιοθήκες που προσθέτετε τώρα ενδέχεται αρχικά να μην έχουν αφίσες ή περιγραφές, επειδή τα πρόσθετα που τις βρίσκουν δεν έχουν εγκατασταθεί ακόμη. Το Silo πραγματοποιεί λήψη αυτών των πρόσθετων την πρώτη φορά που ξεκινά, κάτι που απαιτεί σύνδεση στο διαδίκτυο."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Αν το Silo εκτελείται στο Docker, ορίστε στο MEDIA_ROOT του αρχείου .env τον φάκελο του διακομιστή σας που περιέχει τα πολυμέσα σας και, στη συνέχεια, δημιουργήστε ξανά το container. Αν τα πολυμέσα σας είναι προσαρτημένα αλλού, επιλέξτε εκείνον τον φάκελο."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Δεν βρέθηκε φάκελος πολυμέσων"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Άλλες γλώσσες"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Εναλλακτική γλώσσα όταν λείπει ένας τίτλος και επιπλέον γλώσσες για αποθήκευση κατά την πρώτη σάρωση."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Επικαλύπτεται με τη διαδρομή "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Επιλέξτε έναν από τους δύο φακέλους."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Επανεκκίνηση του Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Οι αφίσες και οι εικόνες αποθηκεύονται σε αυτόν τον διακομιστή. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Χρήση του S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Μπορείτε να προσθέσετε βιβλιοθήκες μετά την επανεκκίνηση, ώστε οι εικόνες τους να αποθηκεύονται στο σωστό σημείο."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Επανεκκινήστε το Silo για να χρησιμοποιηθεί ο νέος χώρος αποθήκευσης"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Οι αφίσες και οι εικόνες αποθηκεύονται στον χώρο αποθήκευσης S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος του σημείου αποθήκευσης των εικόνων, οπότε δεν μπορούν ακόμη να προστεθούν βιβλιοθήκες."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Προσθήκη των πολυμέσων σας"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε τύπο βιβλιοθήκης."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Ορίστε στα PUID και PGID του αρχείου .env έναν λογαριασμό που μπορεί να διαβάσει τα πολυμέσα σας και, στη συνέχεια, δημιουργήστε ξανά το container."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί να διαβάσει τη διαδρομή "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Χρήση της διαδρομής "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Τα περισσότερα αρχεία αναπαράγονται ως έχουν. Όταν μια συσκευή δεν μπορεί να αναπαραγάγει κάποιο, το Silo το μετατρέπει την ώρα που το παρακολουθείτε. Μια κάρτα γραφικών κάνει αυτή τη διαδικασία πολύ πιο γρήγορη."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -182104,6 +183266,12 @@
       "value": "Εντοπισμός υλικού…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Οι χρήστες μπορούν να αποθηκεύουν ταινίες και σειρές για να τις παρακολουθούν εκτός σύνδεσης. Το Silo δημιουργεί ένα μικρότερο ή πιο συμβατό αντίγραφο όταν το χρειάζεται μια συσκευή."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -182130,6 +183298,248 @@
       "value": "Περισσότερα στην ενότητα Διαχείριση › Ρυθμίσεις › Αναπαραγωγή."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Δεν μπορούν όλες οι συσκευές να αναπαράγουν αρχεία 4K. Η μετατροπή τους την ώρα της παρακολούθησης είναι η πιο απαιτητική εργασία που εκτελεί το Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Να μην επιτρέπεται"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Αν δεν το επιτρέψετε, ένα αρχείο 4K αναπαράγεται μόνο σε συσκευές που το υποστηρίζουν, εκτός αν έχετε και μια έκδοση χαμηλότερης ποιότητας."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε αν το Silo μπορεί να μετατρέπει βίντεο 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπεται στο Silo η μετατροπή βίντεο 4K;"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών σας το κάνει εφικτό, οπότε συνιστάται να το επιτρέψετε."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Χωρίς κάρτα γραφικών, οι περισσότεροι διακομιστές δεν μπορούν να ανταποκριθούν, οπότε η αναπαραγωγή μπορεί να διακόπτεται."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί ακόμη να χρησιμοποιήσει την κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Έλεγχος για κάρτα γραφικών…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις αναπαραγωγής ή οι κόμβοι διακωδικοποίησης καθορίζουν πώς μετατρέπει το Silo τα βίντεο. Μπορείτε να τα αλλάξετε στην ενότητα «Διαχείριση» μετά την αρχική ρύθμιση."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Η μετατροπή βίντεο έχει ήδη ρυθμιστεί"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη σφάλματος"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση σφάλματος"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Το Silo εντοπίζει την κάρτα, αλλά μια δοκιμαστική μετατροπή απέτυχε. Μέχρι να διορθωθεί αυτό, το Silo μετατρέπει τα βίντεο στον επεξεργαστή."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " δεν πέρασε τη δοκιμή"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών σας δεν πέρασε τη δοκιμή"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Διαβάστε τον πλήρη οδηγό"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Η κάρτα βρίσκεται σε αυτόν τον διακομιστή, αλλά το πρόγραμμα οδήγησής της δεν εκτελείται. Εγκαταστήστε το πρόγραμμα οδήγησης "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " στον διακομιστή και, στη συνέχεια, επανεκκινήστε το Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Η κάρτα βρίσκεται σε αυτόν τον διακομιστή, αλλά ο λογαριασμός με τον οποίο εκτελείται το Silo δεν έχει άδεια να τη χρησιμοποιεί."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Το Silo μετατρέπει τα βίντεο στον επεξεργαστή. Αυτό λειτουργεί, αν και το 4K μπορεί να δυσκολεύεται. Αν αυτός ο διακομιστής διαθέτει κάρτα, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "δώστε στο Silo πρόσβαση σε αυτήν"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Δεν βρέθηκε κάρτα γραφικών"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Η κάρτα βρίσκεται σε αυτόν τον διακομιστή, αλλά το container του Silo δεν έχει πρόσβαση σε αυτήν."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Το Silo εκτέλεσε μια δοκιμαστική μετατροπή και θα χρησιμοποιεί την κάρτα κατά τη μετατροπή βίντεο."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " είναι έτοιμη"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Η κάρτα γραφικών σας είναι έτοιμη"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Στο αρχείο docker-compose.yml, αφαιρέστε το # μπροστά από αυτές τις γραμμές. Αν δεν υπάρχουν, προσθέστε τις κάτω από την υπηρεσία του Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Στον ίδιο φάκελο, εκτελέστε:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Εγκαταστήστε το "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " στον διακομιστή."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Το Silo επανεκκινείται και αυτή η σελίδα ενημερώνεται αυτόματα."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατός ο έλεγχος για κάρτα γραφικών"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -182152,6 +183562,12 @@
     {
       "type": 0,
       "value": "Δεν βρέθηκε ακόμη επικυρωμένη αντιστοίχιση τόνων μέσω υλικού. Η ενεργοποίησή της εδώ δεν προκαλεί κανένα πρόβλημα."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Ρύθμιση αναπαραγωγής"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -182246,6 +183662,48 @@
       "value": "Διακωδικοποίηση βίντεο"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Λογαριασμός"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Αντίγραφα ασφαλείας"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Επιλογές"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Πρόοδος ρύθμισης"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Πολυμέσα"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Αναπαραγωγή"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -182304,6 +183762,346 @@
     {
       "type": 0,
       "value": "Υπότιτλοι"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Προσθήκη βιβλιοθήκης"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Εκτός σπιτιού"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Στο σπίτι"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Η διεύθυνση αντιγράφηκε"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Αντιγραφή διεύθυνσης"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Εγκαταστήστε την εφαρμογή Silo, εισαγάγετε αυτή τη διεύθυνση και συνδεθείτε με τον λογαριασμό που μόλις δημιουργήσατε."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Εγκαταστήστε την εφαρμογή Silo, εισαγάγετε μία από αυτές τις διευθύνσεις και συνδεθείτε με τον λογαριασμό που μόλις δημιουργήσατε."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Βρίσκεστε στον ίδιο τον διακομιστή, οπότε η διεύθυνση αυτού του προγράμματος περιήγησης δεν θα λειτουργήσει σε άλλες συσκευές. Στην εφαρμογή, χρησιμοποιήστε τη διεύθυνση IP του διακομιστή στο δίκτυό σας με τη θύρα "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Παρακολούθηση σε τηλέφωνο, tablet ή τηλεόραση"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Μετάβαση στην Αρχική"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Οι τίτλοι εμφανίζονται σταδιακά, ενώ το Silo ανακτά αφίσες. Μπορείτε να αρχίσετε να βλέπετε ήδη από τώρα."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Τα πολυμέσα σας είναι έτοιμα. Ώρα να δείτε κάτι."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Το μόνο που λείπει είναι κάτι για να δείτε. Προσθέστε μια βιβλιοθήκη όταν τα πολυμέσα σας είναι έτοιμα."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν έχει βρει ακόμη τίτλους. Ελέγξτε τις βιβλιοθήκες σας παρακάτω."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Το Silo σαρώνει τα πολυμέσα σας. Μπορείτε να αρχίσετε να βλέπετε μόλις εμφανιστούν τίτλοι."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Οι βιβλιοθήκες σας"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση των τίτλων σας…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Ρύθμιση του Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Ειδοποίηση του Silo από το Sonarr, το Radarr και άλλες εφαρμογές όταν φτάνουν νέα αρχεία"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Επιβεβαίωση του κλειδιού αντιγράφων ασφαλείας"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Ενεργοποίηση λήψεων"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση ταινιών και σειρών για παρακολούθηση εκτός σύνδεσης"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Χρήση της κάρτας γραφικών σας"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν βρήκε κάρτα γραφικών, οπότε μετατρέπει το βίντεο στον επεξεργαστή"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Μέχρι να ρυθμιστεί, το Silo μετατρέπει τα βίντεο στον επεξεργαστή"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Μεταφορά του ιστορικού παρακολούθησης"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Από το Plex, το Jellyfin ή το Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Πρόσκληση ατόμων"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Ξεχωριστός λογαριασμός για κάθε άτομο"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Ρύθμιση ειδοποιήσεων"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Email, Discord, webhook και ειδοποιήσεις προγράμματος περιήγησης"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Παρακολούθηση εκτός σπιτιού"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Ορισμός της διεύθυνσης που χρησιμοποιούν τα άτομα εκτός του δικτύου σας"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Εύρεση υπότιτλων που λείπουν"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Σύνδεση του OpenSubtitles, του SubDL ή του SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Όποτε θέλετε"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Σαρώθηκε"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Δεν έχει σαρωθεί ακόμη"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Σάρωση τώρα"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Σάρωση, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Σε αναμονή σάρωσης"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Σάρωση…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Έναρξη παρακολούθησης"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Το Silo ελέγχει το bucket, αποθηκεύει αυτές τις ρυθμίσεις και επανεκκινείται αυτόματα. Έπειτα η ρύθμιση συνεχίζεται. Επιλέξτε το S3 τώρα, αν το θέλετε – η μετάβαση αργότερα σημαίνει αντιγραφή των αρχείων."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Διατηρήστε απενεργοποιημένη τη δημόσια πρόσβαση. Το Silo αποθηκεύει εδώ τα ιδιωτικά αρχεία από προεπιλογή και δίνει συνδέσμους που λήγουν."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Τα τηλέφωνα, οι τηλεοράσεις και τα προγράμματα περιήγησης κάνουν λήψη των αφισών απευθείας από αυτή τη διεύθυνση. Μη χρησιμοποιείτε διεύθυνση στην οποία έχει πρόσβαση μόνο αυτός ο διακομιστής."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Προαιρετικό. Το Silo δημιουργεί μέσα σε αυτόν έναν φάκελο για τις εικόνες και έναν για τα ιδιωτικά αρχεία ή, αν το αφήσετε κενό, στο ανώτατο επίπεδο του bucket."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Εισαγάγετε το κλειδί πρόσβασης και το μυστικό κλειδί."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Περισσότερες επιλογές"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket για ιδιωτικά αρχεία"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Για εικόνες προφίλ και αναφορές προβλημάτων. Απαιτείται αν οποιοσδήποτε μπορεί να διαβάσει το κύριο bucket. Αφήστε το κενό για να διατηρούνται σε δικό τους φάκελο στο ίδιο bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Ο έλεγχος του bucket ιδιωτικών αρχείων απέτυχε: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Έλεγχος και χρήση του S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση εικόνων στο S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -182912,6 +184710,176 @@
     {
       "type": 0,
       "value": "Αφήστε το κενό για να διατηρηθεί το αποθηκευμένο όνομα χρήστη."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Έλεγχος αν το Silo μπορεί να παρακολουθεί αυτούς τους φακέλους…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Το Silo ενημερώνει αυτή τη βιβλιοθήκη μέσα σε δευτερόλεπτα όταν προστίθενται, μετονομάζονται ή αφαιρούνται αρχεία."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπορεί να παρακολουθεί τον φάκελο "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Η νυχτερινή σάρωση θα βρίσκει και πάλι νέα αρχεία. Για να εντοπίζονται νωρίτερα, ρυθμίστε το Autoscan μετά την αρχική ρύθμιση, ώστε το Sonarr, το Radarr και άλλες εφαρμογές να ενημερώνουν το Silo όταν φτάνουν αρχεία."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Αυτός ο διακομιστής έχει φτάσει το όριο φακέλων υπό παρακολούθηση, οπότε το Silo δεν μπορεί να παρακολουθεί τον φάκελο "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Ο φάκελος "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " βρίσκεται σε δίσκο δικτύου ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), ο οποίος δεν ενημερώνει το Silo για αλλαγές, οπότε το Silo δεν μπορεί να τον παρακολουθεί."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Πέρασε ένα λεπτό και το Silo δεν εντόπισε καμία αλλαγή στον φάκελο "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Μόνο η νυχτερινή σάρωση, το Autoscan ή το κουμπί «Σάρωση τώρα» θα βρίσκουν νέα αρχεία."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Αυτός ο διακομιστής επιτρέπει στο Silo να παρακολουθεί αυτούς τους φακέλους. Κάντε μια δοκιμή για να βεβαιωθείτε ότι οι αλλαγές καταγράφονται."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Παρακολούθηση αλλαγών"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Δοκιμή παρακολούθησης"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Νέα δοκιμή"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Μετράει οποιαδήποτε αλλαγή απευθείας σε αυτόν τον φάκελο. Το Silo θα περιμένει ένα λεπτό και θα ενημερώσει εδώ μόλις εντοπίσει κάποια."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Το Silo δεν μπόρεσε να εκτελέσει τη δοκιμή."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Δημιουργήστε έναν νέο φάκελο μέσα στη διαδρομή "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Ο φάκελος "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " βρίσκεται σε συγκεντρωτικό ή κοινόχρηστο δίσκο ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Οι αλλαγές που γίνονται εκτός αυτής της προσάρτησης ενδέχεται να μη φτάνουν στο Silo, οπότε κάντε μια δοκιμή για να βεβαιωθείτε."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Το Silo εντόπισε την αλλαγή στον φάκελο "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", άρα η παρακολούθηση λειτουργεί. Αν δημιουργήσατε φάκελο δοκιμής, μπορείτε να τον διαγράψετε τώρα."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -186498,6 +188466,256 @@
       "value": "Ακολουθεί"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε ποια είδη θα γίνουν κανάλια. Τα υπάρχοντα κανάλια εμφανίζονται χωρίς επιλογή."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Μέγιστος αριθμός καναλιών που μπορείτε να δημιουργήσετε τη φορά: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Αυτό το κανάλι άλλαξε από αλλού. Οι αλλαγές σας παραμένουν εδώ. Με την ανανέωση θα απορριφθούν."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Αυτό το κανάλι άλλαξε από αλλού. Ελέγξτε την ενημερωμένη έκδοση πριν το διαγράψετε."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Το κανάλι θα αφαιρεθεί από τον οδηγό προγράμματος και τα Αγαπημένα σας. Οι ταινίες, οι σειρές και οι συλλογές σας παραμένουν ως έχουν."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Διαγραφή του καναλιού "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": ";"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Επεξεργασία καναλιού"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν κανάλια στον οδηγό σας"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Ανοίξτε την ενότητα «Διαχείριση καναλιών» για να δείτε ποια κανάλια του διακομιστή και ποιες συλλογές είναι κρυφά."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Δεν μεταδίδονται προσωπικά κανάλια"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Δημιουργήστε ένα κανάλι ή ελέγξτε τα προγράμματα στην ενότητα «Διαχείριση καναλιών»."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Να επιτρέπονται τα προσωπικά κανάλια"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Τα προφίλ με πρόσβαση σε όλα τα κανάλια μπορούν να δημιουργούν ιδιωτικά κανάλια από ταινίες και σειρές που μπορούν να παρακολουθήσουν. Τα παιδικά προφίλ δεν μπορούν να τα δημιουργήσουν. Αν το απενεργοποιήσετε, τα προσωπικά κανάλια δεν θα είναι διαθέσιμα, χωρίς όμως να διαγραφούν."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Οι ώρες έναρξης είναι εκτιμήσεις μέχρι να αρχίσει η μετάδοση του καναλιού."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η δημιουργία του προγράμματος. Επεξεργαστείτε αυτό το κανάλι για να δοκιμάσετε ξανά."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Εμφανίστε το ξανά στην ενότητα «Διαχείριση καναλιών»."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Απόκρυψη καναλιού"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των καναλιών σας."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Δημιουργία καναλιού"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Διαχείριση καναλιών"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Οι αλλαγές στον οδηγό σας ισχύουν για αυτό το προφίλ σε όλες τις συσκευές."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Τα κανάλια μου"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση περισσότερων αποτελεσμάτων"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν τίτλοι για αναπαραγωγή. Επεξεργαστείτε αυτό το κανάλι για να επιλέξετε τι θα αναπαράγεται."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Νέο κανάλι"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Δεν έχετε αποκρύψει κανένα κανάλι."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχουν κανάλια διακομιστή για εμφάνιση."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση των επιλογών. Δοκιμάστε ξανά."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Δημιουργία προγράμματος…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η ενημέρωση των καναλιών σας."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Το κανάλι αποθηκεύτηκε. Ελέγξτε το πρόγραμμά του στην ενότητα «Διαχείριση καναλιών»."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Μόνο αυτό το προφίλ μπορεί να δει το κανάλι. Η μετάδοσή του συνεχίζεται ενώ λείπετε."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Αναζήτηση στα κανάλια του διακομιστή"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Κανάλια διακομιστή"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Ορισμένες εφαρμογές μπορεί να εμφανίζουν κενό οδηγό. Ενεργοποιήστε ξανά εδώ τα κανάλια του διακομιστή για να τα βλέπετε πάλι."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Αν το απενεργοποιήσετε, θα αποκρυφτούν όλα τα κανάλια του διακομιστή, μαζί με τα Αγαπημένα και τις νέες προσθήκες. Οι επιμέρους επιλογές σας αποθηκεύονται."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση καναλιών διακομιστή"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Αν το κανάλι εξακολουθεί να λείπει, ελέγξτε τις κρυφές συλλογές σας."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Μη διαθέσιμη πηγή"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -186654,6 +188872,12 @@
     {
       "type": 0,
       "value": "Το κανάλι συνεχίζει με το επόμενο πρόγραμμα."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Αυτό το πρόγραμμα είναι διαθέσιμο μόνο σε 4K και πρέπει να διακωδικοποιηθεί για αυτήν τη συσκευή, αλλά η διακωδικοποίηση 4K είναι απενεργοποιημένη σε αυτόν τον διακομιστή."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -190374,6 +192598,1390 @@
     {
       "type": 0,
       "value": "ο οικοδεσπότης"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Συχνότερα στην οθόνη σας"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίστηκε σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλο που παρακολουθήσατε"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Εμφανίστηκε σε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " τίτλους που παρακολουθήσατε"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Ημέρες προβολής"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η δημιουργία της εικόνας σύνοψης."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει μόνο το έτος και τους αριθμούς της σύνοψης, χωρίς ονόματα προφίλ, τίτλους ή ημερομηνίες προβολής."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνεχόμενη ημέρα"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνεχόμενες ημέρες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Τα σύνολα περιλαμβάνουν μόνο ορατές, καταγεγραμμένες ροές ταινιών και επεισοδίων, χωρίς εισαγωγές και προβολή εκτός σύνδεσης."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα προβολής"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρες προβολής"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Δεκαετία "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Δεν υπάρχει καταγεγραμμένη προβολή για αυτό το έτος."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Περισσότερα διαφορετικά επεισόδια μιας σειράς σε μία ημέρα"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η φόρτωση του Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Μέρος του παλαιότερου χρόνου παρακολούθησης βασίζεται σε εκτίμηση."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Ανασκόπηση της χρονιάς"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Πρώτη καταγεγραμμένη ροή στο Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Πρώτος τίτλος της χρονιάς"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Οι συνήθειές σας φέτος"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Την ημέρα της προβολής"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " την ημέρα που προβλήθηκε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " την ημέρα που προβλήθηκαν."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Ένα επεισόδιο ανά σειρά"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε μόνο ένα επεισόδιο από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρά, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε μόνο ένα επεισόδιο από καθεμία από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρές, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Ολόκληρη σεζόν"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε τη σεζόν "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε τη σεζόν "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Ημέρα με τις περισσότερες ώρες"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " ήταν η κορυφαία ημέρα σας, με "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης μέσα στη χρονιά."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Πρώτο καταγεγραμμένο ιστορικό που εισήχθη από την υπηρεσία "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Ξαναζήστε τις ιστορίες που γέμισαν τη χρονιά σας και δείτε τι λένε για εσάς."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Ίσως αργότερα"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Το Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " σας είναι εδώ"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Προβολή του Wrapped μου"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Πιο πρόσφατος τίτλος της χρονιάς"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Μοναδικές ταινίες και επεισόδια που αναπαράχθηκαν"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Κάθε στοιχείο μετρά μία φορά, όταν ολοκληρώνεται ή αναπαράγεται για τουλάχιστον 30 δευτερόλεπτα μέσα στο έτος."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Σύνολο για τον μήνα "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " σε αυτόν τον τίτλο"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Περισσότερη παρακολούθηση ανά μήνα"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινία"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινίες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Επόμενη σκηνή"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Πού ξεκίνησαν όλα"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Ημέρα με τη μεγαλύτερη προβολή: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", με "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Μήνας με τη μεγαλύτερη προβολή: "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", με "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " παρακολούθησης."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Προηγούμενη σκηνή"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Ξανά από την αρχή"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Ταινία που ξαναείδατε τις περισσότερες φορές"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Η χρονιά σας, μήνα προς μήνα"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Αποθήκευση PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Κοινοποίηση εικόνας"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η κοινοποίηση της εικόνας σύνοψης. Χρησιμοποιήστε την επιλογή «Αποθήκευση PNG» για τη λήψη της."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Σκηνή "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " από "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Περισσότερες συνεχόμενες ημέρες προβολής"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Συχνότερη επιλογή εκείνες τις ημέρες: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Μόνο ένα επεισόδιο ακόμα"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " σε μία ημέρα."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " σε μία ημέρα."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν σας πιστεύει όταν λέτε ότι θα δείτε μόνο ένα επεισόδιο."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Το στιλ παρακολούθησής μου: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Περιλαμβάνει μόνο το έτος, συνοπτικούς αριθμούς, ένα μηνιαίο γράφημα και το στιλ παρακολούθησής σας. Δεν περιλαμβάνει ονόματα προφίλ, τίτλους ή ημερομηνίες προβολής."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Πρώτα οι ταινίες"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινία."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινίες."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Όταν μια σειρά ζητά πολλές σεζόν, εσείς επιλέγετε ευγενικά μια ταινία."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Λίγο από όλα"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ταινία ή επεισόδιο και καμία συνήθεια δεν κυριάρχησε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " διαφορετικές ταινίες και επεισόδια και καμία συνήθεια δεν κυριάρχησε."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν μπορεί να μαντέψει από το ιστορικό σας τι θα παίξετε μετά."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Το στιλ παρακολούθησής σας"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Μία σειρά όλη τη χρονιά"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Φέτος περάσατε "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " βλέποντας τη σειρά "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Μάλλον σιγοτραγουδάτε το σήμα της σειράς χωρίς καν να το καταλαβαίνετε."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Οι νέες κυκλοφορίες μπορούν να περιμένουν"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Περάσατε περισσότερο χρόνο με τίτλους της δεκαετίας "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " από οποιαδήποτε άλλη δεκαετία."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Αφήνετε τους άλλους να δοκιμάζουν τις νέες κυκλοφορίες και πηγαίνετε κατευθείαν στα κλασικά."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Πάντα από την πρεμιέρα"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο την ημέρα που προβλήθηκε."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια την ημέρα που προβλήθηκαν."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν προλαβαίνει να σας κάνει spoiler για ένα νέο επεισόδιο."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Αγαπημένη ταινία σε επανάληψη"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε την ταινία "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " από την αρχή ως το τέλος "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " φορά."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Παρακολουθήσατε την ταινία "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " από την αρχή ως το τέλος "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " φορές."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Έχετε μια ολόκληρη βιβλιοθήκη με ταινίες που δεν έχετε δει ποτέ και πάλι διαλέξατε αυτή."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Πάντα στην ώρα σας"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το μεγαλύτερο σερί σας ήταν "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ημέρα."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Το μεγαλύτερο σερί σας ήταν "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " συνεχόμενες ημέρες."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Πατάτε αναπαραγωγή κάθε μέρα πιο συνεπώς από ό,τι φτάνουν τα περισσότερα τρένα."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Μια ματιά σε κάθε σειρά"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε ένα επεισόδιο από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρά, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Φέτος παρακολουθήσατε ένα επεισόδιο από καθεμία από "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " σειρές, σε σύνολο "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Δίνετε μια ευκαιρία σε πολλές σειρές πριν αποφασίσετε ποιες αξίζουν δεύτερη ματιά."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Ολόκληρη σεζόν μονορούφι"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε μια ολόκληρη σεζόν της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδιο) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ολοκληρώσατε μια ολόκληρη σεζόν της σειράς "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " επεισόδια) σε "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Όταν μια ολόκληρη σεζόν είναι διαθέσιμη, δεν βλέπετε λόγο να την απλώσετε σε μήνες."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Οι προτιμήσεις σας βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Ο χρόνος που περάσατε βλέποντας"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες ταινίες βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Κορυφαίες σειρές βάσει χρόνου παρακολούθησης"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Η πιο συνηθισμένη ώρα έναρξης για εσάς ήταν: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ξεχωριστή προβολή"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ξεχωριστές προβολές"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Έτος Wrapped"
     }
   ]
 }

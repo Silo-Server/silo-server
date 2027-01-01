@@ -3007,6 +3007,18 @@
       "value": "Jas se ukládá jen v tomto zařízení. Ostatní zařízení používají nastavení profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Vyberte preferovaný jazyk titulků. Bez něj se mohou zobrazit jen vynucené titulky."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Vyberte jazyk titulků"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Jas titulků"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Použije se, když titul nemá titulky ve vašem preferovaném jazyce."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Záložní jazyk titulků"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Žádný"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32455,7 +32485,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře „Catch me up“, Silo odešle text titulků z daného titulu a z předchozích dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI nastavenému v nastavení Služby AI (aktuálně: "
+      "value": "Umožní v této knihovně shrnutí a odpovědi od AI. Když diváci sledují obsah nebo používají Understory, Silo odešle text titulků, popisy dílů a jejich otázky poskytovateli "
     },
     {
       "type": 1,
@@ -32463,39 +32493,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo z nich napíše shrnutí, přeloží je do jazyka aplikace diváka a uloží je na tento server. Když divák položí otázku v části Zeptat se, Silo odešle stejnému poskytovateli otázku a text titulků až po místo, kde se divák v daném titulu a jeho předchozích dílech nachází. Silo otázku ani odpověď neukládá. Funkce „Just said“ funguje i bez toho."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře „Catch me up“, Silo odešle text titulků z daného titulu a z předchozích dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI nastavenému v nastavení Služby AI. Silo z nich napíše shrnutí, přeloží je do jazyka aplikace diváka a uloží je na tento server. Když divák položí otázku v části Zeptat se, Silo odešle stejnému poskytovateli otázku a text titulků až po místo, kde se divák v daném titulu a jeho předchozích dílech nachází. Silo otázku ani odpověď neukládá. Funkce „Just said“ funguje i bez toho."
+      "value": "Umožní v této knihovně shrnutí a odpovědi od AI. Když diváci sledují obsah nebo používají Understory, Silo odešle text titulků, popisy dílů a jejich otázky poskytovateli textové AI nastavenému v nastavení Služby AI."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Zpracovávat dialogy"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře Připomenout děj, Silo odešle text titulků z tohoto titulu a z dřívějších dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI vybranému v nastavení Služby AI (nyní "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Ten napíše shrnutí, přeloží je do jazyka aplikace diváka a Silo je uloží na tomto serveru. Funkce Právě zaznělo funguje i bez této možnosti."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Když někdo spustí díl, pozastaví díl nebo film nebo otevře Připomenout děj, Silo odešle text titulků z tohoto titulu a z dřívějších dílů, které shrnuje, spolu s popisy těchto dílů poskytovateli textové AI vybranému v nastavení Služby AI. Ten napíše shrnutí, přeloží je do jazyka aplikace diváka a Silo je uloží na tomto serveru. Funkce Právě zaznělo funguje i bez této možnosti."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -36870,6 +36880,24 @@
     {
       "type": 0,
       "value": "Zobrazit vše"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Dokončit nastavení"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Dokud nastavení nedokončíte, Silo nebude online vyhledávat časy pro přeskočení úvodů a závěrečných titulků."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Nastavení není dokončeno"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -59722,7 +59750,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Vyhledávejte a otevírejte sekce správy."
+      "value": "Zadejte název nebo otázku a otevřete nastavení nebo stránku."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59782,25 +59810,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Žádné odpovídající sekce správy"
+      "value": "Žádná odpovídající nastavení ani stránky"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavení"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sekce správy"
+      "value": "Nastavení a stránky správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy…"
+      "value": "Prohledejte nastavení nebo zadejte otázku…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59860,7 +59894,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -61720,13 +61754,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Zeptat se"
+      "value": "Understory: Zeptat se"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Shrnutí Watch Companion"
+      "value": "Understory: shrnutí"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -66185,6 +66219,396 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Nejaktivnější profily podle počtu přehrání s dobou sledování"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Nejrušnější den v týdnu a hodina podle doby sledování"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " sledování v relacích, které začaly v tomto časovém úseku."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Přehrání dílů"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Přehrání filmů"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání dílu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání dílů"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání dílu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání dílů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Připomeňte si aktivitu sledování za celý rok ve všech profilech na tomto serveru."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je tady"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Zobrazit Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Přehrání filmů a dílů"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Zahrnuje opakovaná přehrání; obnovené přehrávání se počítá jako jedno přehrání."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání filmu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání filmů"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání filmu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " přehrání filmů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Maximum souběžných streamů"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " den UTC se vzorky ze serveru. Vzorkování nemusí zachytit krátké špičky."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dny UTC se vzorky ze serveru. Vzorkování nemusí zachytit krátké špičky."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dne UTC se vzorky ze serveru. Vzorkování nemusí zachytit krátké špičky."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní UTC se vzorky ze serveru. Vzorkování nemusí zachytit krátké špičky."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " souběžný stream"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " souběžné streamy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " souběžného streamu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " souběžných streamů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Zobrazit všechny profily v sekci Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivní profil"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivní profily"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivního profilu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktivních profilů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Součty za server zahrnují všechny zaznamenané relace, včetně položek, které už nejsou v osobní historii."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Doba sledování podle měsíců"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Doba sledování všech profilů"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Nejlepší filmy z katalogu podle doby sledování"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Nejlepší seriály z katalogu podle doby sledování"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -85156,6 +85580,44 @@
       "value": "Používá: Textový model. Podporuje jen chat, ne převod řeči ani embeddingy."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Používá se pro shrnutí a odpovědi. Ve výchozím nastavení se použije textový model."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Textový model ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Otestovat model"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testování modelu…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Model pro Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -85244,6 +85706,12 @@
       "value": "Na vyžádání převede existující stopu titulků do jiného jazyka."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -85272,6 +85740,12 @@
     {
       "type": 0,
       "value": "Vypnuto"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Zobrazuje shrnutí děje, poslední vyslovené repliky a odpovědi na otázky. AI používá jen v knihovnách, kde je zapnutá i funkce Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -94200,6 +94674,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Byla nalezena grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", ale Silo ji nemůže použít."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -100126,6 +100614,18 @@
     {
       "type": 0,
       "value": "Někdo jiný toto nastavení změnil. Zkontrolujte nastavení a zkuste to znovu."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Importovat stávající nastavení"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Zkopíruje servery Silo povolené pro tento plugin včetně jejich klíčů API a používaná kompatibilní pravidla směrování. Originály zůstanou beze změny."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -108057,13 +108557,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy"
+      "value": "Hledat v nastavení a na stránkách správy"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hledat v sekcích správy ("
+      "value": "Hledat v nastavení a na stránkách správy ("
     },
     {
       "type": 1,
@@ -110048,6 +110548,12 @@
       "value": "Vyčistit obrázky odebraných médií"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Vyčištění běhů skenování"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -110075,7 +110581,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Odstraňuje prošlé protokoly aktivit a zásad, historii úloh, události Autoscan, přihlašovací relace, žádosti o přihlášení zařízení, přihlašovací toky OAuth, události indexu vyhledávání a oznámení a připravuje nadcházející oddíly protokolů"
+      "value": "Odstraňuje prošlé protokoly aktivit a zásad, historii úloh, události Autoscan, běhy skenování, přihlašovací relace, žádosti o přihlášení zařízení, přihlašovací toky OAuth, události indexu vyhledávání a oznámení a připravuje nadcházející oddíly protokolů"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -110219,7 +110725,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Kontroluje schválené a aktivní žádosti o média oproti Radarr, Sonarr a katalogu Silo"
+      "value": "Kontroluje schválené a aktivní žádosti o média oproti pluginům pro žádosti a katalogu Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -110291,7 +110797,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Obnovuje průběh stahování žádostí o média, které stahuje Radarr, Sonarr nebo jiný plugin pro žádosti"
+      "value": "Obnovuje průběh stahování žádostí o média, které stahuje plugin pro žádosti"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -114825,7 +115331,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Co právě běží, se po změně dohraje do konce."
+      "value": "Co právě běží, se dohraje do konce, pokud to při uložení nenahradíte."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115336,6 +115842,126 @@
       "value": "Nový kanál"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Nechat dohrát"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tento kanál teď nikdo nesleduje."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Pořad „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ běží do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Nechte ho dohrát, než začne nový plán vysílání, nebo ho nahraďte hned."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Nahradit hned"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Nahradit pořad, který právě běží?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálnímu divákovi. Kanál může znovu otevřít."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví všem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálním divákům. Kanál mohou znovu otevřít."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví všem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálním divákům. Kanál mohou znovu otevřít."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pokud ho nahradíte hned, přehrávání se zastaví všem "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálním divákům. Kanál mohou znovu otevřít."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115462,6 +116088,12 @@
       "value": "Vyberte zdroje, zužte je pravidly a zvolte pořadí přehrávání. Náhled se aktualizuje průběžně."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Knihovny, ze kterých tento kanál přehrává, byly smazány. Vyberte, ze kterých knihoven má přehrávat nyní."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115472,6 +116104,12 @@
     {
       "type": 0,
       "value": "Pravidla"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Jedna z knihoven, ze kterých tento kanál přehrával, byla smazána. Kanál dál přehrává z ostatních."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116376,6 +117014,12 @@
       "value": "Zadejte platnou minimální délku v programovém průvodci."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Zatím nelze uložit: vyberte knihovnu."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -116724,6 +117368,48 @@
     {
       "type": 0,
       "value": "Liší se podle diváka nebo obsahuje jednotlivé díly"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Libovolná verze"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje všechny odpovídající filmy a díly, včetně těch, které jsou jen ve 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Má 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Naplánuje jen filmy a díly s verzí 4K. Pokud existuje verze s nižším rozlišením, diváci ji mohou dostat i nadále."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Vynechat jen 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Vynechá filmy a díly, které existují jen ve 4K. Pokud existuje verze 4K, diváci mohou dál sledovat ve 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Dostupné verze"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -121929,6 +122615,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Vyrovnávací paměť při spuštění"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Doba spuštění"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -130732,6 +131430,12 @@
     {
       "type": 0,
       "value": "Zastaví se jako první"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Pořad, který právě běží, nebyl nahrazen. Dohraje se do konce."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -189330,6 +190034,30 @@
       "value": "Překódování"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Vyrovnávací paměť na disku"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " dopředu"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -193006,6 +193734,70 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupná knihovna"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupné knihovny"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupné knihovny"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupných knihoven"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Smazáno nebo skryto"
     }
   ],
   "web.profiles.noLibraries": [
@@ -198648,6 +199440,18 @@
       "value": "Procházet tituly, o které lze požádat, a vytvářet, sledovat a rušit žádosti o média."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Zobrazit osobní TV kanály profilu, pravidla plánování a dostupné možnosti kanálů."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Zobrazovat náhled, vytvářet, upravovat a mazat osobní TV kanály profilu. Vyžaduje tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -202387,7 +203191,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Zkuste název kategorie, funkce nebo nastavení."
+      "value": "Zkuste název nastavení nebo popište, co chcete změnit."
     }
   ],
   "web.settings.interface.addLink": [
@@ -202960,6 +203764,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Záložní titulky: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -206088,6 +206902,24 @@
     {
       "type": 0,
       "value": "Uloženo pouze v tomto prohlížeči. Ostatní prohlížeče a aplikace si ponechávají vlastní volbu."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Uchovává vyrovnávací paměť videa na disku, takže přetáčení v jejím rozsahu je rychlejší a přehrávání pokračuje, i když se připojení zpomalí nebo přeruší. Po skončení přehrávání se vymaže. U některých souborů se do ní ukládá méně, nebo se nepoužívá vůbec. Platí od dalšího spuštěného videa."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Vyrovnávací paměť na disku"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Vypnuto"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -211762,6 +212594,244 @@
       "value": "Vytvořte účet správce"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Na stránky titulů přidá tlačítko Přeložit, když popis není v jazyce diváka."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Dokončit bez čekání"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Připojte OpenAI, Gemini nebo vlastního poskytovatele, například Ollama, a pak vyberte, k čemu ho bude Silo používat. Tento krok je volitelný; nastavit nebo změnit ho můžete i později v části Správa."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte model."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Používané modely"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Není připojen žádný poskytovatel. Nastavení můžete dokončit i bez něj."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Poskytovatel AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Navrhuje tituly podle toho, co kdo sleduje; doporučení se připravují přes noc. Poskytovatel dostane název, žánry, obsazení a popis každého titulu, ne informace o tom, kdo co sledoval."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Odebrat poskytovatele "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Po dokončení nastavení se Silo na několik sekund restartuje. Probíhající prohledávání bude pokračovat."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo se restartuje, aby použilo vaše nastavení. Nastavení se dokončí, jakmile bude znovu k dispozici."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Použití vašeho nastavení"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Funkce AI"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Spouští se v 04:00 podle časového pásma serveru, uchovává 7 kopií a před upgradem vytvoří zálohu."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo zálohuje databázi a nahranou grafiku, avatary a titulky, ne vaše mediální soubory. Plán můžete později změnit v části Správa."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nastavení záloh serveru se nepodařilo načíst."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Používá se bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zálohujte svůj server"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Pro odkazy v pozvánkách, e-mailech a oznámeních. Pokud Silo používáte jen doma, nechte pole prázdné. Tím se Silo nezpřístupní z internetu; to zajišťuje vaše doména nebo reverzní proxy."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadejte úplnou adresu, například https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Webová adresa mimo domov"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Použít adresu "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Dokončit nastavení"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Aplikace pro Jellyfin, jako jsou Infuse a Swiftfin, se mohou přihlásit a přehrávat obsah ze serveru Silo. Ve výchozím stavu zapnuto; vlastní aplikace Silo to nepotřebují."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Kteroukoli z těchto možností můžete později změnit v části Správa."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nastavení serveru se nepodařilo načíst."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadejte úplnou adresu bez cesty, například http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo vyhledává, kdy začínají a končí úvody, rekapitulace a závěrečné titulky. Online službám, jako je TheIntroDB, posílá ID filmů a seriálů, ne názvy souborů."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Přeskakovat úvody a závěrečné titulky"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Povolit"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Nepovolovat"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Používá službu Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte, zda povolit oznámení na telefonu a tabletu."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Povolit push oznámení"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Načíst nejnovější nastavení"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Vaše volby se nepodařilo uložit."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Několik voleb"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -212192,10 +213262,40 @@
       "value": "Vaše knihovny"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Názvy a obrázky"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kterých poskytovatelů se Silo ptá, v jakém pořadí a zda má číst soubory uložené vedle vašich médií."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nová knihovna"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Změny nelze sledovat"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Náhledy a detekce přeskakování"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniatury kapitol, náhledy při posouvání a hledání částí k přeskočení. Běží na pozadí na procesoru."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -212288,6 +213388,238 @@
       "value": "Přidejte svá média"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Změny se sledují"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tuto knihovnu se nepodařilo přidat."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Přidat složky"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Přidávání…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Zkontrolovat znovu"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Pokud jsou vaše soubory přímo v této složce, použijte ji tak, jak je. Pokud tu měly být složky, zkontrolujte cestu MEDIA_ROOT v souboru .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "V umístění "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nejsou žádné složky"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo nemůže číst tuto složku. Zkontrolujte, zda k ní má přístup účet, pod kterým běží (PUID a PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Knihovna může mít libovolný počet složek na libovolném disku."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Názvy a popisy v jazyce"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Prohledávání začne, jakmile přidáte knihovnu. Pozdější změna znamená vše znovu stáhnout."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Přidat média později"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Vaše knihovny se nepodařilo načíst."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Pro každý druh médií vytvořte samostatnou knihovnu. Silo vaše soubory pouze čte a nikdy je nemění, nepřesouvá ani nemaže."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Složky na tomto serveru se nepodařilo přečíst."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Knihovny přidané teď zpočátku nemusí mít plakáty ani popisy, protože pluginy, které je vyhledávají, ještě nejsou nainstalované. Silo tyto pluginy stáhne při prvním spuštění, k čemuž potřebuje připojení k internetu."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Pokud Silo běží v Dockeru, nastavte v souboru .env proměnnou MEDIA_ROOT na složku na serveru, ve které jsou vaše média, a pak kontejner znovu vytvořte. Pokud jsou vaše média připojena jinde, vyberte tuto složku."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Nenalezena žádná složka s médii"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Další jazyky"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Záložní jazyk pro případ, že název chybí, a další jazyky, které se uloží při prvním prohledávání."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Tato složka se překrývá s umístěním "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Vyberte jen jednu z nich."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Restartovat Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Plakáty a další grafika se ukládají na tento server. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Použít raději S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Knihovny půjde přidat po restartu, aby se jejich grafika uložila na správné místo."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Restartujte Silo, aby se použilo nové úložiště"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Plakáty a další grafika se ukládají do vašeho úložiště S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se ověřit, kam se bude ukládat grafika, proto zatím nelze přidat knihovny."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Přidejte svá média"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Vyberte typ knihovny."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "V souboru .env nastavte PUID a PGID na účet, který může číst vaše média, a pak kontejner znovu vytvořte."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo nemůže číst umístění "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Použít složku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Většina souborů se přehraje tak, jak je. Když zařízení některý soubor přehrát nedokáže, Silo ho během sledování převede. Grafická karta to výrazně zrychlí."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -212324,6 +213656,12 @@
       "value": "Zjišťování hardwaru…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Uživatelé si mohou ukládat filmy a seriály ke sledování offline. Když to zařízení potřebuje, Silo vytvoří menší nebo kompatibilnější kopii."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -212350,6 +213688,248 @@
       "value": "Další možnosti najdete v části Správa › Nastavení › Přehrávání."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Ne každé zařízení dokáže přehrát soubory 4K. Jejich převod během sledování je pro Silo nejnáročnější práce."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Povolit"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Nepovolit"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Pokud to nepovolíte, soubor 4K se přehraje jen na zařízeních, která ho podporují, ledaže máte i verzi v nižší kvalitě."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Zvolte, zda může Silo převádět video 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Povolit Silo převádět video 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Díky grafické kartě je to proveditelné, proto doporučujeme převod povolit."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Bez grafické karty většina serverů nestíhá, takže se přehrávání může zastavovat."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo zatím nemůže použít vaši grafickou kartu "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Hledání grafické karty…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Způsob, jakým Silo převádí video, určuje nastavení přehrávání nebo uzly pro překódování. Po dokončení nastavení je můžete změnit v sekci Správa."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Převod videa je již nastaven"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Skrýt chybu"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Zobrazit chybu"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo kartu vidí, ale zkušební převod selhal. Dokud se to nevyřeší, Silo převádí video pomocí procesoru."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " neprošla testem"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta neprošla testem"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Přečíst celý návod"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale její ovladač neběží. Nainstalujte na server ovladač "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " a pak Silo restartujte."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale účet, pod kterým Silo běží, nemá oprávnění ji používat."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo převádí video pomocí procesoru. Funguje to, i když 4K může mít potíže. Pokud tento server kartu má, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "zpřístupněte ji systému Silo"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Nebyla nalezena žádná grafická karta"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Karta je v tomto serveru, ale kontejner Silo k ní nemá přístup."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Zkušební převod proběhl úspěšně a Silo bude kartu používat při převodu videa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " je připravena"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Vaše grafická karta je připravena"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "V souboru docker-compose.yml odeberte znak # na začátku těchto řádků. Pokud tam nejsou, přidejte je pod službu Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Ve stejné složce spusťte:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Nainstalujte na server "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo se restartuje a tato stránka se sama aktualizuje."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Hledání grafické karty se nezdařilo"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -212372,6 +213952,12 @@
     {
       "type": 0,
       "value": "Zatím nebylo nalezeno ověřené hardwarové mapování tónů. Zapnutí zde ničemu neuškodí."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Nastavení přehrávání"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -212466,6 +214052,48 @@
       "value": "Překódování videa"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Účet"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Zálohy"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Volby"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Průběh nastavení"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Média"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Přehrávání"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -212524,6 +214152,346 @@
     {
       "type": 0,
       "value": "Titulky"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Přidat knihovnu"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Mimo domov"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Doma"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Adresa zkopírována"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopírovat adresu"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Nainstalujte aplikaci Silo, zadejte tuto adresu a přihlaste se účtem, který jste právě vytvořili."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Nainstalujte aplikaci Silo, zadejte jednu z těchto adres a přihlaste se účtem, který jste právě vytvořili."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Jste přímo na serveru, takže adresa v tomto prohlížeči nebude na jiných zařízeních fungovat. V aplikaci použijte IP adresu serveru ve vaší síti a port "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Sledujte na telefonu, tabletu nebo televizi"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Přejít na Domů"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Tituly přibývají, zatímco Silo stahuje plakáty. Sledovat můžete začít hned."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Vaše média jsou na místě. Je čas si něco pustit."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Chybí už jen něco ke sledování. Až budou vaše média připravena, přidejte knihovnu."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo zatím nenašlo žádné tituly. Zkontrolujte své knihovny níže."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo prohledává vaše média. Sledovat můžete začít, jakmile se objeví první tituly."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Vaše knihovny"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Hledání vašich titulů…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nastavit Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Nechte Sonarr, Radarr a další aplikace upozorňovat Silo na nové soubory"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potvrdit klíč pro zálohy"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Povolit stahování"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Ukládejte filmy a seriály ke sledování offline"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Použít grafickou kartu"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo žádnou nenašlo, a proto převádí video na procesoru"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Dokud nebude nastavena, Silo převádí video pomocí procesoru"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Přenést historii sledování"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Z Plexu, Jellyfinu nebo Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Pozvat další lidi"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Dejte každému vlastní účet"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Nastavit oznámení"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "E-mail, Discord, webhooky a oznámení v prohlížeči"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Sledovat mimo domov"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Nastavte adresu, kterou lidé používají mimo vaši síť"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Najít chybějící titulky"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Připojte OpenSubtitles, SubDL nebo SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Až budete připraveni"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Prohledáno"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Zatím neprohledáno"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Prohledat nyní"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Prohledávání, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Čeká na prohledání"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Prohledávání…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Začít sledovat"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo otestuje bucket, uloží toto nastavení, samo se restartuje a pak nastavení pokračuje. Pokud chcete S3 používat, vyberte ho teď; pozdější přechod znamená kopírování souborů."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Nechte veřejný přístup vypnutý. Silo sem ve výchozím nastavení ukládá soukromé soubory a poskytuje k nim odkazy s omezenou platností."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Telefony, televize a prohlížeče stahují plakáty přímo z této adresy. Nepoužívejte adresu, která je dostupná jen z tohoto serveru."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Volitelné. Silo v ní vytvoří složku pro obrázky a složku pro soukromé soubory, nebo je vytvoří v kořeni bucketu, pokud pole necháte prázdné."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Zadejte přístupový klíč a tajný klíč."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Další možnosti"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Bucket pro soukromé soubory"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Pro profilové obrázky a hlášení problémů; nutné, pokud hlavní bucket může číst kdokoli. Pokud pole necháte prázdné, uloží se do vlastní složky ve stejném bucketu."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Test bucketu pro soukromé soubory selhal: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Otestovat a použít S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Ukládat obrázky do S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -213156,6 +215124,176 @@
     {
       "type": 0,
       "value": "Ponechte prázdné, chcete-li zachovat uložené uživatelské jméno."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Ověřování, zda Silo může sledovat tyto složky…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Když soubory přidáte, přejmenujete nebo odeberete, Silo tuto knihovnu během několika sekund aktualizuje."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nemůže sledovat složku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Noční prohledávání nové soubory stále najde. Chcete-li je zachytit dříve, nastavte po dokončení úvodního nastavení Autoscan, aby Sonarr, Radarr a další aplikace upozorňovaly Silo na nové soubory."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Tento server dosáhl limitu sledovaných složek, takže Silo nemůže sledovat složku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Složka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na síťovém disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), který o změnách Silo neinformuje, takže ji Silo nemůže sledovat."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Uplynula minuta a Silo ve složce "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nezaznamenalo žádnou změnu."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nové soubory najde jen noční prohledávání, Autoscan nebo „Prohledat nyní“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Na tomto serveru může Silo tyto složky sledovat. Otestujte to, abyste měli jistotu, že se změny projeví."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Sledovat změny"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Otestovat sledování"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Otestovat znovu"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Počítá se jakákoli změna přímo v této složce. Silo počká jednu minutu, a jakmile nějakou změnu zaznamená, zobrazí to zde."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Test se nepodařilo spustit."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Vytvořte novou složku v umístění "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Složka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na sdruženém nebo sdíleném disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Silo nemusí zaznamenat změny provedené mimo toto připojení, proto sledování otestujte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo zaznamenalo změnu ve složce "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", takže sledování funguje. Pokud jste vytvořili testovací složku, můžete ji teď smazat."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -217136,6 +219274,256 @@
       "value": "Následuje"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Vyberte žánry, ze kterých se mají vytvořit kanály. Existující kanály nejsou předem zaškrtnuté."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Maximální počet kanálů, které můžete vytvořit najednou: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Tento kanál byl změněn jinde. Vaše úpravy jsou stále zde. Opětovným načtením je zahodíte."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Tento kanál byl změněn jinde. Před smazáním zkontrolujte aktualizovanou verzi."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Tím kanál odeberete z programu a oblíbených. Vaše filmy, seriály a kolekce zůstanou beze změny."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Smazat kanál "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Upravit kanál"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Ve vašem programu nejsou žádné kanály"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "V části Spravovat kanály zjistíte, které kanály serveru a kolekce jsou skryté."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Nevysílají se žádné osobní kanály"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Vytvořte kanál nebo zkontrolujte plány v části Spravovat kanály."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Povolit osobní kanály"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profily s přístupem ke všem kanálům mohou vytvářet soukromé kanály z filmů a seriálů, které mohou sledovat. Dětské profily je vytvářet nemohou. Vypnutím této možnosti budou osobní kanály nedostupné, ale nesmažou se."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Časy začátku jsou jen odhad, dokud kanál nezačne vysílat."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Nepodařilo se sestavit program. Chcete-li to zkusit znovu, upravte tento kanál."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Znovu ho zobrazíte v části Spravovat kanály."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Skrýt kanál"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Vaše kanály se nepodařilo načíst."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Vytvořit kanál"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Spravovat kanály"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Změny programu platí pro tento profil na všech zařízeních."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Moje kanály"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Zobrazit další výsledky"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Žádné přehratelné tituly. Upravte tento kanál a vyberte, co se má přehrávat."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Nový kanál"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Nemáte žádné skryté kanály."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Žádné kanály serveru k zobrazení."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Možnosti se nepodařilo načíst. Zkuste to znovu."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Sestavování programu…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Vaše kanály se nepodařilo aktualizovat."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanál byl uložen. Jeho program zkontrolujte v části Spravovat kanály."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Kanál vidí jen tento profil. Vysílá dál, i když se nedíváte."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Hledat kanály serveru"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Kanály serveru"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Některé aplikace mohou zobrazit prázdný program. Chcete-li kanály serveru znovu vidět, zapněte je zde."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Vypnutím této možnosti skryjete všechny kanály serveru včetně oblíbených a nově přidaných. Vaše jednotlivé volby zůstanou uložené."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Zobrazit kanály serveru"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Pokud kanál stále chybí, zkontrolujte své skryté kolekce."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Nedostupný zdroj"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -217292,6 +219680,12 @@
     {
       "type": 0,
       "value": "Kanál pokračuje dalším pořadem."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Tento pořad je dostupný jen ve 4K a pro toto zařízení je nutné ho překódovat, ale překódování 4K je na tomto serveru vypnuté."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -221688,6 +224082,2024 @@
     {
       "type": 0,
       "value": "hostitel"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Nejčastěji na vaší obrazovce"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vámi zhlédnutém titulu"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vámi zhlédnutých titulech"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vámi zhlédnutého titulu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Objevuje se v "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " vámi zhlédnutých titulech"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Dny sledování"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Obrázek se souhrnem se nepodařilo vytvořit."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje jen rok a souhrnné počty, bez názvů profilů, titulů a dat sledování."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " den po sobě"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dny po sobě"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dne po sobě"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní po sobě"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Součty zahrnují pouze viditelné a zaznamenané streamování filmů a dílů, bez importů a offline sledování."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " den sledování"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dny sledování"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dne sledování"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní sledování"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Dekáda "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Pro tento rok není zaznamenáno žádné sledování."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Nejvíce různých dílů jednoho seriálu za den"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Wrapped se nepodařilo načíst."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Část starší doby sledování je odhadnuta."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Rok v kostce"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "První zaznamenaný stream na Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "První titul roku"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Vaše letošní zvyky"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Zhlédnuto v den vysílání"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Po jednom dílu"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriál z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriály z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálu z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos jen po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálů z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Celá řada v kuse"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Řada "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Nejsledovanější den"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Váš nejsilnější den: "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " – za celý rok "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " sledování."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "První zaznamenaná historie importovaná ze služby "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Vraťte se k příběhům, které naplnily váš rok, a zjistěte, co o vás prozrazují."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Možná později"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Váš Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " je tady"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Zobrazit můj Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Poslední titul roku"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Unikátní streamované filmy a díly"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Každá položka se počítá jednou, pokud byla letos dokončena nebo streamována alespoň 30 sekund."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Celkem "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " v měsíci "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Doba strávená u tohoto titulu: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Nejsledovanější v jednotlivých měsících"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmy"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmů"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Další scéna"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Kde to začalo"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Nejrušnějším dnem byl "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " s dobou sledování "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Nejrušnějším měsícem byl "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " s dobou sledování "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Předchozí scéna"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Přehrát znovu"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Nejčastěji znovu zhlédnutý film"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Váš rok měsíc po měsíci"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Uložit PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Sdílet obrázek"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Obrázek se shrnutím se nepodařilo sdílet. Stáhněte ho tlačítkem Uložit PNG."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Scéna "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " z "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Nejdelší nepřerušené sledování"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Během těchto dnů nejčastěji: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Ještě jeden díl"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Za jeden den zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Když říkáte, že se díváte jen na jeden díl, nikdo vám to nevěří."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Můj styl sledování: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Obsahuje jen rok, souhrnné počty, měsíční graf a váš styl sledování. Neobsahuje názvy profilů, tituly ani data sledování."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Filmy na prvním místě"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmy."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " filmů."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Když si seriál řekne o několik řad, zdvořile sáhnete po filmu."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Od všeho trochu"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " film nebo díl a žádný vzorec nezvítězil."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " různé filmy a díly a žádný vzorec nezvítězil."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " různého filmu či dílu a žádný vzorec nezvítězil."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " různých filmů a dílů a žádný vzorec nezvítězil."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Podle vaší historie nikdo neuhodne, co pustíte příště."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Váš styl sledování"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Jeden seriál celý rok"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Letos strávený čas se seriálem "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Úvodní znělku si nejspíš broukáte, aniž byste o tom věděli."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Novinky počkají"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Nejvíc času patřilo titulům z období "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": ", víc než kterémukoli jinému desetiletí."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Novinky ať testují ostatní, vy míříte rovnou ke klasice."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Hned v den premiéry"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "V den vysílání zhlédnuto: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Nový díl vám nikdo nestihne vyzradit."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Oblíbený film stále dokola"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Film "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " od začátku do konce: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " zhlédnutí."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Máte celou knihovnu nezhlédnutých filmů, a stejně sáhnete po tomhle."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Jako hodinky"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " den."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dny v řadě."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dne v řadě."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Nejdelší šňůra: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dní v řadě."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Přehrávání spouštíte každý den spolehlivěji, než jezdí většina vlaků."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Ochutnávka seriálů"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriál z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriály z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálu z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Letos po jednom dílu: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " seriálů z celkem "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Spoustě seriálů dáte šanci, než se rozhodnete, které si zaslouží další návštěvu."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Celá řada v jednom zátahu"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díl) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " díly) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílu) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Celá řada seriálu "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " dílů) dokončena za "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Když je celá řada k dispozici, nevidíte důvod ji rozkládat na měsíce."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Váš vkus podle doby sledování"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Čas strávený sledováním"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Nejlepší filmy podle doby sledování"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Nejlepší seriály podle doby sledování"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Vaše nejčastější hodina zahájení sledování: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samostatné zhlédnutí"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samostatná zhlédnutí"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samostatného zhlédnutí"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samostatných zhlédnutí"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Rok pro Wrapped"
     }
   ]
 }

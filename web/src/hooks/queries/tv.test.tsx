@@ -869,6 +869,7 @@ describe("useLiveTVAvailable", () => {
     allowed: true,
     supported_modes: ["scheduled"],
     live_hevc: false,
+    live_quick_start: false,
     live_stall_reports: false,
     timeshift_window_seconds: 0,
     home_rows: false,

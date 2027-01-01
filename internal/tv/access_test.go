@@ -477,26 +477,6 @@ func TestGuideCellsTileTheWindow(t *testing.T) {
 	}
 }
 
-// TestLineupRevisionFollowsWhetherTVIsAllowed: a profile that sees no
-// channel either way is told when it may no longer use TV, and an allowed
-// profile's revision does not change with the mode.
-func TestLineupRevisionFollowsWhetherTVIsAllowed(t *testing.T) {
-	open := lineup{viewer: viewer{userID: 1, profileID: "p"}}
-	shut := open
-	shut.viewer.restricted = true
-	admin := shut
-	admin.viewer.admin = true
-	if open.seenLen() != 0 || !open.allowed() || shut.allowed() || !admin.allowed() {
-		t.Fatal("fixture: want no channel seen, allowed in everyone mode and for an administrator only")
-	}
-	if open.computeRevision() == shut.computeRevision() {
-		t.Error("the revision did not change when TV stopped being allowed")
-	}
-	if open.computeRevision() != admin.computeRevision() {
-		t.Error("an allowed profile's revision changed with the mode")
-	}
-}
-
 // TestAccessTargetKeysNeverRunTogether: a group's text, tabs and line
 // breaks included, stays inside its member of the key.
 func TestAccessTargetKeysNeverRunTogether(t *testing.T) {

@@ -242,17 +242,20 @@ a stream, a download, a setting, a credential, or household management, and
 
 ## Restricted discovery scopes
 
-The scope catalog includes two additional native read permissions:
+The scope catalog includes these additional native permissions:
 
-| Scope | Allowed reads |
+| Scope | Allowed routes |
 |---|---|
-| `libraries:read` | `/api/v2/user/libraries` and its `/capabilities` |
-| `admin:sessions:summary:read` | `/api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `libraries:read` | `GET /api/v2/user/libraries` and its `/capabilities` |
+| `admin:sessions:summary:read` | `GET /api/v2/admin/sessions/summary` and `/api/v2/admin/sessions/capabilities` |
+| `admin:access-groups:read` | `GET /api/v2/admin/access-groups` and `/api/v2/admin/access-groups/{id}` |
+| `admin:users` | `GET` and `POST /api/v2/admin/users`; `GET`, `PUT` and `DELETE /api/v2/admin/users/{id}`; `GET /api/v2/admin/users/{id}/profiles`; and `GET /api/v2/admin/users/capabilities` and `/api/v2/admin/users/policy-defaults`. No other route under an account, such as `/devices` |
 
-Library discovery retains the owner's account/profile visibility. Session
-summaries require an administrator owner and can cover all accounts or a supplied
-account filter. Neither scope grants diagnostic session details, playback control,
-media playback, account editing, filesystem paths or API-key management.
+Library discovery retains the owner's account/profile visibility. The three `admin:`
+scopes require an administrator owner. Session summaries can cover all accounts or a
+supplied account filter. None of these scopes grants diagnostic session details,
+playback control, media playback, filesystem paths or API-key management, and only
+`admin:users` grants account editing.
 
 These additions do not change existing unscoped credentials or add client-specific
 permission rules. Scope catalogs and capability documents remain additive.
@@ -270,6 +273,7 @@ answers any owner.
 | Area | Paths under `/api/v2` |
 |---|---|
 | Live sessions | `/admin/sessions`, `/admin/sessions/summary`, `/admin/sessions/capabilities`, `/admin/sessions/command-capabilities`, `/events/capabilities` |
+| Live TV | `/admin/tv/streams`, `/admin/tv/live/history`, `/admin/tv/live/insights`, `/admin/tv/live/performance` |
 | History and stats | `/admin/playback-history`, `/admin/playback-history/capabilities`, `/admin/playback-history/{session_id}`, `/admin/stats/timeseries`, `/admin/stats/playback-activity`, `/admin/stats/top-activity`, `/admin/stats/downloads`, `/admin/insights/capabilities`, `/admin/insights/activity`, `/admin/insights/people`, `/admin/insights/devices`, `/admin/insights/bandwidth`, `/admin/insights/titles`, `/admin/insights/titles/{content_id}`, `/admin/insights/library`, `/admin/insights/problems`, `/admin/insights/problems/page`, `/admin/insights/ai` |
 | Accounts | `/admin/users`, `/admin/users/capabilities`, `/admin/users/{id}`, and `/admin/users/{id}/` `profiles`, `devices`, `ips`, `downloads`, `downloads/summary`, `watch-summary` |
 | Devices and addresses | `/admin/devices`, `/admin/devices/capabilities`, `/admin/ips` |
@@ -277,14 +281,26 @@ answers any owner.
 | Hosts and nodes | `/admin/system/resources`, `/admin/system/resources/capabilities`, `/admin/nodes/summary`, `/admin/nodes/capabilities`, `/admin/server/status` |
 | Catalog | `/admin/catalog/items`, `/admin/catalog/capabilities`, `POST /admin/catalog/items/lookup` |
 | Media requests | `/admin/requests`, `/admin/requests/counts`, `/admin/requests/capabilities`, `/admin/requests/{id}/events`, `/admin/requests/{id}/poster` |
+| Issues | `/admin/issues/counts` |
 
-The scope never returns filesystem paths, node addresses, storage keys, setting
-values or credentials. Operations that carry them stay outside it: item files, download
-storage other than its capabilities, settings, logs, API keys, audit, per-device setting values, node
-sessions, and the request integrations, settings and routes. The one setting value
-it returns is `requests_enabled` on `/admin/requests/counts`, the server-wide
-requests switch, so a monitor can tell a disabled feature from an empty queue. Five monitored
-reads withhold details from scoped keys:
+The two counts endpoints let a monitor distinguish a disabled feature from an
+empty queue. `/admin/requests/counts` returns the server-wide media request
+switch as `requests_enabled`. `/admin/issues/counts` returns the issue reporting
+switch as `enabled`.
+
+People watching live TV are not in `/admin/sessions`, `/admin/sessions/summary` or
+`/admin/playback-history`, which cover library files and scheduled channels. Read
+`viewers` in `/admin/tv/streams` for who is watching now, and `/admin/tv/live/history`
+for ended sessions. `live_tv: true` in `/admin/sessions/capabilities` and
+`/admin/insights/capabilities` says the server has these reads and lets this scope use
+them. See [the TV API](tv-api.md#administration).
+
+The scope excludes other settings, filesystem paths, node addresses, storage
+keys and credentials. It grants no access to item files, download storage beyond
+its capabilities, logs, API keys, audit records, per-device settings, node
+sessions, or request integrations, settings and routes.
+
+Seven monitored reads withhold details from scoped keys:
 
 - `/admin/system/resources` omits each disk's `path`.
 - `/admin/catalog/items` and `POST /admin/catalog/items/lookup` refuse `include_file_paths` with `403` unless the key
@@ -296,6 +312,10 @@ reads withhold details from scoped keys:
   `/admin/requests` also omits each target's `instance_name` and `route_name`,
   the names the administrator gave a download server and a routing rule;
   `integration_kind` still says what kind of server took the target.
+- `/admin/tv/streams` returns `scratch_budget_bytes` as `0`, since it is the value of a
+  server setting.
+- `/admin/tv/live/performance` leaves `source_name` empty, since it is the name the
+  administrator gave a tuner or playlist.
 - Nodes are read through `/admin/nodes/summary`, which has no addresses, paths,
   overrides or capability documents. `/admin/nodes` stays outside the scope.
 
@@ -307,14 +327,17 @@ read with a filter, or an `/admin/insights/problems/page` read with a cursor or 
 Unscoped keys and login sessions keep the full documents.
 
 The scope also admits one write, `POST /api/v2/events/ws-ticket`, which opens
-the realtime events socket for the `sessions`, `catalog` and `downloads` channels for up to
-four hours. The key's revision and scope are rechecked every 15 seconds; see
+the realtime events socket for the `sessions`, `catalog`, `downloads` and `tv_admin`
+channels for up to four hours. The key's revision and scope are rechecked every 15 seconds; see
 [API-key handshake](realtime-api.md#api-key-handshake).
 
 `admin:sessions:control` admits `POST /api/v2/admin/sessions/{session_id}/`
 `pause`, `resume`, `stop`, `message` and `terminate`, plus
-`GET /api/v2/admin/sessions/command-capabilities`. It grants no reads beyond
-that; combine it with `admin:monitor:read` to find the sessions to act on.
+`GET /api/v2/admin/sessions/command-capabilities`. For live TV it also admits
+`POST /api/v2/admin/tv/streams/{ingest_id}/stop`, which ends the stream for everyone
+watching that channel; no command acts on one live TV viewer. It grants no reads beyond
+`command-capabilities`; combine it with `admin:monitor:read` to find the sessions and
+streams to act on.
 
 ## TV refresh scope
 

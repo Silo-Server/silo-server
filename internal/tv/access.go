@@ -125,14 +125,6 @@ func (v viewer) reaches(channel *Channel, inCollection bool) bool {
 	return ok && channel.SourceGroup != ""
 }
 
-// limitedByAccess reports a profile that may reach no channel at all: a
-// child, whom only grants admit (rule 4), and in AccessRestricted any
-// profile but an administrator's, whose allowances decide what it reaches
-// (rule 3), an allowance of every channel included, and one whose account may
-// have no live stream. Such a profile may use TV only while it sees at least
-// one channel.
-func (v viewer) limitedByAccess() bool { return v.isChild || v.noLive || (v.restricted && !v.admin) }
-
 // noLiveSQL is whether account u, of access group ag, may have no live stream:
 // it has no reserved one, which only the account sets, and its other count
 // comes to 0 (access.ApplyGroupPolicy, whose default for an account in no

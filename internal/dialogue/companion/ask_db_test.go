@@ -31,7 +31,7 @@ func askOverHTTP(t *testing.T, reply func(int, providerRequest) (int, string)) (
 // askService is an Ask service over cfg, in an opted-in library of files.
 func askService(t *testing.T, cfg Config, files []*models.MediaFile) *Service {
 	t.Helper()
-	cfg.Consent = Consent{Libraries: &libraryFake{open: true}, Files: filesFake{files}}
+	cfg.Consent = Consent{Enabled: func(context.Context) (bool, error) { return true, nil }, Libraries: &libraryFake{open: true}, Files: filesFake{files}}
 	cfg.Slots = NewSlots(t.Context(), make(chan struct{}, 4))
 	return NewService(cfg)
 }
@@ -46,7 +46,7 @@ func askFixturePlan(t *testing.T, f *recapFixture) (AskPlan, PlayingRead) {
 		in.Files = append(in.Files, file)
 		in.Serves[f.files[i].ID] = []string{episode}
 		in.Languages[f.files[i].ID] = []string{"en"}
-		in.Earlier = append(in.Earlier, catalog.RecapEpisode{ContentID: episode, Season: 1, Number: i + 1})
+		in.Earlier = append(in.Earlier, catalog.RecapEpisode{ContentID: episode, Season: 1, Number: i + 1, Synopsis: f.synopsis[i]})
 		if i == len(f.episodes)-1 {
 			in.Playing = file
 		}
@@ -67,7 +67,7 @@ func seedTranscript(t *testing.T, store *dialogue.Store, file *models.MediaFile,
 	t.Helper()
 	key := dialogue.Key{MediaFileID: file.ID, Language: "en"}
 	ident := dialogue.IdentityOf(file)
-	if won, err := store.Claim(t.Context(), key, "ask-test", ident, src); err != nil || !won {
+	if won, err := store.Claim(t.Context(), key, "ask-test", ident, src, time.Time{}); err != nil || !won {
 		t.Fatalf("claim the transcript: won %v, %v", won, err)
 	}
 	payload, err := dialogue.Encode(dialogue.Transcript{Cues: cues})
@@ -187,7 +187,7 @@ func (s textShelf) CurrentByLanguage(_ context.Context, files []*models.MediaFil
 // TestAskReadsRecapDigest: a digest the recap path wrote for an earlier file is
 // the one Ask's batch read finds.
 func TestAskReadsRecapDigest(t *testing.T) {
-	f := newRecapFixture(t, "", "", "")
+	f := newRecapFixture(t, "The crew meets.", "", "")
 	h := f.harness(t, "ready", "ready")
 	if _, err := h.svc.Request(t.Context(), h.plan); err != nil {
 		t.Fatalf("request a recap: %v", err)

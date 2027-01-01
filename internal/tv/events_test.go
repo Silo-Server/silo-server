@@ -14,7 +14,7 @@ import (
 )
 
 func markOf(revision string, channelIDs ...string) LineupMark {
-	return LineupMark{Revision: revision, HasChannel: func(id string) bool { return slices.Contains(channelIDs, id) },
+	return LineupMark{Revision: revision, Allowed: len(channelIDs) > 0, HasChannel: func(id string) bool { return slices.Contains(channelIDs, id) },
 		Collections: map[string]struct{}{}}
 }
 
@@ -64,6 +64,8 @@ func TestFoldedCuesTellAProfileOnlyOfWhatItSees(t *testing.T) {
 		"an edit to a collection it is offered":             {[]cue{lists(Cue{Collections: []string{"shown"}})}, sees, moved, EventCollectionsChanged, false, true},
 		"a collection it is offered from now on":            {[]cue{lists(Cue{Collections: []string{"granted"}})}, sees, moved.offered("shown", "granted"), EventCollectionsChanged, false, true},
 		"a collection it is no longer offered":              {[]cue{lists(Cue{Collections: []string{"shown"}})}, sees, moved.offered(), EventCollectionsChanged, false, true},
+		"a collection edit that takes its last channel":     {[]cue{lists(Cue{Collections: []string{"shown"}})}, sees, markOf("r2"), EventGuideChanged, false, true},
+		"an unoffered collection, its last channel gone":    {[]cue{lists(Cue{Collections: []string{"other"}})}, sees, markOf("r2"), "", true, true},
 		"an edit to a collection it is not offered":         {[]cue{lists(Cue{Collections: []string{"other"}})}, sees, sees, "", false, true},
 		"an unoffered collection, its revision moved":       {[]cue{lists(Cue{Collections: []string{"other"}})}, sees, moved, "", true, true},
 		"its own favorite":                                  {[]cue{{EventCollectionsChanged, Cue{}, true}}, sees, moved, EventCollectionsChanged, false, true},

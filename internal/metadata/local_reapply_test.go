@@ -40,6 +40,30 @@ func TestEnrichLocalPeopleKeepsStoredCreditDetails(t *testing.T) {
 	}
 }
 
+func TestEnrichLocalPeopleMatchesByDistinctPerson(t *testing.T) {
+	credit := func(name, tmdbID, photo string) models.ItemPerson {
+		return models.ItemPerson{Person: models.Person{Name: name, TmdbID: tmdbID, PhotoPath: photo}, Kind: models.PersonKindActor}
+	}
+	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{
+		credit("Jane Doe", "42", "jane"),
+		credit("Chris Evans", "16828", "first"),
+		credit("Chris Evans", "123456", "second"),
+	}}
+	s := &MetadataService{itemRepo: repo}
+
+	people := []models.ItemPerson{credit("J. Doe", "42", ""), credit("Chris Evans", "", "")}
+	if err := s.enrichLocalPeople(context.Background(), "movie-1", people); err != nil {
+		t.Fatalf("enrichLocalPeople: %v", err)
+	}
+
+	if people[0].PhotoPath != "jane" {
+		t.Errorf("credit matched by ID = %+v, want the stored photo", people[0])
+	}
+	if people[1].TmdbID != "" || people[1].PhotoPath != "" {
+		t.Errorf("name-only credit of two stored namesakes = %+v, want it unchanged", people[1])
+	}
+}
+
 func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {
 	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), err: errors.New("database unavailable")}
 	s := &MetadataService{itemRepo: repo}
@@ -49,44 +73,30 @@ func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {
 	}
 }
 
-func TestEnrichLocalPeopleMatchesIdentifiedActorsByID(t *testing.T) {
-	credit := models.ItemPerson{
-		Person: models.Person{Name: "Alex", TmdbID: "42"}, Kind: models.PersonKindActor,
-		LocalPhotoSource: "file:///media/.actors/alex.jpg",
-	}
+// People without an ID share one row per name. Once an NFO names an actor's own
+// ID, that row's photo may be another actor's, and it would block the actor's own.
+func TestEnrichLocalPeopleLeavesSharedPhotoOfNamesake(t *testing.T) {
 	stored := models.ItemPerson{
-		Person: models.Person{ID: 7, Name: "Alex", PhotoPath: "people/7.webp", PhotoSourcePath: "file:///media/.actors/other.jpg", PhotoThumbhash: "other"},
-		Kind:   models.PersonKindActor,
+		Person: models.Person{Name: "Alex", PhotoPath: "people/7.webp", PhotoSourcePath: "file:///media/other/.actors/alex.jpg", PhotoThumbhash: "other"},
+		Kind:   models.PersonKindActor, Character: "Hero",
 	}
-	repo := &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{stored}}
-	s := &MetadataService{itemRepo: repo}
-	people := []models.ItemPerson{credit}
-	if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
-		t.Fatal(err)
-	}
-	if people[0] != credit {
-		t.Fatalf("newly identified actor inherited a namesake's details: %+v", people[0])
-	}
-
-	// A secondary match cannot override conflicting TMDB IDs.
-	repo.people[0].Name = "Alex Smith"
-	repo.people[0].TmdbID = "41"
-	repo.people[0].TvdbID = "77"
-	credit.TvdbID = "77"
-	people[0] = credit
-	if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
-		t.Fatal(err)
-	}
-	if people[0] != credit {
-		t.Fatalf("conflicting IDs shared details: %+v", people[0])
+	enrich := func(stored models.ItemPerson) models.ItemPerson {
+		t.Helper()
+		s := &MetadataService{itemRepo: &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{stored}}}
+		people := []models.ItemPerson{{Person: models.Person{Name: "Alex", TmdbID: "42"}, Kind: models.PersonKindActor}}
+		if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
+			t.Fatal(err)
+		}
+		return people[0]
 	}
 
-	// A matching ID still carries the photo across a spelling change.
-	repo.people[0].TmdbID = credit.TmdbID
-	if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
-		t.Fatal(err)
+	if got := enrich(stored); got.PhotoPath != "" || got.PhotoSourcePath != "" || got.PhotoThumbhash != "" || got.Character != "Hero" {
+		t.Errorf("newly identified actor = %+v, want the title's role and no shared photo", got)
 	}
-	if people[0].PhotoPath != stored.PhotoPath {
-		t.Fatalf("lost the matching actor's photo: %+v", people[0])
+	// A stored credit with an ID of its own is one person, so the title's only
+	// Alex is still them.
+	stored.ImdbID = "nm0000042"
+	if got := enrich(stored); got.PhotoPath != stored.PhotoPath || got.ImdbID != stored.ImdbID {
+		t.Errorf("actor identified by another provider = %+v, want the stored photo and ID", got)
 	}
 }

@@ -23,6 +23,7 @@ import {
   RECENT_ROOMS_KEY,
 } from "@/pages/watchtogether/hooks/useRecentRooms";
 import TVWatch from "./TVWatch";
+import type { PlayerStartFailure } from "@/player/types";
 import { itemKeys } from "@/hooks/queries/keys";
 
 // The harness is in TVWatch.test-support.tsx; the mocks are declared here
@@ -257,6 +258,56 @@ describe("a tuned channel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Program a on 2 Two");
   });
 
+  it("keeps its position to the end of the version the server plays", async () => {
+    server.versions = [
+      { file_id: 4217, resolution: "2160p", duration: 3600 },
+      { file_id: 4300, resolution: "1080p", duration: 4200 },
+    ];
+    server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 30 * MINUTE, 1800)]);
+    renderPage("/live/watch/ch-2");
+    const player = await playerFor("a");
+    const position = () => Math.floor(player.props.live!.livePosition() / 100) * 100;
+    expect(position()).toBe(1800);
+
+    // The device can't play the scheduled file, and the server took the longer one.
+    await act(async () =>
+      player.props.onPlaybackStateChange?.({
+        currentTime: 2400,
+        duration: 4200,
+        playing: true,
+        fileId: 4300,
+      }),
+    );
+    expect(position()).toBe(2400);
+
+    // A new start asks for the scheduled file again.
+    await act(async () => player.props.live!.onStartFailed!({ transient: true }));
+    await advance(6_000);
+    expect(position()).toBe(1800);
+  });
+
+  it("moves on with a shorter version that started before its beginning was due", async () => {
+    server.versions = [
+      { file_id: 4217, resolution: "2160p", duration: 3600 },
+      { file_id: 4300, resolution: "1080p", duration: 3000 },
+    ];
+    server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 58 * MINUTE, 100)]);
+    renderPage("/live/watch/ch-2");
+    const player = await playerFor("a");
+    await act(async () =>
+      player.props.onPlaybackStateChange?.({
+        currentTime: 0,
+        duration: 3000,
+        playing: true,
+        fileId: 4300,
+      }),
+    );
+    expect(player.props.live!.livePosition()).toBeLessThan(5);
+
+    await advance(60_000);
+    expect(player.props.live!.livePosition()).toBeGreaterThanOrEqual(60);
+  });
+
   it("starts one new player for the next program, and ignores the old file's late end", async () => {
     const slotEnd = Date.now() + 10_000;
     server.tunes.set("ch-2", [
@@ -332,6 +383,9 @@ describe("a tuned channel", () => {
     await act(async () => first.props.onEnded?.());
 
     expect(await screen.findByText("Nothing playing right now")).toBeInTheDocument();
+    // The next program's time takes the place of "soon".
+    expect(screen.getByText("Up next")).toHaveTextContent("Later on ch-2");
+    expect(screen.queryByText("The next program starts soon.")).toBeNull();
     expect(screen.getByText("2 Two")).toBeInTheDocument();
     expect(first.mounted).toBe(false);
     expect(screen.getByRole("button", { name: "Next channel" })).toBeInTheDocument();
@@ -401,8 +455,46 @@ describe("a tuned channel", () => {
   });
 });
 
+describe("a channel with nothing on", () => {
+  const nothingOn = (reason: string) => () => ({
+    status: "unavailable",
+    mode: "scheduled",
+    server_time: iso(Date.now()),
+    lineup_revision: "rev",
+    reason,
+    retry_after_seconds: 300,
+  });
+
+  it("names the program it starts with, and its day when that is not today", async () => {
+    server.upcoming.set("ch-2", () => [
+      {
+        title: "Late Feature",
+        year: 2019,
+        startMs: Date.now() + 24 * 60 * MINUTE,
+        endMs: Date.now() + 25 * 60 * MINUTE,
+      },
+    ]);
+    server.tunes.set("ch-2", [nothingOn("no_program")]);
+    renderPage("/live/watch/ch-2");
+
+    expect(await screen.findByText("Up next")).toHaveTextContent(
+      /^Up next\s?Tomorrow \d+:\d\d\s[AP]M\s?Late Feature \(2019\)$/,
+    );
+    expect(screen.getByText(/This channel has nothing scheduled/)).toBeInTheDocument();
+  });
+
+  it("says so without a next program when none is listed", async () => {
+    server.upcoming.set("ch-2", () => []);
+    server.tunes.set("ch-2", [nothingOn("no_program")]);
+    renderPage("/live/watch/ch-2");
+
+    expect(await screen.findByText(/This channel has nothing scheduled/)).toBeInTheDocument();
+    expect(screen.queryByText("Up next")).toBeNull();
+  });
+});
+
 describe("a play that does not start", () => {
-  async function failStart(failure: { transient: boolean }) {
+  async function failStart(failure: PlayerStartFailure) {
     server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 2 * MINUTE)]);
     renderPage("/live/watch/ch-2");
     const player = await playerFor("a");
@@ -434,6 +526,56 @@ describe("a play that does not start", () => {
     await advance(40_000);
     await playerFor("b");
     expect(allPlayers()).toHaveLength(2);
+  });
+
+  it("says when the next program starts, and what it is", async () => {
+    server.upcoming.set("ch-2", () => [
+      { title: "Tin Whistle", startMs: Date.now() + 2 * MINUTE, endMs: Date.now() + 9 * MINUTE },
+    ]);
+    await failStart({ transient: false });
+
+    expect(screen.getByText("Up next")).toHaveTextContent(
+      /^Up next.*\d:\d\d\s[AP]M\s?Tin Whistle$/,
+    );
+  });
+
+  it("names no next program while it tries the same one again", async () => {
+    await failStart({ transient: true });
+
+    expectChannelCard("Trying again shortly.");
+    expect(screen.queryByText("Up next")).toBeNull();
+  });
+
+  it("starts the scheduled file when the version chosen in its place is gone", async () => {
+    server.versions = [
+      { file_id: 4300, resolution: "2160p", duration: 7200 },
+      { file_id: 4217, resolution: "1080p", duration: 7200 },
+    ];
+    // A 404 for the file: the server made no plan, so it names no reason.
+    const failed = await failStart({ transient: false, message: "Gone." });
+
+    await waitFor(() => expect(allPlayers()).toHaveLength(2));
+    expect([failed.props.fileId, (await playerFor("a")).props.fileId]).toEqual([4300, 4217]);
+  });
+
+  it.each([
+    ["only 4K versions", ["2160p", "2160p"], /only available in 4K/],
+    ["a smaller version too", ["2160p", "1080p"], /^The server’s reason\.$/],
+  ])("says why the server refused a program with %s", async (_name, resolutions, reason) => {
+    server.versions = resolutions.map((resolution, index) => ({
+      file_id: 4217 + index,
+      resolution,
+      duration: 3600,
+    }));
+
+    await failStart({
+      transient: false,
+      reason: "no_alternate_version",
+      message: "The server’s reason.",
+    });
+
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expectChannelCard("The channel continues with the next program.");
   });
 
   it("tries the same program again after a server error, each time after a longer wait", async () => {

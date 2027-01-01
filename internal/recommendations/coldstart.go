@@ -174,13 +174,14 @@ func mergePersonalizedAndColdStart(personalRows, coldStartRows []ForYouRow, leve
 // library nearly every title is new, and boosting would rank by scan order.
 const recencyBoostMaxShare = 0.25
 
-// applyRecencyBoost multiplies the positive score of each recently added
-// candidate by a factor that decays linearly from RecencyBoostMultiplier to
-// 1.0 over RecencyBoostDays, so a new title near the selection margin makes
-// the row. It is applied to a candidate pool before MMR selects from it, and
-// returns a new slice in the order of items. Items without an added date or
-// older than the window keep their scores, and a pool with more than
-// recencyBoostMaxShare of its items inside the window keeps every score.
+// applyRecencyBoost raises the score of each recently added candidate by up to
+// RecencyBoostWeight standard deviations of the pool's scores, less the older
+// it is, down to nothing after RecencyBoostDays, so a new title near the
+// selection margin makes the row. It is applied to a candidate pool before MMR
+// selects from it, and returns a new slice in the order of items. Items without
+// an added date or older than the window keep their scores, and a pool with
+// more than recencyBoostMaxShare of its items inside the window keeps every
+// score.
 //
 // The added date is the title's own, so a new season or episode of a series
 // does not count as new, and the boost cannot help a title the candidate
@@ -209,10 +210,9 @@ func applyRecencyBoost(items []ScoredItem, addedDates map[string]time.Time, now 
 	if float64(recent) > recencyBoostMaxShare*float64(len(items)) {
 		return boosted
 	}
+	sd := scoreSD(items)
 	for i := range boosted {
-		if fractions[i] > 0 && boosted[i].Score > 0 {
-			boosted[i].Score *= 1.0 + (RecencyBoostMultiplier-1.0)*fractions[i]
-		}
+		boosted[i].Score += RecencyBoostWeight * sd * fractions[i]
 	}
 	return boosted
 }

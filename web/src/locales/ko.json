@@ -2883,6 +2883,18 @@
       "value": "밝기는 이 기기에만 저장돼요. 다른 기기에서는 프로필 설정을 사용해요."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "선호하는 자막 언어를 선택하세요. 선택하지 않으면 강제 자막만 표시될 수 있어요."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "자막 언어 선택"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3427,6 +3439,24 @@
     {
       "type": 0,
       "value": "자막 밝기"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "작품에 선호 언어로 된 자막이 없을 때 사용돼요."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "대체 자막 언어"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "없음"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -25053,7 +25083,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 따라잡기를 열면 Silo는 해당 작품과 요약할 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에서 설정한 텍스트 제공자(현재 "
+      "value": "이 라이브러리에서 AI 요약과 답변을 허용해요. 시청자가 시청하거나 Understory를 사용하면 Silo는 자막 텍스트, 에피소드 설명, 시청자의 질문을 "
     },
     {
       "type": 1,
@@ -25061,39 +25091,19 @@
     },
     {
       "type": 0,
-      "value": ")에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 시청자가 질문 탭에서 질문하면 Silo는 질문과 함께 해당 작품과 이전 에피소드에서 시청자가 보고 있는 지점까지의 자막 텍스트를 같은 제공자에 보내요. Silo는 질문이나 답변을 저장하지 않아요. 방금 한 말은 이 설정 없이도 작동해요."
+      "value": "에 보내요."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 따라잡기를 열면 Silo는 해당 작품과 요약할 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에서 설정한 텍스트 제공자에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 시청자가 질문 탭에서 질문하면 Silo는 질문과 함께 해당 작품과 이전 에피소드에서 시청자가 보고 있는 지점까지의 자막 텍스트를 같은 제공자에 보내요. Silo는 질문이나 답변을 저장하지 않아요. 방금 한 말은 이 설정 없이도 작동해요."
+      "value": "이 라이브러리에서 AI 요약과 답변을 허용해요. 시청자가 시청하거나 Understory를 사용하면 Silo는 자막 텍스트, 에피소드 설명, 시청자의 질문을 AI 서비스에서 설정한 텍스트 제공자에 보내요."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "대사 처리"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 지난 줄거리를 열면 Silo에서 해당 작품과 요약 대상인 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에 설정된 텍스트 제공자(현재 "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ")에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 방금 나온 대사 기능은 이 설정 없이도 작동해요."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "사용자가 에피소드를 시작하거나, 에피소드나 영화를 일시정지하거나, 지난 줄거리를 열면 Silo에서 해당 작품과 요약 대상인 이전 에피소드의 자막 텍스트, 그리고 그 에피소드의 설명을 AI 서비스에 설정된 텍스트 제공자에 보내요. 요약을 작성하고 시청자의 앱 언어로 번역해서 이 서버에 저장해요. 방금 나온 대사 기능은 이 설정 없이도 작동해요."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -28030,6 +28040,24 @@
     {
       "type": 0,
       "value": "모두 보기"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "초기 설정 완료"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "초기 설정을 마칠 때까지 Silo에서 인트로와 크레딧 건너뛰기 시간을 온라인으로 조회하지 않아요."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "초기 설정이 끝나지 않았어요"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -43645,7 +43673,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "관리 섹션을 검색하고 열어요."
+      "value": "이름이나 질문을 입력해 설정이나 페이지를 여세요."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43672,25 +43700,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "일치하는 관리 섹션이 없어요"
+      "value": "일치하는 설정이나 페이지가 없어요"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "내 설정"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "관리 섹션"
+      "value": "설정 및 관리 페이지"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "관리 섹션 검색"
+      "value": "설정 및 관리 페이지 검색"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "관리 섹션 검색…"
+      "value": "설정을 검색하거나 질문을 입력하세요…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43721,7 +43755,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "관리 섹션 검색"
+      "value": "설정 및 관리 페이지 검색"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -44797,13 +44831,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion 질문"
+      "value": "Understory 질문"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion 요약"
+      "value": "Understory 요약"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -48512,6 +48546,251 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "재생 수 상위 프로필의 시청 시간"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "시청 시간이 가장 많은 요일 및 시간대"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "이 시간대에 시작한 세션에서 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 시청했어요."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "에피소드 재생 수"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "영화 재생 수"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "회 재생"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "이 서버의 모든 프로필에서 한 해 동안 시청한 활동을 돌아보세요."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " 서버 Wrapped가 준비됐어요"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "서버 Wrapped 보기"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "영화 및 에피소드 재생 수"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "반복 재생을 포함하며, 이어서 재생한 경우는 1회로 집계해요."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "영화 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "회 재생"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "최대 동시 스트림"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서버 샘플이 있는 날: "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일(UTC). 짧은 순간의 최대치는 샘플링에서 누락될 수 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "동시 스트림 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "인사이트에서 모든 프로필 보기"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "활성 프로필 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "서버 합계에는 개인 기록에서 사라진 항목을 포함해 기록된 모든 세션이 집계돼요."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "월별 시청 시간"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "모든 프로필의 시청 시간"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "서버 Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 카탈로그 인기 영화"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 카탈로그 인기 시리즈"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -63621,6 +63900,44 @@
       "value": "텍스트 모델에서 사용 중이에요. 채팅만 지원하며 음성이나 임베딩은 지원하지 않아요."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "줄거리 요약과 답변에 사용해요. 기본값은 텍스트 모델이에요."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "텍스트 모델 ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "모델 테스트"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "모델 테스트 중…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory 모델"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -63709,6 +64026,12 @@
       "value": "요청 시 기존 자막 트랙을 다른 언어로 변환해요."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63737,6 +64060,12 @@
     {
       "type": 0,
       "value": "끔"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "줄거리 요약, 마지막으로 나온 대사, 질문에 대한 답변을 보여 줘요. Understory도 켜져 있는 라이브러리에서만 AI를 사용해요."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -72027,6 +72356,16 @@
       "value": ")를 사용해요."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드를 찾았지만 Silo에서 사용할 수 없어요."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -77664,6 +78003,18 @@
     {
       "type": 0,
       "value": "다른 사용자가 이 설정을 변경했어요. 설정을 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "기존 설정 가져오기"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "이 플러그인용으로 활성화된 Silo 서버(API 키 포함)와 사용 중인 호환 라우팅 규칙을 복사해요. 원본은 변경되지 않아요."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -84842,13 +85193,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "관리자 섹션 검색"
+      "value": "설정 및 관리 페이지 검색"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "관리자 섹션 검색 ("
+      "value": "설정 및 관리 페이지 검색 ("
     },
     {
       "type": 1,
@@ -86631,6 +86982,12 @@
       "value": "제거된 미디어 이미지 정리"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "스캔 실행 기록 정리"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86658,7 +87015,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "만료된 활동 및 정책 로그, 작업 기록, Autoscan 이벤트, 로그인 세션, 기기 로그인 요청, OAuth 로그인 흐름, 검색 인덱스 이벤트, 알림을 정리하고 다가오는 로그 파티션을 준비해요."
+      "value": "만료된 활동 및 정책 로그, 작업 기록, Autoscan 이벤트, 스캔 실행 기록, 로그인 세션, 기기 로그인 요청, OAuth 로그인 흐름, 검색 인덱스 이벤트, 알림을 정리하고 다가오는 로그 파티션을 준비해요."
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -86802,7 +87159,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "승인됐거나 진행 중인 미디어 요청을 Radarr, Sonarr, Silo 카탈로그와 대조해요."
+      "value": "승인됐거나 진행 중인 미디어 요청을 요청 플러그인 및 Silo 카탈로그와 대조해요."
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86874,7 +87231,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr, Sonarr 또는 다른 요청 플러그인이 다운로드 중인 미디어 요청의 다운로드 진행률을 새로 고쳐요."
+      "value": "요청 플러그인이 다운로드 중인 미디어 요청의 다운로드 진행률을 새로고침해요."
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -89908,7 +90265,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "변경 후에도 지금 방송 중인 프로그램은 끝까지 재생돼요."
+      "value": "저장할 때 교체하지 않으면 지금 방송 중인 프로그램은 끝까지 재생돼요."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90375,6 +90732,78 @@
       "value": "새 채널"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "끝까지 재생"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "지금 이 채널을 시청 중인 사용자가 없어요."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” 프로그램은 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지 방송돼요. 새 일정이 시작되기 전에 끝까지 재생하거나 지금 교체하세요."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "지금 교체"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "지금 방송 중인 프로그램을 교체할까요?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "지금 교체하면 현재 시청자 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "명 모두의 재생이 중지돼요. 시청자는 채널을 다시 열 수 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90501,6 +90930,12 @@
       "value": "소스를 선택하고 규칙으로 필터링한 다음 재생 순서를 선택하세요. 미리보기는 실시간으로 업데이트돼요."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "이 채널이 재생하던 라이브러리가 삭제됐어요. 이제 재생할 라이브러리를 선택하세요."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90511,6 +90946,12 @@
     {
       "type": 0,
       "value": "규칙"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "이 채널이 재생하던 라이브러리 중 하나가 삭제됐어요. 나머지 라이브러리에서 계속 재생돼요."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91139,6 +91580,12 @@
       "value": "올바른 최소 편성표 시간을 입력하세요."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "아직 저장할 수 없어요. 라이브러리를 선택하세요."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -91455,6 +91902,48 @@
     {
       "type": 0,
       "value": "시청자마다 다르거나 개별 에피소드가 포함됨"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "모든 버전"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "4K로만 있는 항목을 포함해 조건에 맞는 모든 영화와 에피소드를 편성해요."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K 있음"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "4K 버전이 있는 영화와 에피소드만 편성해요. 더 낮은 해상도 버전이 있으면 시청자는 그 버전으로도 볼 수 있어요."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "4K 전용 제외"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "4K로만 있는 영화와 에피소드는 제외해요. 4K 버전이 있으면 시청자는 계속 4K로 시청할 수 있어요."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "사용 가능한 버전"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -95186,6 +95675,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "시작 시 버퍼"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "시작 소요 시간"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -101180,6 +101681,12 @@
     {
       "type": 0,
       "value": "먼저 중지됨"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "지금 방송 중인 프로그램을 교체하지 못했어요. 끝까지 재생돼요."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -147415,6 +147922,30 @@
       "value": "트랜스코딩"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "디스크 버퍼"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " 앞까지"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -150243,6 +150774,38 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "사용할 수 없는 라이브러리 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "삭제됐거나 숨겨짐"
     }
   ],
   "web.profiles.noLibraries": [
@@ -155073,6 +155636,18 @@
       "value": "요청 가능한 작품을 둘러보고 미디어 요청을 생성, 추적, 취소해요."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "프로필의 개인 TV 채널, 편성 규칙, 사용 가능한 채널 옵션을 확인해요."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "프로필의 개인 TV 채널을 미리 보고 생성, 편집, 삭제해요. tv:channels:read 권한이 필요해요."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -158164,7 +158739,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "카테고리, 기능 또는 설정 이름으로 검색해 보세요."
+      "value": "설정 이름을 입력하거나 바꾸려는 내용을 설명해 보세요."
     }
   ],
   "web.settings.interface.addLink": [
@@ -158729,6 +159304,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "대체 자막: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -161635,6 +162220,24 @@
     {
       "type": 0,
       "value": "이 브라우저에만 저장돼요. 다른 브라우저와 앱은 각자의 설정을 유지해요."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "디스크에 동영상 버퍼를 보관해 버퍼 안에서 더 빠르게 탐색하고, 연결이 느려지거나 끊겨도 재생을 계속해요. 재생이 끝나면 지워지며, 일부 파일은 버퍼를 적게 사용하거나 사용하지 않아요. 다음에 시작하는 동영상부터 적용돼요."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "디스크 버퍼"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "끔"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -166492,6 +167095,240 @@
       "value": "관리자 계정 만들기"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "설명이 시청자의 언어로 되어 있지 않으면 작품 페이지에 번역 버튼을 추가해요."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "기다리지 않고 완료"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAI나 Gemini를 연결하거나 Ollama처럼 직접 운영하는 제공자를 연결한 다음, Silo에서 어떤 용도로 사용할지 선택하세요. 이 단계는 선택 사항이에요. 나중에 관리에서 설정하거나 변경할 수 있어요."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "모델을 선택하세요."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "사용할 모델"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "연결된 제공자가 없어요. 제공자 없이도 초기 설정을 완료할 수 있어요."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI 제공자"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "각 사용자가 시청한 내용을 바탕으로 밤사이 준비한 작품을 추천해요. 제공자에게는 각 작품의 제목, 장르, 출연진, 설명이 전달되고, 누가 무엇을 시청했는지는 전달되지 않아요."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 제거"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "초기 설정이 완료되면 Silo가 몇 초 동안 다시 시작돼요. 진행 중인 스캔은 다시 이어서 진행돼요."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "설정을 적용하기 위해 Silo가 다시 시작하고 있어요. 다시 실행되면 초기 설정이 완료돼요."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "설정 적용 중"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI 기능"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "서버 시간대 기준 04:00에 실행되고, 사본을 7개까지 보관하며, 업그레이드 전에도 백업해요."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo는 데이터베이스와 업로드한 아트워크, 아바타, 자막을 백업하며 미디어 파일은 백업하지 않아요. 일정은 나중에 관리에서 변경할 수 있어요."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "서버의 백업 설정을 불러올 수 없어요."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " 버킷을 사용해요."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "서버를 꾸준히 백업하세요"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "초대, 이메일, 알림의 링크에 사용돼요. 집에서만 사용한다면 비워 두세요. 이 설정으로 Silo가 인터넷에 공개되지는 않아요. 공개는 도메인이나 리버스 프록시에서 처리해요."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "https://silo.example.com 같은 전체 주소를 입력하세요."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "외부에서 사용할 웹 주소"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " 사용"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "초기 설정 완료"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Infuse, Swiftfin 등 Jellyfin용 앱으로 Silo에 로그인하고 재생할 수 있어요. 기본적으로 켜져 있어요. Silo 자체 앱에는 필요하지 않아요."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "나중에 관리에서 언제든지 변경할 수 있어요."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "서버 설정을 불러올 수 없어요."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "http://192.168.1.20:8080 같은 전체 주소를 경로 없이 입력하세요."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo에서 인트로, 지난 줄거리, 크레딧이 시작하고 끝나는 시점을 조회해요. TheIntroDB 같은 온라인 서비스에는 파일 이름이 아닌 영화 및 시리즈 ID를 보내요."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "인트로와 크레딧 건너뛰기"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "허용 안 함"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Silo Push Relay 서비스를 사용해요."
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "휴대폰 및 태블릿 알림을 허용할지 선택하세요."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "푸시 알림 사용"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "최신 설정 불러오기"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "선택한 내용을 저장할 수 없어요."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "몇 가지 선택"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -166918,10 +167755,40 @@
       "value": "내 라이브러리"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "작품 정보와 아트워크"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo에서 어떤 제공자에게 어떤 순서로 정보를 요청할지, 미디어 옆에 저장된 파일을 읽을지 설정해요."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "새 라이브러리"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "변경 사항을 감시할 수 없음"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "미리보기 및 건너뛰기 감지"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "챕터 썸네일, 탐색 미리보기, 건너뛸 구간 찾기. 백그라운드에서 프로세서로 실행돼요."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -166982,6 +167849,234 @@
       "value": "미디어 추가"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "변경 사항 감시 중"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "이 라이브러리를 추가할 수 없어요."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "폴더 추가"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "추가 중…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "다시 확인"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "파일이 이 폴더에 바로 들어 있으면 이 폴더를 그대로 사용하세요. 여기에 폴더가 있어야 한다면 .env 파일의 MEDIA_ROOT 경로를 확인하세요."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "에 폴더가 없어요"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo에서 이 폴더를 읽을 수 없어요. Silo를 실행하는 계정(PUID 및 PGID)에 액세스 권한이 있는지 확인하세요."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "라이브러리 하나에 어느 드라이브의 폴더든 원하는 만큼 추가할 수 있어요."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "제목 및 설명 언어"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "라이브러리를 추가하면 바로 스캔이 시작돼요. 나중에 이 설정을 변경하면 모든 정보를 다시 가져와야 해요."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "나중에 미디어 추가"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "라이브러리를 불러올 수 없어요."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "미디어 종류마다 라이브러리를 만드세요. Silo는 파일을 읽기만 하고 변경, 이동, 삭제하지 않아요."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "이 서버의 폴더를 읽을 수 없어요."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "포스터와 설명을 찾는 플러그인이 아직 설치되지 않아서, 지금 추가하는 라이브러리에는 처음에 포스터나 설명이 없을 수 있어요. Silo는 처음 시작할 때 이 플러그인을 다운로드하며, 이때 인터넷 연결이 필요해요."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Silo를 Docker에서 실행한다면 .env 파일의 MEDIA_ROOT를 서버에서 미디어가 있는 폴더로 설정한 다음 컨테이너를 다시 만드세요. 미디어가 다른 위치에 마운트돼 있다면 해당 폴더를 선택하세요."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "미디어 폴더를 찾을 수 없어요"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "기타 언어"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "제목이 없을 때 사용할 대체 언어와 첫 스캔 때 함께 저장할 추가 언어를 설정해요."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더와 겹쳐요. 둘 중 하나를 선택하세요."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo 다시 시작"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "포스터와 아트워크는 이 서버에 저장돼요. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "대신 S3 사용"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "아트워크가 올바른 위치에 저장되도록 다시 시작한 후에 라이브러리를 추가할 수 있어요."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "새 저장소를 사용하려면 Silo를 다시 시작하세요"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "포스터와 아트워크는 S3 저장소에 저장돼요."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "아트워크가 저장될 위치를 확인할 수 없어서 아직 라이브러리를 추가할 수 없어요."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "미디어 추가"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "라이브러리 유형을 선택하세요."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": ".env 파일의 PUID와 PGID를 미디어를 읽을 수 있는 계정으로 설정한 다음 컨테이너를 다시 만드세요."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 경로를 읽을 수 없어요"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 사용"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "대부분의 파일은 그대로 재생돼요. 기기에서 재생할 수 없는 파일은 시청하는 동안 Silo가 변환해요. 그래픽 카드가 있으면 변환이 훨씬 빨라져요."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -167018,6 +168113,12 @@
       "value": "하드웨어 감지 중…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "사용자가 영화와 시리즈를 저장해 오프라인으로 볼 수 있어요. 기기에 필요하면 Silo가 더 작거나 호환성이 높은 사본을 만들어요."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -167044,6 +168145,244 @@
       "value": "자세한 설정은 관리 › 설정 › 재생에 있어요."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "모든 기기에서 4K 파일을 재생할 수 있는 건 아니에요. 시청하는 동안 4K 파일을 변환하는 일은 Silo가 하는 작업 중 가장 무거워요."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "허용"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "허용 안 함"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "허용하지 않으면 화질이 더 낮은 버전이 따로 없는 한 4K 파일은 4K를 지원하는 기기에서만 재생돼요."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Silo의 4K 동영상 변환 허용 여부를 선택하세요."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo가 4K 동영상을 변환하도록 허용할까요?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 있어 무리 없이 변환할 수 있으니 허용하는 것을 권장해요."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 없으면 대부분의 서버가 변환 속도를 따라가지 못해 재생이 멈출 수 있어요."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo에서 아직 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드를 사용할 수 없어요"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "그래픽 카드 확인 중…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo의 동영상 변환 방식은 재생 설정이나 트랜스코딩 노드에 따라 정해져요. 설정을 마친 후 관리자에서 변경할 수 있어요."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "동영상 변환이 이미 설정됐어요"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "오류 숨기기"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "오류 보기"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo에서 그래픽 카드를 인식했지만 테스트 변환에 실패했어요. 문제가 해결될 때까지 Silo는 프로세서로 동영상을 변환해요."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드가 테스트를 통과하지 못했어요"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 테스트를 통과하지 못했어요"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "전체 가이드 읽기"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "이 서버에 그래픽 카드가 있지만 드라이버가 실행되고 있지 않아요. 서버에 "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 드라이버를 설치한 다음 Silo를 다시 시작하세요."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "이 서버에 그래픽 카드가 있지만 Silo를 실행하는 계정에 사용 권한이 없어요."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo는 프로세서로 동영상을 변환해요. 이 방식으로도 작동하지만 4K는 버거울 수 있어요. 이 서버에 그래픽 카드가 있다면 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Silo에 접근 권한을 부여하세요"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "그래픽 카드를 찾지 못했어요"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "이 서버에 그래픽 카드가 있지만 Silo 컨테이너에서 접근할 수 없어요."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo가 테스트 변환을 마쳤으며, 동영상을 변환할 때 그래픽 카드를 사용해요."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " 그래픽 카드가 준비됐어요"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "그래픽 카드가 준비됐어요"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.yml에서 다음 줄 앞에 있는 # 기호를 지우세요. 이 줄이 없다면 Silo 서비스 아래에 추가하세요:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "같은 폴더에서 다음 명령을 실행하세요:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "서버에 "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "을 설치하세요."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo가 다시 시작되고 이 페이지가 자동으로 업데이트돼요."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo에서 그래픽 카드를 확인하지 못했어요"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -167066,6 +168405,12 @@
     {
       "type": 0,
       "value": "검증된 하드웨어 톤 매퍼를 아직 찾지 못했어요. 여기서 켜 두어도 문제는 없어요."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "재생 설정"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -167160,6 +168505,48 @@
       "value": "동영상 트랜스코딩"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "계정"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "백업"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "선택"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "초기 설정 진행 상황"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "미디어"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "재생"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -167218,6 +168605,346 @@
     {
       "type": 0,
       "value": "자막"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "라이브러리 추가"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "외부에서"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "집에서"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "주소를 복사했어요"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "주소 복사"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Silo 앱을 설치하고 이 주소를 입력한 다음 방금 만든 계정으로 로그인하세요."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Silo 앱을 설치하고 이 주소 중 하나를 입력한 다음 방금 만든 계정으로 로그인하세요."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "지금 서버 자체에서 접속 중이어서 이 브라우저의 주소는 다른 기기에서 작동하지 않아요. 앱에서는 네트워크상의 서버 IP 주소와 포트 "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "번을 사용하세요."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "휴대폰, 태블릿 또는 TV에서 시청"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "홈으로 이동"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo에서 포스터를 가져오는 동안 작품이 추가되고 있어요. 지금 바로 시청을 시작할 수 있어요."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "미디어를 추가했어요. 이제 감상을 시작해 보세요."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "이제 볼 콘텐츠만 있으면 돼요. 미디어가 준비되면 라이브러리를 추가하세요."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo에서 아직 작품을 찾지 못했어요. 아래에서 라이브러리를 확인하세요."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo에서 미디어를 스캔하고 있어요. 작품이 표시되는 대로 바로 시청할 수 있어요."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "내 라이브러리"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "작품을 찾고 있어요…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan 설정"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "새 파일이 추가되면 Sonarr, Radarr 등 다른 앱에서 Silo에 알리도록 설정"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "백업 키 확인"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "다운로드 허용"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "영화와 시리즈를 저장해 오프라인으로 시청"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "그래픽 카드 사용"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo에서 그래픽 카드를 찾지 못해 프로세서로 동영상을 변환하고 있어요"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "설정을 마칠 때까지 Silo는 프로세서로 동영상을 변환해요"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "시청 기록 가져오기"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plex, Jellyfin 또는 Emby에서"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "사용자 초대"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "모두에게 각자의 계정 제공"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "알림 설정"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "이메일, Discord, 웹훅 및 브라우저 알림"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "외부에서 시청"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "네트워크 외부에서 사용할 주소 설정"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "누락된 자막 찾기"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL 또는 SubSource 연결"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "준비가 되면"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "스캔 완료"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "아직 스캔 안 됨"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "지금 스캔"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "스캔 중, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "스캔 대기 중"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "스캔 중…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "시청 시작"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo에서 버킷을 테스트하고 이 설정을 저장한 뒤 자동으로 다시 시작하며, 이후 초기 설정이 이어져요. S3를 사용하려면 지금 선택하세요. 나중에 옮기려면 파일을 복사해야 해요."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "공개 액세스는 끈 상태로 두세요. Silo에서 기본적으로 비공개 파일을 여기에 저장하고 만료되는 링크를 제공해요."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "휴대폰, TV, 브라우저에서 이 주소로 포스터를 직접 다운로드해요. 이 서버에서만 접근할 수 있는 주소는 사용하지 마세요."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "선택 사항이에요. Silo에서 이 폴더 안에 아트워크용 폴더와 비공개 파일용 폴더를 만들어요. 비워 두면 버킷 최상위에 만들어요."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "액세스 키와 비밀 키를 입력하세요."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "옵션 더 보기"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "비공개 파일용 버킷"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "프로필 사진과 문제 신고에 사용돼요. 누구나 기본 버킷을 읽을 수 있다면 필요해요. 비워 두면 같은 버킷 안의 별도 폴더에 보관해요."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "비공개 파일 버킷 테스트 실패: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "테스트 후 S3 사용"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "S3에 아트워크 저장"
     }
   ],
   "web.setup.server.footnote": [
@@ -167818,6 +169545,168 @@
     {
       "type": 0,
       "value": "저장된 사용자 이름을 유지하려면 비워 두세요."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Silo에서 이 폴더를 감시할 수 있는지 확인하고 있어요…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "파일이 추가되거나 이름이 바뀌거나 삭제되면 Silo에서 몇 초 안에 이 라이브러리를 업데이트해요."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더를 감시할 수 없어요."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "새 파일은 매일 밤 실행되는 스캔에서 계속 찾아요. 더 빨리 반영하려면 설정을 마친 후 Autoscan을 설정해 Sonarr, Radarr 등 다른 앱에서 파일이 추가될 때 Silo에 알리도록 하세요."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "이 서버에서 감시할 수 있는 폴더 수가 한도에 도달해 Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더를 감시할 수 없어요."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더는 변경 사항을 Silo에 알리지 않는 네트워크 드라이브("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ")에 있어서 Silo에서 감시할 수 없어요."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "1분이 지났지만 Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더의 변경 사항을 확인하지 못했어요."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "새 파일은 매일 밤 실행되는 스캔, Autoscan 또는 “지금 스캔”으로만 찾을 수 있어요."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "이 서버에서는 Silo가 이 폴더를 감시할 수 있어요. 변경 사항이 제대로 전달되는지 테스트해 보세요."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "변경 사항 감시"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "감시 테스트"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "다시 테스트"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "해당 폴더 바로 안에서 일어난 변경이면 무엇이든 괜찮아요. Silo에서 1분 동안 기다리며 변경을 감지하는 즉시 여기에 표시해요."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo에서 테스트를 실행하지 못했어요."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더에 새 폴더를 만드세요"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더는 풀 또는 공유 드라이브("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ")에 있어요. 이 마운트 외부에서 변경한 내용은 Silo에 전달되지 않을 수 있으니 테스트해서 확인하세요."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo에서 "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " 폴더의 변경을 감지했어요. 감시가 정상적으로 작동해요. 테스트 폴더를 만들었다면 이제 삭제해도 돼요."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -171163,6 +173052,252 @@
       "value": "다음 재생"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "채널로 만들 장르를 선택하세요. 이미 있는 채널은 선택되지 않은 상태로 시작해요."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "한 번에 최대 "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "개 채널을 생성할 수 있어요."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "이 채널이 다른 곳에서 변경됐어요. 편집한 내용은 그대로 있어요. 새로고침하면 편집한 내용이 사라져요."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "이 채널이 다른 곳에서 변경됐어요. 삭제하기 전에 업데이트된 버전을 확인하세요."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "편성표와 즐겨찾기에서 이 채널이 제거돼요. 영화, 시리즈, 컬렉션은 그대로 유지돼요."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 채널을 삭제할까요?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "채널 편집"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "편성표에 채널이 없어요"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "채널 관리에서 숨겨진 서버 채널과 컬렉션을 확인하세요."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "방송 중인 개인 채널이 없어요"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "채널을 생성하거나 채널 관리에서 편성 일정을 확인하세요."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "개인 채널 허용"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "모든 채널에 액세스할 수 있는 프로필은 시청 가능한 영화와 시리즈로 비공개 채널을 생성할 수 있어요. 어린이 프로필은 생성할 수 없어요. 이 옵션을 끄면 개인 채널을 삭제하지 않고 사용할 수 없게 돼요."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "채널이 방송을 시작하기 전까지 시작 시간은 예상 시간이에요."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "편성 일정을 만들 수 없어요. 이 채널을 편집해 다시 시도해 주세요."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "채널 관리에서 다시 표시할 수 있어요."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "채널 숨기기"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "채널을 불러올 수 없어요."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "채널 만들기"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "채널 관리"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "편성표 변경 사항은 모든 기기에서 이 프로필에 적용돼요."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "내 채널"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "결과 더 보기"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "재생할 수 있는 작품이 없어요. 이 채널을 편집해 재생할 작품을 선택하세요."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "새 채널"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "숨긴 채널이 없어요."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "표시할 서버 채널이 없어요."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "옵션을 불러올 수 없어요. 다시 시도해 주세요."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "편성 일정 만드는 중…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "채널을 업데이트할 수 없어요."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "채널을 저장했어요. 채널 관리에서 편성 일정을 확인하세요."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "이 프로필만 채널을 볼 수 있어요. 자리를 비운 동안에도 채널은 계속 재생돼요."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "서버 채널 검색"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "서버 채널"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "일부 앱에서는 편성표가 비어 보일 수 있어요. 다시 보려면 여기에서 서버 채널을 다시 켜세요."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "이 옵션을 끄면 즐겨찾기와 새로 추가된 채널을 포함해 모든 서버 채널이 숨겨져요. 채널별 선택 사항은 저장돼요."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "서버 채널 표시"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "채널이 여전히 보이지 않으면 숨긴 컬렉션을 확인하세요."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "사용할 수 없는 소스"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -171323,6 +173458,12 @@
     {
       "type": 0,
       "value": "채널이 다음 프로그램으로 이어져요."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "이 프로그램은 4K로만 제공돼서 이 기기에서 재생하려면 트랜스코딩이 필요하지만, 이 서버에서는 4K 트랜스코딩이 꺼져 있어요."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -174677,6 +176818,1063 @@
     {
       "type": 0,
       "value": "호스트"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "화면에서 가장 자주 만난 배우"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "시청한 작품 중 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편에 출연"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "시청 일수"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "요약 이미지를 만들 수 없어요."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "연도와 요약 수치만 포함되며, 프로필 이름, 제목, 시청 날짜는 포함되지 않아요."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일 연속"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "합계에는 표시되는 기록된 영화 및 에피소드 스트리밍만 집계돼요. 가져온 기록과 오프라인 시청은 제외돼요."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "시청한 날 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "년대"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "이 연도에 기록된 시청 내역이 없어요."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "하루에 본 한 시리즈의 최다 에피소드 수"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Wrapped 요약을 불러올 수 없어요."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "일부 이전 시청 시간은 추정값이에요."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "한 해 돌아보기"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Silo에서 처음 기록된 스트림"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "한 해의 첫 작품"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "올해의 시청 습관"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "방영 당일 시청"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "의 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 방영 당일에 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "에피소드 하나씩"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "올해 본 시리즈 "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개는 에피소드를 딱 하나씩만 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "시즌 정주행"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " 시즌 "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": "의 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " 만에 모두 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "가장 많이 본 요일"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "1년 동안 "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "에 총 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 시청하며 가장 많이 봤어요."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "에서 처음 가져온 기록"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "올해를 채운 이야기를 다시 돌아보고, 그 이야기가 들려주는 나의 모습을 만나 보세요."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "나중에"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped가 준비됐어요"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "내 Wrapped 보기"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "한 해의 마지막 작품"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "스트리밍한 영화 및 에피소드 수(중복 제외)"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "올해 완료했거나 30초 이상 스트리밍한 항목을 각각 1회로 집계해요."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " 총 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "이 작품 시청 시간: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "월별 최다 시청 작품"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "영화 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "다음 장면"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "처음 시작한 순간"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "에 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 시청해서 가장 많이 본 날이었어요."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "에 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 시청해서 가장 많이 본 달이었어요."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "이전 장면"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "다시 보기"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "가장 많이 다시 본 영화"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "월별로 보는 한 해"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG 저장"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "이미지 공유"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "요약 이미지를 공유할 수 없어요. PNG 저장 버튼으로 다운로드하세요."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "장면 "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "개 중 "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": "번째"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "최장 연속 시청 기록"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "이 기간에 가장 많이 본 작품: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "딱 한 화만 더"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "하루 만에 "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "의 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "딱 한 화만 본다는 말, 이제 아무도 안 믿어요."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "나의 시청 스타일: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "연도, 요약 수치, 월별 차트, 시청 스타일만 포함해요. 프로필 이름, 작품 제목, 시청 날짜는 포함하지 않아요."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "영화가 먼저"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "올해 영화 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편을 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "시즌이 여러 개인 시리즈 앞에서는 정중하게 영화를 골라요."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "골고루 조금씩"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "서로 다른 영화와 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "편을 봤고, 눈에 띄는 패턴은 없었어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "시청 기록을 봐도 다음에 뭘 재생할지 아무도 맞힐 수 없어요."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "나의 시청 스타일"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "1년 내내 한 시리즈"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "올해 "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " 시리즈를 총 "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " 동안 봤어요."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "아마 자기도 모르게 주제가를 흥얼거리고 있을 거예요."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "신작은 나중에"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "다른 어느 연대보다 "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " 작품을 오래 봤어요."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "신작은 다른 사람들이 먼저 보게 두고, 곧장 고전 명작으로 향해요."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "누구보다 먼저 재생"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 방영 당일에 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "새 에피소드를 스포일러할 틈을 아무에게도 주지 않아요."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "최애 무한 반복"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " 작품을 처음부터 끝까지 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "번 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "라이브러리에 안 본 영화가 가득한데도 또 이 영화를 골랐어요."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "하루도 빠짐없이"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "가장 긴 연속 시청 기록은 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "일이에요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "웬만한 기차보다 더 정확하게 매일 재생 버튼을 눌러요."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "이것저것 맛보기"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "올해 본 시리즈 "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "개 중 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개는 에피소드를 하나씩 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "여러 시리즈에 두루 기회를 준 다음, 다시 찾아볼 작품을 골라요."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "시즌 한 번에 정주행"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "의 한 시즌 전체, 에피소드 "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "개를 "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " 만에 모두 봤어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "시즌이 통째로 준비돼 있으면 몇 달씩 나눠 볼 이유가 없어요."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "시청 시간으로 본 취향"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "시청한 시간"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 인기 영화"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "시청 시간 기준 인기 시리즈"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "주로 "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "에 시청을 시작했어요."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "회 시청"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped 연도"
     }
   ]
 }

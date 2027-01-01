@@ -14,7 +14,7 @@ import MediaItemMenu from "@/components/MediaItemMenu";
 import { homeDismissalForCard } from "@/hooks/queries/homeDismissals";
 import CardOverlays from "@/components/overlays/CardOverlays";
 import { overlayDataFromBrowseItem, type CardOverlayPrefs } from "@/lib/overlays";
-import { buildEpisodeCardLabels } from "@/lib/episodeCardLabels";
+import { buildEpisodeCardLabels, episodeName } from "@/lib/episodeCardLabels";
 import { formatDate as formatPreferredDate } from "@/lib/datetime";
 import { formatBitrate } from "@/lib/mediaFormat";
 import { formatOutOfTen, formatPercent } from "@/components/ratings/ratings";
@@ -163,6 +163,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
   useAppLanguage();
   useDateTimeFormat();
   const t = useT();
+  // An untitled episode shows its code in the title line, not here.
   const episodeLabels = buildEpisodeCardLabels(item);
   const defaultLabel = [
     item.year ? numberText(item.year) : "",
@@ -181,7 +182,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
         <>{restingLabel}</>
       );
     case "title":
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -232,7 +233,7 @@ function SortMeta({ item, sortField }: { item: BrowseItem; sortField?: string })
     case "series":
       return <>{item.sort_metrics?.series_name || restingLabel}</>;
     default:
-      if (episodeLabels) {
+      if (episodeLabels?.episodeTitle) {
         return <>{episodeLabels.episodeCode}</>;
       }
       return <>{restingLabel}</>;
@@ -265,6 +266,7 @@ export default memo(function ItemCard({
   const t = useT();
   const itemHref = buildItemHref({ contentId: item.content_id, libraryId });
   const episodeLabels = buildEpisodeCardLabels(item);
+  const selectTitle = episodeName(t, item.episode_number, item.title);
   const displayTitle = episodeLabels ? episodeLabels.seriesTitle : item.title;
   const headingHref =
     item.type === "episode" && item.series_id
@@ -372,8 +374,8 @@ export default memo(function ItemCard({
             type="button"
             aria-label={
               selected
-                ? t("web.item.card.deselect", { title: item.title })
-                : t("web.item.card.select", { title: item.title })
+                ? t("web.item.card.deselect", { title: selectTitle })
+                : t("web.item.card.select", { title: selectTitle })
             }
             aria-pressed={selected}
             onClick={(event) => {
@@ -429,14 +431,14 @@ export default memo(function ItemCard({
             {authorLine}
           </ViewTransitionLink>
         ) : null}
-        {episodeLabels?.episodeTitle ? (
+        {episodeLabels ? (
           <ViewTransitionLink
             to={itemHref}
             itemType={item.type}
             dir="auto"
             className="bidi-text text-muted-foreground mt-1 block truncate text-[0.75rem] font-medium hover:underline"
           >
-            {episodeLabels.episodeTitle}
+            {episodeLabels.episodeTitle ?? episodeLabels.episodeCode}
           </ViewTransitionLink>
         ) : null}
         <ViewTransitionLink to={itemHref} itemType={item.type} className={MEDIA_CARD_META_CLASS}>

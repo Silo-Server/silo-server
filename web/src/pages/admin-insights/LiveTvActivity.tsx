@@ -31,11 +31,13 @@ import {
 import { getElapsed } from "./activityElapsed";
 import {
   liveDeliveredAudio,
+  liveDeliveredKbps,
   liveDeliveredVideo,
   liveMethodDescription,
   liveReasonParts,
   liveReasonShort,
   liveSourceAudio,
+  liveSourceTags,
   liveSourceVideo,
 } from "./liveActivityText";
 import { liveChannelBadge, liveClientLabel, type LiveEntry } from "./liveTvViewers";
@@ -43,6 +45,9 @@ import { liveChannelBadge, liveClientLabel, type LiveEntry } from "./liveTvViewe
 const MIDDLE_DOT = "·";
 // A protocol name, the same in every language.
 const HLS = "HLS";
+
+const seconds = (t: Translate, ms: number) =>
+  t("web.tv.live.info.seconds", { seconds: formatDecimal(ms / 1000, 1) });
 
 /** The account, linked, with the household profile beside it, and the player below. */
 function LiveViewerCell({ entry }: { entry: LiveEntry }) {
@@ -129,7 +134,7 @@ function LiveTvCard({
       active instanceof HTMLElement && cardRef.current?.contains(active) ? active : null;
     onOpenDetails(opener ?? detailsRef.current);
   };
-  const live = formatMbpsFromKbps(playback?.health.output_bitrate_kbps, "");
+  const live = formatMbpsFromKbps(liveDeliveredKbps(playback), "");
   // An untouched stream leaves at the rate it arrives: a second figure, taken
   // at another moment, would read as a change.
   const source =
@@ -322,7 +327,7 @@ function LiveTvDetailsSheet({
 function LiveTvDetails({ t, entry }: { t: Translate; entry: LiveEntry }) {
   const { viewer, playback } = entry;
   const reasons = (playback?.reasons ?? []).map((reason) => liveReasonParts(t, reason));
-  const output = formatMbpsFromKbps(playback?.health.output_bitrate_kbps, "");
+  const output = formatMbpsFromKbps(liveDeliveredKbps(playback), "");
   const input = formatMbpsFromKbps(playback?.source.bitrate_kbps, "");
   return (
     <div className="border-border/40 bg-surface/30 space-y-4 border-t px-4 py-3">
@@ -388,9 +393,20 @@ function LiveTvDetails({ t, entry }: { t: Translate; entry: LiveEntry }) {
                 <StreamDetailRow
                   label={t("web.admin.activity.row.video")}
                   decision={playback.video.action}
-                  source={liveSourceVideo(t, playback, true)}
+                  source={
+                    playback.video.action === "copy"
+                      ? liveSourceVideo(t, playback, true)
+                      : joinList(
+                          [
+                            liveSourceVideo(t, playback, true),
+                            ...liveSourceTags(t, playback),
+                          ].filter((part): part is string => !!part),
+                        )
+                  }
                   delivered={liveDeliveredVideo(t, playback, true)}
                   tags={[
+                    // Those of a converted picture are the source's alone.
+                    ...(playback.video.action === "copy" ? liveSourceTags(t, playback) : []),
                     playback.video.deinterlaced ? t("web.tv.live.info.deinterlaced") : null,
                     playback.video.scaled ? t("web.tv.live.info.scaled") : null,
                   ]}
@@ -406,7 +422,7 @@ function LiveTvDetails({ t, entry }: { t: Translate; entry: LiveEntry }) {
                 ) : null}
                 <StreamDetailRow
                   label={t("web.admin.activity.row.container")}
-                  decision="hls"
+                  decision={viewer.delivery === "direct" ? "copy" : "hls"}
                   source={
                     playback.source.input === "hls"
                       ? t("web.tv.live.info.inputHls")
@@ -414,7 +430,7 @@ function LiveTvDetails({ t, entry }: { t: Translate; entry: LiveEntry }) {
                         ? t("web.tv.live.info.inputTs")
                         : ""
                   }
-                  delivered={HLS}
+                  delivered={viewer.delivery === "direct" ? t("web.tv.live.info.inputTs") : HLS}
                   tags={[]}
                 />
                 {output || input ? (
@@ -465,10 +481,39 @@ function LiveTvDetails({ t, entry }: { t: Translate; entry: LiveEntry }) {
                 .filter(Boolean)
                 .join(` ${MIDDLE_DOT} `)}
             </dd>
+            {viewer.startup_ms != null ? (
+              <>
+                <dt className="text-muted-foreground">{t("web.admin.tv.live.activity.startup")}</dt>
+                <dd className="min-w-0 tabular-nums">{seconds(t, viewer.startup_ms)}</dd>
+              </>
+            ) : null}
+            {viewer.start_buffer_ms ? (
+              <>
+                <dt className="text-muted-foreground">
+                  {t("web.admin.tv.live.activity.startBuffer")}
+                </dt>
+                <dd className="min-w-0 tabular-nums">{seconds(t, viewer.start_buffer_ms)}</dd>
+              </>
+            ) : null}
+            {viewer.stall_count ? (
+              <>
+                <dt className="text-muted-foreground">{t("web.tv.live.info.stalls")}</dt>
+                <dd className="min-w-0 tabular-nums">
+                  {t("web.tv.live.info.stallsValue", {
+                    count: viewer.stall_count,
+                    seconds: formatDecimal(viewer.stalled_ms / 1000, 1),
+                  })}
+                </dd>
+              </>
+            ) : null}
             {playback ? (
               <>
-                <dt className="text-muted-foreground">{t("web.tv.live.info.epochs")}</dt>
-                <dd className="min-w-0 tabular-nums">{numberText(playback.health.epochs)}</dd>
+                {playback.health.epochs ? (
+                  <>
+                    <dt className="text-muted-foreground">{t("web.tv.live.info.epochs")}</dt>
+                    <dd className="min-w-0 tabular-nums">{numberText(playback.health.epochs)}</dd>
+                  </>
+                ) : null}
                 <dt className="text-muted-foreground">{t("web.tv.live.info.redials")}</dt>
                 <dd className="min-w-0 tabular-nums">{numberText(playback.health.redials)}</dd>
                 {playback.health.speed ? (
