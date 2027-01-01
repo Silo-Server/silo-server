@@ -354,18 +354,17 @@ const (
 	// than the 10 seconds a probe usually gets, so a page still shows what a
 	// probe that used all of them saved.
 	pageProbeTimeout = 12 * time.Second
-	// behindPageTimeout bounds one repair's turn behind pages. It is longer
-	// than a repair takes unless its probe cannot be killed.
-	behindPageTimeout = 90 * time.Second
 	// pageStatTimeout bounds how long a page waits to learn whether a file
 	// marked damaged was replaced.
 	pageStatTimeout = time.Second
 	// markRecheckInterval is how often pages have an unchanged file's damaged
 	// mark checked. Storage that returned wrong data can have caused it.
 	markRecheckInterval = 10 * time.Minute
-	// maxFailedRepairs and maxBehindPages bound what pages leave behind.
+	// maxFailedRepairs and maxBehindPages bound what pages leave behind. The
+	// queue holds more than one long page of files that keep failing, or they
+	// could keep the files after them out of it.
 	maxFailedRepairs = 10_000
-	maxBehindPages   = 32
+	maxBehindPages   = 256
 )
 
 // errProbeIncomplete reports a row that still lacks probe metadata.
@@ -461,9 +460,10 @@ func (e *PlaybackProbeEnsurer) repairBehindPage(ctx context.Context, file *model
 		}()
 		e.behindPageSlot <- struct{}{}
 		defer func() { <-e.behindPageSlot }()
-		turnCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), behindPageTimeout)
-		defer cancel()
-		_, _ = e.ensureProbeRepair(turnCtx, file)
+		// A repair ends by its own deadlines, except when hung storage keeps its
+		// probe from being killed. It then keeps the turn: it still holds its
+		// probe slot, and the next one could take another.
+		_, _ = e.ensureProbeRepair(context.WithoutCancel(ctx), file)
 	}()
 }
 

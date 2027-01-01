@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/downloads"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/watchtogether"
 )
@@ -79,6 +80,12 @@ func TestReadsThatServeAFileWaitForItsDetailsDB(t *testing.T) {
 		"download":      func(h *PlaybackHandler, itemID string) { serveDownload(h, http.MethodHead, itemID, nil) },
 		"static stream": func(h *PlaybackHandler, itemID string) { serveStaticStream(h, itemID, "Static=true") },
 		"PlaybackInfo":  func(h *PlaybackHandler, itemID string) { servePlaybackInfo(h, itemID, "{}") },
+		"offline manifest": func(*PlaybackHandler, string) {
+			manifests := downloads.NewManifestBuilder(details, nil, nil, nil)
+			if _, err := manifests.Build(t.Context(), &downloads.Download{ContentID: id}, catalog.AccessFilter{}); err != nil {
+				t.Errorf("offline manifest: %v", err)
+			}
+		},
 	} {
 		files, details = newFiles()
 		handler, _, _ := newStaticDirectPlayHandler(t)

@@ -342,7 +342,8 @@ func TestPageProbesEachReplacementOfADamagedFile(t *testing.T) {
 }
 
 // Repairs behind pages run one at a time, so a page full of files that could
-// not be probed does not take the probe slots a play needs.
+// not be probed does not take the probe slots a play needs, even when hung
+// storage keeps the probes from being killed.
 func TestRepairsBehindPagesLeaveSlotsForPlayback(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const broken = 12
@@ -351,17 +352,25 @@ func TestRepairsBehindPagesLeaveSlotsForPlayback(t *testing.T) {
 		for id := 1; id <= broken; id++ {
 			h.open(t, id)
 		}
-		h.probe = probeTaking(6 * time.Second)
+		h.probe = func(context.Context) (*ProbeData, error) {
+			time.Sleep(10 * time.Minute) //nolint:forbidigo // synctest's fake clock
+			return nil, errProbeTimeout
+		}
 		for id := 1; id <= broken; id++ {
 			h.open(t, id)
 		}
-		letRun(time.Second)
+		letRun(9 * time.Minute)
+		h.probe = probeTaking(6 * time.Second)
 
 		start := time.Now()
 		if _, err := h.EnsureCopySafetyCached(t.Context(), h.repo.files[broken+1]); err != nil || time.Since(start) != 6*time.Second {
 			t.Fatalf("play of another file took %v, error = %v; want only its own probe", time.Since(start), err)
 		}
 		letRun(5 * time.Minute)
+		for id := 1; id <= broken; id++ {
+			h.open(t, id) // queues the file of the hung probe again
+		}
+		letRun(time.Minute)
 		for id := 1; id <= broken; id++ {
 			if complete, _ := h.open(t, id); !complete {
 				t.Errorf("file %d was not repaired behind its page", id)
