@@ -767,11 +767,12 @@ scrambled. A conditional access descriptor in the program map does not count,
 since a tuner with a CableCARD can descramble the packets and leave it in. The
 server never descrambles anything. A stream that ends before the probe has read
 its megabyte, all of its video scrambled, is dialed twice more, after two and
-five seconds. An open that sent no clear video before its time ran out is
+five seconds. A first open that sent no clear video before its time ran out is
 refused at once. A playing stream counts as scrambled when most of two megabytes
 of video packets are, or most of those read since the last two when it ends or
 goes silent. It is then dialed again. Once a feed has played, two scrambled dials
-in a row end it. In each case viewers get `unsupported_source`.
+in a row end it, however long each lasted. In each case viewers get
+`unsupported_source`.
 
 None of this marks the channel, as a tuner can send it until it is authorized.
 Only a feed that has not played yet, and whose probe reads the whole scrambled
@@ -791,8 +792,10 @@ and after five seconds and then ends the feed, five to six seconds in all.
 Some sources answer so for a few seconds while they start a channel. It
 leaves out a dial the source has no shared redial left for. Any other
 failure of a first open keeps the schedule until the hub's start timeout. A
-channel that has played keeps it too, whatever the source answers, but for 401
-and 403. Those end the feed at once, with one exception for HLS below.
+channel that has played keeps it too, whatever the source answers, but for 401,
+403 and a stream the server cannot play. The first two end the feed at once, with
+one exception for HLS below, and so does the third, except that scrambled video
+takes two dials in a row, as above.
 
 A 429, 456, 509, 503 with `Retry-After` or exhausted tuner capacity can
 pause the source. An upstream 401 or 403 pauses that channel for 30

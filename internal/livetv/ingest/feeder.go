@@ -286,13 +286,14 @@ func (r *feedRun) streamed(stream livetv.Stream, version time.Time) (done bool, 
 		}
 	}
 	switch displaced, open := r.pacing.displaced(target, r.feed, up); {
+	case r.staysScrambled(err):
+		// However long it lasted: one scrambled all along can last too.
+		r.outage.gaveUp(ctx, reasonUnsupported)
+		return true, livetv.ErrUnsupportedSource
 	case held:
 		// A one-off drop: redial almost at once.
 		r.failingSince, r.attempt, r.shortLived = time.Now(), 0, 0
 		r.next = time.Duration(float64(redialAfterHeld) * (0.5 + r.jitter()))
-	case r.staysScrambled(err):
-		r.outage.gaveUp(ctx, reasonUnsupported)
-		return true, livetv.ErrUnsupportedSource
 	case r.shortLived+1 >= f.maxShortLived:
 		r.outage.gaveUp(ctx, reasonShortLived)
 		return true, livetv.ErrUpstreamUnavailable

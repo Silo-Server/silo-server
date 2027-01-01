@@ -106,6 +106,37 @@ func scrambledThenSilent() (livetv.Stream, error) {
 	return newTSStream(body, func() {}, p), nil
 }
 
+// scrambledSlowly opens a stream whose video is scrambled from its second packet
+// on and comes so slowly that it ends after StableAfter with no window full.
+func scrambledSlowly() (livetv.Stream, error) {
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.out = makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()})
+	r := bytes.NewReader(w.out)
+	p, err := probeStream(context.Background(), r, nil)
+	if err != nil {
+		return nil, err
+	}
+	rest, out := io.Pipe()
+	go func() {
+		for range int((StableAfter + 10*time.Second) / time.Second) {
+			time.Sleep(time.Second) //nolint:forbidigo // synctest: moves the bubble's fake clock
+			w.out = w.out[:0]
+			for range 100 {
+				w.packet(testVideoPID, false, true, bytes.Repeat([]byte{0x5A}, 184))
+			}
+			if _, err := out.Write(w.out); err != nil {
+				return
+			}
+		}
+		_ = out.Close()
+	}()
+	body := struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(r, rest), rest}
+	return newTSStream(body, func() {}, p), nil
+}
+
 type endsScrambled struct{ livetv.Stream }
 
 func (s *endsScrambled) Read(p []byte) (int, error) {
@@ -130,12 +161,15 @@ func TestFeederRefusesAChannelThatStaysScrambled(t *testing.T) {
 		"clear at first":                  {[]func() (livetv.Stream, error){scrambling(time.Minute), scrambledThroughout}, 2},
 		"from a redial on":                {[]func() (livetv.Stream, error){lasting(time.Minute), scrambledThroughout}, 3},
 		"and then goes silent":            {[]func() (livetv.Stream, error){scrambledThenSilent}, 2},
+		"for as long as one that held":    {[]func() (livetv.Stream, error){scrambledSlowly}, 2},
 		"for all of an open's time":       {[]func() (livetv.Stream, error){stalledScrambled}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f, adapter, target := feedFixture(t, c.results...)
-				err := f.Feed(t.Context(), target, &blockSink{}, nil)
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+				defer cancel()
+				err := f.Feed(ctx, target, &blockSink{}, nil)
 				if !errors.Is(err, livetv.ErrUnsupportedSource) || adapter.opens != c.opens {
 					t.Errorf("%v after %d opens, want unsupported after %d", err, adapter.opens, c.opens)
 				}
@@ -149,19 +183,36 @@ func TestFeederRefusesAChannelThatStaysScrambled(t *testing.T) {
 		})
 	}
 	// Scrambled once, as until a tuner is authorized: the next dial plays.
+	for name, results := range map[string][]func() (livetv.Stream, error){
+		"once while it plays": {scrambling(time.Second), lasting(time.Hour)},
+		"at one redial":       {lasting(time.Second), stalledScrambled, lasting(time.Hour)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f, adapter, target := feedFixture(t, results...)
+				ctx, cancel := context.WithCancel(t.Context())
+				log, done := &stateLog{}, make(chan error, 1)
+				go func() { done <- f.Feed(ctx, target, &blockSink{}, log.notify) }()
+				time.Sleep(50 * time.Second) //nolint:forbidigo // synctest: moves the bubble's fake clock
+				synctest.Wait()
+				if got := log.get(); adapter.opens < len(results) || got[len(got)-1] != livetv.FeedReady {
+					t.Errorf("%d opens, states %v; want the last to play", adapter.opens, got)
+				}
+				cancel()
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
+			})
+		})
+	}
+	// Any other verdict on a redial marks the channel as it always did.
 	synctest.Test(t, func(t *testing.T) {
-		f, adapter, target := feedFixture(t, scrambling(time.Second), good(3, false))
-		ctx, cancel := context.WithCancel(t.Context())
-		log, done := &stateLog{}, make(chan error, 1)
-		go func() { done <- f.Feed(ctx, target, &blockSink{}, log.notify) }()
-		time.Sleep(8 * time.Second) //nolint:forbidigo // synctest: moves the bubble's fake clock
-		synctest.Wait()
-		if got := log.get(); adapter.opens != 2 || got[len(got)-1] != livetv.FeedReady {
-			t.Errorf("%d opens, states %v; want the second to play", adapter.opens, got)
-		}
-		cancel()
-		if err := <-done; err != nil {
+		f, _, target := feedFixture(t, scrambling(time.Second), failing(&UnsupportedStreamError{Video: "hevc", Audio: codecAC4}))
+		if err := f.Feed(t.Context(), target, &blockSink{}, nil); !errors.Is(err, livetv.ErrUnsupportedSource) {
 			t.Error(err)
+		}
+		if _, marked, _ := f.Store().(livetv.Playability).Unplayable(t.Context(), target.ChannelID, time.Now()); !marked {
+			t.Error("a channel with AC-4 was not marked")
 		}
 	})
 }
