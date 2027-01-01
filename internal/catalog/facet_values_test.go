@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -97,85 +98,70 @@ func TestFacetValueCachePanickingLoadFailsTheFlight(t *testing.T) {
 	}
 }
 
-// A list that is slow to build answers past its TTL while one build replaces
-// it, also after a build fails, and callers wait again once it is too old. A quick list never answers
-// past its TTL, so a small library's lists lag no longer than before.
-func TestQueryCacheAnswersSlowListsWhileRefreshing(t *testing.T) {
-	var clock atomic.Int64
-	c := newQueryCache(time.Minute, 100, 1, time.Minute, func([]string) int { return 1 })
-	c.staleFor, c.slowLoad = time.Hour, time.Second
-	c.now = func() time.Time { return time.Unix(0, clock.Load()) }
-	value := "old"
-	load := func(took time.Duration) func(context.Context) ([]string, error) {
-		return func(context.Context) ([]string, error) {
-			clock.Add(int64(took))
-			return []string{value}, nil
+// An expired list waits for its refresh, and the old list answers only when
+// that takes too long or fails, for as long as staleFor allows.
+func TestTechnicalFacetCacheRefreshesExpiredLists(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pass := time.Sleep //nolint:forbidigo // synctest's clock: no real time passes
+		c := newTechnicalFacetCache()
+		var loads atomic.Int32
+		// open asks for the list, whose load takes took and gives value or, for
+		// an empty value, an error.
+		open := func(ctx context.Context, value string, took time.Duration) (string, time.Duration, error) {
+			started := time.Now()
+			got, err := c.get(ctx, "k", func(context.Context) ([]string, error) {
+				loads.Add(1)
+				pass(took)
+				if value == "" {
+					return nil, errors.New("database down")
+				}
+				return []string{value}, nil
+			})
+			if err != nil {
+				return "", time.Since(started), err
+			}
+			return got[0], time.Since(started), nil
 		}
-	}
-	get := func(key string, load func(context.Context) ([]string, error)) string {
-		t.Helper()
-		// Bounds a caller that waits for a refresh it should not wait for.
-		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		defer cancel()
-		got, err := c.get(ctx, key, load)
-		if err != nil {
-			t.Fatal(err)
+		want := func(step, value string, took time.Duration, wantValue string, wantWait time.Duration) {
+			t.Helper()
+			got, waited, err := open(t.Context(), value, took)
+			if err != nil || got != wantValue || waited != wantWait {
+				t.Fatalf("%s: got %q after %v, err %v; want %q after %v", step, got, waited, err, wantValue, wantWait)
+			}
 		}
-		return got[0]
-	}
-	// settle returns once no refresh of the slow list runs.
-	settle := func() {
-		_, _, _ = c.flights.Do("slow", func() (any, error) { return nil, nil })
-	}
-	get("slow", load(time.Second))
-	get("quick", load(time.Millisecond))
-	value = "new"
-	clock.Add(int64(2 * time.Minute))
+		const quick, slow = 400 * time.Millisecond, 3 * time.Second
+		expire := func() { pass(technicalFacetCacheTTL + slow) }
 
-	if got := get("quick", load(time.Millisecond)); got != "new" {
-		t.Fatalf("expired quick list = %q, want new", got)
-	}
-	failures := 0
-	failing := func(context.Context) ([]string, error) { failures++; return nil, errors.New("database down") }
-	for range 3 {
-		if got := get("slow", failing); got != "old" {
-			t.Fatalf("slow list after a failed refresh = %q, want old", got)
+		want("empty cache", "a", slow, "a", slow)
+		expire()
+		want("quick refresh", "b", quick, "b", quick)
+		expire()
+		want("slow refresh", "c", slow, "b", time.Second)
+		pass(slow)
+		want("after the slow refresh", "unused", slow, "c", 0)
+
+		expire()
+		ctx, cancel := context.WithTimeout(t.Context(), quick)
+		defer cancel()
+		if _, waited, err := open(ctx, "d", slow); !errors.Is(err, context.DeadlineExceeded) || waited != quick {
+			t.Fatalf("canceled caller: err %v after %v, want its own deadline after %v", err, waited, quick)
 		}
-		settle()
-	}
-	if failures != 1 {
-		t.Fatalf("refreshed %d times in one minute after a failure, want 1", failures)
-	}
-	// The pause after a failure does not let an old list answer where it may not.
-	c.allowStale = func(context.Context) bool { return false }
-	if got := get("slow", load(time.Second)); got != "new" {
-		t.Fatalf("slow list that may not answer late = %q, want new", got)
-	}
-	c.allowStale = nil
-	// A failed refresh is tried again once the pause is over.
-	value = "newer"
-	clock.Add(int64(2 * time.Minute))
-	get("slow", failing)
-	settle()
-	clock.Add(int64(2 * time.Minute))
-	release := make(chan struct{})
-	refresh := func(ctx context.Context) ([]string, error) {
-		<-release
-		return load(time.Second)(ctx)
-	}
-	for range 2 {
-		if got := get("slow", refresh); got != "new" {
-			t.Fatalf("slow list during its refresh = %q, want new", got)
+		pass(slow)
+
+		expire()
+		loads.Store(0)
+		want("slow failure", "", slow, "d", time.Second)
+		pass(slow)
+		want("just after a failure", "", slow, "d", 0)
+		if n := loads.Load(); n != 1 {
+			t.Fatalf("loaded %d times within a minute of a failure, want 1", n)
 		}
-	}
-	close(release)
-	settle()
-	if got := get("slow", load(time.Second)); got != "newer" {
-		t.Fatalf("slow list after its refresh = %q, want newer", got)
-	}
-	value = "newest"
-	clock.Add(int64(2 * time.Hour))
-	if got := get("slow", load(time.Second)); got != "newest" {
-		t.Fatalf("slow list past staleFor = %q, want newest", got)
-	}
+		pass(time.Minute)
+		want("quick failure", "", quick, "d", quick)
+		pass(time.Minute)
+		want("recovered", "e", quick, "e", quick)
+
+		pass(technicalFacetCacheTTL + technicalFacetStaleFor)
+		want("too old", "f", slow, "f", slow)
+	})
 }
