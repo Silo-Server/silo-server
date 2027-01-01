@@ -2963,6 +2963,18 @@
       "value": "Luminozitatea este salvată doar pe acest dispozitiv. Celelalte dispozitive folosesc setările profilului."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă preferată pentru subtitrări. Fără aceasta, pot apărea doar subtitrările forțate."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă pentru subtitrări"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Luminozitatea subtitrărilor"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Se folosește când un titlu nu are subtitrări în limba preferată."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Limba de rezervă pentru subtitrări"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Niciuna"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -54056,7 +54086,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Căutați și deschideți secțiuni de administrare."
+      "value": "Introduceți un nume sau o întrebare pentru a deschide o setare sau o pagină."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54105,25 +54135,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nicio secțiune de administrare corespunzătoare"
+      "value": "Nicio setare sau pagină corespunzătoare"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Setările dvs."
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Secțiuni de administrare"
+      "value": "Setări și pagini de administrare"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare…"
+      "value": "Căutați în setări sau introduceți o întrebare…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54172,7 +54208,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Căutați secțiuni de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100378,13 +100414,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Căutați în secțiunile de administrare"
+      "value": "Căutați în setări și în paginile de administrare"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Căutați în secțiunile de administrare ("
+      "value": "Căutați în setări și în paginile de administrare ("
     },
     {
       "type": 1,
@@ -106610,7 +106646,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "După o modificare, ce rulează acum se redă în continuare până la final."
+      "value": "Programul care rulează acum se redă până la final, dacă nu îl înlocuiți la salvare."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107109,6 +107145,110 @@
       "value": "Canal nou"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lăsați-l să se termine"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Nimeni nu vizionează acest canal în acest moment."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Programul „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” rulează până la "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Lăsați-l să se termine înainte de începerea noii programări sau înlocuiți-l acum."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Înlocuiți-l acum"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Înlocuiți programul care rulează acum?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă îl înlocuiți acum, redarea se va opri pentru "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " persoană care vizionează canalul. Canalul poate fi deschis din nou."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă îl înlocuiți acum, redarea se va opri pentru toate cele "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " persoane care vizionează canalul. Canalul poate fi deschis din nou."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Dacă îl înlocuiți acum, redarea se va opri pentru toate cele "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de persoane care vizionează canalul. Canalul poate fi deschis din nou."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107235,6 +107375,12 @@
       "value": "Alegeți surse, filtrați cu reguli și alegeți o ordine de redare. Previzualizarea se actualizează în timp real."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotecile din care redă acest canal au fost șterse. Alegeți din ce biblioteci să redea de acum."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107245,6 +107391,12 @@
     {
       "type": 0,
       "value": "Reguli"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "O bibliotecă din care reda acest canal a fost ștearsă. Canalul redă în continuare din celelalte."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -108039,6 +108191,12 @@
     {
       "type": 0,
       "value": "Introduceți o durată minimă validă pentru ghid."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Nu se poate salva încă: alegeți o bibliotecă."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -120940,6 +121098,12 @@
     {
       "type": 0,
       "value": "S-ar opri primul"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programul care rulează acum nu a fost înlocuit. Se redă până la final."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -178862,6 +179026,58 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " bibliotecă indisponibilă"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteci indisponibile"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de biblioteci indisponibile"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Șterse sau ascunse"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -187743,7 +187959,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Încercați numele unei categorii, al unei funcții sau al unei setări."
+      "value": "Încercați numele unei setări sau descrieți ce doriți să modificați."
     }
   ],
   "web.settings.interface.addLink": [
@@ -188316,6 +188532,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtitrări de rezervă: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

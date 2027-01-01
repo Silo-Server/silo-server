@@ -576,6 +576,7 @@ write and its revision check.
 ```json
 {
   "playback.subtitle_language": "pt-BR",
+  "playback.subtitle_fallback_language": "es",
   "playback.subtitle_mode": "always",
   "playback.show_forced_subtitles": false,
   "playback.subtitle_appearance": { "fontSize": "large", "position": "top" }
@@ -583,7 +584,7 @@ write and its revision check.
 ```
 
 Each field is optional and uses the [profile settings contract](settings-api.md).
-The server validates the language tag, mode (`auto`, `always`, `off`), boolean
+The server validates the language tags, mode (`auto`, `always`, `off`), boolean
 and appearance object together. Saving replaces the whole object. Save `{}`
 to return to the standard defaults. If an older node stored an invalid value,
 profile creation uses the standard defaults until an administrator corrects it.

@@ -94,8 +94,8 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx contex
 //
 // An episode ID that carries its series' anchor (episode-<provider>-<id>-…,
 // contentid.ForEpisode) lies in one key range of the progress primary key.
-// Every other episode comes from idx_episodes_series_unanchored, whose
-// predicate is the NOT starts_with below and must stay identical to it.
+// Every other episode comes from idx_episodes_series_unanchored_id, whose
+// predicate must keep covering the NOT starts_with below.
 // droppedSeriesStateQuery splits a series the same way.
 //
 // Times compare in whole seconds, the precision WatchProgress.UpdatedAt

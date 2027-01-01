@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -221,6 +222,62 @@ func (h *changingHub) SessionReport(sessionID string) (livetv.PlaybackReport, bo
 	report, ok := h.Hub.SessionReport(sessionID)
 	report.Health.Redials = int(h.reads.Add(1))
 	return report, ok
+}
+
+// partsHub gives sessions a rendition that lists parts, but while it is a copy of
+// H.265.
+type partsHub struct {
+	*hub.Hub
+	hevc atomic.Bool
+}
+
+func (h *partsHub) SessionRendition(sessionID string) (livetv.Rendition, error) {
+	r, err := h.Hub.SessionRendition(sessionID)
+	return partsRendition{r, h}, err
+}
+
+type partsRendition struct {
+	livetv.Rendition
+	hub *partsHub
+}
+
+func (r partsRendition) Plan() livetv.RenditionPlan {
+	if r.hub.hevc.Load() {
+		return livetv.RenditionPlan{VideoCodec: livetv.VideoHEVC, VideoCopy: true}
+	}
+	return r.Rendition.Plan()
+}
+func (r partsRendition) Opened() <-chan struct{}                       { return r.Ready() }
+func (r partsRendition) QuickMaster() []byte                           { return r.Master() }
+func (r partsRendition) AwaitPart(context.Context, int64, string) bool { return false }
+func (r partsRendition) QuickPlaylist(ctx context.Context, epoch int64, window time.Duration, _ livetv.Await) (livetv.Playlist, error) {
+	return r.Playlist(ctx, epoch, window)
+}
+
+// A channel that changes what it sends can move a viewer to another output, and
+// their session says of the one they are on whether it has parts.
+func TestASessionSaysWhetherItsOutputHasPartsNow(t *testing.T) {
+	f := newFixture(t)
+	parts := &partsHub{Hub: f.hub}
+	f.parts.Hub = parts
+	for _, quick := range []bool{true, false} {
+		session, err := f.svc.Start(t.Context(), livetv.StartRequest{Viewer: alice, ChannelID: "c1", AttemptID: fmt.Sprint("a-", quick),
+			InstallationID: installation, Capabilities: livetv.ClientCapabilities{QuickStart: quick}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, hevc := range []bool{true, false} {
+			parts.hevc.Store(hevc)
+			// The heartbeat first: it answers from the record.
+			beat, err := f.svc.Heartbeat(t.Context(), alice, session.ID, livetv.Beat{})
+			if err != nil || beat.InParts != (quick && !hevc) {
+				t.Errorf("takes parts %v, H.265 %v: a heartbeat says %v, %v", quick, hevc, beat.InParts, err)
+			}
+			if got, err := f.svc.Get(t.Context(), alice, session.ID); err != nil || got.InParts != (quick && !hevc) {
+				t.Errorf("takes parts %v, H.265 %v: the session says %v, %v", quick, hevc, got.InParts, err)
+			}
+		}
+	}
 }
 
 // TestASessionIsRecordedWithItsNewestPlayback: what a session played is
