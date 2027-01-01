@@ -503,7 +503,10 @@ func (s *Service) wait(ctx context.Context, a Actor, ch <-chan struct{}, req Syn
 }
 
 func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req SyncRequest, now int64) error {
-	d.Seen = &sighting{req.SessionID, req.ChannelID, d.Carried != 0 && req.Revision >= d.Carried}
+	d.see(sighting{req.SessionID, req.ChannelID, req.Revision}, r.pending(d.ID))
+	if req.Revision < d.Settled && req.SessionID != d.SessionID {
+		return nil // Overtaken. The next one says what the screen plays now.
+	}
 	// Player disposal can reach Sync before its yield response. Keep the
 	// outgoing identity until the transaction that acknowledges the stop.
 	for _, op := range r.Operations {

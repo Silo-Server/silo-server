@@ -101,14 +101,17 @@ type device struct {
 	// its latest sync since then, also one that had to wait for the reply.
 	Carried int64     `json:",omitempty"`
 	Seen    *sighting `json:",omitempty"`
+	// Settled is the revision that took its last answer about a channel. A
+	// sync that was sent before it can only confirm what was settled.
+	Settled int64 `json:",omitempty"`
 }
 
-// sighting is what a screen reported while it owed an answer. Heard says that
-// it had received the command by then. An answer can be lost on the way.
+// sighting is what a screen reported while it owed an answer, and the revision
+// it knew then. Syncs can overtake each other.
 type sighting struct {
 	SessionID string
 	ChannelID string `json:",omitempty"`
-	Heard     bool   `json:",omitempty"`
+	Revision  int64  `json:",omitempty"`
 }
 
 // membership remembers a group across the gap between two episodes.
@@ -452,6 +455,9 @@ func (r *room) supersede(op *operation, targets []string, now int64) error {
 		if prev.State.Status != statusPending || !slices.ContainsFunc(ids, prev.involves) {
 			continue
 		}
+		if prev.Request.Action == actionNext && op.Playback.ChannelID != "" && !slices.ContainsFunc(ids, func(id string) bool { return prev.Commands[id].ID != "" }) {
+			continue // Whoever went to a channel takes no part in the next episode.
+		}
 		stopping := prev.Stage == commandStop
 		joining := prev.fansOut() || prev.Request.Action == actionMove && prev.Stage == commandOffer
 		switch {
@@ -463,7 +469,7 @@ func (r *room) supersede(op *operation, targets []string, now int64) error {
 			}
 		case stopping && (transport(op.Request.Action) || op.Request.Action == actionStopAll):
 			// A screen told to stop takes no part in what the others do.
-		case stopping && prev.Request.Action == actionMove:
+		case stopping && prev.Request.Action == actionMove && r.idle([]string{prev.Request.SourceID}, now):
 			return ErrConflict // Its source is about to get the channel back.
 		case stopping && !slices.ContainsFunc(ids, func(id string) bool { return prev.Commands[id].ID != "" }):
 		case transport(prev.Request.Action) && op.changesScreens():
@@ -640,13 +646,16 @@ func (r *room) playing(op *operation) *device {
 	return nil
 }
 
-func (r *room) outstanding(id string) string {
+func (r *room) outstanding(id string) string { return r.pending(id).Action }
+
+// pending returns the command a screen has yet to answer, if any.
+func (r *room) pending(id string) RemoteCommand {
 	for _, op := range r.Operations {
 		if cmd, ok := op.Commands[id]; ok {
-			return cmd.Action
+			return cmd
 		}
 	}
-	return ""
+	return RemoteCommand{}
 }
 
 // deliver sends a waiting control to each screen that is free for it.
@@ -872,6 +881,9 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		op.Replies[cmd.ID] = answer{who, resp}
 		r.deliver(now)
 		r.Revision++
+		if d := r.Devices[who]; d != nil && cmd.ChannelID != "" {
+			d.Settled = r.Revision
+		}
 		return nil
 	}
 	return ErrNotFound

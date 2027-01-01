@@ -112,9 +112,29 @@ func (d *device) reports(viewing, channel string) bool {
 	return d.Seen != nil && d.Seen.SessionID == viewing && d.Seen.ChannelID == channel
 }
 
+// heard tells whether the screen had received the command when it sent its
+// latest sync. An answer that carries a command can be lost on the way.
+func (d *device) heard() bool { return d.Seen != nil && d.Carried != 0 && d.Seen.Revision >= d.Carried }
+
 // letGo tells whether the screen plays nothing since it received the command.
 // Before that it can still be about to open something.
-func (d *device) letGo() bool { return d.reports("", "") && d.Seen.Heard }
+func (d *device) letGo() bool { return d.reports("", "") && d.heard() }
+
+// see keeps the newest sync as evidence for the command a screen owes. The
+// revision tells the order. Between two with the same one, the sync that
+// carries out the command was sent last.
+func (d *device) see(next sighting, cmd RemoteCommand) {
+	if d.Seen != nil {
+		done := d.letGo()
+		if cmd.PlaybackAttemptID != "" {
+			done = d.reports(cmd.PlaybackAttemptID, cmd.ChannelID)
+		}
+		if next.Revision < d.Seen.Revision || next.Revision == d.Seen.Revision && done {
+			return
+		}
+	}
+	d.Seen = &next
+}
 
 // awaitsTarget reports whether only the destination of a request can still
 // move it on.
