@@ -924,7 +924,17 @@ func (h *PlaybackHandler) HandleMasterManifest(w http.ResponseWriter, r *http.Re
 	if compatRemoteWorkerURL(playSession) != "" && !compatRecipeMatchesSource(playSession.Recipe, *source) {
 		// An audio switch stores its track before it restarts the worker.
 		// Let one that is under way finish.
-		h.tm.LockSessionLifecycle(compatAudioSelectionLock(playSession.ID))()
+		switched := make(chan struct{})
+		go func(key string) {
+			h.tm.LockSessionLifecycle(key)()
+			close(switched)
+		}(compatAudioSelectionLock(playSession.ID))
+		select {
+		case <-switched:
+		case <-r.Context().Done():
+			writeCompatTranscodeError(w, playback.ErrManifestNotReady)
+			return
+		}
 		if playSession = h.currentCompatPlay(playSession); playSession != nil {
 			source = findMediaSource(playSession, source.ID)
 		}
@@ -1223,6 +1233,7 @@ func (h *PlaybackHandler) runningCompatWorker(play *PlaybackSession, excluded ma
 // source for play, over the proxy the play was given or through this server.
 // The worker and the proxy count this play in their job reports, so asking
 // the planner for a slot would refuse a play its own stream once they are full.
+// The decision is unselected when no proxy can serve that worker for now.
 func (h *PlaybackHandler) runningCompatRoute(ctx context.Context, play *PlaybackSession, source PlaybackMediaSource, excludedNodes, excludedShapes map[string]struct{}, policy config.PlaybackRoutingPolicy) (noderouting.Decision, bool) {
 	worker, ok := h.runningCompatWorker(play, excludedNodes)
 	if !ok || !compatRecipeMatchesSource(play.Recipe, source) || playback.ValidateCopyFMP4RecipeCard(*play.Recipe) != nil {
@@ -1245,30 +1256,30 @@ func (h *PlaybackHandler) runningCompatRoute(ctx context.Context, play *Playback
 	if err != nil {
 		return noderouting.Decision{}, false
 	}
-	decision := noderouting.Decision{Plan: nodepool.Plan{TranscodeNode: worker}, Outcome: noderouting.OutcomeSelected}
 	var egress string
 	if play.RoutingAssignment != nil {
 		egress = play.RoutingAssignment.Egress
 	}
 	// The play's other playlists and segments keep to the egress it has, so
 	// leave it only when it is gone.
+	viaProxy := false
 	for _, stay := range []bool{true, false} {
 		for _, shape := range legal.Candidates {
 			if _, excluded := excludedShapes[shape.ID]; excluded || shape.Execution != noderouting.ExecutionTranscode ||
 				(string(shape.Egress) == egress) != stay {
 				continue
 			}
-			decision.Shape, decision.Plan.ProxyNode = shape, nil
+			plan := nodepool.Plan{TranscodeNode: worker}
 			if shape.Egress == noderouting.EgressProxy {
-				decision.Plan.ProxyNode = h.compatProxyForWorker(ctx, play, worker, source.Version.Bitrate)
-				if decision.Plan.ProxyNode == nil {
+				viaProxy = true
+				if plan.ProxyNode = h.compatProxyForWorker(ctx, play, worker, source.Version.Bitrate); plan.ProxyNode == nil {
 					continue
 				}
 			}
-			return decision, true
+			return noderouting.Decision{Shape: shape, Plan: plan, Outcome: noderouting.OutcomeSelected}, true
 		}
 	}
-	return noderouting.Decision{}, false
+	return noderouting.Decision{Outcome: noderouting.OutcomeCapacityUnavailable}, viaProxy
 }
 
 // compatProxyForWorker returns the proxy play streams through, whose report

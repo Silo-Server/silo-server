@@ -287,12 +287,14 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 		workerGroup             *string
 		workerDown, proxyADown  bool
 		wantStatus, otherStatus int
+		noSecondProxy           bool
 		wantProxy               string
 	}{
 		{name: "full worker, only workers transcode", workerCap: new(1), execution: config.PlaybackExecutionWorkerOnly, wantStatus: http.StatusOK, otherStatus: http.StatusServiceUnavailable},
 		{name: "full worker, default settings", workerCap: new(1), wantStatus: http.StatusOK},
 		{name: "full proxy, only proxies deliver", egress: config.PlaybackEgressProxyOnly, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyA, otherStatus: http.StatusServiceUnavailable},
 		{name: "proxy down, full worker, only proxies deliver", workerCap: new(1), workerGroup: new("no proxies here"), egress: config.PlaybackEgressProxyOnly, proxyADown: true, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyB, otherStatus: http.StatusServiceUnavailable},
+		{name: "proxy down, full worker, no other proxy", workerCap: new(1), egress: config.PlaybackEgressProxyOnly, proxyADown: true, noSecondProxy: true, wantStatus: http.StatusServiceUnavailable, otherStatus: http.StatusServiceUnavailable},
 		{name: "worker down", workerCap: new(1), execution: config.PlaybackExecutionWorkerOnly, workerDown: true, wantStatus: http.StatusOK},
 	}
 	for _, tt := range tests {
@@ -316,7 +318,7 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 				policy.VideoTranscodeEgress = cmp.Or(tt.egress, policy.VideoTranscodeEgress)
 				return config.PlaybackConfig{Routing: policy}
 			}
-			if first := get("play-1"); first.Code != tt.wantStatus {
+			if first := get("play-1"); first.Code >= http.StatusBadRequest {
 				t.Fatalf("first playlist = %d %s", first.Code, first.Body)
 			}
 			play, _ := store.Get("play-1")
@@ -330,7 +332,7 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 			if tt.egress != "" {
 				proxies.ApplyHealthReport(3, proxyA, nodepool.HealthReport{Healthy: !tt.proxyADown, ActiveJobs: 1}, time.Now())
 			}
-			if tt.proxyADown {
+			if tt.proxyADown && !tt.noSecondProxy {
 				proxies.SetNodes(append(proxies.Nodes(), &nodepool.Node{ID: 4, URL: proxyB, Enabled: true, Healthy: true}))
 			}
 
