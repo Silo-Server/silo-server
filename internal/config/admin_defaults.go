@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // AdminDefaultsCacheTTL bounds how long a node serves its snapshot of the
@@ -81,10 +82,18 @@ type AdminDefaults struct {
 // nil *AdminDefaults, answers every key with "" (no administrator default).
 func NewAdminDefaults(settings ManySettingReader) *AdminDefaults {
 	a := &AdminDefaults{settings: settings, known: map[string]bool{}, ttl: AdminDefaultsCacheTTL, now: time.Now}
-	// The server-wide poster badge defaults predate the contract and are not
-	// admin_default definitions, but viewer-scope resolution reads them on
-	// every request too (access.ViewerPreferences.CardAvailability).
-	for _, key := range []string{access.OverlaysEnabledSettingKey, access.DefaultCardOverlaysSettingKey} {
+	// The server-wide poster badge defaults and playback progress thresholds
+	// predate the contract and are not admin_default definitions, but hot read
+	// paths (viewer-scope resolution and progress heartbeats) read them on
+	// nearly every request.
+	for _, key := range []string{
+		access.OverlaysEnabledSettingKey,
+		access.DefaultCardOverlaysSettingKey,
+		userstore.WatchedThresholdSettingKey,
+		userstore.MinResumeThresholdSettingKey,
+		userstore.MinResumeUnitSettingKey,
+		userstore.MinResumeMinutesSettingKey,
+	} {
 		a.keys = append(a.keys, key)
 		a.known[key] = true
 	}
@@ -112,16 +121,56 @@ func (a *AdminDefaults) Get(ctx context.Context, key string) (string, error) {
 	if a == nil || a.settings == nil || !a.known[key] {
 		return "", nil
 	}
+	if snap := a.currentSnapshot(ctx); snap != nil {
+		return snap.values[key], nil
+	}
+	return "", nil
+}
+
+// GetMany returns the stored values for any known keys from one snapshot,
+// omitting keys that are unset or outside the snapshot. Like Get, it never
+// returns an error.
+func (a *AdminDefaults) GetMany(ctx context.Context, keys ...string) (map[string]string, error) {
+	if a == nil || a.settings == nil || len(keys) == 0 {
+		return map[string]string{}, nil
+	}
+	hasKnown := false
+	for _, key := range keys {
+		if a.known[key] {
+			hasKnown = true
+			break
+		}
+	}
+	if !hasKnown {
+		return map[string]string{}, nil
+	}
+	out := make(map[string]string, len(keys))
+	snap := a.currentSnapshot(ctx)
+	if snap == nil {
+		return out, nil
+	}
+	for _, key := range keys {
+		if !a.known[key] {
+			continue
+		}
+		if value, ok := snap.values[key]; ok {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+func (a *AdminDefaults) currentSnapshot(ctx context.Context) *adminDefaultsSnapshot {
 	now := a.now()
 	if snap := a.snapshot.Load(); snap != nil && now.Before(snap.expires) {
-		return snap.values[key], nil
+		return snap
 	}
 
 	a.mu.Lock()
 	snap := a.snapshot.Load()
 	if snap != nil && now.Before(snap.expires) {
 		a.mu.Unlock()
-		return snap.values[key], nil
+		return snap
 	}
 	wait := a.inflight
 	var generation uint64
@@ -135,7 +184,7 @@ func (a *AdminDefaults) Get(ctx context.Context, key string) (string, error) {
 		if generation != 0 {
 			go a.read(context.WithoutCancel(ctx), generation)
 		}
-		return snap.values[key], nil
+		return snap
 	}
 	// Nothing to serve yet: load it, or wait for the load already running.
 	if generation != 0 {
@@ -146,10 +195,7 @@ func (a *AdminDefaults) Get(ctx context.Context, key string) (string, error) {
 		case <-ctx.Done():
 		}
 	}
-	if snap := a.snapshot.Load(); snap != nil {
-		return snap.values[key], nil
-	}
-	return "", nil
+	return a.snapshot.Load()
 }
 
 // Changed reloads the snapshot when serverSettingKey holds an administrator

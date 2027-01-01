@@ -206,6 +206,9 @@ func NewRouter(deps Dependencies) chi.Router {
 	playbackHandler.StreamTokens = deps.StreamTokens
 	playbackHandler.NodeKeys = deps.NodeKeys
 	playbackHandler.SettingsRepo = deps.SettingsRepo
+	if defaults, ok := deps.AdminDefaults.(*config.AdminDefaults); ok && defaults != nil {
+		playbackHandler.AdminDefaults = defaults
+	}
 	if deps.SourceGrants != nil {
 		playbackHandler.SourceGrants = deps.SourceGrants
 	}

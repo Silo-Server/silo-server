@@ -6,6 +6,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/demomode"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // fakeManyReader answers GetMany from values and reports each read's call
@@ -136,5 +139,98 @@ func TestAdminDefaultsReadsEveryKeyInOneQueryPerTTL(t *testing.T) {
 	}
 	if n := reader.calls.Load(); n != 2 {
 		t.Fatalf("reads = %d, want 2", n)
+	}
+}
+
+// Playback progress threshold keys are cached in the same AdminDefaults
+// snapshot, read once across repeated ThresholdsFromSettings calls, and
+// refreshed immediately when Changed reports an admin write. Demo mode stays
+// outside AdminDefaults so it keeps its own fail-closed read semantics.
+func TestAdminDefaultsCachesPlaybackProgressThresholds(t *testing.T) {
+	ctx := t.Context()
+	reader := newFakeManyReader(map[string]string{
+		userstore.WatchedThresholdSettingKey:   "80",
+		userstore.MinResumeThresholdSettingKey: "10",
+		userstore.MinResumeUnitSettingKey:      userstore.MinResumeUnitPercent,
+		userstore.MinResumeMinutesSettingKey:   "3",
+		demomode.SettingKey:                    demomode.OnValue,
+	})
+	a, _ := newTestAdminDefaults(t, reader)
+
+	// Unknown-only GetMany must not query the backing store or expose demo mode.
+	if got, err := a.GetMany(ctx, demomode.SettingKey, "defaults.ui.theme"); err != nil || len(got) != 0 {
+		t.Fatalf("GetMany(unknown) = %v, %v; want empty map", got, err)
+	}
+	if n := reader.calls.Load(); n != 0 {
+		t.Fatalf("reads after unknown-only GetMany = %d, want 0", n)
+	}
+
+	for range 3 {
+		got := userstore.ThresholdsFromSettings(ctx, a)
+		if got.WatchedPct != 80 || got.MinResumePct != 10 || got.MinResumeSeconds != 0 {
+			t.Fatalf("thresholds = %+v, want watched=80 minResumePct=10 minResumeSeconds=0", got)
+		}
+	}
+	if n := reader.calls.Load(); n != 1 {
+		t.Fatalf("reads after repeated ThresholdsFromSettings = %d, want 1", n)
+	}
+	for _, want := range []string{
+		userstore.WatchedThresholdSettingKey,
+		userstore.MinResumeThresholdSettingKey,
+		userstore.MinResumeUnitSettingKey,
+		userstore.MinResumeMinutesSettingKey,
+	} {
+		found := false
+		for _, key := range reader.keys {
+			found = found || key == want
+		}
+		if !found {
+			t.Fatalf("query keys %v miss %s", reader.keys, want)
+		}
+	}
+	for _, key := range reader.keys {
+		if key == demomode.SettingKey {
+			t.Fatalf("query keys must not include %s", demomode.SettingKey)
+		}
+	}
+
+	// Changing each threshold key refreshes the snapshot immediately.
+	reader.set(userstore.WatchedThresholdSettingKey, "85")
+	a.Changed(ctx, userstore.WatchedThresholdSettingKey)
+	if got := userstore.ThresholdsFromSettings(ctx, a); got.WatchedPct != 85 || reader.calls.Load() != 2 {
+		t.Fatalf("after watched_threshold change: thresholds=%+v calls=%d", got, reader.calls.Load())
+	}
+
+	reader.set(userstore.MinResumeThresholdSettingKey, "12")
+	a.Changed(ctx, userstore.MinResumeThresholdSettingKey)
+	if got := userstore.ThresholdsFromSettings(ctx, a); got.MinResumePct != 12 || reader.calls.Load() != 3 {
+		t.Fatalf("after min_resume_threshold change: thresholds=%+v calls=%d", got, reader.calls.Load())
+	}
+
+	reader.set(userstore.MinResumeUnitSettingKey, userstore.MinResumeUnitMinutes)
+	a.Changed(ctx, userstore.MinResumeUnitSettingKey)
+	if got := userstore.ThresholdsFromSettings(ctx, a); got.MinResumeSeconds != 180 || reader.calls.Load() != 4 {
+		t.Fatalf("after min_resume_unit change: thresholds=%+v calls=%d", got, reader.calls.Load())
+	}
+
+	reader.set(userstore.MinResumeMinutesSettingKey, "5")
+	a.Changed(ctx, userstore.MinResumeMinutesSettingKey)
+	if got := userstore.ThresholdsFromSettings(ctx, a); got.MinResumeSeconds != 300 || reader.calls.Load() != 5 {
+		t.Fatalf("after min_resume_minutes change: thresholds=%+v calls=%d", got, reader.calls.Load())
+	}
+
+	// Uncached keys do not trigger a reload.
+	a.Changed(ctx, demomode.SettingKey)
+	if n := reader.calls.Load(); n != 5 {
+		t.Fatalf("reads after unrelated Changed = %d, want 5", n)
+	}
+
+	// Nil receiver and nil backing store fall back safely to zero defaults.
+	var nilDefaults *AdminDefaults
+	if got := userstore.ThresholdsFromSettings(ctx, nilDefaults); got != (userstore.ProgressThresholds{}) {
+		t.Fatalf("nil *AdminDefaults thresholds = %+v, want zero", got)
+	}
+	if got := userstore.ThresholdsFromSettings(ctx, NewAdminDefaults(nil)); got != (userstore.ProgressThresholds{}) {
+		t.Fatalf("nil-reader AdminDefaults thresholds = %+v, want zero", got)
 	}
 }
