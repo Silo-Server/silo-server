@@ -232,6 +232,16 @@ func TestUnfinishedSeriesRootJobLinksLaterDB(t *testing.T) {
 					t.Fatalf("a failed link failed the batch: %v", err)
 				}
 				exec(dropTrigger)
+				var waits, swept bool
+				if err := pool.QueryRow(ctx, `SELECT q.failure_kind = 'provider_transient' AND q.lease_token = '' AND q.available_at > NOW(),
+						mi.episode_metadata_last_checked_at IS NOT NULL
+					FROM series_root_match_queue q, media_items mi
+					WHERE q.media_folder_id = $1 AND mi.content_id = $2`, folder, series).Scan(&waits, &swept); err != nil {
+					t.Fatal(err)
+				}
+				if !waits || !swept {
+					t.Fatalf("after a failed link the job waits to retry = %v, the show's other episodes were checked for a refresh = %v", waits, swept)
+				}
 			} else {
 				stopped, stop := context.WithCancel(ctx)
 				service.hooks.ensureSeriesEpisodeLinks = func(ctx context.Context, _ string) error {
