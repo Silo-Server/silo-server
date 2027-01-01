@@ -31,6 +31,9 @@ type mkvProbeTrack struct {
 	tags         map[string]string
 	start, end   float64
 	first        byteSpan
+	ac3          Stream // of the first block
+	ac3Blocks    int    // compared so far
+	ac3Changes   bool   // so FFprobe has to describe the track
 	hasTail      bool
 }
 
@@ -84,6 +87,9 @@ func (f *mkvProbeFile) canFullProbe() bool {
 	}
 	hasVideo := false
 	for _, t := range f.tracks {
+		if t.entry.CodecDelay != 0 && t.entry.Type != matroska.TrackTypeAudio {
+			return false // FFmpeg starts the file before zero.
+		}
 		switch t.entry.Type {
 		case matroska.TrackTypeVideo:
 			if t.entry.CodecID != "V_MPEG4/ISO/AVC" && t.entry.CodecID != "V_MPEGH/ISO/HEVC" {
@@ -213,7 +219,9 @@ func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *Contai
 		return nil
 	}
 	for i, t := range f.tracks {
-		if t.entry.Type != matroska.TrackTypeSubtitle && (t.first.end == 0 || t.end < p.Duration-0.25 || t.end > p.Duration+0.25) {
+		// A track may end early: confirmTail found it near the end, and
+		// FFprobe reports the header's duration either way.
+		if t.entry.Type != matroska.TrackTypeSubtitle && (t.first.end == 0 || t.end > p.Duration+0.25) {
 			return nil
 		}
 		s, ok := f.stream(t)

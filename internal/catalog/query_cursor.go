@@ -250,8 +250,9 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 
 // PreviewCursorPage uses a SQL keyset, including the identity tie breaker.
 // Episode optimizations preserve the general relation's typed tuple.
-// The total is Count's, except on a streamed date-viewed page, which reports
-// an estimate, exact only when the first page holds the whole result.
+// A first page that holds the whole list reports its length as the total. Any
+// other total is Count's, except on a streamed date-viewed page, which reports
+// an estimate.
 // Page rows and optional count share
 // one database snapshot; later pages observe live updates, not a retained snapshot.
 func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
@@ -307,7 +308,12 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 		return QueryCursorPage{}, err
 	}
 	var total int
-	if includeTotal {
+	if includeTotal && after == nil && read == 0 && len(items) <= plan.limit {
+		// No row came back past the limit, so this first page is the whole
+		// list and its length is the total. A history page read from only
+		// recent plays (read > 0) can miss titles, so it still counts.
+		total = len(items)
+	} else if includeTotal {
 		countSQL, countArgs, err := e.buildCountQuery(def, access)
 		if err != nil {
 			return QueryCursorPage{}, err
