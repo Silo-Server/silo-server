@@ -61,7 +61,7 @@ const quickConnectDisabledMessage = "Quick connect is disabled"
 
 // HandleEnabled serves GET /QuickConnect/Enabled.
 func (h *QuickConnectHandler) HandleEnabled(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, h.service != nil)
+	writeQuickConnectBool(w, h.service != nil)
 }
 
 // HandleInitiate serves POST /QuickConnect/Initiate, and GET for Jellyfin
@@ -175,7 +175,15 @@ func (h *QuickConnectHandler) HandleAuthorize(w http.ResponseWriter, r *http.Req
 		writeAuthorizeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, true)
+	writeQuickConnectBool(w, true)
+}
+
+// writeQuickConnectBool answers with a bare true or false, as Jellyfin does.
+// writeJSON would add a newline, and Symfonium takes "true\n" for a no.
+func writeQuickConnectBool(w http.ResponseWriter, value bool) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(strconv.AppendBool(nil, value))
 }
 
 func writeAuthorizeError(w http.ResponseWriter, err error) {
