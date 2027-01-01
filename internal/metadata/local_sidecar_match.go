@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -31,34 +30,6 @@ import (
 // it without applying, and it is not a SHA-256 hex string, so it never equals a
 // computed fingerprint.
 const unsettledSidecarFingerprint = "unsettled"
-
-// matchedBeforeDigest is the folder digest of the record a match leaves for a
-// film that was already matched. The next check then applies files nobody has
-// edited, so it keeps what such a match keeps: the film's identity, whatever ID
-// the files declare, and text that can come from another library or an admin
-// (textFromElsewhere). It is not a hex digest, so it never equals a folder's.
-const matchedBeforeDigest = "matched-before"
-
-// sidecarRecheckMark precedes the mark recheckJoinedMovie adds to a movie's
-// stored fingerprint. No computed fingerprint contains it.
-const sidecarRecheckMark = "+"
-
-// sidecarReapplyMark is that mark when the version's match also wrote to the
-// movie, so the check applies the files even if they are the same ones. Nothing
-// follows it when no version joined and only a scheduled refresh matched the
-// movie, which leaves its files to that check too (matchSidecars.fillsEmpty).
-const sidecarReapplyMark = sidecarRecheckMark + "reapply:"
-
-// marked reports whether a match left the record for the next check to use.
-func (r localSidecarRecord) marked() bool {
-	return r.FolderDigest == matchedBeforeDigest || strings.Contains(r.Fingerprint, sidecarRecheckMark)
-}
-
-// appliedFingerprint is the stored fingerprint without a mark.
-func (r localSidecarRecord) appliedFingerprint() string {
-	fingerprint, _, _ := strings.Cut(r.Fingerprint, sidecarRecheckMark)
-	return fingerprint
-}
 
 // matchSidecarStage names a point of a match's sidecar record, for a test hook.
 type matchSidecarStage int
@@ -104,7 +75,7 @@ type sidecarStamp struct {
 	episodes map[episodeResultKey]string
 }
 
-// matchSidecars is one match's view of its local sidecar files: the
+// matchSidecars is one initial match's view of its local sidecar files: the
 // stamp taken before its reads and what it decided to record after them. A nil
 // *matchSidecars records nothing: settle and storeChildRecords accept it.
 type matchSidecars struct {
@@ -128,26 +99,23 @@ type matchSidecars struct {
 	// itemRecorded is set once the item's transaction committed with its
 	// record.
 	itemRecorded bool
-	// fillsEmpty is set for a scheduled refresh, which can leave the title from
-	// the file name in place. The next check applies the files it read.
-	fillsEmpty bool
 }
 
-// snapshotMatchSidecars takes the first stamp of a match: the fingerprints of
-// the files its local provider is about to read for query, and the IDs they
-// declare. It returns nil, which records nothing, in a library without local
-// providers, or when any read fails (the scan's first check then records the
-// item, as it does today). seen is the same view, and is also returned when a
-// read failed: it still tells whether the item's own files changed
-// (itemChanged).
-func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, contentID string, query SearchQuery, folderID int, libraryRoots []string) (record, seen *matchSidecars) {
-	if s.localSidecars == nil || folderID <= 0 {
+// snapshotMatchSidecars takes the first stamp of an initial match: the
+// fingerprints of the files its local provider is about to read, and the IDs
+// they declare. It returns nil, which records nothing, when the match is not an
+// initial match in a library with local providers, or when any read fails (the
+// scan's first check then records the item, as it does today). seen is the same
+// view, and is also returned when a read failed: it still tells whether the
+// item's own files changed (itemChanged).
+func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) (record, seen *matchSidecars) {
+	if req.Mode != ModeInitialMatch || req.Hints == nil || s.localSidecars == nil || folderID <= 0 {
 		return nil, nil
 	}
-	m, err := s.newMatchSidecars(ctx, contentID, query, folderID, libraryRoots)
+	m, err := s.newMatchSidecars(ctx, req, contentType, folderID, libraryRoots)
 	if err != nil {
 		slog.DebugContext(ctx, "metadata: match recorded no local sidecar fingerprint", "component", "metadata",
-			"folder_id", folderID, "content_id", contentID, "error", err)
+			"folder_id", folderID, "content_id", req.ContentID, "error", err)
 		return nil, m
 	}
 	if m == nil {
@@ -158,28 +126,29 @@ func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, contentID s
 	return m, m
 }
 
-func (s *MetadataService) newMatchSidecars(ctx context.Context, contentID string, query SearchQuery, folderID int, libraryRoots []string) (*matchSidecars, error) {
+func (s *MetadataService) newMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) (*matchSidecars, error) {
 	hasProviders, err := s.libraryHasLocalSidecarProviders(ctx, folderID)
 	if err != nil || !hasProviders {
 		return nil, err
 	}
+	hints := req.Hints
 	m := &matchSidecars{
 		s:         s,
 		folderID:  folderID,
-		contentID: contentID,
-		isSeries:  query.ContentType == matchContentTypeSeries,
+		contentID: req.ContentID,
+		isSeries:  contentType == matchContentTypeSeries,
 		// The request the match's own local reads send (processInternal).
 		itemReq: MetadataRequest{
-			ContentType:               query.ContentType,
-			Language:                  query.Language,
-			FilePath:                  query.FilePath,
-			RepresentativeFilePath:    query.RepresentativeFilePath,
-			ObservedRootPath:          query.ObservedRootPath,
-			AllGroupFilePaths:         query.AllGroupFilePaths,
-			PrimarySidecarSearchPaths: query.PrimarySidecarSearchPaths,
+			ContentType:               contentType,
+			Language:                  req.Language,
+			FilePath:                  hints.FilePath,
+			RepresentativeFilePath:    hints.RepresentativeFilePath,
+			ObservedRootPath:          hints.ObservedRootPath,
+			AllGroupFilePaths:         hints.AllGroupFilePaths,
+			PrimarySidecarSearchPaths: hints.PrimarySidecarSearchPaths,
 		},
 	}
-	if m.itemSources, err = s.localSidecarProviders(ctx, folderID, providerChainContentLevel(query.ContentType)); err != nil {
+	if m.itemSources, err = s.localSidecarProviders(ctx, folderID, providerChainContentLevel(contentType)); err != nil {
 		return nil, err
 	}
 	if m.isSeries {
@@ -190,8 +159,8 @@ func (s *MetadataService) newMatchSidecars(ctx context.Context, contentID string
 			return nil, err
 		}
 		m.childCtx = buildSeriesChildLocalContext(
-			query.PrimarySidecarSearchPaths,
-			append(append([]string(nil), query.RepresentativeFilePath), query.AllGroupFilePaths...),
+			hints.PrimarySidecarSearchPaths,
+			append(append([]string(nil), hints.RepresentativeFilePath), hints.AllGroupFilePaths...),
 			libraryRoots...,
 		)
 	}
@@ -270,9 +239,6 @@ func (m *matchSidecars) settle(ctx context.Context, unreadable localArtworkLevel
 	}
 	if unreadable&localArtworkItem == 0 && second.item == m.first.item {
 		m.itemFingerprint = m.first.item
-	}
-	if m.fillsEmpty && m.itemFingerprint == m.first.item && m.itemFingerprint != "" && m.itemFingerprint != emptySidecarFingerprint {
-		m.itemFingerprint += sidecarReapplyMark
 	}
 	if unreadable&localArtworkSeason == 0 {
 		m.seasons = agreeingFingerprints(m.first.seasons, second.seasons)

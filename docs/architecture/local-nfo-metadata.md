@@ -133,11 +133,9 @@ it rejects silently counts as "no NFO".
   multi-movie folder applies to none of its movies. A show's NFO is only ever
   `tvshow.nfo`, so episode files are not probed for it.
 - **Several versions of a movie:** an NFO or image beside any version describes
-  the movie. When several versions bring one of the same kind, the version whose
-  path sorts first supplies it. The order of names above comes before that: a
-  file named after any version wins over a `movie.nfo` beside another. A match
-  reads the files of its own version only, so the check after the scan settles
-  this (see "First sight records").
+  the movie. When several versions bring one of the same kind, the version Silo
+  stored first supplies it. The order of names above comes before that: a file
+  named after any version wins over a `movie.nfo` beside another.
 - **Limits:** files over 4 MiB, symlinked leaves, and non-regular files are
   skipped with a warning, as for sidecar artwork. A file replaced between the
   check and the read (an editor's atomic save) is read if it is still a
@@ -999,21 +997,7 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   title by these rules applies none of its season or episode files either.
 - **First sight records.** A match that moves an item to matched records the
   sidecar files it read, in the transaction that marks the item matched, and
-  records the seasons and episodes it created once their write succeeded.
-  A film that was already matched (such as one whose library was removed and
-  added again) gets a marked record when it has none in that library, because
-  the match may have run before the scan saved the film's folder and so missed
-  its files, and the next check applies files only when there is a record to
-  compare against. A check that finds the mark applies the folder's files but
-  keeps the film's identity whatever ID the NFO declares (an NFO that names
-  another film applies nothing), and when another library also holds the film
-  or an admin chose it with Identify, the NFO fills only empty fields while
-  local artwork still applies; after that check the mark is gone and a later
-  edit counts as an edit again. A film found by its folder's ID tag instead of a
-  match gets the same marked record, unless the library's metadata language is
-  another than the film's. An already matched series gets none, since a
-  show record without records for its seasons and episodes would make the
-  check apply their files as well. If
+  records the seasons and episodes it created once their write succeeded. If
   the initial file check or the lookup of declared IDs fails, the match
   stores no record, even if only one episode was unreadable. The next scan
   establishes a baseline and can miss an edit made before that scan.
@@ -1026,29 +1010,25 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   the child write failed. A later scan treats an unrecorded child as new if
   its level was already enabled. A narrow scan, offline mount or busy lock can
   delay that check. The scheduled refresh also checks the item itself.
-  A scan's retry, or another refresh within one library, that matches a movie
-  records its files too. A retry or scheduled refresh fills only what the movie
-  lacks, which can leave the title from the file name, so the next check applies
-  the files. When another version joins a movie that is already matched, its
-  record in that library is marked for the next check. If the version's match
-  also wrote to the movie, that check applies the local files again even if they
-  are the same ones: the match did not read the other versions' files, and can
-  have added the providers' lists to those of an NFO or replaced local artwork.
-  For a movie an admin identified, or one that another library has local files
-  for, only changed files apply. That check asks for this when it uses the mark,
-  so text chosen since the match stays, and local artwork still applies. An ID that an NFO declares doesn't
-  change the movie in such a check, because a file that came into view with a
-  version is no edit. A correction made in the same scan that adds a version
-  therefore needs a manual refresh or Identify. In a library whose
-  metadata language is another than the movie's, such a check applies artwork
-  only. No check uses a mark before
-  scans have saved all of the movie's folders, because an NFO in an unsaved
-  folder is out of view until then and would look like an edit later.
-  The mark is part of the stored fingerprint, so
-  a check that read the record before the version joined does not write over it.
-  A scan of an item without a record, including one matched before upgrade,
-  records the files without applying them. It covers all seasons and
-  episodes even when the scan targets one season folder. An item whose
+- **Versions that join a movie.** A match reads the files of its own version
+  only. When it finds a movie that already took local files in that library, it
+  links the file and writes nothing, so it can't replace the artwork beside
+  another version with the providers'. The folder digest of a movie with several
+  versions starts with a key of their paths, so the check after the scan reads
+  the files of all versions whenever that set changed, whatever linked the file.
+  An ID that comes into view together with a changed set is no correction of the
+  movie; one written into an NFO later is. A record from before this key is
+  checked once.
+- **Files nobody edited.** A matched movie gets an `unsettled` record, which
+  makes the next check apply its files, when a match wrote to it although it was
+  matched already (in the transaction of that write), when its library was added
+  again, and when a scan's retry matched it. A movie that another library holds
+  gets none, and after an Identify the check only records the files. In a library
+  whose metadata language is not the movie's, a changed set of versions is only
+  recorded too.
+- **Items without a record.** A scan of an item without a record, including one
+  matched before upgrade, records the files without applying them. It covers all
+  seasons and episodes even when the scan targets one season folder. An item whose
   media file cannot be read (an offline mount) is skipped, so its sidecars
   never read as removed. An item whose files cannot be loaded from the
   database records nothing. Nor does one whose NFO
