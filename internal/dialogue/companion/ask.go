@@ -382,7 +382,7 @@ func (r *askRun) readDigests(ctx context.Context) (map[int][]DigestEvent, error)
 		for _, src := range slices.Backward(r.ready[max(end-askDigestBatch, 0):end]) {
 			keys = append(keys, DigestKey{
 				MediaFileID: src.file.ID, Language: r.plan.language,
-				Fingerprint: digestFingerprint(src.file, src.cuts, r.rows[src.file.ID]),
+				Fingerprint: digestFingerprint(src.file, src.cuts, src.listing, r.rows[src.file.ID]),
 			})
 		}
 		err := r.reading(ctx, func(ctx context.Context) error {

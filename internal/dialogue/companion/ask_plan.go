@@ -68,6 +68,8 @@ type askSource struct {
 	file *models.MediaFile
 	// cuts are every recap and preview occurrence of the file.
 	cuts []Span
+	// listing is the listingKey the file's digest was written under.
+	listing string
 	// covers is what reading an earlier source counts toward total: every
 	// episode the file holds, or the part it plays. The playing source has none.
 	covers []string
@@ -126,7 +128,7 @@ func (p *AskPlan) addEpisodes(rules PlanInput) {
 		e := src.Episode
 		p.earlier = append(p.earlier, askSource{
 			label: episodeLabel(e), contentID: e.ContentID, season: e.Season, episode: e.Number,
-			file: src.File, cuts: src.Cuts, covers: rules.Serves[src.File.ID],
+			file: src.File, cuts: src.Cuts, listing: listingKey(src.Listing), covers: rules.Serves[src.File.ID],
 		})
 	}
 

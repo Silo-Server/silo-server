@@ -32,6 +32,7 @@ import { SectionError } from "../feedback";
 import { useReportCollapsed } from "../widgetChrome";
 import { SessionProfilePill } from "./SessionProfilePill";
 import { useT, type Translate } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { getInitial } from "@/lib/text";
 
 /**
@@ -287,7 +288,7 @@ function StreamCard({ session, showPoster }: { session: AdminSession; showPoster
         {showPoster && session.poster_url ? (
           <img
             src={session.poster_url}
-            alt={session.media_title}
+            alt={episodeName(t, session.episode_number, session.media_title)}
             className={`h-full w-full object-cover transition-opacity ${session.is_paused ? "opacity-45" : ""}`}
           />
         ) : (

@@ -87,18 +87,18 @@ func registerWatchCompanion(reg *Registry) {
 // watchCompanionState is the state of the Watch Companion on this server.
 func (reg *Registry) watchCompanionState() string {
 	switch {
-	case reg.deps.WatchCompanion != nil:
-		return StateAvailable
-	case reg.deps.DialogueEnabled:
+	case reg.deps.UnderstoryEnabled == nil || !reg.deps.UnderstoryEnabled():
+		return StateDisabled
+	case reg.deps.WatchCompanion == nil:
 		return StateNotConfigured
 	default:
-		return StateDisabled
+		return StateAvailable
 	}
 }
 
 func (reg *Registry) getWatchCompanionCapability(ctx context.Context, _ *CapabilityInput) (*WatchCompanionCapabilityOutput, error) {
 	state := reg.watchCompanionState()
-	provider, recaps, ask := reg.watchTextProvider(ctx)
+	provider, recaps, ask := reg.watchTextProvider(ctx, state)
 	return &WatchCompanionCapabilityOutput{Body: WatchCompanionCapability{
 		Capability:   Capability{State: state},
 		JustSaid:     state == StateAvailable,

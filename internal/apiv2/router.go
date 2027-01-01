@@ -456,6 +456,9 @@ type Dependencies struct {
 	// HomeSections answers the home page to viewers
 	// (*handlers.SectionHandler).
 	HomeSections HomeSectionService
+	// UserStateMarker identifies the local event stream position and the
+	// viewer's access before a Home read (*handlers.EventsHandler).
+	UserStateMarker func(ctx context.Context, userID int, profileID string) string
 	// Recipes answers the section recipe gallery (*handlers.RecipeHandler).
 	Recipes RecipeService
 	// SeasonalThemes is the holiday catalog listSeasonalThemes serves; nil
@@ -618,14 +621,14 @@ type Dependencies struct {
 	// (*handlers.CatalogResourceHandler).
 	CatalogItems CatalogItemService
 	// WatchCompanion answers the Watch Companion's reads
-	// (*handlers.CatalogResourceHandler); nil while dialogue is off.
+	// (*handlers.CatalogResourceHandler); nil when the server cannot serve it.
 	WatchCompanion WatchCompanionService
 	// WatchRecaps answers the Watch Companion's recaps
 	// (*handlers.WatchCompanionHandler); nil while recaps are not wired.
 	WatchRecaps WatchRecapService
-	// DialogueEnabled is SILO_DIALOGUE_ENABLED. With WatchCompanion nil it
-	// tells a capability turned off from one the server cannot serve.
-	DialogueEnabled bool
+	// UnderstoryEnabled reads the live understory.enabled setting;
+	// nil reads as off.
+	UnderstoryEnabled func() bool
 	// CatalogTrailers answers the trailer capability and refresh action
 	// (*handlers.ItemsHandler).
 	CatalogTrailers CatalogTrailerService
@@ -1304,7 +1307,7 @@ type RecommendationService interface {
 	Section(ctx context.Context, userID int, profileID, kind, key string, limit int, filter mediacatalog.AccessFilter) (handlers.SectionDetailView, error)
 	SimilarCards(ctx context.Context, userID int, profileID, itemID string, limit int, filter mediacatalog.AccessFilter) ([]handlers.SectionItemView, error)
 	SimilarUsersCards(ctx context.Context, userID int, profileID string, limit int, filter mediacatalog.AccessFilter) ([]handlers.SectionItemView, error)
-	TasteProfile(ctx context.Context, userID int, profileID string) recommendations.TasteProfileSummary
+	TasteProfile(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter) recommendations.TasteProfileSummary
 	TasteSeedItems(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter, limit, offset int) (items []handlers.SectionItemView, candidates int, err error)
 	SubmitTasteSeed(ctx context.Context, userID int, profileID string, itemIDs []string, filter mediacatalog.AccessFilter) (int, error)
 	WatchTonight(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter, limit int) (handlers.WatchTonightView, error)

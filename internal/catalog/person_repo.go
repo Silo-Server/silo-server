@@ -766,98 +766,21 @@ func (r *PersonRepository) GetByName(ctx context.Context, name string) (*models.
 // LOWER(name) comparison (including its existing treatment of % and _ in the
 // term as LIKE wildcards).
 func (r *PersonRepository) SearchAlphabetical(ctx context.Context, query string, limit int, filter AccessFilter) ([]models.Person, error) {
-	return r.search(ctx, query, limit, "", filter, false)
-}
-
-// SearchScoped ranks exact names first, then the people with the most credits
-// the viewer can see in the media scope, and restricts people to credits in the selected media scope and viewer
-// access before applying the limit. A query that matches more than
-// maxRankedPersonMatches names keeps name order after the exact names. Empty
-// scope includes accessible credits across all media types. Every query word must
-// start a word of the name, so "hacks" finds "Lark Hackshaw" but not
-// "Chad Thackston", while a partial last word still serves typeahead.
-func (r *PersonRepository) SearchScoped(ctx context.Context, query string, limit int, mediaScope string, filter AccessFilter) ([]models.Person, error) {
-	return r.search(ctx, strings.TrimSpace(query), limit, mediaScope, filter, true)
-}
-
-// search runs a name search over the people the viewer can see. scoped
-// selects the v2 rules: word-start matching, ranked as SearchScoped describes. Without
-// it the query matches anywhere in the name, as the v1 bridge search does.
-func (r *PersonRepository) search(ctx context.Context, query string, limit int, mediaScope string, filter AccessFilter, scoped bool) ([]models.Person, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	// The query binds only where the SQL reads it: Postgres cannot type an
-	// unreferenced parameter, which a scoped empty query would leave.
-	args := []any{limit}
-	argIdx := 2
-	var conditions []string
-	if scoped {
-		conditions = personNameWordStartConditions(query, &args, &argIdx)
-	} else {
-		conditions = []string{fmt.Sprintf("name ILIKE '%%' || $%d || '%%'", argIdx)}
-		args = append(args, query)
-		argIdx++
-	}
-	nameMatch := strings.Join(conditions, " AND ")
-	visibleCredits := personVisibleCreditsSQL("people.id", MediaScopeItemTypes(mediaScope), personCreditScope{Listed: true}, filter, &args, &argIdx)
-	visible := "EXISTS (SELECT 1 " + visibleCredits + ")"
-	conditions = append(conditions, visible)
-	where := strings.Join(conditions, " AND ")
-	const columns = `id, name, sort_name, bio, birth_date, death_date, birthplace, homepage,
-		photo_path, photo_source_path, photo_thumbhash, tmdb_id, imdb_id, tvdb_id, plex_guid, created_at, updated_at,
-		metadata_refresh_attempted_at`
-	sql := `SELECT ` + columns + ` FROM people WHERE ` + where + ` ORDER BY name ASC, id ASC LIMIT $1`
-	if scoped && query != "" {
-		exact := fmt.Sprintf("(LOWER(name) IN (LOWER($%d), LOWER($%d)))", argIdx, argIdx+1)
-		args = append(args, query, strings.Join(strings.Fields(query), " "))
-		// A query few enough names match is ranked by credits, so "rudolph"
-		// leads with the Rudolph the library holds most of instead of the
-		// first one in the alphabet. Only credits the viewer can see in the
-		// media scope count, so the order says nothing about titles hidden
-		// from them. The inner SELECT reads matched as people, the name
-		// visibleCredits correlates on. A broader query answers no rows here
-		// and falls through to name order below.
-		tooMany := strconv.Itoa(maxRankedPersonMatches + 1)
-		rankedSQL := `WITH matched AS MATERIALIZED (
-				SELECT id, name FROM people WHERE ` + nameMatch + ` LIMIT ` + tooMany + `
-			)
-			SELECT ` + columns + ` FROM (
-				SELECT people.id AS ranked_id, ` + exact + ` AS exact,
-					(SELECT count(*) ` + visibleCredits + `) AS credits
-				FROM matched people WHERE (SELECT count(*) FROM matched) < ` + tooMany + `
-			) ranked JOIN people ON people.id = ranked.ranked_id
-			WHERE ranked.credits > 0
-			ORDER BY ranked.exact DESC, ranked.credits DESC, name ASC, id ASC LIMIT $1`
-		people, err := r.queryPeople(ctx, rankedSQL, args)
-		if err != nil || len(people) > 0 {
-			return people, err
-		}
-		// Words match however they are spaced, so a name equal to the query
-		// as typed or with its whitespace collapsed counts as exact. Exact
-		// names and the rest are separate branches, each in name order, so
-		// the second can read idx_people_name in order and stop at the limit:
-		// one ORDER BY that ranks exact names first must sort every match,
-		// thousands of rows for a one-letter query.
-		sql = `SELECT ` + columns + ` FROM (
-			(SELECT ` + columns + `, true AS exact FROM people WHERE ` + where + ` AND ` + exact + ` ORDER BY name, id LIMIT $1)
-			UNION ALL
-			(SELECT ` + columns + `, false FROM people WHERE ` + where + ` AND NOT ` + exact + ` ORDER BY name, id LIMIT $1)
-		) ranked ORDER BY exact DESC, name ASC, id ASC LIMIT $1`
-	}
-	return r.queryPeople(ctx, sql, args)
+	args := []any{limit, query}
+	argIdx := 3
+	visible := personCreditVisibleSQL("people.id", nil, personCreditScope{Listed: true}, filter, &args, &argIdx)
+	return r.queryPeople(ctx, `SELECT `+personSearchColumns+` FROM people
+		WHERE name ILIKE '%' || $2 || '%' AND `+visible+` ORDER BY name, id LIMIT $1`, args)
 }
-
-// maxRankedPersonMatches is the most name matches people search ranks by
-// credits. Ranking counts the visible credits of every match, where name
-// order stops at the limit, so its cost grows with the number of matches.
-const maxRankedPersonMatches = 1000
 
 // queryPeople runs a people search and scans its rows. How many names a query
 // matches ranges from a handful to most of the table, so each search is
-// planned for its own words (searchPlanArgs).
+// planned for its own words.
 func (r *PersonRepository) queryPeople(ctx context.Context, sql string, args []any) ([]models.Person, error) {
-	rows, err := r.pool.Query(ctx, sql, searchPlanArgs(args)...)
+	rows, err := r.pool.Query(ctx, sql, database.PlanPerRunArgs(r.pool, args)...)
 	if err != nil {
 		return nil, fmt.Errorf("search people: %w", err)
 	}
@@ -875,46 +798,6 @@ func (r *PersonRepository) queryPeople(ctx context.Context, sql string, args []a
 		people = append(people, p)
 	}
 	return people, rows.Err()
-}
-
-// maxPersonSearchWords caps the distinct query words people search matches
-// on, so a long query cannot add predicates without bound.
-const maxPersonSearchWords = 8
-
-// personNameWordStartConditions matches people whose name has, for every
-// distinct whitespace-separated word of query, a word starting with it. A word
-// starts at the beginning of the name or after a character that is not a
-// letter or digit, so "luc" finds "Jean-Luc" and "brien" finds "O'Brien"; a
-// query word that opens with punctuation, like "'brien", carries its own
-// boundary. Each word also carries a substring ILIKE, which lets
-// idx_people_name_trgm narrow the rows the regex checks. Both predicates leave
-// case folding to the database: ~* folds one character at a time and Go's
-// lowercasing ignores the collation, so either would drop matches ILIKE keeps
-// (a name spelled "GROẞ" for "groß", a Turkish dotted I). An empty query adds
-// no conditions.
-func personNameWordStartConditions(query string, args *[]any, argIdx *int) []string {
-	var conditions []string
-	seen := map[string]bool{}
-	for _, word := range strings.Fields(query) {
-		// Only identical words repeat: case pairs depend on the collation.
-		if seen[word] {
-			continue
-		}
-		if len(seen) == maxPersonSearchWords {
-			break
-		}
-		seen[word] = true
-		pattern := escapeRegexLiteral(word)
-		if first, _ := utf8.DecodeRuneInString(word); unicode.IsLetter(first) || unicode.IsDigit(first) {
-			pattern = "(^|[^[:alnum:]])" + pattern
-		}
-		conditions = append(conditions,
-			fmt.Sprintf(`name ILIKE $%d ESCAPE '\'`, *argIdx),
-			fmt.Sprintf("LOWER(name) ~ LOWER($%d)", *argIdx+1))
-		*args = append(*args, "%"+escapeLikeLiteral(word)+"%", pattern)
-		*argIdx += 2
-	}
-	return conditions
 }
 
 // personCreditVisibleSQL renders an EXISTS predicate that holds when the person
@@ -1724,11 +1607,32 @@ func PersonRefreshDue(person models.Person, now time.Time) bool {
 		person.UpdatedAt.Before(now.Add(-PersonMetadataStaleAfter))
 }
 
+// personNeverLookedUp is the SQL for a person a provider could look up, whom no
+// lookup or claim has reached, and whose metadata is incomplete or was last
+// updated before $3. A claim not yet looked up has a due time and comes back as
+// due again once its lease runs out.
+const personNeverLookedUp = `metadata_refresh_attempted_at IS NULL
+	AND metadata_refresh_due_at IS NULL
+	AND (tmdb_id <> '' OR imdb_id <> '' OR tvdb_id <> '')
+	AND (
+		COALESCE(bio, '') = ''
+		OR COALESCE(photo_path, '') = ''
+		OR birth_date IS NULL
+		OR updated_at < $3
+	)`
+
 // ClaimRefreshCandidates claims up to limit people due for a background
-// provider lookup and returns them in lookup order: first people never looked
-// up whose metadata is incomplete or stale, newest first, so the cast of a new
-// scan goes next; then people whose recorded outcome made their next lookup
-// due, earliest due first.
+// provider lookup and returns them in lookup order. Most of a batch goes to
+// people never looked up whose metadata is incomplete or stale, newest first,
+// so the cast of a new scan goes next. What they leave goes to people whose
+// recorded outcome made their next lookup due, earliest due first.
+//
+// A scan can bring new people faster than they are looked up for as long as it
+// runs. So each group that would wait behind them gets a fifth of the batch
+// first, longest waiting first: people due again, attempts without an outcome,
+// and the oldest never looked up. How long someone waits then depends on how
+// many of their own group are ahead of them, not on how many new people arrive.
+// These lead the batch, because a provider's rate limit can end it early.
 //
 // Claiming stamps a PersonRefreshAttemptLease due time in the same statement
 // that selects the rows, skipping rows another node holds, so API nodes
@@ -1765,17 +1669,7 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 				WITH window_candidates AS (
 					SELECT id
 					FROM people
-					WHERE metadata_refresh_attempted_at IS NULL
-						-- A claim not yet looked up has a due time and comes back
-						-- through the next step once its lease runs out.
-						AND metadata_refresh_due_at IS NULL
-						AND (tmdb_id <> '' OR imdb_id <> '' OR tvdb_id <> '')
-						AND (
-							COALESCE(bio, '') = ''
-							OR COALESCE(photo_path, '') = ''
-							OR birth_date IS NULL
-							OR updated_at < $3
-						)
+					WHERE ` + personNeverLookedUp + `
 					ORDER BY id DESC
 					LIMIT GREATEST($1 * 25, 250)
 				)
@@ -1829,15 +1723,36 @@ func (r *PersonRepository) ClaimRefreshCandidates(ctx context.Context, limit int
 				return []any{remaining, PersonRefreshAttemptLease.Seconds(), time.Now().Add(-PersonRefreshRetryAfter)}
 			},
 		},
+		{
+			// Only for the reserved places: the first step takes the same
+			// people from the other end.
+			name: "oldest never looked up",
+			pick: `
+				SELECT id, id::double precision AS sort_key
+				FROM people
+				WHERE ` + personNeverLookedUp + `
+				ORDER BY id
+				LIMIT $1
+				FOR UPDATE SKIP LOCKED`,
+			args: func(remaining int) []any {
+				return []any{remaining, PersonRefreshAttemptLease.Seconds(), time.Now().Add(-PersonMetadataStaleAfter)}
+			},
+		},
 	}
+	// Everyone but the newest has reserved places; only then does the batch
+	// fill up in the steps' order.
+	reserved, rest := steps[1:], steps[:3]
 	type claimed struct {
 		id      int64
 		sortKey float64
 	}
-	for _, step := range steps {
+	for i, step := range slices.Concat(reserved, rest) {
 		remaining := limit - len(ids)
+		if i < len(reserved) {
+			remaining = limit / 5
+		}
 		if remaining <= 0 {
-			break
+			continue
 		}
 		rows, err := r.pool.Query(ctx, `
 			WITH picked AS (`+step.pick+`)
@@ -2056,6 +1971,9 @@ type PersonSearchOptions struct {
 // that row exists so a client asks for the next page. A search inside one
 // item (ContentID) is the exception: it pages in name order with an exact
 // total.
+//
+// A search that finds nobody answers with the native people search instead,
+// which ignores accents and forgives typos (searchByName), best match first.
 func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts PersonSearchOptions) ([]models.Person, int, error) {
 	args := []any{}
 	argIdx := 1
@@ -2154,10 +2072,44 @@ func (r *PersonRepository) SearchVisibleWithOptions(ctx context.Context, opts Pe
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
+	bounded := opts.NameStartsWith != "" || opts.NameLessThan != "" || opts.NameStartsWithOrGreater != ""
+	if searchPage && len(people) == 0 && limit > 0 && !bounded {
+		// An empty later page is the end of the matches when there are any.
+		matched := false
+		if offset > 0 {
+			args[len(args)-2], args[len(args)-1] = 1, 0
+			if err := r.pool.QueryRow(ctx, "SELECT EXISTS ("+query+")", plan(args)...).Scan(&matched); err != nil {
+				return nil, 0, err
+			}
+		}
+		if !matched {
+			return r.similarNamePage(ctx, opts, limit, offset, personAudience{types: videoCreditTypes, scope: scope, filter: opts.Filter})
+		}
+	}
 	if searchPage && opts.IncludeTotal {
 		people, total = trimSearchPage(people, limit, offset)
 	}
 	return people, total, nil
+}
+
+// similarNamePage pages through the native people search's answer, best match
+// first, with the same total as any other search page. It reads every page up
+// to the one asked for, so it ends after maxRankedPersonMatches people.
+func (r *PersonRepository) similarNamePage(ctx context.Context, opts PersonSearchOptions, limit, offset int, audience personAudience) ([]models.Person, int, error) {
+	var page []models.Person
+	total := offset
+	if limit = min(limit, maxRankedPersonMatches-offset); limit > 0 {
+		people, err := r.searchByName(ctx, opts.Term, min(offset+limit+1, maxRankedPersonMatches), audience)
+		if err != nil {
+			return nil, 0, err
+		}
+		page = people[min(offset, len(people)):min(offset+limit, len(people))]
+		total = max(offset, len(people))
+	}
+	if !opts.IncludeTotal {
+		total = 0
+	}
+	return page, total, nil
 }
 
 // trimSearchPage drops the row a search page reads past its limit and returns

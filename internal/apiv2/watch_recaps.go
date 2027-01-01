@@ -248,8 +248,8 @@ func (reg *Registry) watchRecaps() (WatchRecapService, *Problem) {
 // operation). With no recap service, or with the capability not available,
 // neither runs and no text is sent, so the state is none and the provider is
 // not read.
-func (reg *Registry) watchTextProvider(ctx context.Context) (state string, recaps, ask bool) {
-	if reg.watchCompanionState() != StateAvailable || reg.deps.WatchRecaps == nil {
+func (reg *Registry) watchTextProvider(ctx context.Context, companionState string) (state string, recaps, ask bool) {
+	if companionState != StateAvailable || reg.deps.WatchRecaps == nil {
 		return string(companion.ProviderNone), false, false
 	}
 	provider := reg.deps.WatchRecaps.TextProvider(ctx)
@@ -453,7 +453,7 @@ func watchRecapProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	switch {
 	case errors.Is(err, companion.ErrLibraryOff):
-		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this library.")
+		return NewProblem(TypeCapabilityDisabled, "The Watch Companion is turned off for this server or library.")
 	case errors.Is(err, companion.ErrNoProvider):
 		return NewProblem(TypeCapabilityNotConfigured, "No AI provider can write recaps right now.")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && apiErr.Field != "":

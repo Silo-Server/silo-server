@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Bounds of guide data.
@@ -556,13 +557,14 @@ func (x guideIndex) keepByNames(key string, names []string) []bool {
 // NormalizeGuideName is a name as matching compares it: letters and digits
 // only, lower case.
 func NormalizeGuideName(name string) string {
-	var b strings.Builder
+	var buf [64]byte
+	b := buf[:0]
 	for _, r := range name {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			b.WriteRune(unicode.ToLower(r))
+			b = utf8.AppendRune(b, unicode.ToLower(r))
 		}
 	}
-	return b.String()
+	return string(b)
 }
 
 // GuideChannelQuery asks for a page of a guide document's channels.

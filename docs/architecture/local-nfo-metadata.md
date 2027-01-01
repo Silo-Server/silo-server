@@ -452,6 +452,16 @@ precedence order, each tried with `.jpg`, `.jpeg`, `.png`, `.webp`, `.tbn`,
   folder that is the series root itself (a flat series) is not searched for
   season names, so the series' own `poster.jpg` is not reused as every
   season's poster.
+- A library or subtree scan saves rows in `observed_media_locations` for folders
+  with new files before processing any file, from the full walk list. Match
+  workers run during the scan as soon as a file is stored. Without a row showing
+  the observed root holds one content group, a match skips sidecar generic names
+  (`poster.jpg`) and `movie.nfo`/`tvshow.nfo`. It takes provider images, and the
+  post-scan check replaces them. A match must never treat a title as alone
+  beside files the walk did not count. First the scan drops pre-walk rows with
+  no present file (as from an interrupted scan); rows written during this walk
+  stay. It saves multi-group rows even with unreadable paths, and one-group rows
+  only for fully read folders with no row. Post-scan reconcile settles the rest.
 - Files must be regular (symlinked leaves are rejected), non-empty, and at most
   25 MiB (`metadata.MaxArtworkSourceBytes`, which also caps provider
   downloads in `internal/imagecache`). Skips an admin can fix (symlink, oversize, unreadable) log at
@@ -871,8 +881,15 @@ refresh (`internal/metadata/local_sidecar.go`, `local_reapply.go`).
 
 The checks below skip unmatched items. A pending, unmatched or ambiguous item
 that no provider gives metadata still takes the sidecar poster, backdrop and
-logo beside it on each metadata run, which every library scan repeats for such
-items (`saveProvisionalLocalArtwork`, `internal/metadata/local_artwork_discovery.go`).
+logo beside it on each metadata run (`saveProvisionalLocalArtwork`,
+`internal/metadata/local_artwork_discovery.go`). An item whose title waits in
+a match queue gets a run from a library scan only when something changed (its
+files, NFO or sidecar images, its group override or the library's provider
+chain), or when a provider was unavailable at the last attempt and the next one
+is more than five minutes away. Otherwise the run comes with the queue's next
+attempt, or with a scan once the title has been parked for a week
+(`internal/metadata/match_queue_waiting.go`). An unmatched item not waiting in
+a match queue still gets a run from every library scan.
 The write touches only those artwork columns, and only while the row is still
 provisional and holds the sources and artwork locks of the slots it writes as the run read
 (`ItemRepository.UpdateProvisionalArtwork`), so a match, Identify or admin

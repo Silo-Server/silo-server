@@ -596,6 +596,7 @@ PUT /api/v2/admin/tv/channels/{channel_id}/guide	non-media
 GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/logo	non-media
+GET /api/v2/admin/tv/channels/{channel_id}/on-air	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule	non-media
@@ -1013,6 +1014,7 @@ GET /api/v2/libraries/capabilities	non-media
 GET /api/v2/libraries/metadata-match-queue	non-media
 GET /api/v2/libraries/provider-defaults	non-media
 GET /api/v2/libraries/realtime-monitoring	non-media
+GET /api/v2/libraries/realtime-monitoring/check	non-media
 POST /api/v2/libraries/reorder	non-media
 GET /api/v2/libraries/roots	non-media
 DELETE /api/v2/libraries/roots/override	non-media
@@ -2003,6 +2005,7 @@ PUT /api/v2/admin/tv/channels/{channel_id}/guide	non-media
 GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/logo	non-media
+GET /api/v2/admin/tv/channels/{channel_id}/on-air	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule	non-media
@@ -2420,6 +2423,7 @@ GET /api/v2/libraries/capabilities	non-media
 GET /api/v2/libraries/metadata-match-queue	non-media
 GET /api/v2/libraries/provider-defaults	non-media
 GET /api/v2/libraries/realtime-monitoring	non-media
+GET /api/v2/libraries/realtime-monitoring/check	non-media
 POST /api/v2/libraries/reorder	non-media
 GET /api/v2/libraries/roots	non-media
 DELETE /api/v2/libraries/roots/override	non-media

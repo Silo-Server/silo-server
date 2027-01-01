@@ -43,6 +43,19 @@ const (
 	playbackSegmentRetentionSettingKey = "playback.segment_retention_seconds"
 )
 
+// UnderstoryEnabledSettingKey is the server switch of Understory: the
+// Watch Companion in the player and Catch me up on title pages.
+const UnderstoryEnabledSettingKey = "understory.enabled"
+
+// Understory's own text model, asked at the shared text provider. An
+// empty model uses the shared model with its effort and tier, and leaves the
+// Understory effort and tier unread.
+const (
+	UnderstoryChatModelSettingKey       = "understory.chat_model"
+	UnderstoryReasoningEffortSettingKey = "understory.reasoning_effort"
+	UnderstoryServiceTierSettingKey     = "understory.service_tier"
+)
+
 // ChapterThumbnailSoftwareToneMapSettingKey lets chapter thumbnail extraction
 // tone-map HDR frames on the CPU when no hardware tone mapper is available.
 const ChapterThumbnailSoftwareToneMapSettingKey = "playback.chapter_thumbnail_software_tone_map_enabled"
@@ -627,6 +640,10 @@ var adminSettingDefaults = map[string]string{
 	"subtitles.sync_node_capacity":        "1",
 	"metadata_ai.enabled":                 "false",
 	"metadata_ai.on_view":                 "off",
+	UnderstoryEnabledSettingKey:           "false",
+	UnderstoryChatModelSettingKey:         "",
+	UnderstoryReasoningEffortSettingKey:   "",
+	UnderstoryServiceTierSettingKey:       "",
 
 	"download.enabled":                       "false",
 	"download.server_bandwidth_mbps":         "0",
@@ -883,7 +900,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		PlaybackTranscodeSoftwareToneMapSettingKey, CatalogScopeVersionsToLibrarySettingKey, CatalogShowUnavailableEpisodesSettingKey,
 		Allow4KTranscodeSettingKey, playback.TranscodeThrottleEnabledSettingKey, "audiobookshelf_compat.enabled",
 		"jellyfin_compat.enabled", "jellyfin_compat.web_enabled", JellyfinCompatAddressStreamGrantSettingKey, "recommendations.enabled",
-		"subtitle_ai.enabled", "subtitle_ai.transcribe_enabled", "metadata_ai.enabled", "subtitles.auto_sync",
+		"subtitle_ai.enabled", "subtitle_ai.transcribe_enabled", "metadata_ai.enabled", UnderstoryEnabledSettingKey, "subtitles.auto_sync",
 		"download.enabled", "download.transcode_enabled", DownloadLocalTranscodeFallbackSettingKey,
 		"email.enabled", "signup.enabled", "password_reset.self_service_enabled", SetupCompletedSettingKey,
 		"scanner.empty_trash_after_scan", "scanner.realtime_monitoring", "matcher.enable_tv_series_root_queue",
@@ -1126,9 +1143,9 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 		return "", fmt.Errorf("%s must be a two-letter ISO 639-1 code or %q", key, MetadataFallbackOriginal)
 	case "ai.auth_mode":
 		return normalizeAdminEnum(key, value, "api_key", aiAuthModeChatGPT)
-	case "ai.reasoning_effort":
+	case "ai.reasoning_effort", UnderstoryReasoningEffortSettingKey:
 		return normalizeAdminEnum(key, value, "", "none", "minimal", "low", "medium", "high", "xhigh", "max")
-	case AIServiceTierSettingKey:
+	case AIServiceTierSettingKey, UnderstoryServiceTierSettingKey:
 		return normalizeAdminEnum(key, value, "", "priority", "ultrafast")
 	case "subtitle_ai.transcribe_quota_period":
 		return normalizeAdminEnum(key, value, "day", "week", "month")
@@ -1158,7 +1175,7 @@ func NormalizeAdminSetting(key, raw string) (string, error) {
 	case legacyEmbeddingURLSetting, legacyEmbeddingTokenSetting, legacyOpenAIEmbeddingModel,
 		legacyOpenAIEmbeddingToken, legacyEmbeddingProviderSetting:
 		return "", fmt.Errorf("%s was replaced by AI providers; choose the embedding provider on Recommendations", key)
-	case AITextProviderSettingKey, AISpeechProviderSettingKey, EmbeddingProviderSettingKey:
+	case AITextProviderSettingKey, AISpeechProviderSettingKey, EmbeddingProviderSettingKey, UnderstoryChatModelSettingKey:
 		return value, nil
 
 	case "server.public_url", "jellyfin_compat.public_url",
@@ -1277,6 +1294,11 @@ func ValidateAdminSettingsWithCapabilities(values map[string]string, capabilitie
 
 	if err := reasoning.Validate(effective["ai.chat_model"], effective["ai.reasoning_effort"]); err != nil {
 		return err
+	}
+	if model := effective[UnderstoryChatModelSettingKey]; model != "" {
+		if err := reasoning.Validate(model, effective[UnderstoryReasoningEffortSettingKey]); err != nil {
+			return fmt.Errorf("understory: %w", err)
+		}
 	}
 	if err := ValidateAIProviderBindings(effective); err != nil {
 		return err
