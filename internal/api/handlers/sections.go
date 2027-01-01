@@ -751,11 +751,11 @@ func parseRowQueryDefinition(sectionType string, config json.RawMessage) error {
 }
 
 // SaveProfileOverrides replaces the profile's override set for one page:
-// the recipe gate on user-added sections (registered recipe; config
-// validated by the recipe, and its query definition parsed for a row that
-// reads one, which a saved row resent unchanged may skip; and a profile that is not the
-// acting admin may keep but not add a section of an admin-only recipe), then
-// the store write.
+// the recipe gate on user-added sections (registered recipe; config validated
+// by the recipe; for a row that reads one, a query definition that parses,
+// unless the row is already saved with that config; and a profile that is not
+// the acting admin may keep but not add a section of an admin-only recipe),
+// then the store write.
 // It does not check the collections rows name (SaveAccountProfileOverrides
 // does): the web layout import sends server collection references it has no
 // list to check, and a row never shows a collection the profile cannot see.
@@ -791,8 +791,8 @@ func (h *SectionHandler) saveProfileOverrides(ctx context.Context, q SectionOver
 		refusal    error
 	}
 	keptRefused := make(map[string]keptRow)
-	// ID -> the profile-built rows whose query definition does not parse; each must already be saved on this page with the same recipe
-	// and config.
+	// ID -> the profile-built rows whose query definition does not parse;
+	// each must already be saved on this page with the same recipe and config.
 	type keptConfig struct {
 		recipeType string
 		config     json.RawMessage
