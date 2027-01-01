@@ -3282,7 +3282,17 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 // targets of a mixed browse.
 func (h *ItemsHandler) browseItemDTOs(ctx context.Context, session *Session, query itemsQuery, page []upstreamListItem, mixed bool, mixedTargets map[string]compatEpisodeTarget) ([]baseItemDTO, error) {
 	contentIDs := contentIDsFromListItems(page)
-	favorites, progress, err := resolveUserStateForContentIDs(ctx, session, h.userData, contentIDs)
+	// A favorites page already established membership. A second read could
+	// contradict the page if another client removes a favorite in between.
+	var favorites map[string]bool
+	if !query.isFavorite {
+		var err error
+		favorites, err = resolveFavoritesForContentIDs(ctx, session, h.userData, contentIDs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	progress, err := resolveProgressForContentIDs(ctx, session, h.userData, contentIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -3310,9 +3320,10 @@ func (h *ItemsHandler) browseItemDTOs(ctx context.Context, session *Session, que
 
 	items := make([]baseItemDTO, 0, len(page))
 	for _, item := range page {
+		isFavorite := query.isFavorite || favorites[item.ContentID]
 		if query.needsDetailFields {
 			if detail, ok := detailsByID[item.ContentID]; ok && detail != nil {
-				dto := h.mapper.itemFromDetailWithFields(*detail, favorites[detail.ContentID], progress[detail.ContentID], query.requestedFields)
+				dto := h.mapper.itemFromDetailWithFields(*detail, isFavorite, progress[detail.ContentID], query.requestedFields)
 				if _, paged := mixedTargets[detail.ContentID]; libraryParentID != "" && !paged {
 					dto.ParentID = libraryParentID
 				}
@@ -3323,7 +3334,7 @@ func (h *ItemsHandler) browseItemDTOs(ctx context.Context, session *Session, que
 				continue
 			}
 		}
-		dto := h.mapper.itemFromList(item, favorites[item.ContentID], progress[item.ContentID], query.requestedFields)
+		dto := h.mapper.itemFromList(item, isFavorite, progress[item.ContentID], query.requestedFields)
 		if _, paged := mixedTargets[item.ContentID]; libraryParentID != "" && !paged {
 			dto.ParentID = libraryParentID
 		}
@@ -3357,18 +3368,25 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// The catalog can count a SQL favorites page without loading its rows.
+	// Other sorts need the same candidate IDs as the page, even for Limit=0.
+	if (query.countOnly || !h.catalogUserState) && favoriteBrowseFiltersSupportedBySQL(query) {
+		h.handleBrowseItems(w, r, session, query)
+		return
+	}
+
 	// Push the supported browse filters (type, library, sort, genre, name
 	// prefix, max content rating) into a single SQL query that JOINs
 	// user_favorites with media_items. This replaces the legacy fetch-all-
 	// then-filter path that pulled up to 10,000 favorites into memory before
 	// applying browse filters (audit 2026-05-01 §3.6 / catalog SQL plan
 	// task 4.2).
-	if !h.catalogUserState && favoriteBrowseFiltersSupportedBySQL(query) {
-		h.handleBrowseItems(w, r, session, query)
-		return
-	}
 	if favoriteItemsNeedBrowseFilters(query) && h.browseRepo != nil && favoriteBrowseFiltersSupportedBySQL(query) {
 		access := h.resolveAccessFilter(r.Context(), session)
+		if query.parentLibraryID > 0 && !narrowAccessToLibrary(&access, query.parentLibraryID) {
+			writeJSONWithETag(w, r, emptyQueryResult(query.startIndex))
+			return
+		}
 		filters := catalog.BrowseFavoritesFilters{
 			UserID:             session.StreamAppUserID,
 			ProfileID:          session.ProfileID,
@@ -3398,22 +3416,7 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		presignCompatListItems(r.Context(), h.detailSvc, listItems)
 		fillListItemDurations(r.Context(), h.durationSrc, listItems)
 
-		progress, progressErr := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(listItems))
-		if progressErr != nil {
-			writeCompatUpstreamError(w, progressErr)
-			return
-		}
-		items := make([]baseItemDTO, 0, len(listItems))
-		for _, item := range listItems {
-			items = append(items, h.mapper.itemFromList(item, true, progress[item.ContentID], query.requestedFields))
-		}
-		h.applyListFileFields(r.Context(), session, items, query)
-		applyItemsResponseOptions(items, query)
-		writeJSONWithETag(w, r, queryResultDTO{
-			Items:            items,
-			TotalRecordCount: result.Total,
-			StartIndex:       query.startIndex,
-		})
+		h.writeFavoritesPage(w, r, session, query, listItems, result.Total)
 		return
 	}
 
@@ -3437,32 +3440,11 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 			})
 			return
 		}
-		params := buildBrowseParams(query)
-		params.Del("offset")
-		params.Set("offset", strconv.Itoa(query.startIndex))
-		params.Set("content_ids", strings.Join(contentIDs, ","))
-		result, browseErr := h.content.BrowseItems(r.Context(), session, params)
-		if browseErr != nil {
-			writeCompatUpstreamError(w, browseErr)
-			return
-		}
-
-		progress, progressErr := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(result.Items))
-		if progressErr != nil {
-			writeCompatUpstreamError(w, progressErr)
-			return
-		}
-		items := make([]baseItemDTO, 0, len(result.Items))
-		for _, item := range result.Items {
-			items = append(items, h.mapper.itemFromList(item, true, progress[item.ContentID], query.requestedFields))
-		}
-		h.applyListFileFields(r.Context(), session, items, query)
-		applyItemsResponseOptions(items, query)
-		writeJSONWithETag(w, r, queryResultDTO{
-			Items:            items,
-			TotalRecordCount: result.Total,
-			StartIndex:       query.startIndex,
-		})
+		// Browse and count the same favorites. Keep the default favorites
+		// page size when Limit is omitted, even on an Ids browse.
+		query.specificIDs = contentIDs
+		query.limitDefaulted = false
+		h.handleBrowseItems(w, r, session, query)
 		return
 	}
 
@@ -3480,17 +3462,17 @@ func (h *ItemsHandler) handleFavoriteItems(w http.ResponseWriter, r *http.Reques
 		favoriteItems = filtered
 	}
 
-	progress, err := resolveProgressForContentIDs(r.Context(), session, h.userData, contentIDsFromListItems(favoriteItems))
+	h.writeFavoritesPage(w, r, session, query, slicePage(favoriteItems, query.startIndex, query.limit), len(favoriteItems))
+}
+
+// writeFavoritesPage writes one page of the profile's favorites, mapped as the
+// same titles are in an unfiltered browse, detail-level Fields included.
+func (h *ItemsHandler) writeFavoritesPage(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery, page []upstreamListItem, total int) {
+	items, err := h.browseItemDTOs(r.Context(), session, query, page, false, nil)
 	if err != nil {
 		writeCompatUpstreamError(w, err)
 		return
 	}
-	items := make([]baseItemDTO, 0, len(favoriteItems))
-	for _, item := range favoriteItems {
-		items = append(items, h.mapper.itemFromList(item, true, progress[item.ContentID], nil))
-	}
-	total := len(items)
-	items = sliceBaseItems(items, query.startIndex, query.limit)
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
 	writeJSONWithETag(w, r, queryResultDTO{
