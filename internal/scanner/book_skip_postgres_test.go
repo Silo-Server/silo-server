@@ -117,6 +117,9 @@ func seedUnchangedBooks(t testing.TB, pool *pgxpool.Pool, folder *models.MediaFo
 	for i := range count {
 		ext := ".epub"
 		root := dir
+		if folder.Type == "manga" {
+			ext = ".cbz"
+		}
 		if folder.Type == "audiobooks" {
 			ext = ".m4b"
 			root = filepath.Join(dir, fmt.Sprint(i))
@@ -181,6 +184,35 @@ func TestEbookScanBatchesSkipQueries(t *testing.T) {
 	// This budget leaves room for those fixed costs but rules out per-file SQL.
 	if counts.total > 30 || counts.literary != 0 {
 		t.Fatalf("unchanged scan: %d total queries, %d literary queries; want bounded batch queries and no literary queries", counts.total, counts.literary)
+	}
+}
+
+// Unchanged manga chapters are looked up in batches as well.
+func TestMangaScanBatchesSkipQueriesDB(t *testing.T) {
+	pool := newBookScanTestPool(t)
+	folder := newBookScanTestFolder(t, pool, "manga")
+	paths := seedUnchangedBooks(t, pool, folder, 1001)
+	folder.Paths = []string{filepath.Dir(paths[0])}
+	series := fmt.Sprintf("manga-skip-%d", folder.ID)
+	for _, stmt := range []string{
+		`INSERT INTO media_items (content_id,type,title,status,genres) VALUES ($1,'manga',$1,'local','{}'::text[])`,
+		`INSERT INTO manga_chapters (chapter_content_id,series_content_id) SELECT content_id,$1 FROM media_files WHERE media_folder_id=$2`,
+		`INSERT INTO media_item_libraries (content_id,media_folder_id) VALUES ($1,$2)`,
+	} {
+		args := []any{series, folder.ID}
+		if _, err := pool.Exec(t.Context(), stmt, args[:strings.Count(stmt, "$2")+1]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := NewScanner(NewFileRepository(pool), "ffprobe", nil, 1, false, 0)
+	counts := &bookQueryCounts{}
+	ctx := context.WithValue(t.Context(), bookQueryTraceKey{}, counts)
+	result, err := s.ScanMangaFolder(ctx, folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Unchanged != len(paths) || counts.total > 40 {
+		t.Fatalf("unchanged scan: %d of %d chapters unchanged, %d queries; want all of them and batched queries", result.Unchanged, len(paths), counts.total)
 	}
 }
 
