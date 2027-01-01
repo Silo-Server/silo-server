@@ -1566,10 +1566,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		progressHandler = handlers.NewProgressHandler(deps.UserStoreProvider)
 		progressHandler.EventsHub = deps.EventsHub
 		progressHandler.CompletionObserver = deps.WatchCompletionObserver
-		if settingsRepo != nil {
-			progressHandler.SettingsRepo = settingsRepo
-		}
-		progressHandler.AdminDefaults = adminDefaults
+		progressHandler.SettingsRepo = adminDefaults
 		if deps.DB != nil {
 			progressHandler.LibraryLookup = catalog.NewLibraryItemRepository(deps.DB)
 		}

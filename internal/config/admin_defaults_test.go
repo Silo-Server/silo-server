@@ -234,3 +234,74 @@ func TestAdminDefaultsCachesPlaybackProgressThresholds(t *testing.T) {
 		t.Fatalf("nil-reader AdminDefaults thresholds = %+v, want zero", got)
 	}
 }
+
+type gatedManyReader struct {
+	calls     atomic.Int32
+	started1  chan struct{}
+	release1  chan struct{}
+	started2  chan struct{}
+	release2  chan struct{}
+	firstVal  map[string]string
+	secondVal map[string]string
+}
+
+func (g *gatedManyReader) GetMany(_ context.Context, _ ...string) (map[string]string, error) {
+	switch g.calls.Add(1) {
+	case 1:
+		close(g.started1)
+		<-g.release1
+		return g.firstVal, nil
+	default:
+		close(g.started2)
+		<-g.release2
+		return g.secondVal, nil
+	}
+}
+
+// When a cold GetMany read is fenced off by a concurrent Changed call and the
+// older read returns first, GetMany waits for the superseding refresh rather
+// than returning empty defaults while the database is healthy.
+func TestAdminDefaultsColdReadWaitsForSupersedingChanged(t *testing.T) {
+	reader := &gatedManyReader{
+		started1: make(chan struct{}),
+		release1: make(chan struct{}),
+		started2: make(chan struct{}),
+		release2: make(chan struct{}),
+		firstVal: map[string]string{
+			userstore.WatchedThresholdSettingKey: "75",
+		},
+		secondVal: map[string]string{
+			userstore.WatchedThresholdSettingKey: "82",
+		},
+	}
+	a := NewAdminDefaults(reader)
+
+	gotCh := make(chan userstore.ProgressThresholds, 1)
+	go func() {
+		gotCh <- userstore.ThresholdsFromSettings(t.Context(), a)
+	}()
+	<-reader.started1
+
+	changedDone := make(chan struct{})
+	go func() {
+		a.Changed(t.Context(), userstore.WatchedThresholdSettingKey)
+		close(changedDone)
+	}()
+	<-reader.started2
+
+	// Let the older cold read finish first; the fence must discard it without
+	// releasing the caller to empty defaults.
+	close(reader.release1)
+	select {
+	case got := <-gotCh:
+		t.Fatalf("cold GetMany returned early while Changed was in flight: %+v", got)
+	case <-time.After(25 * time.Millisecond):
+	}
+
+	close(reader.release2)
+	<-changedDone
+	got := <-gotCh
+	if got.WatchedPct != 82 {
+		t.Fatalf("cold GetMany after superseding Changed = %+v, want watched=82", got)
+	}
+}

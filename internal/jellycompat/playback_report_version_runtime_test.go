@@ -152,19 +152,13 @@ func (c *countingCompatSettings) GetMany(_ context.Context, keys ...string) (map
 	return out, nil
 }
 
-func (c *countingCompatSettings) set(key, value string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.values[key] = value
-}
-
 func (c *countingCompatSettings) totalCalls() int32 {
 	return c.getCalls.Load() + c.manyCalls.Load()
 }
 
 // Jellyfin progress heartbeats read watch thresholds from AdminDefaults once
-// instead of hitting SettingsRepo on every report, observe Changed reloads,
-// and fall back to SettingsRepo when AdminDefaults is nil.
+// instead of hitting SettingsRepo on every report, and fall back to
+// SettingsRepo when AdminDefaults is nil.
 func TestJellyfinProgressReportUsesAdminDefaultsCache(t *testing.T) {
 	theatrical, _ := versionedReportVersions() // 3600s duration
 	handler, _, store := newVersionedReportHandler(t, true, []catalog.FileVersion{theatrical}, theatrical.FileID)
@@ -213,13 +207,6 @@ func TestJellyfinProgressReportUsesAdminDefaultsCache(t *testing.T) {
 	}
 	if got := fallbackRepo.totalCalls(); got != 0 {
 		t.Fatalf("SettingsRepo calls when AdminDefaults is wired = %d, want 0", got)
-	}
-
-	// Invalidation reloads the cached thresholds immediately.
-	cachedBacking.set(userstore.WatchedThresholdSettingKey, "82")
-	handler.AdminDefaults.Changed(t.Context(), userstore.WatchedThresholdSettingKey)
-	if got := handler.playbackThresholds(t.Context()); got.WatchedPct != 82 || cachedBacking.manyCalls.Load() != 2 {
-		t.Fatalf("after Changed: thresholds=%+v calls=%d, want watched=82 calls=2", got, cachedBacking.manyCalls.Load())
 	}
 
 	// Without AdminDefaults, playbackThresholds falls back to SettingsRepo.

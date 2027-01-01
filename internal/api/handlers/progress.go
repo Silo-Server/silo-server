@@ -8,7 +8,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/clientclock"
-	"github.com/Silo-Server/silo-server/internal/config"
 	evt "github.com/Silo-Server/silo-server/internal/events"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/recommendations"
@@ -39,7 +38,6 @@ type ProgressHandler struct {
 	storeProvider   userstore.UserStoreProvider
 	LibraryLookup   ProgressLibraryLookup
 	EpisodeLookup   ProgressEpisodeLookup
-	AdminDefaults   *config.AdminDefaults
 	SettingsRepo    PlaybackSettingsReader
 	EventsHub       *evt.Hub
 	signalsNotifier SignalsChangedNotifier
@@ -51,13 +49,6 @@ type ProgressHandler struct {
 // NewProgressHandler creates a new ProgressHandler.
 func NewProgressHandler(provider userstore.UserStoreProvider) *ProgressHandler {
 	return &ProgressHandler{storeProvider: provider}
-}
-
-func (h *ProgressHandler) progressThresholds(ctx context.Context) userstore.ProgressThresholds {
-	if h.AdminDefaults != nil {
-		return userstore.ThresholdsFromSettings(ctx, h.AdminDefaults)
-	}
-	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
 // SetSignalsChangedNotifier configures where changes to a profile's
@@ -313,7 +304,7 @@ func (h *ProgressHandler) SyncProgress(ctx context.Context, userID int, profileI
 			return nil, apiError(http.StatusServiceUnavailable, "unavailable", "Catalog access is unavailable")
 		}
 	}
-	thresholds := h.progressThresholds(ctx)
+	thresholds := userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 
 	// The progress a write replaces tells whether it turns the item watched and
 	// whether it can change recommendations. One read for the batch: a device

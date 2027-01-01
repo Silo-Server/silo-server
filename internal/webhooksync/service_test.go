@@ -1,8 +1,12 @@
 package webhooksync
 
 import (
+	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -64,6 +68,60 @@ func TestShortItemStopStaysBelowMinimumResumeTime(t *testing.T) {
 		if !svc.stoppedBeforeResumePoint(t.Context(), &CanonicalEvent{PositionSeconds: position, DurationSeconds: 420}) {
 			t.Errorf("an incomplete stop at %v of 420 seconds passes a 10 minute minimum", position)
 		}
+	}
+}
+
+type countingWebhookSettings struct {
+	mu        sync.Mutex
+	values    map[string]string
+	manyCalls atomic.Int32
+}
+
+func (c *countingWebhookSettings) GetMany(_ context.Context, keys ...string) (map[string]string, error) {
+	c.manyCalls.Add(1)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]string, len(keys))
+	for _, key := range keys {
+		if value, ok := c.values[key]; ok {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+func (c *countingWebhookSettings) set(key, value string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.values[key] = value
+}
+
+func TestWebhookSyncUsesAdminDefaultsThresholdsCache(t *testing.T) {
+	backing := &countingWebhookSettings{values: map[string]string{
+		userstore.MinResumeUnitSettingKey:    userstore.MinResumeUnitMinutes,
+		userstore.MinResumeMinutesSettingKey: "10",
+	}}
+	defaults := config.NewAdminDefaults(backing)
+	svc := &Service{}
+	svc.SetSettings(defaults)
+
+	event := &CanonicalEvent{PositionSeconds: 400, DurationSeconds: 1200}
+	for range 3 {
+		if !svc.stoppedBeforeResumePoint(t.Context(), event) {
+			t.Fatal("expected 400s stop to fall below 10m minimum")
+		}
+	}
+	if got := backing.manyCalls.Load(); got != 1 {
+		t.Fatalf("AdminDefaults backing GetMany calls across 3 webhook stops = %d, want 1", got)
+	}
+
+	backing.set(userstore.MinResumeMinutesSettingKey, "5")
+	defaults.Changed(t.Context(), userstore.MinResumeMinutesSettingKey)
+	if svc.stoppedBeforeResumePoint(t.Context(), event) {
+		t.Fatal("expected 400s stop to pass after minimum lowered to 5m")
+	}
+	if got := backing.manyCalls.Load(); got != 2 {
+		t.Fatalf("AdminDefaults backing GetMany calls after Changed = %d, want 2", got)
 	}
 }
 

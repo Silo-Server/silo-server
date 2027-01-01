@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
@@ -430,7 +431,7 @@ type PlaybackHandler struct {
 	// AdminDefaults is the node's shared cached snapshot of server settings
 	// (including playback progress thresholds). Optional; nil falls back to
 	// SettingsRepo.
-	AdminDefaults          *config.AdminDefaults
+	AdminDefaults          settingsresolve.ServerSettings
 	SettingsRepo           SettingsReader        // optional; reads watched threshold setting
 	SessionSyncer          PlaybackSessionSyncer // optional; enables immediate session sync to shared admin view
 	WatchScrobbler         PlaybackWatchScrobbler

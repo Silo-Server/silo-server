@@ -193,9 +193,28 @@ func (a *AdminDefaults) currentSnapshot(ctx context.Context) *adminDefaultsSnaps
 		select {
 		case <-wait:
 		case <-ctx.Done():
+			return a.snapshot.Load()
 		}
 	}
-	return a.snapshot.Load()
+	// If this cold read was fenced off by a concurrent Changed call, wait for
+	// the newer refresh to publish instead of returning nil (built-in defaults)
+	// while a healthy refresh is still in flight.
+	for {
+		if snap := a.snapshot.Load(); snap != nil {
+			return snap
+		}
+		a.mu.Lock()
+		wait = a.inflight
+		a.mu.Unlock()
+		if wait == nil {
+			return a.snapshot.Load()
+		}
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return a.snapshot.Load()
+		}
+	}
 }
 
 // Changed reloads the snapshot when serverSettingKey holds an administrator
