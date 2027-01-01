@@ -58,7 +58,9 @@ func RunUnmarkKeepsHistory(t *testing.T, newStore func(t *testing.T) userstore.U
 			return svc.RecordJellycompatParent(ctx, userID, profile, "series-1", []string{item}, false, true)
 		}},
 		{"webhook", func(ctx context.Context, svc *watchstate.Service) error {
-			return svc.RecordImportedMarkUnplayed(ctx, userID, profile, item, time.Time{})
+			_, err := svc.RecordImportedMarkUnplayed(ctx, userID, profile, item, time.Time{},
+				func(*userstore.WatchProgress) (bool, error) { return false, nil })
+			return err
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,6 +113,33 @@ func RunUnmarkKeepsHistory(t *testing.T, newStore func(t *testing.T) userstore.U
 			assertWatched(t, store, profile, sibling, "after removing from history")
 		})
 	}
+
+	// A refused conditional clear removes nothing, and the refusal is based on
+	// the item's own progress.
+	t.Run("refused clear", func(t *testing.T) {
+		ctx := context.Background()
+		store := newStore(t)
+		if err := store.CreateProfile(ctx, userstore.Profile{ID: profile, Name: unmarkViewer}); err != nil {
+			t.Fatalf("CreateProfile: %v", err)
+		}
+		if err := store.SetProgressAt(ctx, profile, item, 300, 1200, false, time.Now().UTC().Add(-time.Hour)); err != nil {
+			t.Fatalf("SetProgressAt: %v", err)
+		}
+		var seen float64
+		cleared, err := store.ClearWatchedStateUnless(ctx, profile, item, time.Now().UTC(), func(progress *userstore.WatchProgress) (bool, error) {
+			if progress != nil {
+				seen = progress.PositionSeconds
+			}
+			return true, nil
+		})
+		if err != nil || cleared || seen != 300 {
+			t.Fatalf("refused clear: cleared %t, keep saw position %v, err %v; want keep to see 300 and nothing cleared", cleared, seen, err)
+		}
+		progress, err := store.GetProgress(ctx, profile, item)
+		if err != nil || progress == nil || progress.PositionSeconds != 300 {
+			t.Fatalf("after a refused clear: progress %+v, err %v; want position 300", progress, err)
+		}
+	})
 }
 
 // RunPlayFinishedAfterUnmark checks that a play recorded unfinished before a
