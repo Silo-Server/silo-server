@@ -8,11 +8,12 @@ import (
 )
 
 func TestSidecarBelongsToMostSpecificVideo(t *testing.T) {
-	videos := []string{"Film.2010", "Film.2010.CD1", "Film.2010.cd1", "Film.2010.CD2"}
+	videos := []string{"Film.2010", "Film.2010.CD1", "Film.2010.cd1", "Film.2010.CD2", "Straßen"}
 	for base, owner := range map[string]string{
 		"Film.2010.CD2.en": "Film.2010.CD2",
 		"Film.2010.cd2.en": "Film.2010.CD2",
 		"Film.2010.cd1.en": "Film.2010.cd1", // only an exact match breaks a tie
+		"STRAẞEN.en":       "Straßen",       // ß and ẞ differ in length
 	} {
 		for _, video := range videos {
 			suffix, ok := sidecarSuffix(video, base, videos)
