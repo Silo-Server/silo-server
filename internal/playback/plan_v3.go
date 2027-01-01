@@ -741,12 +741,30 @@ type h264DecoderV3 struct {
 	rateLimitKbps int
 }
 
+// believableH264LimitsV3 clears the limits of a declared entry that can't bound
+// an encode. Nobody measured them, so one below what every HLS player takes is a
+// mistake, such as level 4 for 4.1 or a bitrate in Mbps. The encode keeps the
+// source's frame rate, so a rate without both sizes can't be met by a smaller
+// frame.
+func believableH264LimitsV3(decoder VideoDecodeCapabilityV3) VideoDecodeCapabilityV3 {
+	if h264DecoderLevelV3(decoder.Levels) < 30 {
+		decoder.Levels = nil
+	}
+	if decoder.MaxBitrateKbps < ladderRungsV3[len(ladderRungsV3)-1].BitrateKbps {
+		decoder.MaxBitrateKbps = 0
+	}
+	if decoder.MaxFrameRate < 23 || decoder.MaxWidth <= 0 || decoder.MaxHeight <= 0 {
+		decoder.MaxFrameRate = 0
+	}
+	return decoder
+}
+
 // h264DecodersV3 lists the 8-bit H.264 decoders that bound an encode: the
 // hardware ones when any takes the source's frame rate, else the opted-in
 // software ones that do, else every listed one, hardware first. A declared
 // entry bounds an encode as it bounds a copy (see videoEligibleV3), whatever
-// its hardware flag says. The list is empty when the client describes no such
-// decoder, and H.264 then stays unbounded. Prefer entries for High profile
+// its hardware flag says, within its believable limits. The list is empty when
+// the client describes no such decoder, and H.264 then stays unbounded. Prefer entries for High profile
 // over limits reported for other profiles.
 func h264DecodersV3(request StartRequestV3, frameRate float64) []h264DecoderV3 {
 	caps := request.Capabilities
@@ -771,6 +789,9 @@ func h264DecodersForProfileV3(caps ClientCodecCapabilitiesV3, softwareOptIn bool
 			if (decoder.Hardware || declared) != hardware || (!hardware && !softwareOptIn) || !strings.EqualFold(decoder.Codec, transcodeCodecH264) ||
 				(len(decoder.BitDepths) > 0 && !containsIntV3(decoder.BitDepths, 8)) {
 				continue
+			}
+			if declared {
+				decoder = believableH264LimitsV3(decoder)
 			}
 			bound := h264DecoderV3{VideoDecodeCapabilityV3: decoder, rateLimitKbps: decoder.MaxBitrateKbps}
 			if requireHigh && checkLists && len(decoder.Profiles) > 0 &&

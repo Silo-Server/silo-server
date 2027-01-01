@@ -106,6 +106,10 @@ func TestDeclaredLimitsBoundH264Transcode(t *testing.T) {
 		{"level only", VideoDecodeCapabilityV3{Levels: []int{41, 42}, Hardware: true}, 1920, 810, 6000},
 		{"software size and bitrate", VideoDecodeCapabilityV3{MaxWidth: 1920, MaxHeight: 1080, MaxFrameRate: 30, MaxBitrateKbps: 5500}, 1920, 810, 5500},
 		{"no limits", VideoDecodeCapabilityV3{BitDepths: []int{8}}, 2560, 1080, 8000},
+		// Only the limit that can't be right is ignored.
+		{"level 4 for 4.1", VideoDecodeCapabilityV3{Levels: []int{4}, MaxWidth: 1920, MaxHeight: 1080}, 1920, 810, 6000},
+		{"bitrate in Mbps", VideoDecodeCapabilityV3{MaxBitrateKbps: 20}, 2560, 1080, 8000},
+		{"rate without a size", VideoDecodeCapabilityV3{MaxFrameRate: 23.5}, 2560, 1080, 8000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := hevcTranscodePlannerInputV3(false, false, false)

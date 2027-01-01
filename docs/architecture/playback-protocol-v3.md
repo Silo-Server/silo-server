@@ -659,9 +659,14 @@ without both sizes. For an H.264 playback encode, the server applies the
 macroblock-rate rule, without the 60 fps stop, on every tier. It also applies
 the frame, macroblock-rate and bitrate limits of an entry's highest `levels`
 value and prefers entries that list the High profile (both skipped on
-`platform_attested` hardware entries). A `declared` entry bounds the encode
-whatever its `hardware` value; a client that sends no H.264 entry, or no size,
-frame-rate, bitrate or level limits, gets no device bound.
+`platform_attested` hardware entries). A `declared` entry limits the encode
+regardless of its `hardware` value. If a client sends no H.264 entry, or no
+size, frame-rate, bitrate, or level limits, no device limit applies. In a
+`declared` entry, the server ignores likely mistakes: a highest level below 3.0
+(level `4` instead of 4.1), a bitrate under 300 kbps (a value in Mbps), or a
+frame rate under 23 fps. It also ignores a frame rate without both width and
+height, because a smaller frame doesn't lower the frame rate. The entry's other
+limits still apply.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
