@@ -448,6 +448,8 @@ func TestRenditionCueCacheForgetsIdleWindows(t *testing.T) {
 		get(1)
 		time.Sleep(renditionCueIdle - time.Second) //nolint:forbidigo // synctest fake clock.
 		get(2)
+		// The timer set for the first window, firing just after the second.
+		c.forget()
 		time.Sleep(renditionCueIdle - time.Second) //nolint:forbidigo // synctest fake clock.
 		get(1)
 		if reads != 2 {
