@@ -14,11 +14,13 @@ type rooms struct {
 	*testing.T
 	*room
 	now int64
+	// heard is the revision of the last snapshot that reached a screen.
+	heard map[string]int64
 }
 
 // A phone plays and three TVs are ready.
 func newRooms(t *testing.T) *rooms {
-	r := &rooms{T: t, room: &room{Devices: map[string]*device{}}, now: 1000}
+	r := &rooms{T: t, room: &room{Devices: map[string]*device{}}, now: 1000, heard: map[string]int64{}}
 	for id, platform := range map[string]string{"phone": "ios", "bed": platformTVOS, "den": platformAndroidTV, "attic": platformRoku} {
 		r.Devices[id] = &device{RemoteDevice: RemoteDevice{ID: id, Name: id, Platform: platform}, Login: id, Until: 1 << 40, Direct: platform != "ios"}
 	}
@@ -42,7 +44,7 @@ func (r *rooms) must(err error) {
 func (r *rooms) answer(id, want, result string) {
 	r.Helper()
 	r.now += 100
-	cmds := r.snapshot(id, r.now).Commands
+	cmds := r.receive(id).Commands
 	if len(cmds) != 1 || cmds[0].Action != want {
 		r.Fatalf("%s expected %s, got %+v", id, want, cmds)
 	}
@@ -54,6 +56,12 @@ func (r *rooms) answer(id, want, result string) {
 		session = cmds[0].PlaybackAttemptID
 	}
 	r.must(r.respond(id, response(cmds[0], result), session, r.now))
+}
+
+func (r *rooms) receive(id string) Snapshot {
+	snap := r.snapshot(id, r.now)
+	r.heard[id] = snap.Revision
+	return snap
 }
 
 func (r *rooms) group(want ...string) {

@@ -295,19 +295,24 @@ starts the channel, the command's `playback_attempt_id` is the viewing ID. It
 is the `session_id` in syncs, requests, commands and replies. It is not the ID
 of the library or live session behind the picture.
 
-**Sync.** While a channel plays, send `session_id`, `channel_id` and `paused`.
-Leave out `content_id`, `position`, `sampled_at_ms` and the tracks: with any of
-them the sync gets a 422. Report a viewing once its picture shows, until the
-server has answered the stop of its session. Report none after that, or when
-the app goes to the background. In the snapshot, such a device has `session_id`,
-`channel_id`, `channel_name`, `paused` and, if the channel has one,
-`channel_number`, with `position` 0 and no `content_id` or `file_id`.
+**Sync.** While a channel plays, send `session_id`, `channel_id` and `paused`,
+and list `channels` in `features`. Leave out `content_id`, `position`,
+`sampled_at_ms` and the tracks. With `channel_id`, a non-empty or non-zero
+value in any of them gets a 422, and so does omitting `channels`. Report a
+viewing once its picture shows, until the server has answered the stop of its
+session. Report none after that, or when the app goes to the background. In the
+snapshot, such a device has `session_id`, `channel_id`, `channel_name`,
+`paused` and, if the channel has one, `channel_number`, with `position` 0 and
+no `content_id` or `file_id`.
 
 **Requests.** `launch` takes `channel_id` instead of `content_id` and
 `file_id`, without a position or tracks. `move`, `add`, `remove`, `only`,
 `stop_all`, `play` and `pause` work as they do for a title. `seek` gets a 422.
-A sync or a request gets a 404 if the profile cannot see `channel_id`. A
-request gets a 409 if a target does not list `channels`.
+A sync or a request gets a 404 if the profile cannot see the `channel_id` it
+carries. Other requests do not check channel visibility again; a receiving
+screen tunes the channel itself and is refused there. A request gets a 409 if
+a target does not list `channels`. `tune`, with `source_id`, `session_id` and
+`channel_id`, changes the channel on every screen of a group.
 
 **Commands.** Each carries `channel_id`. Answer them as for a title, except:
 
@@ -323,13 +328,38 @@ request gets a 409 if a target does not list `channels`.
 - Every `stop` expires after 15 seconds, even for a viewing still opening.
 
 **Lost replies.** Replies drive every step. Once a command has expired, the
-server uses the latest sync the screen sent after receiving it. After a `yield`
-or `stop`, no viewing counts as `ended`. After a `start` or `restore`, the
-viewing ID from the command counts as `started`. A screen that reports no
-viewing after its `start` gets a `stop` for that viewing ID. Once that screen
-lets go, the source of a `move` is restored. If that screen left the list or
-says nothing more, the source stays off, because the channel may be playing out
-of reach.
+server uses the screen's latest sync. After a `yield` or `stop`, no viewing
+counts as `ended`, but only if the sync's `revision` is from a snapshot that
+carried the command, so send the last `revision` with every sync. After a
+`start` or `restore`, the viewing ID and `channel_id` from the command count
+as `started`. A screen that reports no viewing after its `start` gets a `stop`
+for that viewing ID. Once that screen lets go, the source of a `move` is
+restored. If that screen left the list or says nothing more, the source stays
+off, because the channel may be playing out of reach.
+
+**Changing channel.** A `tune` takes three steps, because a playlist can be
+limited to one connection, which the rooms hold until they stop:
+
+1. Every screen but the source gets a `stop`. One that does not confirm it in
+   time leaves the group and is named in `skipped`.
+2. The source gets a `tune` with its current `session_id`, the new `channel_id`
+   and, as `playback_attempt_id`, the next viewing ID. It changes channel as if
+   its viewer had, within 90 seconds. Report `started` with the next viewing ID
+   once the picture shows. Report `failed` with the old `session_id` if the
+   screen went back to the old channel, and without one if it plays nothing.
+3. The others get a `start` for the channel the source plays then, without an
+   `offer`. One that cannot start is named in `skipped`.
+
+If the source went back to its old channel, so do the others, and the operation
+fails with the source's `reason`. If it plays nothing, the operation fails and
+every screen stays off. If the reply is lost, its latest sync decides. With no
+viewing in it, the source gets a `stop` for the next viewing ID.
+
+A newer `tune` or `stop_all` takes over at any step. The older operation fails
+with `cancelled`. Name the source and the `session_id` it has in the snapshot.
+A source that is changing channel finishes that first, so it still answers its
+`tune`. Other requests get a 409 until the source has answered. The group is
+missing from the snapshot until the others are back. Watch the operation.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.

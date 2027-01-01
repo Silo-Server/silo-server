@@ -159,7 +159,6 @@ func (r *room) tuned(op *operation, cmd RemoteCommand, d *device, resp ResponseR
 // change that was under way.
 func (r *room) stopTuned(op *operation, d *device, now int64) {
 	if d.SessionID != "" {
-		op.Playback = d.at(now)
 		r.issue(op, commandStop, d.ID, now)
 	} else if len(op.Commands) == 0 {
 		op.finish(op.State.Reason, now)
@@ -172,10 +171,10 @@ func (r *room) stopTuned(op *operation, d *device, now int64) {
 func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) {
 	lost := ResponseRequest{CommandID: cmd.ID, Result: statusFailed, Reason: reasonTimeout}
 	switch {
-	case d.reported(cmd.PlaybackAttemptID):
+	case d.reports(cmd.PlaybackAttemptID, cmd.ChannelID):
 		lost.Result, lost.Reason, lost.SessionID = resultStarted, "", cmd.PlaybackAttemptID
 		r.assume(d.ID, lost, now)
-	case d.reported(cmd.SessionID):
+	case d.reports(cmd.SessionID, d.ChannelID):
 		lost.SessionID = cmd.SessionID
 		r.assume(d.ID, lost, now)
 	default:
@@ -187,7 +186,7 @@ func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) 
 			r.stopTuned(op, d, now)
 			return
 		}
-		r.letGo(d, now)
+		r.sendStop(d, now)
 		r.endTune(op, reasonTimeout, now)
 	}
 }
@@ -200,6 +199,7 @@ func (r *room) dropRoom(op *operation, id, reason string, now int64) {
 	if d := r.Devices[id]; d != nil && d.GroupID != "" {
 		playing, channel, unconfirmed := d.RemotePlayback, d.channel(), d.Unconfirmed
 		r.detach(d, now)
+		d.Was = nil // It does not come back by itself.
 		d.RemotePlayback, d.Unconfirmed = playing, unconfirmed
 		d.show(channel)
 	}

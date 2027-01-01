@@ -48528,10 +48528,11 @@ export interface components {
         | "play"
         | "pause"
         | "seek"
+        | "tune"
         | "save_group"
         | "delete_group";
       audio_track_id?: string;
-      /** @description The TV channel a launch plays, instead of content_id and file_id. Requires remote_channels_v1. */
+      /** @description The TV channel a launch plays, instead of content_id and file_id, or the one a tune changes to. Requires remote_channels_v1. */
       channel_id?: string;
       content_id?: string;
       file_id?: string;

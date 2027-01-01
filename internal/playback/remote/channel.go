@@ -43,9 +43,9 @@ func visible(id string, channel *Channel) bool {
 }
 
 // validChannel refuses what a channel does not have: a title, a position on a
-// shared clock and tracks.
+// shared clock and tracks. An app that plays channels lists the feature.
 func (req RemoteSyncRequest) validChannel() bool {
-	return req.ChannelID == "" || canonical(req.SessionID) && req.ContentID == "" && req.Position == 0 && req.SampledAtMS == 0 &&
+	return req.ChannelID == "" || slices.Contains(req.Features, featureChannels) && canonical(req.SessionID) && req.ContentID == "" && req.Position == 0 && req.SampledAtMS == 0 &&
 		req.AudioTrackID == "" && req.SubtitleTrackID == "" && !req.SubtitlesOff
 }
 
@@ -106,9 +106,15 @@ func (r *room) playChannels(ids []string) bool {
 	return !slices.ContainsFunc(ids, func(id string) bool { return r.Devices[id] == nil || !r.Devices[id].Channels })
 }
 
-// reported reports whether the latest sync that can answer the command named
-// this session, or none if it is empty.
-func (d *device) reported(session string) bool { return d.Seen != nil && *d.Seen == session }
+// reports tells whether the latest sync since the command named this viewing.
+// Its ID proves that the screen received the command it came from.
+func (d *device) reports(viewing, channel string) bool {
+	return d.Seen != nil && d.Seen.SessionID == viewing && d.Seen.ChannelID == channel
+}
+
+// letGo tells whether the screen plays nothing since it received the command.
+// Before that it can still be about to open something.
+func (d *device) letGo() bool { return d.reports("", "") && d.Seen.Heard }
 
 // awaitsTarget reports whether only the destination of a request can still
 // move it on.
@@ -130,15 +136,15 @@ func (r *room) settleChannels(now int64) {
 			case commandTune:
 				r.tuneLost(op, cmd, d, now)
 			case commandYield, commandStop:
-				if d.reported("") {
+				if d.letGo() {
 					r.assume(id, ResponseRequest{CommandID: cmd.ID, Result: resultEnded}, now)
 				}
 			case commandStart, commandRestore:
 				switch {
-				case d.reported(cmd.PlaybackAttemptID):
+				case d.reports(cmd.PlaybackAttemptID, cmd.ChannelID):
 					r.assume(id, ResponseRequest{CommandID: cmd.ID, Result: resultStarted, SessionID: cmd.PlaybackAttemptID}, now)
 				case cmd.Action == commandRestore: // The source may have its channel back, however late.
-				case d.Seen == nil, d.reported(""):
+				case d.Seen == nil, d.reports("", ""):
 					r.withdraw(op, id, now)
 				case op.Request.Action == actionMove:
 					// It plays something else, so the source can have the channel back.
@@ -166,12 +172,12 @@ func (r *room) withdraw(op *operation, id string, now int64) {
 		r.dispatch(op, commandStop, []string{id}, now)
 		return
 	}
-	r.letGo(r.Devices[id], now)
+	r.sendStop(r.Devices[id], now)
 	op.settle(now)
 }
 
-// letGo tells a mounted screen to stop, apart from the request it was for.
-func (r *room) letGo(d *device, now int64) {
+// sendStop tells a mounted screen to stop, apart from the request it was for.
+func (r *room) sendStop(d *device, now int64) {
 	stop := uuid.NewString()
 	closing := &operation{
 		Request:  OperationRequest{ID: stop, Action: actionRemove, SourceID: d.ID, SessionID: d.SessionID},

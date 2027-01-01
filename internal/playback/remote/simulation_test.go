@@ -328,7 +328,7 @@ func (s *sim) stop(c *simScreen) {
 }
 
 func (s *sim) sync(c *simScreen) {
-	req := SyncRequest{Name: c.name, Platform: c.platform}
+	req := SyncRequest{Name: c.name, Platform: c.platform, Revision: c.snap.Revision}
 	if p := c.p; p != nil && p.shown {
 		req.SessionID, req.ContentID, req.Position, req.Paused = p.session, p.content, p.now(s.now), p.paused
 		req.ChannelID = p.channel

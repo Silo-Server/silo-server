@@ -136,6 +136,21 @@ func TestTuneThatGoesWrong(t *testing.T) {
 			r.command("attic", commandStart)
 			r.settled(op, statusPending, "")
 		},
+		"the source never receives the channel change": func(r *rooms, op *operation) {
+			r.stopped("den", "attic")
+			old := r.Devices["bed"].SessionID
+			for range startupMS / 5000 {
+				r.now += 5000
+				for _, id := range []string{"den", "attic"} {
+					r.report(id, "", "")
+				}
+				r.report("bed", old, "ch-5")
+			}
+			r.answer("den", commandStart, resultStarted)
+			r.answer("attic", commandStart, resultStarted)
+			r.watch("ch-5", "attic", "bed", "den")
+			r.settled(op, statusFailed, reasonTimeout)
+		},
 		"the source says nothing about the channel": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
 			viewing := r.command("bed", commandTune).PlaybackAttemptID

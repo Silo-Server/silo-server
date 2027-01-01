@@ -64,10 +64,10 @@ func (r *room) beginLaunch(op *operation, now int64) error {
 			prev.finish(reasonCanceled, now)
 		}
 	}
-	if err := r.supersede(op, now); err != nil {
+	free, busy := r.split(op.Owner, req.TargetIDs)
+	if err := r.supersede(op, free, now); err != nil {
 		return err
 	}
-	free, busy := r.split(op.Owner, req.TargetIDs)
 	if !r.idle(free, now) || req.ChannelID != "" && !r.playChannels(free) {
 		return ErrConflict
 	}
