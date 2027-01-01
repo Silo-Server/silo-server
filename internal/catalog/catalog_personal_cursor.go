@@ -113,12 +113,10 @@ func historyCursorProjection(access AccessFilter, snapshot *time.Time, scope str
 // OFFSET 0 fence stops the planner from reading the profile's whole completed
 // history once and rescanning it for every episode.
 //
-// Inside the fence, the planner prices the hidden-play check for a single run
-// and scans a small user_history_hidden_items whole, once per completed
-// episode. A profile's hidden plays are therefore read once per statement into
-// a map from item to hidden_before. Building it takes time for each play, so
-// past 1000, where the table is large enough for the planner to use its
-// primary key, each completed episode is looked up instead.
+// Inside the fence, a subquery on user_history_hidden_items would be priced for
+// a single run, and the planner can choose, or keep from when the table was
+// small, a full scan for each completed episode. The profile's hidden plays are
+// instead read once per statement into a map from item to hidden_before.
 const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
@@ -126,9 +124,7 @@ const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
  AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed IS TRUE
- AND CASE WHEN (SELECT count(*) FROM (SELECT 1 FROM user_history_hidden_items WHERE user_id=$1 AND profile_id=$2 LIMIT 1001) few) <= 1000
-  THEN (progress.updated_at <= ((SELECT jsonb_object_agg(mine.media_item_id, mine.hidden_before) FROM user_history_hidden_items mine WHERE mine.user_id=$1 AND mine.profile_id=$2) ->> progress.media_item_id)::timestamptz) IS NOT TRUE
-  ELSE NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before) END
+ AND (progress.updated_at <= ((SELECT jsonb_object_agg(hidden.media_item_id, hidden.hidden_before) FROM user_history_hidden_items hidden WHERE hidden.user_id=$1 AND hidden.profile_id=$2) ->> progress.media_item_id)::timestamptz) IS NOT TRUE
  OFFSET 0)
 ))`
 

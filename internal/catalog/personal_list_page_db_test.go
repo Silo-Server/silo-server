@@ -552,12 +552,12 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 		INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, 1 FROM episodes;
 		INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
 			SELECT 1, 'p1', content_id, now() - row_number() OVER (ORDER BY content_id DESC) * interval '1 minute' FROM media_items`,
-		// Many other profiles with one row each, so statistics put a profile
-		// at about one row of each.
+		// Many other profiles with one list entry and five finished plays each,
+		// so statistics put a profile far below this one.
 		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
 			SELECT 2, 'other-' || p, 'movie-1', now() FROM generate_series(1, {others}) p;
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
-			SELECT 2, 'other-' || p, 'series-done-e1', TRUE, now() FROM generate_series(1, {others}) p;
+			SELECT 2, 'other-' || p, 'play-' || n, TRUE, now() FROM generate_series(1, {others}) p, generate_series(1, 5) n;
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
 			SELECT 1, 'p1', 'hidden-' || n, now() FROM generate_series(1, 200) n;
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
