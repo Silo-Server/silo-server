@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"sync"
@@ -53,6 +54,33 @@ func TestRedisEventBusSendsScopedChannelToRedis(t *testing.T) {
 			}
 			if got := server.pubsub(); !slices.Equal(got, tc.want) {
 				t.Errorf("Redis received %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A paused or overloaded Redis keeps its connections open and answers nothing.
+// A publish must then end at its caller's deadline, not at the read timeout.
+func TestRedisEventBusPublishEndsAtTheCallersDeadline(t *testing.T) {
+	server := startRESPTestServer(t, nil, func(args []string) (string, bool) {
+		return "", args[0] == "PUBLISH"
+	})
+	for name, redisURL := range map[string]string{
+		"URL":          "redis://" + server.addr + "?read_timeout=5s",
+		"bare address": server.addr, // go-redis's default read timeout is 5 seconds
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bus := newRedisEventBus(config.RedisConfig{URL: redisURL})
+			t.Cleanup(func() { _ = bus.Close() })
+			ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+			defer cancel()
+			start := time.Now()
+			if err := bus.Publish(ctx, ChannelCatalog, Event{Type: EventScanComplete}); err == nil {
+				t.Fatal("publish to a silent server succeeded")
+			}
+			if took := time.Since(start); took > 3*time.Second {
+				t.Errorf("publish took %s with a 200ms deadline", took)
 			}
 		})
 	}

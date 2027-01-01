@@ -90,6 +90,15 @@ server to move to.
   sessions for that account, and one that misses `node_pool_changed` keeps its
   old node list until it restarts or a node change is made through it. The
   scoping itself had this effect on installs on a non-zero database number.
+- A publish gives up at its caller's deadline, and after 20 seconds at most.
+  The bus client's sockets honor context deadlines, and `RedisEventBus.Publish`
+  adds the 20 seconds for background jobs, whose context can run for hours.
+  Without both, a Redis that stops answering holds a publish for the read
+  timeout in `redis.url`, which can be unlimited. 20 seconds is the longest
+  go-redis's retries take with the default timeouts.
+- A publish that gave up may still be delivered. Redis runs a command it had
+  already received once it answers again. An event is lost when the connection
+  breaks first, or when the publisher had no open connection to send it on.
 - Catalog events also end stale serving of the shared Home rows. Each node
   keeps its own catalog revision, so a node that misses another server's
   catalog event serves its cached rows for up to an hour after they were
