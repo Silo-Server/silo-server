@@ -157,6 +157,7 @@ func findLeadingGroup(prefix string) []int {
 type episodeToken struct {
 	season, episode int
 	seasonKnown     bool
+	titleSeason     bool // the season is a label ending the show title (titleSeasonLabel)
 	compact         bool
 	seriesTitle     string
 	episodeEnd      int
@@ -274,9 +275,12 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 	}
 	makeToken := func(start, end int, episode int) episodeToken {
 		token := episodeToken{season: season, seasonKnown: hasSeason, episode: episode, start: start, end: end}
-		// A season in the file name beats the folder, as with S01E05.
-		if labelStart, labelSeason, ok := titleSeasonLabel(name[:start], showDirectory); ok {
-			token.season, token.seasonKnown, token.start = labelSeason, true, labelStart
+		// A season folder keeps its say: release groups split seasons
+		// differently from the metadata providers folders are arranged by.
+		if !hasSeason {
+			if labelStart, labelSeason, ok := titleSeasonLabel(name[:start], showDirectory); ok {
+				token.season, token.seasonKnown, token.titleSeason, token.start = labelSeason, true, true, labelStart
+			}
 		}
 		return finishEpisodeToken(name, token)
 	}

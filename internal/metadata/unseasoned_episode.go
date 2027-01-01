@@ -1,7 +1,10 @@
 package metadata
 
 import (
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -9,7 +12,8 @@ import (
 
 // unseasonedEpisodeIndex resolves episode-only names against metadata already
 // loaded for the matched series. Episode zero, specials, and scanner fallback
-// rows cannot establish the season of an otherwise unseasoned filename.
+// rows cannot establish the season of an otherwise unseasoned filename, and
+// neither can unlisted rows, which are another order's numbering.
 //
 // With absolute set (an admin chose the series' episode order), a number
 // counts through the regular episodes of the provider's default order
@@ -29,7 +33,7 @@ func newUnseasonedEpisodeIndex(episodes []*models.Episode, absolute bool) unseas
 		index.byAbsolute = absoluteEpisodePositions(episodes)
 	}
 	for _, episode := range episodes {
-		if episode == nil || episode.SeasonNumber <= 0 || episode.EpisodeNumber <= 0 {
+		if episode == nil || episode.Unlisted || episode.SeasonNumber <= 0 || episode.EpisodeNumber <= 0 {
 			continue
 		}
 		source := strings.TrimSpace(episode.MetadataSource)
@@ -46,13 +50,12 @@ func newUnseasonedEpisodeIndex(episodes []*models.Episode, absolute bool) unseas
 }
 
 // resolve finds the episode an unseasoned file names by its number and the
-// episode title after it. showOnly reports that the file names no show title
-// beyond its series' own (see namesOnlySeries).
-func (index unseasonedEpisodeIndex) resolve(number int, title string, showOnly bool) (*models.Episode, bool) {
+// episode title after it. show says how the file names its show.
+func (index unseasonedEpisodeIndex) resolve(number int, title string, show showName) (*models.Episode, bool) {
 	if number <= 0 {
 		return nil, false
 	}
-	if index.byAbsolute != nil {
+	if index.byAbsolute != nil && show != showNameOther {
 		episode, ok := index.byAbsolute[number]
 		return episode, ok
 	}
@@ -68,52 +71,75 @@ func (index unseasonedEpisodeIndex) resolve(number int, title string, showOnly b
 		}
 		return matches[0], true
 	}
-	// A file that names more than its show is not a plain season-1 episode:
-	// a later season numbered per season (Show II - 05, Show Final Season -
-	// 05) or an extra the parser read a number from (Show - NCOP 1, Show -
-	// OVA - 01, the recap Show - 05.5). That holds even when only season 1
-	// has the number, since a later season's metadata may not be stored yet.
-	if !showOnly {
+	matches := index.byNumber[number]
+	if show == showNameOther || show == showNameUnconfirmed && len(matches) != 1 {
 		return nil, false
 	}
 	// Only season 1 reads the same under absolute and per-season numbering,
-	// so an absolute number (Show - 05) names its episode there. A number
-	// found only in a later season exceeds every earlier season's length, so
-	// an absolute reading would place it elsewhere. Requiring season 1 also
-	// defers links while season 1 metadata has not been stored yet.
-	var selected *models.Episode
-	for _, match := range index.byNumber[number] {
-		if match.SeasonNumber == 1 {
-			selected = match
-			break
-		}
-	}
-	if selected == nil {
+	// so Show - 05 is its episode 5 even when later seasons have one too. A
+	// number found only in a later season exceeds every earlier season's
+	// length, so an absolute reading would place it elsewhere. Requiring
+	// season 1 also defers links while its metadata has not been stored yet.
+	i := slices.IndexFunc(matches, func(episode *models.Episode) bool { return episode.SeasonNumber == 1 })
+	if i < 0 || !isGenericEpisodeMatchTitle(title) && normalizeTitleForScoring(title) != normalizeTitleForScoring(matches[i].Title) {
 		return nil, false
 	}
-	if !isGenericEpisodeMatchTitle(title) && normalizeTitleForScoring(title) != normalizeTitleForScoring(selected.Title) {
-		return nil, false
-	}
-	return selected, true
+	return matches[i], true
 }
 
-// namesOnlySeries reports whether showTitle, the show title an unseasoned
-// file gives that its show folder doesn't (naming's EpisodeShowTitle), names
-// nothing beyond series. An empty showTitle names nothing more.
-func namesOnlySeries(showTitle string, series *models.MediaItem) bool {
-	if showTitle == "" {
-		return true
-	}
+// showName says how a file with no season names its show. Only the show itself
+// makes its number an absolute one: a later season numbered from 1 (Show II -
+// 05, Show Final Season - 05) and an extra the parser read a number from
+// (Show - NCOP 1, Show - OVA - 01, the recap Show - 05.5) say more.
+type showName int
+
+const (
+	// showNameOther names more than the series, or something else.
+	showNameOther showName = iota
+	// showNameUnconfirmed is a title the series doesn't carry, such as a
+	// romanized one, that its show folder agrees on. It may still be a later
+	// season's own title.
+	showNameUnconfirmed
+	// showNameSeries is the series' title or original title.
+	showNameSeries
+)
+
+// sequelLabelRe matches a normalized show title that ends like a later
+// season's: Show 2, Show S2, Show Part 2, Show III, Show Final Season.
+var sequelLabelRe = regexp.MustCompile(`(?:\d|(?:^| )(?:i{2,3}|iv|vi{0,3}|ix|x|season|cour))$`)
+
+// unseasonedShowName compares the show titles a file's name and its show folder
+// give (naming's EpisodeShowTitle and Title) with the series it is matched to.
+// A file that gives none (05.mkv) goes by its folder.
+func unseasonedShowName(fileTitle, folderTitle string, series *models.MediaItem) showName {
 	if series == nil {
-		return false
+		return showNameOther
 	}
-	want := normalizeTitleForScoring(showTitle)
+	var titles []string
 	for _, title := range []string{series.Title, series.OriginalTitle} {
-		if title != "" && normalizeTitleForScoring(title) == want {
-			return true
+		// Providers tell remakes apart by year: Show (2019).
+		if title = normalizeTitleForScoring(title); title != "" {
+			titles = append(titles, title, strings.TrimSuffix(title, " "+strconv.Itoa(series.Year)))
 		}
 	}
-	return false
+	extendsSeries := func(name string) bool {
+		return slices.ContainsFunc(titles, func(title string) bool { return strings.HasPrefix(name, title+" ") })
+	}
+	folder := normalizeTitleForScoring(folderTitle)
+	name := normalizeTitleForScoring(fileTitle)
+	if name == "" {
+		name = folder
+	}
+	switch {
+	case !slices.Contains(titles, folder) && extendsSeries(folder) && sequelLabelRe.MatchString(folder):
+		return showNameOther
+	case slices.Contains(titles, name):
+		return showNameSeries
+	case name == folder && !extendsSeries(name) && !sequelLabelRe.MatchString(name):
+		return showNameUnconfirmed
+	default:
+		return showNameOther
+	}
 }
 
 // absoluteEpisodePositions numbers the regular provider episodes 1…N in their
@@ -125,7 +151,7 @@ func absoluteEpisodePositions(episodes []*models.Episode) map[int]*models.Episod
 	}
 	var regular []placed
 	for _, episode := range episodes {
-		if episode == nil || strings.EqualFold(strings.TrimSpace(episode.MetadataSource), "scanner_fallback") {
+		if episode == nil || episode.Unlisted || strings.EqualFold(strings.TrimSpace(episode.MetadataSource), "scanner_fallback") {
 			continue
 		}
 		season, number := episode.ProviderNumbers()

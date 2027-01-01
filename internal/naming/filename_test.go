@@ -197,10 +197,10 @@ func TestParseFilename(t *testing.T) {
 	}
 }
 
-// TestFansubEpisodeNames covers fansub releases in a series library: an
-// absolute number after a spaced dash and no SxxEyy. A season label before the
-// number sets the season, and EpisodeShowTitle keeps a show title the show
-// folder doesn't give, so a sequel title never reads as season 1.
+// Fansub releases in a series library give an absolute number after a spaced
+// dash and no SxxEyy. A season label before the number sets the season unless a
+// folder gives one, and EpisodeShowTitle keeps what else the name says, which
+// tells a sequel or an extra from the show's own episodes.
 func TestFansubEpisodeNames(t *testing.T) {
 	for _, tt := range []struct {
 		path        string
@@ -208,33 +208,30 @@ func TestFansubEpisodeNames(t *testing.T) {
 		wantEpisode int
 		wantShow    string
 	}{
-		{path: "/tv/Solo Leveling/[SubsPlease] Solo Leveling - 05 (1080p) [A1B2C3D4].mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Show/[Group] Show - 05 [1080p].mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Show/Show - 05v2.mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Show/Show - 105.mkv", wantSeason: -1, wantEpisode: 105},
-		{path: "/tv/Show/[Group] Show - 05 [1920x1080 x264 AAC][ABCD1234].mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Show (2019)/[Group] Show (2019) - 05 [1080p].mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/86/[SubsPlease] 86 - 05 (1080p) [A1B2C3D4].mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Mob Psycho 100/[SubsPlease] Mob Psycho 100 - 05 (1080p).mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Mob Psycho 100/[SubsPlease] Mob Psycho 100 III - 05 (1080p).mkv", wantSeason: -1, wantEpisode: 5, wantShow: "Mob Psycho 100 III"},
-		{path: "/tv/[SubsPlease] Mob Psycho 100 - 05 (1080p).mkv", wantSeason: -1, wantEpisode: 5, wantShow: "Mob Psycho 100"},
-		{path: "/tv/Show/[SubsPlease] Show S2 - 05 (1080p) [A1B2C3D4].mkv", wantSeason: 2, wantEpisode: 5},
-		{path: "/tv/Show/[Erai-raws] Show Season 2 - 05 [1080p].mkv", wantSeason: 2, wantEpisode: 5},
-		{path: "/tv/Show/[Erai-raws] Show 2nd Season - 05 [1080p].mkv", wantSeason: 2, wantEpisode: 5},
-		{path: "/tv/Show/Season 1/[Group] Show S2 - 05 [1080p].mkv", wantSeason: 2, wantEpisode: 5},
-		{path: "/tv/Open Season 2/Open Season 2 - 05.mkv", wantSeason: -1, wantEpisode: 5},
-		{path: "/tv/Show/Show U.S. 2 - 05.mkv", wantSeason: -1, wantEpisode: 5, wantShow: "Show U.S. 2"},
+		{"/tv/Show (2019)/[Group] Show (2019) - 05 (1080p) [A1B2C3D4].mkv", -1, 5, "Show"},
+		{"/tv/Show/[Group] Show - 05v2 [1920x1080 x264 AAC][ABCD1234].mkv", -1, 5, "Show"},
+		{"/tv/Show/05.mkv", -1, 5, ""},
+		{"/tv/86/[Group] 86 - 05 (1080p) [A1B2C3D4].mkv", -1, 5, "86"},
+		{"/tv/Show/[Group] Show III - 05 (1080p).mkv", -1, 5, "Show III"},
+		{"/tv/Show/[Group] Show - NCOP 1 (1080p).mkv", -1, 1, "Show - NCOP"},
+		{"/tv/Show/[Group] Show - 05.5 (1080p).mkv", -1, 5, "Show - 05"},
+		{"/tv/Show/[Group] Show S2 - 05 (1080p) [A1B2C3D4].mkv", 2, 5, "Show"},
+		{"/tv/[Group] Show S2 - 05 (1080p).mkv", 2, 5, "Show"},
+		{"/tv/Show/[Group] Show Season 2 - 05 [1080p].mkv", 2, 5, "Show"},
+		{"/tv/Show/[Group] Show 2nd Season - 05 [1080p].mkv", 2, 5, "Show"},
+		{"/tv/Show/Season 3/[Group] Show S2 - 05 [1080p].mkv", 3, 5, "Show S2"},
+		{"/tv/Show/Specials/[Group] Show S2 - 05 [1080p].mkv", 0, 5, "Show S2"},
+		{"/tv/Open Season 2/Open Season 2 - 05.mkv", -1, 5, "Open Season 2"},
+		{"/tv/Show/Show U.S. 2 - 05.mkv", -1, 5, "Show U.S. 2"},
 	} {
-		t.Run(tt.path, func(t *testing.T) {
-			h := ParseFilename(tt.path, "series", "/tv")
-			season := h.SeasonNum
-			if !h.SeasonKnown {
-				season = -1
-			}
-			if season != tt.wantSeason || h.EpisodeNum != tt.wantEpisode || h.EpisodeShowTitle != tt.wantShow {
-				t.Fatalf("season %d, episode %d, show title %q; want %d, %d, %q", season, h.EpisodeNum, h.EpisodeShowTitle, tt.wantSeason, tt.wantEpisode, tt.wantShow)
-			}
-		})
+		h := ParseFilename(tt.path, "series", "/tv")
+		season := h.SeasonNum
+		if !h.SeasonKnown {
+			season = -1
+		}
+		if season != tt.wantSeason || h.EpisodeNum != tt.wantEpisode || h.EpisodeShowTitle != tt.wantShow {
+			t.Errorf("%s: season %d, episode %d, show title %q; want %d, %d, %q", tt.path, season, h.EpisodeNum, h.EpisodeShowTitle, tt.wantSeason, tt.wantEpisode, tt.wantShow)
+		}
 	}
 }
 

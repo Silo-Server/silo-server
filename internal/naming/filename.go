@@ -128,11 +128,11 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 			ctx.SeasonNum = episode.season
 			ctx.SeasonKnown = episode.seasonKnown
 			ctx.EpisodeNum = episode.episode
-			if !ctx.SeasonKnown && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
+			if (!ctx.SeasonKnown || episode.titleSeason) && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
 				ctx.SeasonNum, ctx.SeasonKnown = rootSeason, true
 			}
 			applyFilenameSeriesIdentity(normalized, episode.seriesTitle, libraryRoot, ctx)
-			ctx.EpisodeShowTitle = episodeShowTitle(episode.seriesTitle, normalized, libraryRoot, ctx)
+			ctx.EpisodeShowTitle, _ = parseTitleYearCandidate(episode.seriesTitle)
 		} else if numbered {
 			ctx.SeasonNum = seasonNum
 			ctx.SeasonKnown = true
@@ -174,22 +174,6 @@ func ParseFilename(filePath string, folderType string, libraryRoots ...string) *
 		AirDate:          ctx.AirDate,
 		EpisodeShowTitle: ctx.EpisodeShowTitle,
 	}
-}
-
-// episodeShowTitle is PathContext.EpisodeShowTitle: the file's own show title
-// unless a show folder root already carries it. A file at the library root,
-// or rooted at itself, takes its title from its own name, so nothing else
-// vouches for it.
-func episodeShowTitle(fileSeriesTitle, filePath, libraryRoot string, ctx *PathContext) string {
-	title, _ := parseTitleYearCandidate(fileSeriesTitle)
-	if title == "" {
-		return ""
-	}
-	folderRoot := ctx.RootPath != "" && ctx.RootPath != filePath && filepath.Clean(ctx.RootPath) != libraryRoot
-	if folderRoot && normalizeInferComparable(title) == normalizeInferComparable(ctx.Title) {
-		return ""
-	}
-	return title
 }
 
 // applyFilenameSeriesIdentity lets named episodes identify loose series files.

@@ -193,19 +193,19 @@ func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	}
 	counted := newUnseasonedEpisodeIndex(episodes, true)
 	for number, want := range map[int]string{1: "a", 3: "c", 4: "d"} {
-		got, ok := counted.resolve(number, "", true)
+		got, ok := counted.resolve(number, "", showNameSeries)
 		if !ok || got.ContentID != want {
 			t.Fatalf("absolute %d = %v, %v; want %s", number, got, ok, want)
 		}
 	}
-	if _, ok := counted.resolve(5, "", true); ok {
+	if _, ok := counted.resolve(5, "", showNameSeries); ok {
 		t.Fatal("absolute 5 resolved past the last episode")
 	}
 	perSeason := newUnseasonedEpisodeIndex([]*models.Episode{ep("x", 1, 1), ep("y", 2, 2)}, false)
-	if got, ok := perSeason.resolve(1, "", true); !ok || got.ContentID != "x" {
+	if got, ok := perSeason.resolve(1, "", showNameSeries); !ok || got.ContentID != "x" {
 		t.Fatalf("season 1 number = %v, %v; want x", got, ok)
 	}
-	if got, ok := perSeason.resolve(2, "", true); ok {
+	if got, ok := perSeason.resolve(2, "", showNameSeries); ok {
 		t.Fatalf("a number only season 2 has resolved to %s", got.ContentID)
 	}
 }

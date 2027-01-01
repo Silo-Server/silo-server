@@ -30,11 +30,8 @@ type PathContext struct {
 	HasSeasonStructure     bool
 	HasMovieFolderEvidence bool
 	// EpisodeShowTitle is the show title an episode's file name gives before
-	// its episode number, without release group, year, or season label, when
-	// no show folder already gives that title. It is empty when the name gives
-	// none or repeats its show folder's title: "Mob Psycho 100 III" for
-	// Mob Psycho 100/Mob Psycho 100 III - 05.mkv, empty for
-	// Mob Psycho 100/Mob Psycho 100 - 05.mkv.
+	// its episode number, without release group, year, or season label. It is
+	// empty when the name gives none (05.mkv). Title is the show folder's.
 	EpisodeShowTitle string
 }
 

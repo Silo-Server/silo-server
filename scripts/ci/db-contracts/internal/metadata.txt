@@ -48,6 +48,9 @@
 # A folder override that names a matched show's ID wipes the show's title,
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
+# A file named only by episode number (Show - 01) never links to an episode the
+# library lacks, or plays as a later season's in a show with a chosen order.
+./internal/metadata TestUnseasonedFilesCountMissingEpisodesDB
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
