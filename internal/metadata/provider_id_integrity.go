@@ -431,22 +431,25 @@ func (r *ProviderIDIntegrityRepairer) moveProvisionalProviderClaim(ctx context.C
 // omitSharedCrossReferences keeps a refresh of a matched item from taking an ID
 // that another matched title holds when both have content. Canonicalization
 // refuses to merge the two, so the whole refresh would fail (#6414). It checks
-// the IDs of one answer (supplied) from the providers in sources and deletes the
-// shared ones from ids before another provider is asked with them. stored holds
-// the item's provider ID rows and declared the IDs its local files name.
+// the IDs of one answer (supplied), whose providers own the keys in native, and
+// deletes the shared ones from ids before another provider is asked with them.
+// stored holds the item's provider ID rows and declared the IDs its local files
+// name.
 //
-// It only deletes cross-references. These stay for the usual conflict handling:
+// It only deletes cross-references. It reports true, and the refresh checks no
+// further answer, when the usual conflict handling has to settle the two titles:
 //
-//   - The IDs of an answer whose provider's own ID is shared. That answer
-//     describes the other title, and saving it would mix the two.
-//   - The IDs of an item that has none yet, when they include the one its type
-//     anchors on first. It is a second copy of the title and joins it.
-//   - An ID the item names itself, in its local files or its columns. An admin's
-//     edit to a held ID is stored only in the column, so deleting it would erase
-//     the edit.
-func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *models.MediaItem, stored, declared map[string]string, sources []string, supplied, ids map[string]string) error {
+//   - The shared ID is the answering provider's own. The answer describes the
+//     other title, and saving it without its ID would mix the two.
+//   - The item has no ID yet and the shared one is what its type anchors on
+//     first. It is a second copy of the title and joins it.
+//
+// An ID the item names itself, in its local files or its columns, always stays.
+// An admin's edit to a held ID is stored only in the column, so deleting it would
+// erase the edit.
+func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *models.MediaItem, stored, declared map[string]string, native []string, supplied, ids map[string]string) (bool, error) {
 	if s.dbPool == nil {
-		return nil
+		return false, nil
 	}
 	columns := storedIdentityProviderIDs(item)
 	var keys, values []string
@@ -462,7 +465,7 @@ func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *m
 		values = append(values, value)
 	}
 	if len(keys) == 0 {
-		return nil
+		return false, nil
 	}
 
 	// Count the item and the holder only if each has a live file or membership.
@@ -479,17 +482,17 @@ func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *m
 		HAVING count(*) = 2
 	`, item.ContentID, item.Type, keys, values)
 	if err != nil {
-		return err
+		return false, err
 	}
 	type sharedID struct{ Key, Owner string }
 	shared, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sharedID])
 	if err != nil {
-		return err
+		return false, err
 	}
 	unidentified := len(stored) == 0 && len(canonicalIdentityProviderIDs(columns)) == 0
 	for _, id := range shared {
-		if slices.Contains(sources, id.Key) || unidentified && id.Key == contentid.AnchorPrecedence(item.Type)[0] {
-			return nil
+		if slices.Contains(native, id.Key) || unidentified && id.Key == contentid.AnchorPrecedence(item.Type)[0] {
+			return true, nil
 		}
 	}
 	for _, id := range shared {
@@ -497,7 +500,7 @@ func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *m
 			"content_id", item.ContentID, "provider", id.Key, "provider_id", ids[id.Key], "owner_content_id", id.Owner)
 		delete(ids, id.Key)
 	}
-	return nil
+	return false, nil
 }
 
 func (s *MetadataService) canonicalizeProviderIDDuplicate(

@@ -1796,7 +1796,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	rejectedIdentityIDs := make(providerIDValueSet)
 	// omitShared checks each answer's IDs as it arrives. Only an ordinary
 	// refresh of a matched item leaves any out (omitSharedCrossReferences).
-	omitShared := func(sources []string, supplied, ids map[string]string) error { return nil }
+	omitShared := func(native []string, supplied, ids map[string]string) error { return nil }
 	// skipLocalProvider leaves the local (identity-hint) provider out of every
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
@@ -2380,8 +2380,14 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			rejectIdentityProviderIDs(rejectedIdentityIDs, hinted, storedIdentityProviderIDs(existing), req.durableProviderIDs)
 		}
 		if isConfirmedOwnershipStatus(existing.Status) && !req.identityCorrection && !req.clearsUnsentValues() {
-			omitShared = func(sources []string, supplied, ids map[string]string) error {
-				return s.omitSharedCrossReferences(ctx, existing, req.durableProviderIDs, wonHints, sources, supplied, ids)
+			conflicts := false
+			omitShared = func(native []string, supplied, ids map[string]string) error {
+				if conflicts {
+					return nil
+				}
+				var err error
+				conflicts, err = s.omitSharedCrossReferences(ctx, existing, req.durableProviderIDs, wonHints, native, supplied, ids)
+				return err
 			}
 		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
@@ -2435,7 +2441,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
-			if err := omitShared(winner.Sources, winner.ProviderIDs, accumulatedIDs); err != nil {
+			// Sources can lack a provider whose own ID the winner took over.
+			native := slices.AppendSeq(slices.Clone(winner.Sources), maps.Keys(winner.ConfirmedProviderIDs))
+			if err := omitShared(native, winner.ProviderIDs, accumulatedIDs); err != nil {
 				return nil, fmt.Errorf("checking the IDs found for %s: %w", req.ContentID, err)
 			}
 		}
