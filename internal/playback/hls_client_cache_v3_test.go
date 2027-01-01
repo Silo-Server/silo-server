@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// A client that keeps HLS segments plays an HLS copy in place of the original
-// only when nothing is converted for it, and gets the original back once the
-// copy has failed.
+// A client that does better with an HLS copy plays one in place of a direct
+// route only when it converts nothing that route would not, and gets that route
+// back once the copy has failed.
 func TestPlanPlaybackV3ClientCachePrefersUnconvertedHLSCopy(t *testing.T) {
 	request := func(features ...string) StartRequestV3 {
 		req := validStartRequestV3()
@@ -55,13 +55,28 @@ func TestPlanPlaybackV3ClientCachePrefersUnconvertedHLSCopy(t *testing.T) {
 	want(plan(request(), "aac"), DeliveryOriginalHTTPV3)
 
 	// Every route converts this track the same way, so the copy costs nothing.
-	stereo := request(FeatureHLSClientCacheV3)
-	progressive := stereo.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
-	progressive.AudioDecodeCodecs = []string{"aac"}
-	delete(stereo.ClientPlaybackContext.Deliveries, DeliveryClassOriginalHTTPV3)
-	stereo.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3] = progressive
-	stereo.Capabilities.CodecsAudio = []string{"aac"}
-	if result := plan(stereo, "truehd"); result.Plan == nil || result.Plan.Delivery != DeliveryRemuxHLSV3 || !result.TranscodeAudio || !result.ClientCacheCopy {
-		t.Fatalf("want the HLS copy in place of a remux that converts the same audio, got %s", ExplainPlannerResultV3(result))
+	// A client whose loader reopens a progressive remux mid-stream prefers the
+	// copy too, and gets the remux back once the copy has failed.
+	remux := func(progressiveFeatures []string, hlsFeatures ...string) StartRequestV3 {
+		req := request(hlsFeatures...)
+		progressive := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
+		progressive.AudioDecodeCodecs, progressive.Features = []string{"aac"}, progressiveFeatures
+		delete(req.ClientPlaybackContext.Deliveries, DeliveryClassOriginalHTTPV3)
+		req.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3] = progressive
+		req.Capabilities.CodecsAudio = []string{"aac"}
+		return req
 	}
+	wantConverted := func(result PlannerResultV3, delivery DeliveryV3) {
+		t.Helper()
+		if result.Plan == nil || result.Plan.Delivery != delivery || !result.TranscodeAudio || result.OptionalRoute() != (delivery == DeliveryRemuxHLSV3) {
+			t.Fatalf("want %s with converted audio, got %s", delivery, ExplainPlannerResultV3(result))
+		}
+	}
+	wantConverted(plan(remux(nil, FeatureHLSClientCacheV3), "truehd"), DeliveryRemuxHLSV3)
+	wantConverted(plan(remux(nil), "truehd"), DeliveryRemuxProgressiveV3)
+	reopens := remux([]string{FeatureProgressiveRangeRefusalV3})
+	copied := plan(reopens, "truehd")
+	wantConverted(copied, DeliveryRemuxHLSV3)
+	failed = PlanAttemptKeyV3(*copied.Plan, reopens.ClientPlaybackContext.Output.OutputContextID, nil)
+	wantConverted(plan(reopens, "truehd", failed), DeliveryRemuxProgressiveV3)
 }

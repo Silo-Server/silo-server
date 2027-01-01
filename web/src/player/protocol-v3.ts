@@ -126,7 +126,8 @@ export const FEATURE_PLAN_INVALIDATED_V3 = "plan_invalidated_v1";
  * `progressive` delivery feature: the client reopens a progressive remux at its
  * current position when the stream refuses a mid-stream range. The server then
  * answers such a range 409 instead of streaming from the origin again, which
- * the media element would read again from byte zero.
+ * the media element would read again from byte zero. It also plans an HLS copy
+ * instead of the remux when the copy converts nothing else.
  */
 export const FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 = "progressive_range_refusal_v1";
 

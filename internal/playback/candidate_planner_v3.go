@@ -137,22 +137,39 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 		input.Now = time.Now()
 	}
 	result := planPlaybackV3(input)
-	if cacheable, ok := cacheableHLSCopyV3(input, result); ok {
-		return cacheable
+	if hls, ok := preferredHLSCopyV3(input, result); ok {
+		return hls
 	}
 	return result
 }
 
-// cacheableHLSCopyV3 is the HLS copy a client that keeps HLS segments
-// (FeatureHLSClientCacheV3) plays instead of the original or progressive
-// remux planned for it, whose bytes it cannot keep. The copy must present the
-// same video, audio and subtitles: repackaging is worth a cache, a conversion
-// the other route does without is not. One the attempt already tried is out of the running like any route,
-// so a client that failed on it, or a server that cannot run it
-// (PlannerResultV3.ClientCacheCopy), gets the original.
-func cacheableHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerResultV3, bool) {
-	if planned.Plan == nil || input.IgnoreClientCache || !HLSClientCacheV3(input.Request) ||
-		planned.Plan.Delivery != DeliveryOriginalHTTPV3 && planned.Plan.Delivery != DeliveryRemuxProgressiveV3 {
+// prefersHLSCopyV3 reports whether the client does better with an HLS copy
+// than with the delivery planned for it. One that keeps HLS segments
+// (FeatureHLSClientCacheV3) cannot keep the bytes of either direct route. One
+// that lists FeatureProgressiveRangeRefusalV3 reads a progressive remux with
+// Chromium's media loader, which fills its buffer faster than it plays, then
+// drops the connection and asks for the rest by range. A remux cannot resume
+// there, so a fast link fails it within seconds.
+func prefersHLSCopyV3(request StartRequestV3, planned DeliveryV3) bool {
+	switch planned {
+	case DeliveryOriginalHTTPV3:
+		return HLSClientCacheV3(request)
+	case DeliveryRemuxProgressiveV3:
+		return HLSClientCacheV3(request) || ProgressiveRangeRefusalV3(request)
+	default:
+		return false
+	}
+}
+
+// preferredHLSCopyV3 is the HLS copy played instead of the original or
+// progressive remux planned for a client that does better with one
+// (prefersHLSCopyV3). The copy must present the same video, audio and
+// subtitles: repackaging is worth it, a conversion the other route does
+// without is not. One the attempt already tried is out of the running like any
+// route, so a client that failed on it, or a server that cannot run it
+// (PlannerResultV3.PreferredHLSCopy), gets the planned route.
+func preferredHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerResultV3, bool) {
+	if planned.Plan == nil || input.IgnoreHLSPreference || !prefersHLSCopyV3(input.Request, planned.Plan.Delivery) {
 		return PlannerResultV3{}, false
 	}
 	deliveries := maps.Clone(input.Request.ClientPlaybackContext.Deliveries)
@@ -166,7 +183,7 @@ func cacheableHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerR
 		hls.Plan.EffectiveRecipe.AudioCodec != planned.Plan.EffectiveRecipe.AudioCodec {
 		return PlannerResultV3{}, false
 	}
-	hls.ClientCacheCopy = true
+	hls.PreferredHLSCopy = true
 	return hls, true
 }
 

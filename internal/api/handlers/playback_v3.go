@@ -3454,7 +3454,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyV3(r *http.Request, session 
 		requested = result.Plan.Timeline
 	}
 	transport, err := h.prepareTransportWithPolicyAndExclusionsV3(r, session, file, result, mode, policy, nil)
-	if err != nil && mode.hlsClientCache && !result.ClientCacheCopy && errors.Is(err.cause, transcodenode.ErrKeyframePlaylistAttestationMismatch) {
+	if err != nil && mode.hlsClientCache && !result.PreferredHLSCopy && errors.Is(err.cause, transcodenode.ErrKeyframePlaylistAttestationMismatch) {
 		// Every node left is too old for a keyframe playlist. The client only
 		// prefers one, and this route has no other to fall back to, so ask for
 		// the copy those nodes have always run.

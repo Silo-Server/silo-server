@@ -1176,7 +1176,9 @@ the client reopens the stream at its current position. The API answers it as a
 `conflict` problem and a proxy as plain text, so a client should act on the
 status. A proxy that does not advertise `remux_range_refusal_v1` would ignore
 the parameter, so the plan leaves it off that proxy's URL and the stream keeps
-the `200`. The web video player opts in on Chromium browsers only. The web
+the `200`. The server plans an HLS copy for such a client instead, when the copy
+converts only what the remux would, because Chromium drops a progressive
+connection once a fast link fills its buffer. The web video player opts in on Chromium browsers only. The web
 audiobook player, which has no reopen at the current position, Firefox, Safari
 and native players keep the `200`; native players skip the bytes they already
 have. An audio-only remux (`audio/mp4`) arrives as MP4 fragments of about 2

@@ -233,8 +233,9 @@ const FeatureHLSVariableSubstitutionV3 = "hls_variable_substitution_v1"
 // that 200 as the whole resource and reads it again from byte zero, which on
 // a long title stalls for longer each time. With the opt-in the plan's
 // progressive remux URL carries RemuxRangeQueryParam, and the stream answers
-// such a range 409 before it starts any work. /api/v2 advertises it in the
-// capabilities features list.
+// such a range 409 before it starts any work. Such a client gets an HLS copy
+// instead of the remux when the copy converts nothing else
+// (prefersHLSCopyV3). /api/v2 advertises it in the capabilities features list.
 const FeatureProgressiveRangeRefusalV3 = "progressive_range_refusal_v1"
 
 // ProgressiveRangeRefusalV3 reports whether the request's progressive delivery
