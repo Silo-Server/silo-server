@@ -1844,6 +1844,7 @@ func fixtureCases() []fixtureCase {
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
 	cases = append(cases, remotePlaybackFixtureCases()...)
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
+	cases = append(cases, personMissingTitlesFixtureCases()...)
 	cases = append(cases, tvClientReadFixtureCases(viewer)...)
 	cases = append(cases, unlinkedEpisodeFileFixtureCases()...)
 	cases = append(cases, folderCheckFixtureCases()...)
