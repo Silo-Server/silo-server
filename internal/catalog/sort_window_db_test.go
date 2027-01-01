@@ -76,8 +76,9 @@ func TestSortWindowPagesMatchFullQueryDB(t *testing.T) {
 	// pages can come from a window. Three of the movies without a release date
 	// sort by a first_air_date. One is not a date, and a page ends at one that
 	// PostgreSQL can't read. A show is in the movie library too. The other titles
-	// make the libraries large enough for a window, and the shows among them end
-	// windows by release date.
+	// make the libraries large enough for a window and end windows by release date:
+	// the shows among them before the movies of 9000-01-03, the movies before Late's
+	// last titles.
 	const movies = 80
 	for _, stmt := range []struct {
 		sql  string
@@ -91,9 +92,14 @@ func TestSortWindowPagesMatchFullQueryDB(t *testing.T) {
 			FROM generate_series(0, $2::int - 1) n`, []any{prefix, movies}},
 		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,first_air_date,rating_imdb,genres,content_rating,content_rating_age)
 			VALUES($1::text || '-show', 'series', 'Show', '', 2000, 100002, '9000-01-03', 1000.2, ARRAY['Listed','Even'], 'G', 0)`, []any{prefix}},
-		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,genres,rating_imdb,first_air_date)
-			SELECT $1::text || '-' || type || n, type, 'Other', '', 2000, 1, '{}', CASE type WHEN 'series' THEN 1000.3 END, CASE type WHEN 'series' THEN '9000-01-04' END
+		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,genres,rating_imdb,release_date,first_air_date)
+			SELECT $1::text || '-' || type || n, type, 'Other', '', 2000, 1, '{}', CASE type WHEN 'series' THEN 1000.3 END,
+				CASE type WHEN 'movie' THEN DATE '8999-12-31' END, CASE type WHEN 'series' THEN '9000-01-04' END
 			FROM generate_series(0, $2::int) n, unnest(ARRAY['movie','series']) type`, []any{prefix, sortWindowMinTitles}},
+		{`INSERT INTO media_items(content_id,type,title,sort_title,year,runtime,genres,release_date,first_air_date)
+			SELECT $1::text || '-late' || n, 'movie', 'Late', '', 2000, 1, ARRAY['Late'],
+				CASE WHEN n < 3 THEN DATE '9000-01-02' WHEN n = 3 THEN DATE '8000-01-01' END, CASE WHEN n > 3 THEN '7000-01-01' END
+			FROM generate_series(0, 7) n`, []any{prefix}},
 		{`INSERT INTO media_item_libraries(content_id,media_folder_id)
 			SELECT content_id, CASE WHEN type = 'movie' OR title = 'Show' THEN $2::int ELSE $3::int END FROM media_items WHERE content_id LIKE $1`, []any{prefix + "-%", library, tvLibrary}},
 	} {
@@ -119,6 +125,7 @@ func TestSortWindowPagesMatchFullQueryDB(t *testing.T) {
 		{name: "every title", groups: genre("Listed"), want: movies, shows: 1},
 		{name: "half the titles", groups: genre("Even"), want: movies / 2, shows: 1},
 		{name: "titles at one end", groups: genre("Far"), want: 15},
+		{name: "both dates past a window", groups: genre("Late"), want: 8},
 		{name: "list with a limit", groups: genre("Far"), limit: new(8), want: 8},
 		{name: "rating limit", groups: genre("Listed"), access: AccessFilter{MaturityLimits: access.MaturityLimits{MaxContentRating: "PG"}}, want: 27, shows: 1},
 	}
