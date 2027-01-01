@@ -7,7 +7,7 @@ import { useAdminServerSettings, useSaveSetupAnswers, useUpdateServerSettings } 
 import { toast } from "sonner";
 import { useSelectChatGPTAccount } from "./chatgpt";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), dismiss: vi.fn() } }));
 function fixture() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: 3 } },
