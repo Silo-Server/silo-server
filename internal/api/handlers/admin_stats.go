@@ -217,7 +217,7 @@ func queryAdminCountStats(ctx context.Context, q rowQuerier) (AdminStats, error)
 							THEN 'movie'
 						WHEN lower(trim(COALESCE(NULLIF(media_items.type, ''), ''))) = 'series'
 							THEN 'series'
-						WHEN episodes.content_id IS NOT NULL
+						WHEN media_files.episode_id IS NOT NULL
 							THEN 'series'
 						WHEN lower(trim(COALESCE(NULLIF(media_files.base_type, ''), ''))) IN ('movie', 'movies')
 							THEN 'movie'
@@ -232,7 +232,6 @@ func queryAdminCountStats(ctx context.Context, q rowQuerier) (AdminStats, error)
 				FROM media_files
 				JOIN media_folders ON media_folders.id = media_files.media_folder_id
 				LEFT JOIN media_items ON media_items.content_id = media_files.content_id
-				LEFT JOIN episodes ON episodes.content_id = media_files.episode_id
 				WHERE media_files.missing_since IS NULL
 			) classified_files
 		),
