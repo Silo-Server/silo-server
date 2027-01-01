@@ -58,7 +58,8 @@ type Execer interface {
 }
 
 // replaceWaiting makes a new event take the place of a waiting one. The new
-// ID keeps a delivery in progress from acknowledging it.
+// ID keeps a delivery in progress from acknowledging it. That the plugin may be
+// at work on the old one stays noted (handed_claim).
 const replaceWaiting = `
 	ON CONFLICT (plugin_id, capability_id, kind, subject) DO UPDATE
 	SET id = gen_random_uuid()::text, title = EXCLUDED.title, created_at = now(), attempts = 0, retry_at = now()`
@@ -227,7 +228,7 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	delivered := 0
 	// Each round removes or puts off every event it reads.
 	for {
-		events, err := o.due(ctx, owner, batch)
+		events, err := o.take(ctx, owner, claim, batch)
 		if err != nil || len(events) == 0 {
 			return delivered, err
 		}
@@ -260,13 +261,24 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	}
 }
 
-func (o *Outbox) due(ctx context.Context, owner requestsystem.Owner, limit int) ([]*pluginv1.RequestEvent, error) {
+// take returns the events that are due, oldest first, marked as in the hands of
+// this delivery.
+func (o *Outbox) take(ctx context.Context, owner requestsystem.Owner, claim string, limit int) ([]*pluginv1.RequestEvent, error) {
+	// Chosen by age, and then locked in the order writers take them.
 	rows, err := o.pool.Query(ctx, `
+		WITH due AS MATERIALIZED (
+			SELECT id FROM request_system_events
+			WHERE plugin_id = $1 AND capability_id = $2 AND retry_at <= now()
+			ORDER BY created_at, id
+			LIMIT $3
+		), taken AS (
+			UPDATE request_system_events e SET handed_claim = $4
+			FROM (SELECT id FROM request_system_events WHERE id IN (SELECT id FROM due) ORDER BY kind, subject FOR UPDATE) w
+			WHERE e.id = w.id
+			RETURNING e.id, e.kind, e.user_id, e.profile_id, e.title, e.created_at
+		)
 		SELECT id, kind, COALESCE(user_id::text, ''), COALESCE(profile_id, ''), COALESCE(title, '{}')
-		FROM request_system_events
-		WHERE plugin_id = $1 AND capability_id = $2 AND retry_at <= now()
-		ORDER BY created_at, id
-		LIMIT $3`, owner.PluginID, owner.CapabilityID, limit)
+		FROM taken ORDER BY created_at, id`, owner.PluginID, owner.CapabilityID, limit, claim)
 	if err != nil {
 		return nil, fmt.Errorf("reading request events: %w", err)
 	}
@@ -318,7 +330,7 @@ func (o *Outbox) settle(ctx context.Context, events []*pluginv1.RequestEvent, ha
 		return 0, fmt.Errorf("removing handled request events: %w", err)
 	}
 	if _, err := o.pool.Exec(ctx, `
-		UPDATE request_system_events e SET attempts = attempts + 1,
+		UPDATE request_system_events e SET handed_claim = NULL, attempts = attempts + 1,
 			retry_at = now() + make_interval(secs => LEAST($3, $2 * power(2, LEAST(attempts, 20))))
 		FROM `+locked+` WHERE e.id = w.id`, again, minEventRetry.Seconds(), maxEventRetry.Seconds()); err != nil {
 		return len(done), fmt.Errorf("putting off request events: %w", err)

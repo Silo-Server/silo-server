@@ -157,7 +157,7 @@ func (r records) WatchlistRemoved(ctx context.Context, person requestsystem.Pers
 	return nil
 }
 
-func (r records) KeepWatchlisted(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error {
+func (r records) KeepWatchlisted(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) (bool, error) {
 	return r.records.KeepWatchlisted(ctx, person, title)
 }
 

@@ -157,6 +157,9 @@ func TestRepeatedRequestForAFoundTitleDB(t *testing.T) {
 		t.Fatalf("a repeated request = %v, %v; want the first one's answer", got, err)
 	}
 	sent.Title.ExternalIds = map[string]string{"tmdb": "10", "house": "z"}
+	if _, err := w.store.Answered(t.Context(), w.owner, action(who, create, sent, " "+key), requestsystem.Source{}); !errors.Is(err, requestsystem.ErrKeyInvalid) {
+		t.Fatalf("a key with a space at its start = %v", err)
+	}
 	if _, err := w.store.Answered(t.Context(), w.owner, action(who, create, sent, key), requestsystem.Source{}); !errors.Is(err, requestsystem.ErrKeyReused) {
 		t.Fatalf("another title under the same key = %v", err)
 	}
@@ -294,8 +297,8 @@ func TestDueClaimsDB(t *testing.T) {
 	finish(second)
 	// That time has passed too. The record rests before the plugin gets it
 	// again, or a plugin that always answers like this is called without end.
-	if again := claim(w.store); len(again) != 0 {
-		t.Fatalf("the plugin gets the record again at once: %+v", again)
+	if resting := w.count(`SELECT count(*) FROM request_system_records WHERE id = $1 AND claimed_until > updated_at`, record.GetId()); resting != 1 {
+		t.Fatal("the plugin gets the record again at once")
 	}
 	w.exec(`UPDATE request_system_records SET claimed_until = now() WHERE id = $1`, record.GetId())
 	third := claim(w.store)

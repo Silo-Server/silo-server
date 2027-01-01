@@ -186,7 +186,7 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 		return ActionStart{}, err
 	}
 	if next.kind == kindCreate {
-		if err := s.KeepWatchlisted(ctx, next.person, req.GetTitle()); err != nil {
+		if _, err := s.KeepWatchlisted(ctx, next.person, req.GetTitle()); err != nil {
 			return ActionStart{}, err
 		}
 	}

@@ -105,7 +105,7 @@ func (s *stored) RequestsUsed(context.Context, requestsystem.Owner, int, int) (i
 func (s *stored) AskedFor(ctx context.Context, person requestsystem.Person, keys []string) (map[string]bool, error) {
 	return s.Store.AskedFor(ctx, person, keys)
 }
-func (s *stored) KeepWatchlisted(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error {
+func (s *stored) KeepWatchlisted(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) (bool, error) {
 	return s.Store.KeepWatchlisted(ctx, person, title)
 }
 func (s *stored) WatchlistRemoved(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error {
@@ -210,9 +210,6 @@ func (s *stored) remove(who mediarequests.Viewer) {
 }
 
 func (s *stored) deliver() error {
-	// The plugin is left alone for a while after it failed.
-	s.exec(`UPDATE request_system_turns SET retry_at = NULL WHERE plugin_id = $1`, s.owner.PluginID)
-	s.exec(`UPDATE request_system_events SET retry_at = now() WHERE plugin_id = $1`, s.owner.PluginID)
 	_, err := events.NewOutbox(s.pool).Deliver(context.WithoutCancel(s.t.Context()), s.owner, func(context.Context) (requestsystem.Plugin, error) { return plugin{s}, nil }, 10*time.Second)
 	return err
 }
@@ -220,9 +217,44 @@ func (s *stored) deliver() error {
 // hears delivers what waits for the plugin and expects it to be taken.
 func (s *stored) hears() {
 	s.t.Helper()
+	s.now()
 	if err := s.deliver(); err != nil {
 		s.t.Fatal(err)
 	}
+}
+
+// now ends the time a plugin that failed is left alone for.
+func (s *stored) now() {
+	s.t.Helper()
+	s.exec(`UPDATE request_system_turns SET retry_at = NULL WHERE plugin_id = $1`, s.owner.PluginID)
+	s.exec(`UPDATE request_system_events SET retry_at = now() WHERE plugin_id = $1`, s.owner.PluginID)
+}
+
+// held starts a delivery and returns once the plugin has a removal in hand. It
+// goes on when finish is called, which also waits for the delivery to end.
+func (s *stored) held() (finish func()) {
+	s.t.Helper()
+	s.hands = make(chan chan struct{})
+	delivered := make(chan error, 1)
+	go func() { delivered <- s.deliver() }()
+	resume := <-s.hands
+	return func() {
+		s.t.Helper()
+		close(resume)
+		if err := <-delivered; err != nil {
+			s.t.Error(err)
+		}
+	}
+}
+
+// adding is add by someone who may leave before the answer.
+func (s *stored) adding(ctx context.Context, who mediarequests.Viewer) <-chan error {
+	added := make(chan error, 1)
+	go func() {
+		_, err := s.bridge().RequestFromWatchlist(ctx, who, mediarequests.WatchlistTitle{MediaType: movie, TMDBID: film})
+		added <- err
+	}()
+	return added
 }
 
 // requested returns the person's open request for the film, "" for none.
@@ -283,6 +315,7 @@ func TestTitleBackOnTheWatchlistStaysRequestedDB(t *testing.T) {
 		s.remove(who)
 		s.down = true
 		for range 3 {
+			s.now()
 			if s.deliver() == nil {
 				t.Fatal("a plugin that is down took the removal")
 			}
@@ -328,34 +361,74 @@ func TestTitleBackOnTheWatchlistStaysRequestedDB(t *testing.T) {
 		s.add(who)
 		first := s.requested(who)
 		s.remove(who)
-		s.hands = make(chan chan struct{})
-		delivered, added := make(chan error, 1), make(chan error, 1)
-		go func() { delivered <- s.deliver() }()
-		resume := <-s.hands
-		go func() {
-			_, err := s.bridge().RequestFromWatchlist(t.Context(), who, mediarequests.WatchlistTitle{MediaType: movie, TMDBID: film})
-			added <- err
-		}()
-		// Go on once the removal is taken back, or the add did not care.
-		tick := time.NewTicker(5 * time.Millisecond)
-		defer tick.Stop()
-		for waits := true; waits; {
-			select {
-			case err := <-added:
-				added <- err
-				waits = false
-			case <-tick.C:
-				if err := s.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT FROM request_system_events WHERE plugin_id = $1)`, s.owner.PluginID).Scan(&waits); err != nil {
-					t.Fatal(err)
-				}
-			}
+		finish := s.held()
+		added := s.adding(t.Context(), who)
+		// An add that does not wait is over by now. One that only starts later
+		// finds the request ended, which is as good.
+		select {
+		case err := <-added:
+			t.Errorf("did not wait for the plugin: %v", err)
+			added = s.adding(t.Context(), who)
+		case <-time.After(200 * time.Millisecond):
 		}
-		close(resume)
-		if err := errors.Join(<-delivered, <-added); err != nil {
+		finish()
+		if err := <-added; err != nil {
 			t.Fatal(err)
 		}
 		if got := s.requested(who); got == "" || got == first {
 			t.Fatalf("open request %q, want a new one after %q", got, first)
+		}
+	})
+	t.Run("someone who leaves, and comes back", func(t *testing.T) {
+		for _, back := range []bool{false, true} {
+			s := newStored(t)
+			who := s.person()
+			s.add(who)
+			first := s.requested(who)
+			s.remove(who)
+			finish := s.held()
+			ctx, leave := context.WithCancel(t.Context())
+			adds := []<-chan error{s.adding(ctx, who)}
+			time.AfterFunc(100*time.Millisecond, leave)
+			<-ctx.Done()
+			if back {
+				adds = append(adds, s.adding(t.Context(), who))
+			}
+			select {
+			case err := <-adds[len(adds)-1]:
+				t.Errorf("back %v: did not wait for the plugin: %v", back, err)
+			case <-time.After(200 * time.Millisecond):
+				finish()
+				for _, added := range adds {
+					if err := <-added; err != nil {
+						t.Errorf("back %v: %v", back, err)
+					}
+				}
+			}
+			if got := s.requested(who); got == "" || got == first {
+				t.Errorf("back %v: open request %q, want a new one after %q", back, got, first)
+			}
+		}
+	})
+	t.Run("the plugin is busy with someone else", func(t *testing.T) {
+		s := newStored(t)
+		who, other := s.person(), s.person()
+		for _, person := range []mediarequests.Viewer{who, other} {
+			s.add(person)
+			s.remove(person)
+		}
+		first := s.requested(who)
+		// The plugin did not take this removal before, and hears of it later.
+		s.exec(`UPDATE request_system_events SET retry_at = now() + interval '1 hour' WHERE plugin_id = $1 AND user_id = $2`, s.owner.PluginID, who.UserID)
+		finish := s.held()
+		defer finish()
+		select {
+		case err := <-s.adding(t.Context(), who):
+			if got := s.requested(who); err != nil || got != first {
+				t.Errorf("open request %q, %v; want %q", got, err, first)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("waited for a removal that is not theirs")
 		}
 	})
 }

@@ -475,7 +475,7 @@ func (c *commit) write(ctx context.Context, change *effect) error {
 				label = $9, detail = $10, reason = $11, content = $12, unique_keys = $13, due_at = $14,
 				claim = CASE WHEN r.due_at IS NOT DISTINCT FROM $14 THEN r.claim END,
 				claimed_until = CASE WHEN r.due_at IS NOT DISTINCT FROM $14 THEN r.claimed_until
-					WHEN r.claim IS NOT NULL AND $16 THEN now() + make_interval(secs => $17) END,
+					WHEN r.claim IS NOT NULL AND $16 THEN clock_timestamp() + make_interval(secs => $17) END,
 				data = $15
 			WHERE r.id = $1 AND r.revision = $2
 			RETURNING r.revision, r.created_at, r.updated_at`,
