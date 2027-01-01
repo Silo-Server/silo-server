@@ -41,8 +41,8 @@ type FrameExtractOptions struct {
 
 const (
 	hwAccelNone                = "none"
-	cpuFallbackSeparator       = "; cpu fallback failed: "
 	reasonChapterExtractFailed = "chapter_extract_failed"
+	reasonChapterNoFrame       = "chapter_no_frame"
 	reasonChapterUploadFailed  = "chapter_upload_failed"
 	reasonDecodeInvalidData    = "decode_invalid_data"
 	reasonFFmpegProbeFailed    = "ffmpeg_probe_failed"
@@ -218,7 +218,7 @@ func (p extractPlan) failure(err error) (string, error) {
 	if last == 0 {
 		return reasons[0], errs[0]
 	}
-	return reasons[last], fmt.Errorf("hardware extraction failed: %w"+cpuFallbackSeparator+"%w", errs[0], errs[last])
+	return reasons[last], fmt.Errorf("hardware extraction failed: %w; cpu fallback failed: %w", errs[0], errs[last])
 }
 
 // reason maps a failed attempt to the persisted reason. lastPlanned reports

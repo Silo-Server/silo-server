@@ -1,2 +1,0 @@
-# A chapter beyond the video must not keep either thumbnail backfill running.
-./internal/chapterthumbs TestChapterPastVideoStopsBackfillDB

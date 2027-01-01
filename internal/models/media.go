@@ -175,7 +175,6 @@ type MediaChapter struct {
 	Source              string     `json:"source"`
 	ThumbnailPath       string     `json:"thumbnail_path,omitempty"`
 	ThumbnailThumbhash  string     `json:"thumbnail_thumbhash,omitempty"`
-	ThumbnailNoFrame    bool       `json:"thumbnail_no_frame,omitempty"` // Cleared when a new probe replaces the chapters.
 	ThumbnailRetryAfter *time.Time `json:"thumbnail_retry_after,omitempty"`
 	ThumbnailFailedAt   *time.Time `json:"thumbnail_failed_at,omitempty"`
 	ThumbnailLastError  string     `json:"thumbnail_last_error,omitempty"`

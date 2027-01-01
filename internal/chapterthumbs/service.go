@@ -60,8 +60,13 @@ var chapterThumbnailRetrySchedule = []time.Duration{
 	24 * time.Hour,
 }
 
+// chapterNoFrameRetry follows the schedule's last step for a chapter or marker
+// that starts after the last video frame. Trying again finds no picture until
+// the file changes, and its new probe starts the chapter over. The rare retry
+// lets a later build find a frame this one missed.
+const chapterNoFrameRetry = 30 * 24 * time.Hour
+
 var errChapterThumbnailLockBusy = errors.New("chapter thumbnail extraction is already running on another replica")
-var errNoChapterFrame = errors.New("no video frame at or after chapter start")
 
 type FileRepository interface {
 	// Take this guard before reading a file, and hold it until extraction
@@ -558,15 +563,6 @@ func (s *Service) processRequest(ctx context.Context, req ChapterThumbnailReques
 	for _, candidate := range selected {
 		chapter := updated.Chapters[candidate.offset]
 		frame, reason, err := s.extractChapterFrame(ctx, &updated, chapter, hdrPolicy, width)
-		if errors.Is(err, errNoChapterFrame) {
-			chapter.ThumbnailNoFrame = true
-			chapter.ThumbnailFailedAt = nil
-			chapter.ThumbnailRetryAfter = nil
-			chapter.ThumbnailLastError = ""
-			updated.Chapters[candidate.offset] = chapter
-			mutated = true
-			continue
-		}
 		if err != nil {
 			slog.WarnContext(ctx,
 				"chapter thumbnail extract failed", "component", "chapterthumbs",
@@ -1551,11 +1547,9 @@ func selectChapterCandidates(
 	return candidates
 }
 
-// isChapterEligible matches the missing-image and width backfill queries.
+// isChapterEligible reports whether a chapter needs a thumbnail made: it has
+// none, or has one made at another width, and is not waiting out a failure.
 func isChapterEligible(chapter models.MediaChapter, now time.Time, width int) bool {
-	if chapter.ThumbnailNoFrame {
-		return false
-	}
 	if chapter.ThumbnailPath != "" && strings.HasSuffix(chapter.ThumbnailPath, chapterThumbnailSuffix(width)) {
 		return false
 	}
@@ -1586,7 +1580,7 @@ func recordChapterFailure(chapter *models.MediaChapter, now time.Time, reason st
 		return
 	}
 	failedAt := now
-	retryAfter := now.Add(nextChapterRetryDuration(*chapter))
+	retryAfter := now.Add(nextChapterRetryDuration(*chapter, reason))
 	// A thumbnail made at another width keeps serving until one at this
 	// width replaces it.
 	chapter.ThumbnailFailedAt = &failedAt
@@ -1594,7 +1588,7 @@ func recordChapterFailure(chapter *models.MediaChapter, now time.Time, reason st
 	chapter.ThumbnailLastError = failureDetail(reason, err)
 }
 
-func nextChapterRetryDuration(chapter models.MediaChapter) time.Duration {
+func nextChapterRetryDuration(chapter models.MediaChapter, reason string) time.Duration {
 	if chapter.ThumbnailFailedAt == nil || chapter.ThumbnailRetryAfter == nil {
 		return chapterThumbnailRetrySchedule[0]
 	}
@@ -1603,6 +1597,9 @@ func nextChapterRetryDuration(chapter models.MediaChapter) time.Duration {
 		if previous < candidate {
 			return candidate
 		}
+	}
+	if reason == reasonChapterNoFrame {
+		return chapterNoFrameRetry
 	}
 	return chapterThumbnailRetrySchedule[len(chapterThumbnailRetrySchedule)-1]
 }
@@ -1680,17 +1677,17 @@ func classifyProbeError(err error) string {
 // that starts near the end of the video it can fall after the last video
 // packet, where ffmpeg finds no frame. Such a chapter is tried once more at
 // its own start, which still has a frame when the chapter starts on or before
-// the last packet (#5317). Two empty seeks mean there's no picture for this
-// chapter. A previous image at another width is evidence to the contrary.
+// the last packet (#5317). A chapter that starts after the video ends finds no
+// frame at either time and fails as reasonChapterNoFrame.
 //
 // Only a generic extraction failure is retried. A failure with its own reason
 // (invalid data, a timeout, tone mapping, a node) keeps it, so the backoff it
-// sets doesn't change. When the retry fails too, the capture time's reason is
-// kept for the same reason, and the error carries both failures.
+// sets doesn't change. When the retry fails in another way, the capture time's
+// reason is kept for the same reason. The error carries both failures.
 func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFile, chapter models.MediaChapter, hdrPolicy string, width int) ([]byte, string, error) {
 	capture := chapterCaptureTime(chapter)
 	frame, reason, err := s.extractFrameAtWidth(ctx, file, capture, hdrPolicy, width)
-	if err == nil || reason != reasonChapterExtractFailed || ctx.Err() != nil || !noFrameAtSeek(err) ||
+	if !noFrameAtSeek(reason, err) || ctx.Err() != nil ||
 		capture <= chapter.StartSeconds || chapter.StartSeconds < 0 {
 		return frame, reason, err
 	}
@@ -1701,11 +1698,13 @@ func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFil
 		"capture_seconds", capture,
 		"start_seconds", chapter.StartSeconds,
 	)
-	retryFrame, retryReason, retryErr := s.extractFrameAtWidth(ctx, file, chapter.StartSeconds, hdrPolicy, width)
+	// The container and the seek argument both round to milliseconds, which can
+	// put the start just after the frame the chapter starts on.
+	start := max(0, chapter.StartSeconds-0.001)
+	retryFrame, retryReason, retryErr := s.extractFrameAtWidth(ctx, file, start, hdrPolicy, width)
 	if retryErr != nil {
-		if retryReason == reasonChapterExtractFailed && ctx.Err() == nil && noFrameAtSeek(retryErr) &&
-			chapter.StartSeconds > 0 && chapter.ThumbnailPath == "" {
-			return nil, "", errNoChapterFrame
+		if noFrameAtSeek(retryReason, retryErr) {
+			reason = reasonChapterNoFrame
 		}
 		return nil, reason, fmt.Errorf("%w; at the chapter start: %w", err, retryErr)
 	}
@@ -1716,17 +1715,17 @@ func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFil
 // its seek time: ffmpeg exits with "received no packets" when the seek lands
 // after the last video packet, and mediasample reports ReasonEmpty when ffmpeg
 // succeeds without writing the image. A transcode node's error arrives as
-// text, so the text of both is checked too.
-func noFrameAtSeek(err error) bool {
-	if err == nil {
+// text, so the text of both is checked too. A failure with its own reason is
+// never one.
+func noFrameAtSeek(reason string, err error) bool {
+	if err == nil || reason != reasonChapterExtractFailed {
 		return false
 	}
-	message := err.Error()
-	// The final attempt decides. A hardware miss followed by a CPU read
-	// error must not permanently exclude this chapter, even on a node.
-	if _, cpu, ok := strings.Cut(message, cpuFallbackSeparator); ok {
-		message = cpu
+	var runErr *mediasample.Error
+	if errors.As(err, &runErr) && runErr.Reason == mediasample.ReasonEmpty {
+		return true
 	}
+	message := err.Error()
 	return strings.Contains(message, "received no packets") || strings.Contains(message, emptySamplingFailure)
 }
 

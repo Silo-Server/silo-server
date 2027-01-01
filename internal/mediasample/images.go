@@ -612,25 +612,11 @@ var ErrImageTooLarge = errors.New("image too large")
 // ffmpeg's whole stdout is the image, up to MaxImageBytes.
 func (a attemptRun) image(req Request, args []string) (Result, *AttemptError) {
 	stdout := &cappedBuffer{limit: MaxImageBytes}
-	// At -loglevel error a read or decode failure can accompany a zero
-	// exit, or be hidden by the final "received no packets" summary.
-	// Neither is a clean seek past the end of the video.
-	var diagnostics stderrRouter
-	failure := a.exec(req, args, nil, stdout, func(line string) {
-		if !strings.Contains(line, "received no packets") {
-			diagnostics.keep(line)
-		}
-	})
+	failure := a.exec(req, args, nil, stdout)
 	// The overflow decides: the refused write closes ffmpeg's stdout, so
 	// ffmpeg exits on a broken pipe and exec reports that exit instead.
 	if stdout.overflowed {
 		return Result{}, &AttemptError{Decoder: a.decoder, Reason: ReasonOutput, Err: fmt.Errorf("%w: ffmpeg wrote more than %d bytes", ErrImageTooLarge, MaxImageBytes)}
-	}
-	if stdout.buf.Len() == 0 && len(diagnostics.tail) != 0 {
-		if failure == nil {
-			failure = &AttemptError{Decoder: a.decoder, Reason: ReasonOutput, Err: errors.New("ffmpeg wrote no image")}
-		}
-		failure.StderrTail = diagnostics.Tail()
 	}
 	if failure != nil {
 		return Result{}, failure

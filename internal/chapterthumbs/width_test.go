@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -74,31 +75,49 @@ func TestProcessRequestKeepsTheOldImageWhenItsReplacementFails(t *testing.T) {
 	}
 }
 
-func TestChapterStartWithoutAFrameOrWithADecodeFailure(t *testing.T) {
-	const noPackets = "ffmpeg sampling failed (exit): exit status 234: received no packets"
+// The video's last frame is at 9.958 s, its sound runs to 20 s, and chapter 2
+// has already waited a day (#5317).
+func TestChapterNearTheEndOfTheVideo(t *testing.T) {
+	const day = 24 * time.Hour
 	for _, tc := range []struct {
-		name, reason, message string
-		wantRetry             bool
+		name     string
+		start    float64
+		startErr string // the failure at the chapter's start, if not a missing frame
+		wantWait time.Duration
 	}{
-		{"remote no packets", reasonChapterExtractFailed, noPackets, false},
-		{"timeout after a hardware miss", reasonCPUTimeout, "hardware extraction failed: " + noPackets + "; cpu fallback failed: timeout", true},
-		{"other CPU failure after a hardware miss", reasonChapterExtractFailed, "hardware extraction failed: " + noPackets + "; cpu fallback failed: read error", true},
+		{name: "starts on the last frame, rounded up", start: 9.9585},
+		{name: "starts after the last frame", start: 15, wantWait: 30 * day},
+		{name: "start not read", start: 9.5, startErr: "read error", wantWait: day},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, repo, _, _ := widthTestService(t, nil)
-			repo.file.Chapters = repo.file.Chapters[2:]
-			s.extractFrameFunc = func(_ context.Context, _ *models.MediaFile, seek float64, _ string) ([]byte, string, error) {
-				if seek > 20 {
-					return nil, reasonChapterExtractFailed, &remoteStatusError{message: "ffmpeg sampling failed (empty)"}
+			service, repo, _, uploaded := widthTestService(t, nil)
+			failed := service.now().Add(-day)
+			retry := service.now()
+			repo.file.Chapters = []models.MediaChapter{{
+				Index: 2, StartSeconds: tc.start, EndSeconds: 20,
+				ThumbnailFailedAt: &failed, ThumbnailRetryAfter: &retry,
+			}}
+			service.extractFrameFunc = func(_ context.Context, _ *models.MediaFile, seek float64, _ string) ([]byte, string, error) {
+				switch {
+				case seek > 9.958:
+					return nil, reasonChapterExtractFailed, &mediasample.Error{Reason: mediasample.ReasonEmpty}
+				case tc.startErr != "":
+					return nil, reasonChapterExtractFailed, errors.New(tc.startErr)
 				}
-				return nil, tc.reason, &remoteStatusError{message: tc.message}
+				return []byte("frame"), "", nil
 			}
-			if _, err := s.processRequest(t.Context(), ChapterThumbnailRequest{FileID: 42}, false); err != nil {
+			if _, err := service.processRequest(t.Context(), ChapterThumbnailRequest{FileID: 42}, false); err != nil {
 				t.Fatal(err)
 			}
-			ch := repo.file.Chapters[0]
-			if (ch.ThumbnailRetryAfter != nil) != tc.wantRetry || isChapterEligible(ch, s.now().Add(48*time.Hour), 320) != tc.wantRetry {
-				t.Fatalf("want retry %v, got %+v", tc.wantRetry, ch)
+			chapter := repo.file.Chapters[0]
+			if tc.wantWait == 0 {
+				if len(*uploaded) != 1 || chapter.ThumbnailPath == "" || chapter.ThumbnailRetryAfter != nil {
+					t.Fatalf("no thumbnail: %+v", chapter)
+				}
+				return
+			}
+			if chapter.ThumbnailRetryAfter == nil || chapter.ThumbnailRetryAfter.Sub(service.now()) != tc.wantWait {
+				t.Fatalf("want a %v wait, got %+v", tc.wantWait, chapter)
 			}
 		})
 	}

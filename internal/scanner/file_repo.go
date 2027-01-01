@@ -4438,8 +4438,7 @@ func (r *FileRepository) ListMissingChapterThumbnails(ctx context.Context, limit
 				AND EXISTS (
 					SELECT 1
 					FROM jsonb_array_elements(mf.chapters) AS chapter
-					WHERE chapter->>'thumbnail_no_frame' IS DISTINCT FROM 'true'
-					  AND (
+					WHERE (
 						COALESCE(chapter->>'thumbnail_path', '') = ''
 						OR right(chapter->>'thumbnail_path', length($2)) <> $2
 					  )
@@ -4489,8 +4488,7 @@ func (r *FileRepository) ListChapterThumbnailsAtOtherWidths(ctx context.Context,
 			SELECT 1 FROM jsonb_array_elements(
 				(CASE WHEN jsonb_typeof(mf.chapters) = 'array' THEN mf.chapters ELSE '[]'::jsonb END) || mf.marker_thumbnails
 			) AS chapter
-			WHERE chapter->>'thumbnail_no_frame' IS DISTINCT FROM 'true'
-			  AND right(COALESCE(chapter->>'thumbnail_path', ''), length($2)) <> $2
+			WHERE right(COALESCE(chapter->>'thumbnail_path', ''), length($2)) <> $2
 			  AND (COALESCE(chapter->>'thumbnail_retry_after', '') = ''
 			       OR (chapter->>'thumbnail_retry_after')::timestamptz <= NOW())
 		  )
@@ -4526,7 +4524,6 @@ func (r *FileRepository) ListChapterThumbnailsAtOtherWidths(ctx context.Context,
 		  AND folders.enabled = true
 		  AND folders.chapter_thumbnails_enabled = true
 		  AND NOT ($2::boolean AND `+chapterHDRFileSQL+`)
-		  AND chapter->>'thumbnail_no_frame' IS DISTINCT FROM 'true'
 		  AND right(COALESCE(chapter->>'thumbnail_path', ''), length($1)) <> $1`, currentSuffix, skipHDR).Scan(&nextRetry)
 	if err != nil {
 		return nil, time.Time{}, fmt.Errorf("checking remaining chapter thumbnail widths: %w", err)
