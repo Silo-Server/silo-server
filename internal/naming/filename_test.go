@@ -434,6 +434,120 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// The season folder is above the episode's own folder.
+			name:                    "episode number in a folder of its own under a season folder",
+			path:                    "/tv/Berserk/S02/Berserk.E05.Schwerterwind.German.1080p.BluRay-GRP/grp-berserk.e05.1080p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Berserk",
+			wantTitle:               "Berserk",
+			wantSeason:              2,
+			wantEpisode:             5,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// A mixed library needs the season to read a bare episode number.
+			name:                    "episode number in its own folder in a mixed library",
+			path:                    "/tv/Spriggan/S01/Spriggan.S01E03.German.1080p.BluRay-GRP/grp-spriggan.d.e03.1080p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "mixed",
+			wantType:                "series",
+			wantRoot:                "/tv/Spriggan",
+			wantTitle:               "Spriggan",
+			wantSeason:              1,
+			wantEpisode:             3,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The folder names another episode, so it isn't this file's own.
+			name:                    "episode number that its folder contradicts stays without a season",
+			path:                    "/tv/Berserk/S02/Berserk.E05.German.1080p.BluRay-GRP/grp-berserk.e06.1080p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Berserk",
+			wantTitle:               "Berserk",
+			wantEpisode:             6,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The folder holds twelve episodes, counted through the whole show.
+			name:                    "first absolute episode in a range folder stays without a season",
+			path:                    "/tv/Show/S02/Show - 13-24/Show - 13.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantEpisode:             13,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// Disc 1 is not episode 1.
+			name:                    "number in a disc folder stays without a season",
+			path:                    "/tv/Show/S02/Disc 1/Show - 1.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// A picture size is not an episode label.
+			name:                    "number in a disc folder with a picture size stays without a season",
+			path:                    "/tv/Show/S02/Disc 1 [1920x1080]/E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The folder 24 is a show, not season 24.
+			name:                    "episode in its own folder under a numeric show stays without a season",
+			path:                    "/tv/24/E01/E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/24/E01",
+			wantTitle:               "E01",
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     false,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// A trailer beside the episode must stay an extra.
+			name:                    "trailer in an episode's own folder stays without a season",
+			path:                    "/tv/Show/S02/Show.E05.720p/Show.E05-trailer.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantEpisode:             5,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			name:                    "series daily date has air date but no episode number",
 			path:                    "/tv/Jeopardy! (1984)/Season 2026/Jeopardy! (1984) - 2026_04_24 - Jamie Ding.mkv",
 			libraryType:             "series",
@@ -493,6 +607,10 @@ func TestResolvePathContext(t *testing.T) {
 			}
 			if ctx.SeasonNum != tt.wantSeason {
 				t.Errorf("SeasonNum = %d, want %d", ctx.SeasonNum, tt.wantSeason)
+			}
+			// Season 0 is Specials, and no case here is one.
+			if known := tt.wantSeason > 0; ctx.SeasonKnown != known {
+				t.Errorf("SeasonKnown = %v, want %v", ctx.SeasonKnown, known)
 			}
 			if ctx.EpisodeNum != tt.wantEpisode {
 				t.Errorf("EpisodeNum = %d, want %d", ctx.EpisodeNum, tt.wantEpisode)
