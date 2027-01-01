@@ -98,6 +98,11 @@
 # A short page should not read a profile's entire progress list.
 ./internal/userstore/pgstore TestProgressPageReadBudgetDB
 
+# A watchlist page in list order stays linear in a heavy profile's list and
+# history under a generic plan: added_at from the joined member row, and one
+# key lookup per episode for the finished-series check.
+./internal/catalog TestWatchlistCursorPageGenericPlanDB
+
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
 ./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly

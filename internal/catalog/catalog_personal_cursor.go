@@ -38,10 +38,25 @@ func (r *CatalogResolver) resolvePersonalCursor(ctx context.Context, req Catalog
 		if req.Source == CatalogSourceWatchlist {
 			table = "user_watchlist"
 		}
-		membership := fmt.Sprintf("FROM %s personal_source WHERE personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id", table)
-		executor.SourceWhere = "EXISTS (SELECT 1 " + membership + ")"
+		const member = "personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id"
 		if req.UseSourceOrder || req.Query.Sort.Field == defaultSortField {
-			executor.SourceOrder = personalSourceOrder("(SELECT added_at "+membership+")", req.Query.Sort.Order != querySortAsc)
+			// Join each member's row and order by its added_at. A correlated
+			// added_at subquery per member can read the whole list each time
+			// once pgx's cached statement switches to a generic plan. TRUE lets
+			// the watchlist predicate and collection search AND onto it.
+			executor.SourceWhere = cursorTruePredicate
+			executor.SourceJoin = "JOIN " + table + " personal_source ON " + member
+			descending := req.Query.Sort.Order != querySortAsc
+			order := personalSourceOrder("personal_source.added_at", descending)
+			// added_at is NOT NULL. Ordering NULLs where the list's
+			// (user_id, profile_id, added_at DESC) index keeps them lets that
+			// index supply the page order, so a page reads about its own rows
+			// and a continuation starts at the cursor.
+			order[0].notNull = true
+			order[0].nullsLast = !descending
+			executor.SourceOrder = order
+		} else {
+			executor.SourceWhere = "EXISTS (SELECT 1 FROM " + table + " personal_source WHERE " + member + ")"
 		}
 		if req.Source == CatalogSourceWatchlist {
 			hideWatched, err := store.RemoveWatchedFromWatchlist(ctx, access.ProfileID)
@@ -89,11 +104,14 @@ func historyCursorProjection(access AccessFilter, snapshot *time.Time, scope str
 
 // Available episodes and completion match WatchlistVisibility: a series with
 // no available episodes remains visible, and a newly available unwatched
-// episode makes a previously completed series visible again. The progress
-// probe says completed IS TRUE (the column is NOT NULL, so the rows match)
-// because completed alone matches the partial index
-// idx_uwp_profile_completed_cursor, which cannot seek the episode; a generic
-// plan that chose it read the profile's completed history for each episode.
+// episode makes a previously completed series visible again.
+//
+// The progress probe must stay one primary-key lookup per episode under the
+// generic plan that pgx's cached statement switches to. completed IS TRUE (the
+// column is NOT NULL, so the rows match) keeps it off the partial index
+// idx_uwp_profile_completed_cursor, which cannot seek the episode, and the
+// OFFSET 0 fence stops the planner from reading the profile's whole completed
+// history once and rescanning it for every episode.
 const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
@@ -101,7 +119,8 @@ const watchlistVisibleSeriesPredicate = `(mi.type <> 'series' OR NOT EXISTS (
  SELECT 1 FROM episodes ep WHERE ep.series_id=mi.content_id
  AND EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=ep.content_id)
  AND NOT EXISTS (SELECT 1 FROM user_watch_progress progress WHERE progress.user_id=$1 AND progress.profile_id=$2 AND progress.media_item_id=ep.content_id AND progress.completed IS TRUE
- AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before))
+ AND NOT EXISTS (SELECT 1 FROM user_history_hidden_items hidden WHERE hidden.user_id=progress.user_id AND hidden.profile_id=progress.profile_id AND hidden.media_item_id=progress.media_item_id AND progress.updated_at <= hidden.hidden_before)
+ OFFSET 0)
 ))`
 
 // historyCursorCTE and historyCursorAlias name the projected history relation
