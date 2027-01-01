@@ -27,8 +27,8 @@ const (
 	// Sync long-poll when no event-bus subscription is active.
 	waitPollFallbackInterval = time.Second
 	// waitPollSubscribedInterval is the database fallback check interval once
-	// the event-bus subscription succeeds. Kept below tvOfferMS (8s) and the
-	// 15s WaitMS cap so a missed wake still converges in time.
+	// the event-bus subscription succeeds. A missed wake can deliver a shared
+	// Pause or autoplay late, but before a TV offer (8 s) expires.
 	waitPollSubscribedInterval = 5 * time.Second
 )
 
@@ -104,10 +104,6 @@ func (s *Service) notify(key viewer) {
 // keep the one-second check.
 func (s *Service) UseEventBus(ctx context.Context, bus cache.EventBus) error {
 	s.bus = bus
-	s.pollEvery = waitPollFallbackInterval
-	if bus == nil {
-		return nil
-	}
 	if err := bus.Subscribe(ctx, cache.ChannelRemotePlayback, func(event cache.Event) {
 		node, key, ok := parseWake(event.Payload)
 		if ok && node != s.node {
