@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -181,6 +182,36 @@ func TestLiveAccessIsSavedAsReviewed(t *testing.T) {
 	requireContains(t, draft.Body.String(), `"channels":1`)
 	requireProblem(t, do(t, h, http.MethodPost, Prefix+"/admin/tv/live-access/draft", `{"user_id":"7","profile_id":"p-main","mode":"chosen"}`, actingRequestAdmin), TypeNotFound)
 
+	only := do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/people?channel_id=news&access=has", "", actingRequestAdmin).Body.String()
+	requireContains(t, only, `"has":1`)
+	if strings.Contains(only, `"reason"`) {
+		t.Errorf("who has the channel lists who doesn't: %s", only)
+	}
+	// Pages of one follow on, and a search keeps a profile by its account.
+	list := func(query string) (out AdminTVLiveAccessSubjects) {
+		t.Helper()
+		rec := do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/subjects?"+query, "", actingRequestAdmin)
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", query, rec.Code, rec.Body)
+		}
+		return out
+	}
+	var kinds []string
+	for query := ""; ; {
+		page := list("limit=1" + query)
+		for _, item := range page.Items {
+			kinds = append(kinds, item.Kind+":"+item.Name)
+		}
+		if !page.Page.HasMore {
+			break
+		}
+		query = "&cursor=" + url.QueryEscape(page.Page.NextCursor)
+	}
+	if got := strings.Join(kinds, " "); got != "group:Family user:sam profile:Robin" {
+		t.Errorf("whose access can be set: %s", got)
+	}
+	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/collections", "", actingRequestAdmin).Body.String(), `"items":[`)
+	requireProblem(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/subjects?access=has", "", actingRequestAdmin), TypeValidationFailed)
 	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/groups", "", actingRequestAdmin).Body.String(), `{"group_id":"3","mode":"chosen","channels":1}`)
 	requireContains(t, do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/users/7/profiles", "", actingRequestAdmin).Body.String(), `{"profile_id":"p-main","limited":false,"channels":1`)
 

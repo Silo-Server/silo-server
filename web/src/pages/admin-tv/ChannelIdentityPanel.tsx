@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useT, type MessageKey, type Translate } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 
@@ -108,6 +109,7 @@ export function ChannelIdentityPanel({
   disabled: boolean;
 }) {
   const t = useT();
+  const active = useLiveAccessActive();
   const headingId = useId();
   const base = useId();
   const refusal = (key: IdentityField) => ({ id: `${base}-${key}`, text: refusals[key] });
@@ -330,6 +332,7 @@ export function ChannelIdentityPanel({
             </Select>
             <p className="text-muted-foreground text-xs wrap-anywhere">
               {t("web.admin.tv.builder.identity.ratingHelp")}
+              {active ? <> {t("web.admin.tv.liveAccess.who.ratingHelp")}</> : null}
             </p>
             <TvFieldError id={refusal("content_rating").id}>
               {refusal("content_rating").text}

@@ -35901,6 +35901,58 @@
         ],
         "type": "object"
       },
+      "AdminTVLiveAccessCollection": {
+        "additionalProperties": false,
+        "properties": {
+          "collection_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "holder_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "holders": {
+            "description": "Who was given the collection, or every channel, at most 3. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessSubject"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "description": "Channels that wait until an administrator allows them for kids and limited profiles",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collection_id",
+          "holders",
+          "holder_count",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessCollectionsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "Every collection, in guide order. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessCollection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AdminTVLiveAccessDraft": {
         "additionalProperties": false,
         "properties": {
@@ -36119,12 +36171,22 @@
             "format": "int64",
             "type": "integer"
           },
+          "has": {
+            "description": "How many profiles can watch any of them now, whatever access keeps",
+            "format": "int64",
+            "type": "integer"
+          },
           "items": {
-            "description": "Every profile, by account and profile. Empty, never null",
+            "description": "Every profile, or those access keeps, by account and profile. Empty, never null",
             "items": {
               "$ref": "#/components/schemas/AdminTVLiveAccessPerson"
             },
             "type": "array"
+          },
+          "none": {
+            "description": "How many can't",
+            "format": "int64",
+            "type": "integer"
           },
           "page": {
             "$ref": "#/components/schemas/PageInfo"
@@ -36132,6 +36194,8 @@
         },
         "required": [
           "channels",
+          "has",
+          "none",
           "items",
           "page"
         ],
@@ -36484,6 +36548,217 @@
         "required": [
           "channels",
           "kind"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSubject": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "description": "The group, or the access group an account has",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "description": "user: an account. profile: a kids profile, or one with a limit",
+            "enum": [
+              "group",
+              "user",
+              "profile"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_name": {
+            "description": "The account of a profile",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSubjectRow": {
+        "additionalProperties": false,
+        "properties": {
+          "above_limit": {
+            "description": "For a profile: those above its rating limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "channels": {
+            "description": "How many of the channels asked about it can watch now. 0 when nothing was asked about",
+            "format": "int64",
+            "type": "integer"
+          },
+          "group_id": {
+            "description": "The group, or the access group an account has",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "group_name": {
+            "description": "For an account: its access group, also while it has a setting of its own",
+            "type": "string"
+          },
+          "kind": {
+            "description": "user: an account. profile: a kids profile, or one with a limit",
+            "enum": [
+              "group",
+              "user",
+              "profile"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "group",
+              "all",
+              "chosen",
+              "none"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_in_account": {
+            "description": "For a profile: those its account has no access to",
+            "format": "int64",
+            "type": "integer"
+          },
+          "profile_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "used_by": {
+            "description": "For a group: accounts that follow it, at most 3. Empty, never null",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "used_by_count": {
+            "description": "How many accounts follow the group",
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_name": {
+            "description": "The account of a profile",
+            "type": "string"
+          },
+          "via": {
+            "description": "What gives them, empty with mode all. Never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessTarget"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "description": "For a profile: those that wait until an administrator allows them",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mode",
+          "channels",
+          "via",
+          "used_by",
+          "used_by_count",
+          "not_in_account",
+          "above_limit",
+          "waiting",
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSubjects": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_details": {
+            "description": "The channels waiting names. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessChannel"
+            },
+            "type": "array"
+          },
+          "channels": {
+            "description": "How many channels were asked about, those that are off left out",
+            "format": "int64",
+            "type": "integer"
+          },
+          "has": {
+            "description": "How many have access, whatever access and search keep",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Access groups, then accounts, then profiles. With source_id or collection_id, accounts that follow their group are left out. Administrators always are. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessSubjectRow"
+            },
+            "type": "array"
+          },
+          "none": {
+            "description": "How many have none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 200 are named"
+          }
+        },
+        "required": [
+          "channels",
+          "has",
+          "none",
+          "waiting",
+          "channel_details",
+          "items",
+          "page"
         ],
         "type": "object"
       },
@@ -191440,6 +191715,148 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/tv/live-access/collections": {
+      "get": {
+        "operationId": "listAdminTVLiveAccessCollections",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessCollectionsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Who has each TV collection, in short, and how many of its channels wait for an administrator.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/tv/live-access/draft": {
       "post": {
         "operationId": "draftAdminTVLiveAccess",
@@ -192288,6 +192705,20 @@
               "maxLength": 64,
               "type": "string"
             }
+          },
+          {
+            "description": "Only the profiles that can watch any of them now, or only those that can't",
+            "explode": false,
+            "in": "query",
+            "name": "access",
+            "schema": {
+              "description": "Only the profiles that can watch any of them now, or only those that can't",
+              "enum": [
+                "has",
+                "none"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -192398,6 +192829,225 @@
           }
         ],
         "summary": "Who has a source's, a collection's or a channel, every profile with through what or why not.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/live-access/subjects": {
+      "get": {
+        "operationId": "listAdminTVLiveAccessSubjects",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from page.next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Opaque cursor from page.next_cursor",
+              "examples": [
+                "eyJpIjo1MH0"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tuner or playlist, or scheduled for the virtual channels. At most one of source_id and collection_id",
+            "explode": false,
+            "in": "query",
+            "name": "source_id",
+            "schema": {
+              "description": "A tuner or playlist, or scheduled for the virtual channels. At most one of source_id and collection_id",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A collection",
+            "explode": false,
+            "in": "query",
+            "name": "collection_id",
+            "schema": {
+              "description": "A collection",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "With source_id or collection_id: only who has access, or only who has none. For a collection, has means that the collection itself, or every channel, was given",
+            "explode": false,
+            "in": "query",
+            "name": "access",
+            "schema": {
+              "description": "With source_id or collection_id: only who has access, or only who has none. For a collection, has means that the collection itself, or every channel, was given",
+              "enum": [
+                "has",
+                "none"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Keeps names that hold this, without regard to case",
+            "explode": false,
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "description": "Keeps names that hold this, without regard to case",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSubjects"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Access groups, accounts, and kids and limited profiles, with what each has of a source's or a collection's channels when one is given.",
         "tags": [
           "tv"
         ],

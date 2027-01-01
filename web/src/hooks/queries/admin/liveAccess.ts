@@ -13,9 +13,12 @@ import {
   draftLiveAccess,
   getLiveAccessActive,
   getLiveAccessSetting,
+  listLiveAccessCollections,
   listLiveAccessGroups,
+  listLiveAccessPeople,
   listLiveAccessProfileChannels,
   listLiveAccessProfiles,
+  listLiveAccessSubjects,
   type LiveAccessTarget,
 } from "@/api/v2/adminTvLiveAccess";
 
@@ -119,6 +122,80 @@ export function useLiveAccessProfileChannels(
       listLiveAccessProfileChannels(
         profile,
         { search: search || undefined, cursor: pageParam, limit: 100 },
+        context ?? captureAdminTvAuthority(),
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) =>
+      last.page?.has_more ? (last.page.next_cursor ?? undefined) : undefined,
+    enabled: enabled && context !== null,
+    retry: false,
+    staleTime: STALE_TIME,
+  });
+}
+
+/** Who was given each collection and how many of its channels wait, by the collection's id. */
+export function useLiveAccessCollections(enabled: boolean) {
+  const context = captureProfileRequestContext();
+  return useQuery({
+    queryKey: [...keys.all(adminTvScope(context)), "collections"],
+    queryFn: () => listLiveAccessCollections(context ?? captureAdminTvAuthority()),
+    select: (items) => new Map(items.map((item) => [item.collection_id, item])),
+    enabled: enabled && context !== null,
+    retry: false,
+    staleTime: STALE_TIME,
+  });
+}
+
+/** What someone's access can be asked about. */
+export type LiveAccessAsked = { sourceId: string } | { collectionId: string };
+
+/**
+ * The groups, users and limited profiles, a page at a time: those that match
+ * `search`, or, asked about a source or a collection, those with access or
+ * without.
+ */
+export function useLiveAccessSubjects(
+  asked: (LiveAccessAsked & { access: "has" | "none" }) | { search: string },
+  enabled = true,
+) {
+  const context = captureProfileRequestContext();
+  return useInfiniteQuery({
+    queryKey: [...keys.all(adminTvScope(context)), "subjects", asked],
+    queryFn: ({ pageParam, signal }) =>
+      listLiveAccessSubjects(
+        {
+          ...("search" in asked
+            ? { search: asked.search || undefined }
+            : {
+                access: asked.access,
+                ...("sourceId" in asked
+                  ? { source_id: asked.sourceId }
+                  : { collection_id: asked.collectionId }),
+              }),
+          cursor: pageParam,
+          limit: 50,
+        },
+        context ?? captureAdminTvAuthority(),
+        signal,
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) =>
+      last.page?.has_more ? (last.page.next_cursor ?? undefined) : undefined,
+    enabled: enabled && context !== null,
+    retry: false,
+    staleTime: STALE_TIME,
+  });
+}
+
+/** The profiles that can watch a channel, or those that can't, a page at a time. */
+export function useLiveAccessPeople(channelId: string, access: "has" | "none", enabled = true) {
+  const context = captureProfileRequestContext();
+  return useInfiniteQuery({
+    queryKey: [...keys.all(adminTvScope(context)), "people", channelId, access],
+    queryFn: ({ pageParam, signal }) =>
+      listLiveAccessPeople(
+        { channel_id: channelId, access, cursor: pageParam, limit: 50 },
         context ?? captureAdminTvAuthority(),
         signal,
       ),

@@ -625,11 +625,13 @@ GET /api/v2/admin/tv/home-rows	non-media
 PUT /api/v2/admin/tv/home-rows	non-media
 GET /api/v2/admin/tv/jobs/{job_id}	non-media
 GET /api/v2/admin/tv/live-access	non-media
+GET /api/v2/admin/tv/live-access/collections	non-media
 POST /api/v2/admin/tv/live-access/draft	non-media
 GET /api/v2/admin/tv/live-access/groups	non-media
 GET /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 PUT /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 GET /api/v2/admin/tv/live-access/people	non-media
+GET /api/v2/admin/tv/live-access/subjects	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}	non-media
 PUT /api/v2/admin/tv/live-access/users/{user_id}	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}/profiles	non-media
@@ -2049,11 +2051,13 @@ GET /api/v2/admin/tv/home-rows	non-media
 PUT /api/v2/admin/tv/home-rows	non-media
 GET /api/v2/admin/tv/jobs/{job_id}	non-media
 GET /api/v2/admin/tv/live-access	non-media
+GET /api/v2/admin/tv/live-access/collections	non-media
 POST /api/v2/admin/tv/live-access/draft	non-media
 GET /api/v2/admin/tv/live-access/groups	non-media
 GET /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 PUT /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 GET /api/v2/admin/tv/live-access/people	non-media
+GET /api/v2/admin/tv/live-access/subjects	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}	non-media
 PUT /api/v2/admin/tv/live-access/users/{user_id}	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}/profiles	non-media

@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { adminTvKeys, useAdminTvSettings } from "@/hooks/queries/admin/tv";
 import { adminTvAccessKeys } from "@/hooks/queries/admin/tvAccess";
 import { tvKeys } from "@/hooks/queries/tvKeys";
@@ -91,6 +92,7 @@ function settingsPatch({ rewindMinutes, ...patch }: Edits): AdminTvSettingsPatch
 
 export default function LiveTvSettings() {
   const t = useT();
+  const liveAccess = useLiveAccessActive();
   const label = t("web.tv.title");
   const settings = useAdminTvSettings();
   const queryClient = useQueryClient();
@@ -286,7 +288,12 @@ export default function LiveTvSettings() {
               label={t("web.admin.tv.settings.enable", { label })}
               htmlFor={switchId}
               dirty={enabledDirty}
-              description={t("web.admin.tv.settings.enableDescription", { label })}
+              description={t(
+                liveAccess
+                  ? "web.admin.tv.liveAccess.settings.enable"
+                  : "web.admin.tv.settings.enableDescription",
+                { label },
+              )}
               descriptionId={descriptionId}
               status={
                 <span className="text-muted-foreground text-[0.8125rem]">
@@ -308,6 +315,28 @@ export default function LiveTvSettings() {
                       </Link>
                     ),
                   })}
+                  {liveAccess ? (
+                    <span className="mt-1 block">
+                      {t("web.admin.tv.liveAccess.settings.where", {
+                        groups: (chunks) => (
+                          <Link
+                            className={cn("text-foreground underline", TOUCH_HIT_AREA)}
+                            to="/admin/access-groups"
+                          >
+                            {chunks}
+                          </Link>
+                        ),
+                        users: (chunks) => (
+                          <Link
+                            className={cn("text-foreground underline", TOUCH_HIT_AREA)}
+                            to="/admin/users"
+                          >
+                            {chunks}
+                          </Link>
+                        ),
+                      })}
+                    </span>
+                  ) : null}
                 </span>
               }
             >
@@ -365,7 +394,7 @@ export default function LiveTvSettings() {
             </SettingFieldRow>
           </FieldGroup>
         )}
-        {base ? (
+        {base && !liveAccess ? (
           <FieldGroup label={t("web.admin.tv.access.settings.group")} dirty={modeDirty}>
             <SettingFieldRow
               label={t("web.admin.tv.access.settings.mode", { label })}

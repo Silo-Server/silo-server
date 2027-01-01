@@ -29,6 +29,12 @@ export type LiveAccessGroupSummary = Schemas["AdminTVLiveAccessGroupSummary"];
 /** The most targets one save may have, unless the setting has more already. */
 export const LIVE_ACCESS_MAX_TARGETS = 200;
 
+/** A target as a save takes it, without what a read says of it beside. */
+export function liveAccessTarget(target: LiveAccessTarget): LiveAccessTarget {
+  const { kind, source_id, group, collection_id, channel_id, name } = target;
+  return { kind, source_id, group, collection_id, channel_id, name };
+}
+
 /** A stable text for a target: two targets are the same when their keys are. */
 export function liveAccessTargetKey(target: LiveAccessTarget): string {
   return [
@@ -177,6 +183,58 @@ export function listLiveAccessProfiles(userId: string, context: AdminAuthority) 
     });
     return body.items;
   });
+}
+
+export type LiveAccessSubject = Schemas["AdminTVLiveAccessSubject"];
+export type LiveAccessSubjectRow = Schemas["AdminTVLiveAccessSubjectRow"];
+export type LiveAccessCollection = Schemas["AdminTVLiveAccessCollection"];
+export type LiveAccessPerson = Schemas["AdminTVLiveAccessPerson"];
+
+/** Who was given each collection, in short, and how many of its channels wait. */
+export function listLiveAccessCollections(context: AdminAuthority) {
+  return asAdmin(context, async () => {
+    const body = await v2("GET /api/v2/admin/tv/live-access/collections", {
+      profileContext: context,
+    });
+    return body.items;
+  });
+}
+
+const SUBJECTS = "GET /api/v2/admin/tv/live-access/subjects";
+
+/** A page of the groups, accounts and limited profiles whose access can be set. */
+export function listLiveAccessSubjects(
+  query: V2Query<typeof SUBJECTS>,
+  context: AdminAuthority,
+  signal?: AbortSignal,
+) {
+  return asAdmin(context, () => v2(SUBJECTS, { query, profileContext: context, signal }));
+}
+
+const PEOPLE = "GET /api/v2/admin/tv/live-access/people";
+
+/** A page of the profiles, with what each has of a source, a collection or a channel. */
+export function listLiveAccessPeople(
+  query: V2Query<typeof PEOPLE>,
+  context: AdminAuthority,
+  signal?: AbortSignal,
+) {
+  return asAdmin(context, () => v2(PEOPLE, { query, profileContext: context, signal }));
+}
+
+/** Allows channels that wait in a collection, once the administrator has read what that changes. */
+export function allowCollectionChannels(
+  collectionId: string,
+  channelIds: string[],
+  context: AdminAuthority = captureAdminTvAuthority(),
+) {
+  return asAdmin(context, () =>
+    v2("POST /api/v2/admin/tv/collections/{collection_id}/allowed-channels", {
+      path: { collection_id: collectionId },
+      body: { channel_ids: channelIds },
+      profileContext: context,
+    }),
+  );
 }
 
 const PROFILE_CHANNELS =

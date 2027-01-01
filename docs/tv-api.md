@@ -2034,6 +2034,8 @@ server, except the preview.
 | `listAdminTVLiveAccessProfiles` | GET `/api/v2/admin/tv/live-access/users/{user_id}/profiles` |
 | `draftAdminTVLiveAccess` | POST `/api/v2/admin/tv/live-access/draft` |
 | `listAdminTVLiveAccessPeople` | GET `/api/v2/admin/tv/live-access/people` |
+| `listAdminTVLiveAccessSubjects` | GET `/api/v2/admin/tv/live-access/subjects` |
+| `listAdminTVLiveAccessCollections` | GET `/api/v2/admin/tv/live-access/collections` |
 | `allowAdminTVCollectionChannels` | POST `/api/v2/admin/tv/collections/{collection_id}/allowed-channels` |
 | `explainAdminTVAccess` | GET `/api/v2/admin/tv/access/explain` |
 | `listAdminTVSources`, `createAdminTVSource` | GET, POST `/api/v2/admin/tv/sources` |
@@ -2468,9 +2470,26 @@ household's own changes.
 virtual channels), `collection_id` and `channel_id`, and lists every profile with
 how many of the channels it can watch, through what, or why none.
 `listAdminTVLiveAccessProfileChannels` lists every channel for one profile.
+`access=has` or `access=none` keeps one side of it. `listAdminTVLiveAccessSubjects`
+lists whose access can be set: access groups, accounts, and kids and limited
+profiles. With `source_id` or `collection_id` it says what each has of those
+channels, leaves out accounts that follow their group, and names a collection’s
+waiting channels. `listAdminTVLiveAccessCollections` sums that up for every
+collection.
 
 **Drafts.** `draftAdminTVLiveAccess` answers what a setting would give before it is
 saved: how many channels, and how much of each collection. It stores nothing.
+### Collection order
+
+Read `GET /api/v2/admin/tv/collection-order` for the complete ordered
+`collection_ids` array and its ETag. Send the same IDs once each in the new
+order with `PUT` and `If-Match`. The write is atomic. A changed membership
+or order returns 412, a missing validator returns 428, and a list that is
+not a permutation returns 422. The response gives the saved order and tag.
+Changed sort positions advance the affected collections’ revisions. A
+profile is sent `tv.collections_changed` when the order of the collections
+it sees changes. The channels inside each collection keep
+their order. New collections with the default sort order append.
 
 ### Live access
 

@@ -100,7 +100,7 @@ func TestAdminTVMutationsAreRefusedOnADemoServer(t *testing.T) {
 		"deleteAdminTVChannelLogo", "deleteAdminTVChannelOnScreenLogo", "deleteAdminTVChannels", "deleteAdminTVCollection", "deleteAdminTVGuideSource", "deleteAdminTVSource", "discoverAdminTVTuners",
 		"draftAdminTVLiveAccess", "duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
 		"refreshAdminTVGuideSource", "refreshAdminTVSource",
-		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
+		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionOrder", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
 		"replaceAdminTVLiveAccessGroup", "replaceAdminTVLiveAccessProfile", "replaceAdminTVLiveAccessUser",
 		"replaceAdminTVProfileAccess", "replaceAdminTVUserAccess",
 		"stopAdminTVStream", "switchAdminTVChannels", "switchAdminTVSourceChannels", "testAdminTVSource", "testAdminTVSourceDraft", "unfollowAdminTVCollection",

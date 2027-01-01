@@ -119,6 +119,7 @@ type AdminTVLiveAccessPeopleInput struct {
 	SourceID     string `query:"source_id" maxLength:"64" doc:"A tuner or playlist, or scheduled for the virtual channels. Exactly one of source_id, collection_id and channel_id"`
 	CollectionID string `query:"collection_id" maxLength:"64" doc:"A collection"`
 	ChannelID    string `query:"channel_id" maxLength:"64" doc:"A channel"`
+	Access       string `query:"access" enum:"has,none" doc:"Only the profiles that can watch any of them now, or only those that can't"`
 }
 
 // AdminTVLiveAccessPerson is one profile's access to what was asked about.
@@ -140,7 +141,9 @@ type AdminTVLiveAccessPerson struct {
 
 type AdminTVLiveAccessPeople struct {
 	Channels int                       `json:"channels" doc:"How many channels were asked about, those that are off left out"`
-	Items    []AdminTVLiveAccessPerson `json:"items" doc:"Every profile, by account and profile. Empty, never null"`
+	Has      int                       `json:"has" doc:"How many profiles can watch any of them now, whatever access keeps"`
+	None     int                       `json:"none" doc:"How many can't"`
+	Items    []AdminTVLiveAccessPerson `json:"items" doc:"Every profile, or those access keeps, by account and profile. Empty, never null"`
 	Page     *PageInfo                 `json:"page"`
 }
 type AdminTVLiveAccessPeopleOutput struct{ Body AdminTVLiveAccessPeople }
@@ -317,6 +320,7 @@ func registerAdminTVLiveAccess(reg *Registry) {
 		return nil, nil
 	})
 	registerAdminTVLiveAccessLists(reg)
+	registerAdminTVLiveAccessSubjects(reg)
 }
 
 func adminTVLiveAccessOperations(path, getID, putID, what string) (get, put Operation) {
@@ -575,7 +579,7 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 			return nil, p
 		}
 		scope := CursorScope{OperationID: "listAdminTVLiveAccessPeople", Security: adminTVScope(ctx, "live-access-people"),
-			Filter: "v1;" + in.SourceID + ";" + in.CollectionID + ";" + in.ChannelID, Sort: "user,profile", Tiebreaker: "profile"}
+			Filter: "v1;" + in.SourceID + ";" + in.CollectionID + ";" + in.ChannelID + ";" + in.Access, Sort: "user,profile", Tiebreaker: "profile"}
 		var after *liveaccess.ProfileKey
 		if in.Cursor != "" {
 			after = new(liveaccess.ProfileKey)
@@ -591,8 +595,8 @@ func registerAdminTVLiveAccessLists(reg *Registry) {
 		if !ok {
 			return nil, NewProblem(TypeNotFound, "Source, collection or channel not found.")
 		}
-		rows, more := state.People(target, after, in.Limit)
-		out := AdminTVLiveAccessPeople{Channels: rows.Channels, Items: make([]AdminTVLiveAccessPerson, len(rows.People)), Page: &PageInfo{}}
+		rows, more := state.People(target, withAccess(in.Access), after, in.Limit)
+		out := AdminTVLiveAccessPeople{Channels: rows.Channels, Has: rows.With, None: rows.Without, Items: make([]AdminTVLiveAccessPerson, len(rows.People)), Page: &PageInfo{}}
 		for i, r := range rows.People {
 			out.Items[i] = AdminTVLiveAccessPerson{UserID: IDFromInt(int64(r.Profile.UserID)), UserName: state.Names.Accounts[r.Profile.UserID],
 				ProfileID: ID(r.Profile.ProfileID), ProfileName: state.Names.Profiles[r.Profile], Limited: r.Limited, Channels: r.Channels,
