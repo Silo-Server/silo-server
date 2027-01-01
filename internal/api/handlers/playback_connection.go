@@ -289,25 +289,17 @@ func withoutObservedEstimateV3(req playback.StartRequestV3) playback.StartReques
 	return req
 }
 
-// versionBudgetV3 is what an Auto stream of a stored version may use: a share
-// of the link, which its video must fit, and a hard cap, which everything sent
-// must fit. 0 is no limit.
-type versionBudgetV3 struct{ linkKbps, capKbps int }
-
-func bufferedVersionBudgetV3(req playback.StartRequestV3) versionBudgetV3 {
-	var budget versionBudgetV3
+func bufferedVersionBudgetV3(req playback.StartRequestV3) int {
+	var budget int
 	if req.BandwidthEstimateKbps != nil {
-		budget.linkKbps = playback.StreamBudgetKbpsV3(*req.BandwidthEstimateKbps)
+		budget = playback.StreamBudgetKbpsV3(*req.BandwidthEstimateKbps)
 	}
-	if req.BandwidthCapKbps != nil {
-		budget.capKbps = max(*req.BandwidthCapKbps, 0)
+	if req.BandwidthCapKbps != nil && *req.BandwidthCapKbps > 0 {
+		if budget <= 0 || *req.BandwidthCapKbps < budget {
+			budget = *req.BandwidthCapKbps
+		}
 	}
 	return budget
-}
-
-func (b versionBudgetV3) fits(source playback.SourceDescriptorV3) bool {
-	return (b.linkKbps <= 0 || source.BitrateKbps <= b.linkKbps) &&
-		(b.capKbps <= 0 || source.SentKbps() <= b.capKbps)
 }
 
 // An Auto budget, whatever set it (a speed test, the connection's reading, a
@@ -327,15 +319,15 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		return base, req, audio
 	}
 	budget := bufferedVersionBudgetV3(req)
-	if budget.linkKbps <= 0 && budget.capKbps <= 0 {
+	if budget <= 0 {
 		return base, req, audio
 	}
-	if serverCap := serverBitrateCapV3(r.Context()); serverCap > 0 && (budget.capKbps <= 0 || serverCap < budget.capKbps) {
-		budget.capKbps = serverCap
+	if serverCap := serverBitrateCapV3(r.Context()); serverCap > 0 {
+		budget = min(budget, serverCap)
 	}
 	source := playback.SourceDescriptorFromFileV3(base, audio)
 	unknownVideoRate := source.BitrateKbps <= 0 && source.VideoCodec != ""
-	if !unknownVideoRate && budget.fits(source) {
+	if !unknownVideoRate && source.BitrateKbps <= budget {
 		return base, req, audio
 	}
 	filter := requestAccessFilter(r)
@@ -359,7 +351,7 @@ func (h *PlaybackHandler) lowerBufferedVersion(r *http.Request, req playback.Sta
 		}
 		candidate = h.ensurePlaybackProbe(r.Context(), candidate)
 		descriptor := playback.SourceDescriptorFromFileV3(candidate, 0)
-		if descriptor.BitrateKbps <= 0 || !budget.fits(descriptor) || !catalog.FileAllowedByAccess(candidate, filter) {
+		if descriptor.BitrateKbps <= 0 || descriptor.BitrateKbps > budget || !catalog.FileAllowedByAccess(candidate, filter) {
 			continue
 		}
 		keepsRange := isHDRRangeV3(descriptor.DynamicRange) == isHDRRangeV3(source.DynamicRange)

@@ -114,7 +114,6 @@ type VideoTrackInfo struct {
 	Interlaced          bool
 	FrameRate           string
 	Bitrate             int
-	BitrateRead         bool // see models.VideoTrack.BitrateRead
 	VideoRange          string
 	VideoRangeType      string
 	ColorRange          string

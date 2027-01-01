@@ -3150,7 +3150,6 @@ func toVideoTrackRecords(tracks []models.VideoTrack) []VideoTrackRecord {
 			PixelFormat:        track.PixelFormat,
 			ReferenceFrames:    track.ReferenceFrames,
 			MaxDecPicBuffering: track.MaxDecPicBuffering,
-			BitrateRead:        track.BitrateRead,
 		})
 	}
 	return out
