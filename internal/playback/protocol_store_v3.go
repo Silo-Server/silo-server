@@ -112,6 +112,9 @@ type StopReceiptV3 struct {
 	// or its start. It orders the stop's position against other sessions, on
 	// whichever server finishes it. A stop an older server sealed has none.
 	PlayedAt time.Time `json:"played_at,omitzero"`
+	// Previous is the report, accepted at PlayedAt, that the stop's own newer
+	// final sample replaced as the attempt's latest; nil when it replaced none.
+	Previous *ProgressSampleV3 `json:"previous,omitempty"`
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -894,6 +897,7 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	}
 	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
+		receipt.Previous = record.LastSample
 		record.LastSequence, record.LastSample = final.Sequence, &applied
 		receipt.AcceptedSampleAt = now
 	}

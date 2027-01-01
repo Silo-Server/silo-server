@@ -45,7 +45,7 @@ func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, ses
 	}
 	if receipt != nil && receipt.Accepted != nil {
 		current.Position, current.IsPaused = receipt.Accepted.Position, receipt.Accepted.IsPaused
-		observeEndSample(current, time.Now())
+		observeEndSample(current, current.Position, current.IsPaused, time.Now())
 	}
 	return h.finalizeSessionStopWithResult(ctx, current, true, "stop", reason), nil
 }
