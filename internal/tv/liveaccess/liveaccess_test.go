@@ -1,0 +1,340 @@
+package liveaccess
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/access"
+)
+
+const (
+	groupFriends = 2
+	userSam      = 1 // follows a group with every channel
+	userJo       = 2 // follows Friends
+)
+
+var (
+	sports = SourceGroup{"list", "Sports"}
+	kids   = SourceGroup{"list", "Kids"}
+	leo    = ProfileKey{userSam, "leo"} // a child without a rating limit
+	robin  = ProfileKey{userSam, "robin"}
+	jo     = ProfileKey{userJo, "jo"}
+)
+
+// server is a small server: Friends has the virtual channels and the
+// collection "game", which follows Sports less fight.
+func server() *State {
+	return &State{
+		Channels: []Channel{
+			{ID: "movies", Virtual: true, Rating: "PG-13"}, {ID: "cartoons", Virtual: true, Rating: "TV-Y7"},
+			{ID: "slow", Virtual: true, Rating: "TV-G"}, {ID: "home", Virtual: true}, {ID: "odd", Virtual: true, Rating: "XX-9"},
+			{ID: "news", SourceID: "tuner"}, {ID: "weather", SourceID: "tuner", Off: true},
+			{ID: "one", SourceID: "list", Group: "Sports"}, {ID: "two", SourceID: "list", Group: "Sports"},
+			{ID: "fight", SourceID: "list", Group: "Sports", Rating: "TV-MA"},
+			{ID: "toons", SourceID: "list", Group: "Kids"}, {ID: "teen", SourceID: "list", Group: "Kids", Rating: "TV-14"},
+		},
+		Collections: []Collection{
+			{ID: "kids", Own: []string{"cartoons"}, Follows: []SourceGroup{kids}},
+			{ID: "game", Follows: []SourceGroup{sports}, LeftOut: []string{"fight"}},
+		},
+		Groups:   map[int64]Setting{1: {Mode: ModeAll}, groupFriends: chosen(Target{Kind: TargetVirtual}, collection("game"))},
+		Accounts: map[int]Account{userSam: {GroupID: 1}, userJo: {GroupID: groupFriends}},
+		Profiles: map[ProfileKey]Profile{leo: limited(true, ""), robin: limited(false, "PG-13"), jo: {}},
+	}
+}
+
+func chosen(targets ...Target) Setting { return Setting{Mode: ModeChosen, Targets: targets} }
+func collection(id string) Target      { return Target{Kind: TargetCollection, CollectionID: id} }
+func channel(id string) Target         { return Target{Kind: TargetChannel, ChannelID: id} }
+
+func limited(child bool, ceiling string, targets ...Target) Profile {
+	p := Profile{Child: child, Limited: true, Limits: access.MaturityLimits{MaxContentRating: Ceiling(child, ceiling, "")}}
+	for _, t := range targets {
+		p.Targets = append(p.Targets, ProfileTarget{Target: t})
+	}
+	return p
+}
+
+func (s *State) has(key ProfileKey) string {
+	x := NewIndex(s.Channels, s.Collections)
+	return strings.Join(x.IDs(x.Profile(x.Reach(s.AccountSetting(key.UserID)), s.Profiles[key]).Channels), " ")
+}
+
+func (s *State) waits(key ProfileKey) string {
+	x := NewIndex(s.Channels, s.Collections)
+	return strings.Join(x.IDs(x.Profile(x.Reach(s.AccountSetting(key.UserID)), s.Profiles[key]).Waiting), " ")
+}
+
+func (s *State) edit(id string, change func(*Collection)) {
+	s.Collections = slices.Clone(s.Collections)
+	i := slices.IndexFunc(s.Collections, func(c Collection) bool { return c.ID == id })
+	change(&s.Collections[i])
+}
+
+func want(t *testing.T, what, got, want string) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s: %q, want %q", what, got, want)
+	}
+}
+
+func TestRules(t *testing.T) {
+	const everything = "movies cartoons slow home odd news weather one two fight toons teen"
+	s := server()
+	want(t, "a child without a limit", s.has(leo), "cartoons slow")
+	want(t, "a limited profile", s.has(robin), "movies cartoons slow")
+	want(t, "a regular profile of a group", s.has(jo), "movies cartoons slow home odd one two")
+
+	s.Accounts[userJo] = Account{GroupID: groupFriends, Own: &Setting{Mode: ModeChosen, Targets: []Target{channel("news"), {Kind: TargetSourceGroup, SourceID: "list", Group: "Sports"}}}}
+	want(t, "an own setting replaces the group's", s.has(jo), "news one two fight")
+	s.Accounts[userJo] = Account{GroupID: groupFriends, Own: &Setting{Mode: ModeNone, Targets: []Target{{Kind: TargetVirtual}}}}
+	want(t, "no channels, whatever is stored", s.has(jo), "")
+	s.Accounts[userJo] = Account{Admin: true, Own: &Setting{Mode: ModeNone}}
+	want(t, "an administrator", s.has(jo), everything)
+
+	// What cannot be read denies.
+	s.Accounts[userJo] = Account{}
+	want(t, "no group and no setting", s.has(jo), "")
+	s.Accounts[userJo] = Account{Own: &Setting{Mode: "most"}}
+	want(t, "an unknown mode", s.has(jo), "")
+	s.Accounts[userJo] = Account{Own: new(chosen(Target{Kind: "later"}, channel("gone"), collection("gone"), channel("news")))}
+	want(t, "unknown targets", s.has(jo), "news")
+
+	// Nothing broad counts on a limited profile, a rating above its limit is
+	// never added, and it has no more than its account.
+	s.Profiles[leo] = limited(true, "", Target{Kind: TargetVirtual}, Target{Kind: TargetSource, SourceID: "list"},
+		Target{Kind: TargetSourceGroup, SourceID: "list", Group: "Kids"}, channel("fight"), channel("odd"), channel("home"), channel("one"))
+	want(t, "a child's targets", s.has(leo), "cartoons slow home one")
+	s.Accounts[userSam] = Account{Own: new(chosen(Target{Kind: TargetSource, SourceID: "tuner"}, channel("cartoons")))}
+	want(t, "a child of an account with less", s.has(leo), "cartoons")
+	s.Accounts[userSam] = Account{Admin: true}
+	want(t, "a child of an administrator", s.has(leo), "cartoons slow home one")
+}
+
+func TestLimitedAndCeiling(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		child  bool
+		limits access.MaturityLimits
+		want   bool
+	}{
+		{"no limit", false, access.MaturityLimits{}, false},
+		{"a child", true, access.MaturityLimits{}, true},
+		{"a rating limit", false, access.MaturityLimits{MaxContentRating: "R"}, true},
+		{"an advisory age alone", false, access.MaturityLimits{MaxAdvisoryAge: 12}, false},
+		{"a required advisory age", false, access.MaturityLimits{MaxAdvisoryAge: 12, RequireAdvisoryAge: true}, true},
+	} {
+		if got := IsLimited(c.child, c.limits); got != c.want {
+			t.Errorf("%s: limited %t, want %t", c.name, got, c.want)
+		}
+	}
+	want(t, "a child without a limit", Ceiling(true, "", ""), "PG")
+	want(t, "a child with a looser one", Ceiling(true, "R", ""), "R")
+	want(t, "a policy's stricter one", Ceiling(false, "PG-13", "G"), "G")
+	want(t, "a policy cannot loosen it", Ceiling(false, "G", "R"), "G")
+}
+
+// TestWaiting walks one collection through what makes its channels wait.
+func TestWaiting(t *testing.T) {
+	s := server()
+	step := func(change func(after *State)) ([]Approval, *State) {
+		after := *s
+		after.Profiles = map[ProfileKey]Profile{}
+		for key, p := range s.Profiles {
+			after.Profiles[key] = p
+		}
+		change(&after)
+		approvals := Approve(s, &after)
+		before := s
+		s = &after
+		return approvals, before
+	}
+
+	approvals, _ := step(func(after *State) { after.Profiles[leo] = limited(true, "", collection("kids")) })
+	want(t, "the first profile's review", fmt.Sprint(approvals), "[{kids [toons]}]")
+	want(t, "the child", s.has(leo), "cartoons slow toons")
+
+	// A refresh is no review: everyone else has the channel, limited
+	// profiles wait.
+	s.Channels = append(slices.Clone(s.Channels), Channel{ID: "midnight", SourceID: "list", Group: "Kids"})
+	want(t, "the new channel", s.has(leo), "cartoons slow toons")
+	want(t, "what waits", s.waits(leo), "midnight")
+
+	// A second profile neither allows it nor what the first could not have.
+	approvals, _ = step(func(after *State) { after.Profiles[robin] = limited(false, "PG-13", collection("kids")) })
+	want(t, "the second profile's review", fmt.Sprint(approvals), "[]")
+	want(t, "the second profile", s.has(robin), "movies cartoons slow toons")
+	want(t, "what waits for it", s.waits(robin), "teen midnight")
+
+	// One answer counts for all.
+	_, before := step(func(after *State) {
+		after.edit("kids", func(c *Collection) { c.Allowed = append(slices.Clone(c.Allowed), "midnight") })
+	})
+	for _, change := range Diff(before, s) {
+		want(t, "allowing it, "+change.Profile.ProfileID, fmt.Sprint(change.Added, change.Opened), "[midnight] []")
+	}
+
+	// Following another group allows its channels, not the one that waits.
+	approvals, _ = step(func(after *State) {
+		after.edit("kids", func(c *Collection) { c.Follows = append(slices.Clone(c.Follows), sports) })
+	})
+	want(t, "another group's review", fmt.Sprint(approvals), "[{kids [one two]}]")
+	want(t, "still waiting", s.waits(robin), "teen")
+
+	// Left out and put back is an answer; so is adding by hand.
+	step(func(after *State) { after.edit("kids", func(c *Collection) { c.LeftOut = []string{"toons"} }) })
+	want(t, "left out", s.has(leo), "cartoons slow one two midnight")
+	approvals, _ = step(func(after *State) { after.edit("kids", func(c *Collection) { c.LeftOut = nil }) })
+	want(t, "put back", fmt.Sprint(approvals), "[{kids [toons]}]")
+	step(func(after *State) {
+		after.edit("kids", func(c *Collection) { c.Own = append(slices.Clone(c.Own), "teen") })
+	})
+	want(t, "added by hand", s.has(robin), "movies cartoons slow one two toons teen midnight")
+
+	// A group no longer followed is forgotten: it is reviewed when it comes back.
+	step(func(after *State) { after.edit("kids", func(c *Collection) { c.Follows = []SourceGroup{kids} }) })
+	approvals, _ = step(func(after *State) {
+		after.edit("kids", func(c *Collection) { c.Follows = []SourceGroup{kids, sports} })
+	})
+	want(t, "followed again", fmt.Sprint(approvals), "[{kids [one two]}]")
+}
+
+// TestApproveLeavesWaiting has what a first review does not allow: a channel
+// that is off, and one that moved into a followed group with the old answer.
+func TestApproveLeavesWaiting(t *testing.T) {
+	before, after := server(), server()
+	for _, s := range []*State{before, after} {
+		s.Channels = append(s.Channels, Channel{ID: "asleep", SourceID: "list", Group: "Kids", Off: true})
+	}
+	after.Profiles[leo] = limited(true, "", collection("kids"))
+	want(t, "the review", fmt.Sprint(Approve(before, after)), "[{kids [toons]}]")
+	want(t, "waiting", after.waits(leo), "asleep")
+
+	before, after = server(), server()
+	for _, s := range []*State{before, after} {
+		s.Profiles[leo] = limited(true, "", collection("kids"))
+		s.edit("kids", func(c *Collection) { c.Follows, c.Allowed = []SourceGroup{kids, sports}, []string{"toons", "one"} })
+	}
+	after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "toons" })].Group = "Sports"
+	Approve(before, after)
+	want(t, "after a move", after.has(leo), "cartoons slow one")
+}
+
+func TestDiff(t *testing.T) {
+	change := func(edit func(after *State)) map[string]ProfileChange {
+		before, after := server(), server()
+		before.Profiles[robin] = Profile{Limited: true, Limits: access.MaturityLimits{MaxContentRating: "PG-13"},
+			Targets: []ProfileTarget{{Target: channel("one"), Strict: true}}}
+		after.Profiles[robin] = before.Profiles[robin]
+		edit(after)
+		out := map[string]ProfileChange{}
+		for _, c := range Diff(before, after) {
+			out[c.Profile.ProfileID] = c
+		}
+		return out
+	}
+
+	// Game day goes, and Sports gives what it gave and one more.
+	got := change(func(after *State) {
+		after.Groups[groupFriends] = chosen(Target{Kind: TargetVirtual}, Target{Kind: TargetSourceGroup, SourceID: "list", Group: "Sports"})
+	})
+	want(t, "who changes", fmt.Sprint(len(got)), "1")
+	want(t, "added", fmt.Sprint(got["jo"].Added, got["jo"].Removed), "[fight] []")
+	if stays := got["jo"].Stays; len(stays) != 2 || stays[0].ChannelID != "one" || stays[0].Via[0].Kind != TargetSourceGroup {
+		t.Errorf("stays: %+v", stays)
+	}
+
+	// A channel that is off is seen later.
+	got = change(func(after *State) { after.Accounts[userJo] = Account{Own: &Setting{Mode: ModeAll}} })
+	want(t, "all channels", fmt.Sprint(got["jo"].Added, got["jo"].LaterAdded, got["jo"].Stays), "[news fight toons teen] [weather] []")
+
+	// The same channel by a target that is not strict opens programs, though
+	// the list of channels stays the same.
+	got = change(func(after *State) {
+		p := after.Profiles[robin]
+		p.Targets = append(slices.Clone(p.Targets), ProfileTarget{Target: collection("game")})
+		after.Profiles[robin] = p
+		after.edit("game", func(c *Collection) { c.Allowed = []string{"one"} })
+	})
+	want(t, "opened", fmt.Sprint(got["robin"].Added, got["robin"].Opened, got["robin"].ChangesAccess()), "[] [one] true")
+
+	// So does a rating on the channel, which its unrated programs take, and a
+	// looser limit opens rated ones.
+	rate := func(after *State) {
+		after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "one" })].Rating = "TV-PG"
+	}
+	got = change(rate)
+	want(t, "opened by a rating", fmt.Sprint(got["robin"].Opened, got["robin"].ChangesAccess(), len(got["jo"].Opened)), "[one] true 0")
+	got = change(func(after *State) {
+		p := after.Profiles[robin]
+		p.Limits.MaxContentRating = "R"
+		after.Profiles[robin] = p
+	})
+	want(t, "a looser limit", fmt.Sprint(got["robin"].Limits, got["robin"].ChangesAccess()), "true true")
+
+	// A channel the profile could not watch before is added, and only that.
+	got = change(func(after *State) {
+		p := after.Profiles[robin]
+		p.Targets = []ProfileTarget{{Target: channel("fight")}}
+		after.Profiles[robin] = p
+		after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "fight" })].Rating = "TV-PG"
+	})
+	want(t, "added", fmt.Sprint(got["robin"].Added, got["robin"].Stays), "[fight] []")
+
+	// A deleted source takes its channels from everyone who had them.
+	got = change(func(after *State) {
+		after.Channels = slices.DeleteFunc(after.Channels, func(c Channel) bool { return c.SourceID == "list" })
+	})
+	want(t, "a deleted source", fmt.Sprint(got["jo"].Removed, got["robin"].Removed), "[one two] [one]")
+	want(t, "a deleted profile", fmt.Sprint(change(func(after *State) { delete(after.Profiles, leo) })["leo"].Removed), "[cartoons slow]")
+}
+
+func TestConvertKeepsMoreThanASettingHolds(t *testing.T) {
+	old := Legacy{Restricted: true, Groups: map[int64][]LegacyTarget{}, Accounts: map[int]LegacyAccount{}}
+	group := func(source string, n int) (out []LegacyTarget) {
+		for i := range n {
+			out = append(out, LegacyTarget{Target: Target{Kind: TargetSourceGroup, SourceID: source, Group: fmt.Sprint(i)}})
+		}
+		return out
+	}
+	old.Groups[1] = group("a", 200)
+	old.Accounts[1] = LegacyAccount{GroupID: 1, Targets: group("b", 200)}
+	old.Accounts[2] = LegacyAccount{GroupID: 1}
+	old.Accounts[3] = LegacyAccount{}
+	got := Convert(old, nil).State.Accounts
+	if n := len(got[1].Own.Targets); n != 400 {
+		t.Errorf("an account that had 400 targets keeps %d", n)
+	}
+	if got[2].Own != nil || got[3].Own != nil {
+		t.Error("an account with nothing of its own got a setting")
+	}
+}
+
+// BenchmarkReview is a change to a group on a large server: 3,000 playlist
+// channels in 60 groups, 200 profiles, each limited one with a collection.
+func BenchmarkReview(b *testing.B) {
+	r := rand.New(rand.NewPCG(1, 2))
+	s := &State{Groups: map[int64]Setting{1: chosen(Target{Kind: TargetSource, SourceID: "list"})}, Accounts: map[int]Account{}, Profiles: map[ProfileKey]Profile{}}
+	for i := range 3000 {
+		s.Channels = append(s.Channels, Channel{ID: fmt.Sprint(i), SourceID: "list", Group: fmt.Sprint(i % 60), Rating: []string{"", "TV-PG", "TV-MA"}[r.IntN(3)]})
+	}
+	for i := range 200 {
+		c := Collection{ID: fmt.Sprint(i)}
+		for _, place := range r.Perm(3000)[:2000] {
+			c.Own = append(c.Own, fmt.Sprint(place))
+		}
+		s.Collections = append(s.Collections, c)
+		s.Accounts[i/4] = Account{GroupID: 1}
+		s.Profiles[ProfileKey{i / 4, fmt.Sprint(i)}] = limited(i%2 == 0, "PG-13", collection(c.ID))
+	}
+	after := *s
+	after.Groups = map[int64]Setting{1: chosen(Target{Kind: TargetSourceGroup, SourceID: "list", Group: "7"})}
+	b.ResetTimer()
+	for b.Loop() {
+		Approve(s, &after)
+		Diff(s, &after)
+	}
+}

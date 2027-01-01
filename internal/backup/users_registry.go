@@ -123,6 +123,7 @@ var excludedUserTables = map[string]string{
 	"tv_profile_favorites":          excludedTVState,
 	"tv_profile_hidden_collections": excludedTVState,
 	"tv_access_allowances":          "Live allowances, allowed again by an administrator",
+	"tv_access_targets":             "Live access of an account or profile, set again by an administrator",
 	// The grants of the build before allowances, kept equal to the
 	// profiles' collection allowances while servers of that build may run.
 	tableTVGrants: "TV collection grants, as the Live allowances",

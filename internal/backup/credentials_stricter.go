@@ -292,6 +292,7 @@ var restoredFlagColumns = map[string]string{
 	"media_issues.filing_held":                                "whether the tracker held the last create for an administrator's check",
 	"series_root_match_queue.lease_forced_rerun":              whyQueue,
 	"series_root_match_queue.rerun_requested":                 whyQueue,
+	"tv_access_targets.strict":                                "what a limited profile may watch comes back as the backup has it, as its rating limit does; nothing decides by it yet",
 	"tv_channels.enabled":                                     "a scheduled channel plays library files, and library, rating and title policy decide each play",
 	"tv_channels.present":                                     "whether the source still lists the channel",
 	"tv_collections.default_visible":                          "whether a collection is listed for a profile by default; it grants nothing: a child profile needs a grant (profileLimits.looserThan compares those) and library policy decides each scheduled slot",
