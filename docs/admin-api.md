@@ -1625,7 +1625,7 @@ Top-level (and each node's own report):
 | `verified` | bool | At least one candidate device passed a real single-frame encode, not just an FFmpeg build-flag listing. |
 | `devices` | string[] | Every candidate considered for this backend. |
 | `device` | string | The candidate whose probe passed. Empty for NVENC, which addresses its GPU through CUDA rather than a render node. |
-| `reason` | string | Why verification failed, attributed per device when several were tried. When `verified` is `true`, names any candidate devices that failed while another device passed. |
+| `reason` | string | Why verification failed, attributed per device when several were tried. When `verified` is `true`, names the devices whose probe failed while another passed; a configured path the node cannot open is not listed. |
 
 `host_gpus` entries:
 

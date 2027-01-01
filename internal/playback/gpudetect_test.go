@@ -482,7 +482,36 @@ func TestDetectHWAccelPreservesPartialMultiDeviceFailures(t *testing.T) {
 			if strings.Contains(logs.String(), "level=WARN") {
 				t.Fatalf("ResolveHWAccelWithFFmpeg repeated WARN log:\n%s", logs.String())
 			}
+
+			// Neither may a later capability refresh of the same broken card.
+			DetectHWAccelWithFFmpeg(hwAccelAuto, ffmpeg.path, configured)
+			if strings.Contains(logs.String(), "level=WARN") {
+				t.Fatalf("second detection repeated WARN log:\n%s", logs.String())
+			}
 		})
+	}
+}
+
+// A hw_device list shared by nodes with different cards names paths some of
+// them lack. No probe runs on those, so the working backend is not degraded.
+func TestDetectHWAccelIgnoresMissingConfiguredDevice(t *testing.T) {
+	env := setupHWAccelTest(t)
+	env.addRenderDevice(t, "renderD128", "0x8086")
+	env.addRenderDevice(t, "renderD129", "0x8086")
+	missing := filepath.Join(env.driDir, "renderD129")
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	logs := captureProbeTextLogs(t)
+	info := DetectHWAccelWithFFmpeg(hwAccelAuto, writeFakeFFmpeg(t, fullyCapableProbe()).path,
+		filepath.Join(env.driDir, "renderD128")+","+missing)
+	for _, backend := range info.DetectedBackends {
+		if !backend.Verified || backend.Reason != "" {
+			t.Errorf("backend = %+v, want verified with no failure", backend)
+		}
+	}
+	if len(info.DetectedBackends) == 0 || strings.Contains(logs.String(), "level=WARN") {
+		t.Errorf("backends = %+v, logs:\n%s", info.DetectedBackends, logs.String())
 	}
 }
 
