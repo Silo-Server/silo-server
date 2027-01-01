@@ -9,6 +9,7 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import os from "os";
 import { playerLicenses } from "./scripts/player-licenses";
+import { chunkNames } from "./scripts/shared-chunks";
 import { configDefaults } from "vitest/config";
 
 /// <reference types="vitest" />
@@ -53,8 +54,8 @@ const THREADS_TESTS = [
 
 // React and the router change far less often than the app, so they get a chunk
 // of their own. Its content hash then survives most Silo upgrades, and browsers
-// keep it cached instead of downloading React again with every release. Rollup
-// adds the static dependencies of these packages to the chunk by itself, so
+// keep it cached instead of downloading React again with every release.
+// chunkNames adds the static dependencies of these packages to the chunk, so
 // the list names only the packages the app imports.
 //
 // The hash still changes when these packages change, when the app starts
@@ -64,10 +65,6 @@ const THREADS_TESTS = [
 // scripts/check-bundle-budget.mjs fails if a config change leaves the chunk
 // importing another chunk, which would tie its hash to that chunk's.
 const VENDOR_PACKAGES = /[\\/]node_modules[\\/](?:react|react-dom|scheduler|react-router)[\\/]/;
-
-function vendorChunk(id: string): string | undefined {
-  return VENDOR_PACKAGES.test(id) ? "vendor-react" : undefined;
-}
 
 const brotliCompressAsync = promisify(brotliCompress);
 const brotliDecompressAsync = promisify(brotliDecompress);
@@ -593,7 +590,9 @@ export default defineConfig(({ mode }) => {
       manifest: VITE_MANIFEST,
       rollupOptions: {
         output: {
-          manualChunks: vendorChunk,
+          // Fewer, larger files for the code lazy routes share.
+          manualChunks: chunkNames(VENDOR_PACKAGES),
+          onlyExplicitManualChunks: true,
         },
       },
     },
