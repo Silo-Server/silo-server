@@ -102,6 +102,7 @@ export function makeDownloadDevice(
     platform: "android",
     last_seen_at: "2026-09-19T09:30:00.000Z",
     stale: true,
+    signed_out: false,
     copies: 12,
     finished: 7,
     waiting: 5,

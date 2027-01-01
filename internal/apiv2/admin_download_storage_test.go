@@ -119,7 +119,7 @@ func (*fakeAdminDownloadDevices) AdminListDevicesPage(context.Context, downloads
 	seen := storageFixtureAt.Add(-19 * 24 * time.Hour)
 	return []downloads.AdminDeviceRow{{
 		UserID: 7, Username: "maya", ProfileID: "p-maya", ProfileName: "Maya", DeviceID: "dev-pixel", DeviceName: "Pixel 8", Platform: "android",
-		LastSeenAt: &seen, Copies: 12, Finished: 7, Waiting: 5, BytesOnDevice: 34_100_000_000, Monitors: 1, Stale: true,
+		LastSeenAt: &seen, Copies: 12, Finished: 7, Waiting: 5, BytesOnDevice: 34_100_000_000, Monitors: 1, Stale: true, SignedOut: true,
 	}}, nil
 }
 
@@ -138,6 +138,9 @@ func (*fakeAdminDownloadDevices) AdminListEntriesPage(context.Context, downloads
 
 func (f *fakeAdminDownloadDevices) RevokeDeviceDownloads(_ context.Context, req downloads.RevokeRequest) (*downloads.RevokeResult, error) {
 	f.lastRevoke = req
+	if req.Remove {
+		return nil, downloads.ErrDeviceSignedIn
+	}
 	return &downloads.RevokeResult{Revoked: []*downloads.Download{{ID: "dl-1"}, {ID: "dl-2"}}, Bytes: 4_200_000_000, PausedMonitors: 1}, nil
 }
 
@@ -160,10 +163,18 @@ func adminDownloadStorageFixtureCases() []fixtureCase {
 		{name: "admin_download_storage_cleanup", operationID: "cleanUpAdminDownloadStorageLocation", method: http.MethodPost, path: Prefix + "/admin/downloads/storage/locations/node:9/cleanup", headers: admin, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminDownloadStorageCleanupOutputBody", scenario: "Clean-up at one node frees what is past its cache period or over the budget or disk ceiling."},
 		{name: "admin_download_storage_untracked_delete", operationID: "deleteAdminDownloadStorageUntrackedFiles", method: http.MethodPost, path: Prefix + "/admin/downloads/storage/locations/node:9/untracked/delete", headers: admin, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminDownloadStorageUntrackedOutputBody", scenario: "Deleting untracked files reports how many files and bytes were removed."},
 		{name: "admin_download_storage_events", operationID: "listAdminDownloadStorageEvents", method: http.MethodGet, path: Prefix + "/admin/downloads/storage/events?days=30", headers: admin, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/CollectionAdminDownloadStorageEvent", scenario: "History lists an automatic cache expiry and an administrator's revocation of a device's downloads, one batch per row."},
-		{name: "admin_download_devices", operationID: "listAdminDownloadDevices", method: http.MethodGet, path: Prefix + "/admin/downloads/devices?stale=true", headers: admin, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/CollectionAdminDownloadDevice", scenario: "A stale device with finished and waiting downloads and a series monitor."},
+		{name: "admin_download_devices", operationID: "listAdminDownloadDevices", method: http.MethodGet, path: Prefix + "/admin/downloads/devices?stale=true&signed_out=true", headers: admin, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/CollectionAdminDownloadDevice", scenario: "A stale, signed-out device with finished and waiting downloads and a series monitor."},
 		{name: "admin_download_entries", operationID: "listAdminDownloadEntries", method: http.MethodGet, path: Prefix + "/admin/downloads/entries?user_id=7&device_id=dev-pixel", headers: admin, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/CollectionAdminDownloadEntry", scenario: "One device's downloads with the account, device name, and where each prepared file is."},
 		{name: "admin_download_revoke_device", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"user_id":"7","profile_id":"p-maya","device_id":"dev-pixel","pause_monitors":true,"reason":"Lost phone"}`, status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/AdminDownloadRevokeOutputBody", scenario: "Revoking every download on one device, pausing its series monitors."},
 		{name: "admin_download_revoke_mixed", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"ids":["dl-1"],"device_id":"dev-pixel"}`, status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem, scenario: "A revoke names download ids or one device, not both."},
 		{name: "prepare_download_again", operationID: "prepareDownloadAgain", method: http.MethodPost, path: Prefix + "/downloads/entry-1/prepare", headers: with(with(bearer(memberToken), "X-Profile-Id", "p-owner"), "X-Silo-Device-Id", "device-one"), status: 200, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/DownloadEntry", scenario: "A finished download whose server file expired returns to preparing with the same revision."},
+	}
+}
+
+func adminDownloadRemoveDeviceFixtureCases() []fixtureCase {
+	admin := bearer(adminToken)
+	const problem = "#/components/schemas/Problem"
+	return []fixtureCase{
+		{name: "admin_download_remove_signed_in_device", operationID: "revokeAdminDownloads", method: http.MethodPost, path: Prefix + "/admin/downloads/revoke", headers: admin, body: `{"user_id":"7","profile_id":"p-maya","device_id":"dev-pixel","remove":true}`, status: http.StatusConflict, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem, scenario: "A device that is signed in can confirm a revoke, so removing it is refused."},
 	}
 }

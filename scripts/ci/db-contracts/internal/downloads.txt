@@ -11,3 +11,10 @@
 # A download refused for the account's limits still sends the file, or a
 # finished one keeps its slot and blocks the next.
 ./internal/downloads TestSendingAFileHoldsASlotUntilItIsDeliveredDB
+# A device still in use is offered for removal as signed out.
+./internal/downloads TestDeviceSignedOutStateDB
+# Removing a device drops the downloads of one that is signed in.
+./internal/downloads TestRemoveSignedOutDeviceDB
+# The hourly clean-up stops the downloads of a device still in use, or touches
+# finished ones, which a returning device then fetches again.
+./internal/downloads TestSweepStopsUnfinishedDownloadsOfSignedOutDevicesDB
