@@ -114,7 +114,7 @@ func (b *PageBookmarks) open(filters BrowseFilters, query, orderBy string, args 
 		b.lists.update(key, func(pagedList) pagedList { return list.known })
 		return list
 	}
-	list.known, _ = b.lists.lookup(key)
+	list.known, _, _ = b.lists.lookup(key)
 	if b.lists.now().Sub(list.known.counted) >= pageBookmarkTTL {
 		list.known.total = 0
 	}
