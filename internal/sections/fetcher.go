@@ -2630,6 +2630,11 @@ func (f *Fetcher) fetchTVRecentlyAdded(
 	if libraryID != nil {
 		requested = []int{*libraryID}
 	} else if len(requested) == 0 {
+		// An empty scope denies every library; the resolver below would read it
+		// as no scope.
+		if libraryIDs != nil && len(libraryIDs) == 0 {
+			return nil, 0, false, nil
+		}
 		requested = append([]int(nil), libraryIDs...)
 	}
 	effectiveLibraryIDs, tvScoped, err := catalog.ResolveRecentTVLibraryIDs(

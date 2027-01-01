@@ -124,6 +124,22 @@ func TestMediaScopeRowsMatchSeeAllPostgres(t *testing.T) {
 	}) {
 		t.Errorf("video row over TV and mixed libraries = %v, want the movie and no books", got)
 	}
+
+	// A series row over libraries the viewer may not open stays empty: it must
+	// not fall back to the TV libraries the viewer may open.
+	series := ResolvedSection{ID: "series", SectionType: SectionRecentlyAdded, Title: "Row", ItemLimit: 100, Config: json.RawMessage(`{"filter_type":"series"}`)}
+	for _, tc := range []struct {
+		library   int
+		wantCards bool
+	}{{library, false}, {elsewhere, true}} {
+		row, err := fetcher.FetchOne(ctx, series, nil, []int{tc.library}, userID, profileID, catalog.AccessFilter{AllowedLibraryIDs: []int{elsewhere}})
+		if err != nil {
+			t.Fatalf("FetchOne series: %v", err)
+		}
+		if (len(row.Items) > 0) != tc.wantCards {
+			t.Errorf("series row over library %d with only %d open = %v, want cards %v", tc.library, elsewhere, sortedContentIDs(row.Items), tc.wantCards)
+		}
+	}
 }
 
 func TestHomeRankingsCountCompletedPlaysPostgres(t *testing.T) {
