@@ -5,7 +5,8 @@ import type { LevelDetails, MediaFragment } from "hls.js";
 // ignores gaps for end-of-stream, so move its end marker to the last media
 // segment FFmpeg actually produced. The controller still checks the buffered
 // ranges and handles seeks, eviction and MediaSource completion itself.
-export function transcodeStreamController(Hls: typeof HlsType) {
+// onEndKnown runs once the server has said where the media ends.
+export function transcodeStreamController(Hls: typeof HlsType, onEndKnown?: () => void) {
   const Controller = Hls.DefaultConfig.streamController;
   return class extends Controller {
     private lastSegment?: MediaFragment;
@@ -31,6 +32,7 @@ export function transcodeStreamController(Hls: typeof HlsType) {
         frag.endList = false;
         last.endList = true;
         this.lastSegment = last;
+        onEndKnown?.();
         const state = tracker.getState(last);
         if (state === "OK" || state === "PARTIAL") tracker.fragBuffered(last);
       });
@@ -39,14 +41,12 @@ export function transcodeStreamController(Hls: typeof HlsType) {
     protected override getNextFragment(position: number, details: LevelDetails) {
       const next = super.getNextFragment(position, details);
       const last = this.lastSegment;
+      if (!last || details.fragments[last.sn - details.startSN] !== last) return next;
       // A backward seek clears tracked gaps. Don't fetch the empty tail
       // again while the player is filling a hole earlier in this playlist.
-      if (
-        next &&
-        last &&
-        next.sn > last.sn &&
-        details.fragments[last.sn - details.startSN] === last
-      ) {
+      // After a seek into that tail hls.js has nothing to load, but the stream
+      // only ends once the last segment with media is buffered.
+      if (next ? next.sn > last.sn : position >= last.start) {
         return this.fragmentTracker.getState(last) === "NOT_LOADED" ? last : null;
       }
       return next;

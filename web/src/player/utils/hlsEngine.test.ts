@@ -66,6 +66,12 @@ it("ends a transcode at the last buffered media segment even when the playlist e
   tracker.removeFragment(tail);
   expect(next(2.1)).toBeNull();
 
+  // A seek straight into the tail still needs the last segment with media.
+  tracker.addAsGap(tail);
+  tracker.removeFragment(media);
+  expect(next(2.1)).toBe(media);
+  tracker.fragBuffered(media, true);
+
   // Seeking back can evict the last segment. Receiving it again is
   // insufficient until the browser has appended the media.
   tracker.removeFragment(media);
