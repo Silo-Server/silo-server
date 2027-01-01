@@ -501,7 +501,8 @@ func (*personalPageSQLCapture) TraceQueryEnd(context.Context, *pgx.Conn, pgx.Tra
 // average profile, when this profile's list and history are far longer. Each
 // member's added_at comes from its own joined row rather than a scan of the
 // list per member, and each episode's completion is one key lookup rather
-// than a pass over the profile's completed progress.
+// than a pass over the profile's completed progress. Other profiles' hidden
+// plays, few enough to scan whole, are not read for each episode.
 func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -557,6 +558,8 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 			SELECT 2, 'other-' || p, 'movie-1', now() FROM generate_series(1, {others}) p;
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
 			SELECT 2, 'other-' || p, 'series-done-e1', TRUE, now() FROM generate_series(1, {others}) p;
+		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
+			SELECT 2, 'other-' || p, 'series-done-e1', now() FROM generate_series(1, 60) p;
 		ANALYZE media_folders; ANALYZE media_items; ANALYZE media_item_libraries; ANALYZE episodes; ANALYZE episode_libraries;
 		ANALYZE user_watchlist; ANALYZE user_watch_progress; ANALYZE user_history_hidden_items`,
 	} {
@@ -588,10 +591,11 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	comparisons, _ := plan.work()
 	listRows := plan.relationRowsRead("user_watchlist")
 	progressRows := plan.progressRowsRead()
+	hiddenRows := plan.relationRowsRead("user_history_hidden_items")
 	members := float64(movies + 2)
-	if comparisons > 2*members || listRows > 2*members || progressRows > 2*episodeCount {
-		t.Fatalf("generic page plan made %.0f join comparisons and read %.0f list rows and %.0f progress rows; want each at most twice the %.0f members or %d episodes\n%s",
-			comparisons, listRows, progressRows, members, episodeCount, raw)
+	if comparisons > 2*members || listRows > 2*members || progressRows > 2*episodeCount || hiddenRows > 2*members {
+		t.Fatalf("generic page plan made %.0f join comparisons and read %.0f list, %.0f progress and %.0f hidden-play rows; want each at most twice the %.0f members or %d episodes\n%s",
+			comparisons, listRows, progressRows, hiddenRows, members, episodeCount, raw)
 	}
 
 	assertWatchlistContinuationsSeek(t, pool, resolver, capture, movies)
