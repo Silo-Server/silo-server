@@ -165,10 +165,9 @@ Providers stream: each page is matched and written before the next is requested,
 slow database slows the source instead of growing memory, and memory does not grow with
 history size. Only short lists are held across pages: the in-progress (resume) lists, merged
 into the watched pages as they pass, and the Plex watchlist. Series lookups use a
-fixed-size cache, and every per-run aggregate (Continue Watching shows and the source
-series that name them, the Plex admin seen-set) has a fixed entry cap. The source chooses
-how long its titles and ids are, so what those caches and aggregates keep of them also
-counts against the run's retained-memory limit below. A failed run is
+fixed-size cache. Its entries keep only the fields an import reads, each cut to a fixed size,
+because the source chooses how long they are. Every per-run aggregate (Continue Watching shows and the source
+series that name them, the Plex admin seen-set) has a fixed entry cap. A failed run is
 partial: pages applied before the failure stay applied.
 
 Each applied page saves a checkpoint on the run: the position of that page and the totals
@@ -199,13 +198,11 @@ to 16 MiB and 250,000 JSON values. Those per-response limits are the memory prot
 Each paged listing stops at 200,000 pages, 5,000,000 items, or 32 GiB in total, and one
 budget covers the whole run, across every listing, Plex section, ID lookup, and metadata
 sweep: 64 GiB read. These stop a runaway source that keeps reporting more rows than it
-delivers; they do not protect memory. What a run holds beyond the page it is reading,
-looked-up series and the list of Plex sections included, is capped at an estimated 64 MiB.
-Lookups by ID keep only the items they asked for, one per ID, and count them as each
-response arrives. The warnings and unmatched titles kept for the run summary are limited in
-number and cut to 2 KiB each, and so are the unmatched titles written to the log.
-A TMDB, IMDb, or TVDB ID longer than 64 bytes is ignored. A multi-episode file whose item
-ID is longer than 256 bytes imports as its first episode only.
+delivers; they do not protect memory. What a run holds across pages is capped at an
+estimated 64 MiB. Lookups by ID keep only the items they asked for, one per ID.
+TMDB, IMDb, and TVDB IDs longer than 64 bytes are ignored, and a series whose source ID is
+longer than 256 bytes is not looked up. A multi-episode file whose item ID is that long imports
+as its first episode only, because each episode gets its own copy of the ID.
 Going over a limit fails the run with its own message, and the failure log names the
 limit. That includes lists whose other failures only add a warning (resume positions,
 favorites, the watchlist, Plex sections, and metadata lookups), so an import never

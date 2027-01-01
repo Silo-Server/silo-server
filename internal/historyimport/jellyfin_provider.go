@@ -145,8 +145,7 @@ func (p *JellyfinProvider) Stream(ctx context.Context, from *StreamPosition, sin
 	held := holdItems(resumable, func(item jellyfinItem) string { return item.ID })
 	defer held.release(ctx)
 
-	series := newLookupCache(seriesLookupCacheEntries, jellyfinItem.retainedSize)
-	defer series.release(ctx)
+	series := newLookupCache[jellyfinItem](seriesLookupCacheEntries)
 	readFull := true
 	if p.playedSince != nil && (from == nil || from.Stage == jellyfinStageLookback) {
 		if readFull, err = p.streamLookback(ctx, held, series, sink); err != nil {
@@ -197,7 +196,6 @@ func (p *JellyfinProvider) emitWatched(ctx context.Context, page []jellyfinItem,
 	if err != nil {
 		return err
 	}
-	defer series.releasePage(ctx, meta)
 	records := make([]Record, 0, len(page))
 	for _, item := range page {
 		expanded := jellyfinWatchedRecords(item, meta[item.SeriesID])
@@ -226,7 +224,6 @@ func (p *JellyfinProvider) streamSide(ctx context.Context, from *StreamPosition,
 		if err != nil {
 			return err
 		}
-		defer series.releasePage(ctx, meta)
 		records := make([]Record, 0, len(page))
 		for _, item := range page {
 			record := normalizeJellyfinItem(item, meta[item.SeriesID])
@@ -308,8 +305,7 @@ func warningLogError(source string, err error) string {
 	return logredact.SanitizeText(logredact.SanitizeURLError(err).Error())
 }
 
-// resolveSeries returns the series of a page's episodes, through the cache. The
-// caller ends the page with releasePage.
+// resolveSeries returns the series of a page's episodes, through the cache.
 func (p *JellyfinProvider) resolveSeries(ctx context.Context, items []jellyfinItem, cache *lookupCache[jellyfinItem]) (map[string]jellyfinItem, error) {
 	keys := make([]string, 0, len(items))
 	for _, item := range items {
@@ -317,20 +313,17 @@ func (p *JellyfinProvider) resolveSeries(ctx context.Context, items []jellyfinIt
 			keys = append(keys, item.SeriesID)
 		}
 	}
-	result, ids, err := cache.startPage(ctx, keys)
-	if err != nil || len(ids) == 0 {
-		return result, err
+	result, ids := cache.split(keys)
+	if len(ids) == 0 {
+		return result, nil
 	}
 	seriesItems, err := p.client.FetchItemsByIDs(ctx, p.auth, ids, "Series")
 	if err != nil {
-		cache.releasePage(ctx, result)
 		return nil, err
 	}
-	defer releaseItems(ctx, seriesItems)
 	for _, item := range seriesItems {
-		if err := cache.put(ctx, result, item.ID, item); err != nil {
-			return nil, err
-		}
+		cache.put(item.ID, item)
+		result[item.ID] = item
 	}
 	return result, nil
 }

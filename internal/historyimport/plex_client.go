@@ -271,8 +271,7 @@ func (g *PlexGuids) UnmarshalJSON(data []byte) error {
 
 	var single string
 	if err := json.Unmarshal(data, &single); err == nil {
-		// The copy keeps a kept item from holding the padding it was not charged for.
-		single = strings.Clone(strings.TrimSpace(single))
+		single = strings.Clone(strings.TrimSpace(single)) // a held item must not keep the padding
 		if single == "" {
 			*g = nil
 			return nil
@@ -376,7 +375,7 @@ func (c *PlexClient) forEachSectionPage(ctx context.Context, baseURL, token, sec
 			return fmt.Errorf("fetching Plex section items (section %s, type %d, offset %d): %w", sectionKey, mediaType, offset, err)
 		}
 		pageItems := container.items()
-		if err := visit(pageItems, offset); err != nil {
+		if err := visitParts(pageItems, plexPageSize, offset, visit); err != nil {
 			return err
 		}
 		offset += len(pageItems)
@@ -738,7 +737,7 @@ func (c *PlexClient) forEachUserHistoryPage(ctx context.Context, baseURL, token,
 				page[i].GrandparentRatingKey = plexRatingKeyFromMetadataPath(page[i].GrandparentKey)
 			}
 		}
-		if err := visit(page, offset); err != nil {
+		if err := visitParts(page, plexPageSize, offset, visit); err != nil {
 			return err
 		}
 		offset += len(page)

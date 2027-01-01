@@ -122,6 +122,12 @@ func (item jellyfinItem) retainedSize() int64 {
 	return size
 }
 
+// keptSeries reduces a looked-up series to what its episodes' records read, at a
+// bounded size.
+func (item jellyfinItem) keptSeries() jellyfinItem {
+	return jellyfinItem{ID: item.ID, Name: keptText(item.Name, maxKeptTitleBytes), ProductionYear: item.ProductionYear, ProviderIDs: keptProviderIDs(item.ProviderIDs)}
+}
+
 type jellyfinLocalAuth struct{ BaseURL, UserID, AccessToken string }
 
 // jellyfinBaseURL normalizes a configured server address. Jellyfin answers
@@ -187,8 +193,7 @@ func (c *JellyfinClient) forEachItemsPage(ctx context.Context, auth jellyfinLoca
 	return err
 }
 
-// FetchItemsByIDs looks items up by id, a chunk at a time. The items it returns
-// are charged to the run's retained budget; the caller releases them.
+// FetchItemsByIDs looks up series by id, keeping only what keptSeries does.
 func (c *JellyfinClient) FetchItemsByIDs(ctx context.Context, auth jellyfinLocalAuth, ids []string, includeItemTypes string) ([]jellyfinItem, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -210,23 +215,17 @@ func (c *JellyfinClient) FetchItemsByIDs(ctx context.Context, auth jellyfinLocal
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, auth.endpoint("/Items")+"?"+query.Encode(), nil)
 		if err != nil {
-			releaseItems(ctx, allItems)
 			return nil, err
 		}
 		setJellyfinAuthorizationHeader(req, jellyfinAuthorizationHeaderWithToken(auth.AccessToken))
 
 		var payload jellyfinItemsResponse
-		var found []jellyfinItem
-		err = c.doJSON(req, &payload)
-		if err == nil {
-			found = keepRequested(payload.Items, chunk, func(item jellyfinItem) string { return item.ID })
-			err = retainItems(ctx, found)
-		}
-		if err != nil {
-			releaseItems(ctx, allItems)
+		if err := c.doJSON(req, &payload); err != nil {
 			return nil, fmt.Errorf("fetching Jellyfin items by ids: %w", err)
 		}
-		allItems = append(allItems, found...)
+		for _, series := range keepRequested(payload.Items, chunk, func(item jellyfinItem) string { return item.ID }) {
+			allItems = append(allItems, series.keptSeries())
+		}
 	}
 	return allItems, nil
 }
@@ -300,7 +299,7 @@ func (c *JellyfinClient) readPlayedSince(ctx context.Context, auth jellyfinLocal
 	var budget listingBudget
 	var previous *time.Time // the last dated play on the pages read so far
 	disordered := false     // some page read so far was not newest first
-	var lastPage map[uint64]struct{}
+	var lastPage map[string]struct{}
 	startIndex := 0
 	window := since.UTC().Format(time.RFC3339)
 	for {
@@ -308,13 +307,12 @@ func (c *JellyfinClient) readPlayedSince(ctx context.Context, auth jellyfinLocal
 		if err != nil {
 			return false, false, fmt.Errorf("fetching Jellyfin items played since %s: %w", window, err)
 		}
-		page := make(map[uint64]struct{}, len(payload.Items))
+		page := make(map[string]struct{}, len(payload.Items))
 		for _, item := range payload.Items {
-			key := historySeenKey(item.ID)
-			if _, ok := lastPage[key]; ok {
+			if _, ok := lastPage[item.ID]; ok {
 				return false, true, nil
 			}
-			page[key] = struct{}{}
+			page[item.ID] = struct{}{}
 		}
 		lastPage = page
 		var kept []jellyfinItem
@@ -341,8 +339,8 @@ func (c *JellyfinClient) readPlayedSince(ctx context.Context, auth jellyfinLocal
 		if previous != nil && first != nil && first.After(*previous) {
 			return false, false, nil
 		}
-		if len(kept) > 0 {
-			if err := visit(kept); err != nil {
+		for part := range slices.Chunk(kept, jellyfinPageSize) {
+			if err := visit(part); err != nil {
 				return false, false, err
 			}
 		}
@@ -367,7 +365,7 @@ func (c *JellyfinClient) forEachPage(ctx context.Context, auth jellyfinLocalAuth
 		if err != nil {
 			return err
 		}
-		if err := visit(payload.Items, startIndex); err != nil {
+		if err := visitParts(payload.Items, jellyfinPageSize, startIndex, visit); err != nil {
 			return err
 		}
 		startIndex += len(payload.Items)

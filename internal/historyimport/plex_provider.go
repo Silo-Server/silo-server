@@ -138,17 +138,7 @@ func (p *PlexServerProvider) Stream(ctx context.Context, from *StreamPosition, s
 	if err != nil {
 		return err
 	}
-	// The sections stay in memory until the rated stage has read them again.
-	sectionBytes := int64(len(sections)) * sizeOf[struct{ Key, Type, Title string }]()
-	for _, section := range sections {
-		sectionBytes += stringBytes(section.Key, section.Type, section.Title)
-	}
-	if err := retainBytes(ctx, sectionBytes); err != nil {
-		return err
-	}
-	defer releaseBytes(ctx, sectionBytes)
 	series := newPlexSeriesLookup(p.client, p.baseURL, p.token)
-	defer series.cache.release(ctx)
 	// failed holds the watch listings that failed in this run, so the rated
 	// stage does not count a title they never delivered as a repeat. A listing
 	// that failed part way may have delivered the title, which then counts
@@ -285,7 +275,11 @@ func (p *PlexServerProvider) streamSection(ctx context.Context, key, title strin
 	}
 
 	for page := range slices.Chunk(held.remaining(), plexPageSize) {
-		if err := p.emitWatched(ctx, page, nil, series, StreamPosition{Stage: plexStageRemainder, Section: key}, sink); err != nil {
+		records, err := p.normalizePage(ctx, page, nil, series)
+		if err != nil {
+			return err
+		}
+		if err := sink(RecordBatch{Records: records, Resume: StreamPosition{Stage: plexStageRemainder, Section: key}}); err != nil {
 			return err
 		}
 	}
@@ -294,13 +288,16 @@ func (p *PlexServerProvider) streamSection(ctx context.Context, key, title strin
 
 func (p *PlexServerProvider) streamWatchedPages(ctx context.Context, key string, mediaType, offset int, held *heldItems[PlexItem], series *plexSeriesLookup, sink RecordSink) error {
 	return p.client.forEachSectionPage(ctx, p.baseURL, p.token, key, mediaType, plexFilterWatched, offset, func(page []PlexItem, start int) error {
-		return p.emitWatched(ctx, page, held, series, StreamPosition{Stage: plexStageWatched, Section: key, Offset: start}, sink)
+		records, err := p.normalizePage(ctx, page, held, series)
+		if err != nil {
+			return err
+		}
+		return sink(RecordBatch{Records: records, Resume: StreamPosition{Stage: plexStageWatched, Section: key, Offset: start}})
 	})
 }
 
-// emitWatched normalizes one page of watch items, merging held in-progress
-// state, and hands it to sink.
-func (p *PlexServerProvider) emitWatched(ctx context.Context, page []PlexItem, held *heldItems[PlexItem], series *plexSeriesLookup, resume StreamPosition, sink RecordSink) error {
+// normalizePage turns one page into records, merging held in-progress state.
+func (p *PlexServerProvider) normalizePage(ctx context.Context, page []PlexItem, held *heldItems[PlexItem], series *plexSeriesLookup) ([]Record, error) {
 	keys := make([]string, 0, len(page))
 	for _, item := range page {
 		if item.Type == KindEpisode {
@@ -309,9 +306,8 @@ func (p *PlexServerProvider) emitWatched(ctx context.Context, page []PlexItem, h
 	}
 	meta, err := series.resolve(ctx, keys)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer series.cache.releasePage(ctx, meta)
 	records := make([]Record, 0, len(page))
 	for _, item := range page {
 		record := NormalizePlexItem(item, meta[item.GrandparentRatingKey])
@@ -322,7 +318,7 @@ func (p *PlexServerProvider) emitWatched(ctx context.Context, page []PlexItem, h
 			records = append(records, record)
 		}
 	}
-	return sink(RecordBatch{Records: records, Resume: resume})
+	return records, nil
 }
 
 // streamWatchlist delivers the account watchlist, which rides along with the

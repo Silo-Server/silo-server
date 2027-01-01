@@ -19,11 +19,10 @@ type plexMetadataSweep struct {
 	aborted  bool
 }
 
-// release ends the run's retained-budget charge for the sweep's items.
-func (s plexMetadataSweep) release(ctx context.Context) {
-	for _, item := range s.items {
-		releaseBytes(ctx, item.retainedSize())
-	}
+// keptMetadata reduces a looked-up item to what the records it completes read, at
+// a bounded size.
+func (item PlexItem) keptMetadata() *PlexItem {
+	return &PlexItem{RatingKey: item.RatingKey, Title: keptText(item.Title, maxKeptTitleBytes), Year: item.Year, Duration: item.Duration, Guid: overlayMissingPlexGuids(nil, item.Guid)}
 }
 
 // plexMetadataFailureStreakLimit ends a sweep after this many consecutive batch
@@ -38,15 +37,13 @@ const plexMetadataFailureStreakLimit = 3
 // cancellation aborts the sweep, and so does a run of systematic batch failures.
 // streak carries that run across calls, since a streamed import looks keys up a
 // page at a time and one page rarely needs enough batches to reach the limit.
-// The items are charged to the run's retained budget until the caller releases
-// the sweep.
 func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token string, keys []string, streak *int) (plexMetadataSweep, error) {
 	sweep := plexMetadataSweep{items: make(map[string]*PlexItem, len(keys))}
 	pending := uniqueNonEmpty(keys)
 	noteErr := func(err error, keys []string) {
-		err = errors.New(boundedText(err.Error()))
+		err = errors.New(keptText(err.Error(), maxKeptTextBytes)) // it can quote the whole response
 		slog.WarnContext(ctx, "plex history import: failed to fetch item metadata",
-			"component", "historyimport", "rating_keys", boundedText(strings.Join(keys, ",")), "error", err)
+			"component", "historyimport", "rating_keys", keptText(strings.Join(keys, ","), maxKeptTextBytes), "error", err)
 		if sweep.firstErr == nil {
 			sweep.firstErr = err
 		}
@@ -56,12 +53,9 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 		batch := pending[start:min(start+plexMetadataBatchSize, len(pending))]
 		metas, err := c.FetchMetadataBatch(ctx, baseURL, token, batch)
 		if err == nil {
-			err = retainItems(ctx, metas)
-		}
-		if err == nil {
 			*streak = 0
 			for i := range metas {
-				sweep.items[metas[i].RatingKey] = &metas[i]
+				sweep.items[metas[i].RatingKey] = metas[i].keptMetadata()
 			}
 			continue
 		}
@@ -85,7 +79,7 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 				if sweep.aborted {
 					slog.WarnContext(ctx, "plex history import: giving up on item metadata after repeated failures",
 						"component", "historyimport", "consecutive_failures", *streak,
-						"resolved", len(sweep.items), "requested", len(pending), "error", err)
+						"resolved", len(sweep.items), "requested", len(pending), "error", keptText(err.Error(), maxKeptTextBytes))
 				}
 				return sweep, nil
 			}
@@ -99,9 +93,6 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 		}
 		for _, key := range batch {
 			meta, err := c.FetchMetadata(ctx, baseURL, token, key)
-			if err == nil && meta != nil {
-				err = retainBytes(ctx, meta.retainedSize())
-			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return plexMetadataSweep{}, ctx.Err()
@@ -113,7 +104,7 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 				continue
 			}
 			if meta != nil {
-				sweep.items[key] = meta
+				sweep.items[key] = meta.keptMetadata()
 			}
 		}
 	}
@@ -136,29 +127,18 @@ type plexSeriesLookup struct {
 }
 
 func newPlexSeriesLookup(client *PlexClient, baseURL, token string) *plexSeriesLookup {
-	return &plexSeriesLookup{client: client, baseURL: baseURL, token: token, cache: newLookupCache(seriesLookupCacheEntries, plexSeriesSize)}
+	return &plexSeriesLookup{client: client, baseURL: baseURL, token: token, cache: newLookupCache[*PlexItem](seriesLookupCacheEntries)}
 }
 
-// plexSeriesSize sizes a cached show, which is nil when Plex does not know it.
-func plexSeriesSize(series *PlexItem) int64 {
-	if series == nil {
-		return 0
-	}
-	return series.retainedSize()
-}
-
-// resolve returns the shows for keys. The caller ends the page with the cache's
-// releasePage.
 func (l *plexSeriesLookup) resolve(ctx context.Context, keys []string) (map[string]*PlexItem, error) {
-	result, pending, err := l.cache.startPage(ctx, keys)
-	if err != nil || len(pending) == 0 || l.aborted {
-		return result, err
+	result, pending := l.cache.split(keys)
+	if len(pending) == 0 || l.aborted {
+		return result, nil
 	}
 	sweep, err := l.client.fetchMetadataByKey(ctx, l.baseURL, l.token, pending, &l.failureStreak)
 	if err != nil {
 		return nil, err
 	}
-	defer sweep.release(ctx)
 	l.asked += len(pending)
 	if sweep.firstErr != nil {
 		l.missing += len(pending) - len(sweep.items)
@@ -175,12 +155,8 @@ func (l *plexSeriesLookup) resolve(ctx context.Context, keys []string) (map[stri
 		if !ok && sweep.firstErr != nil {
 			continue
 		}
-		if ok {
-			meta = &PlexItem{RatingKey: meta.RatingKey, Title: meta.Title, Year: meta.Year, Guid: meta.Guid}
-		}
-		if err := l.cache.put(ctx, result, key, meta); err != nil {
-			return nil, err
-		}
+		l.cache.put(key, meta)
+		result[key] = meta
 	}
 	return result, nil
 }

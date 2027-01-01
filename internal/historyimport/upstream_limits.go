@@ -37,23 +37,23 @@ const (
 	// one run, so it cannot multiply the listing limit by naming many
 	// sections or series.
 	maxRunBytes int64 = 64 << 30
-	// maxRunRetainedBytes caps what one run holds beyond the page it is reading:
-	// the in-progress lists, the Plex sections and watchlist, looked-up series, and
-	// the ids of tracked shows. That is roughly 100,000 items with their ids; a
-	// full series cache takes a few MiB of it. Watched history is never held,
-	// however long it is.
+	// maxRunRetainedBytes caps the lists one run holds across pages, which are
+	// only the in-progress lists, the shows in Emby's Continue Watching row, and
+	// the Plex watchlist: roughly 100,000 items with their ids. Watched history is
+	// never held, however long it is.
 	maxRunRetainedBytes int64 = 64 << 20
-	// maxRunTextBytes bounds each piece of source text a run keeps for its
-	// summary without charging it: a warning, a lookup error, or an unmatched
-	// item's title. The run also caps how many it keeps.
-	maxRunTextBytes = 2 << 10
-	// maxProviderIDBytes is far longer than any TMDB, IMDb, or TVDB id. Reasons
-	// repeat a show's ids for each of its episodes, so a longer one would cost a
-	// page many times its size.
+	// maxKeptTitleBytes and maxKeptTextBytes cut each title, and each warning or
+	// lookup error, that a run keeps. The source chooses how long they are, so a
+	// fixed number of entries bounds memory only together with a fixed entry size.
+	// Titles are for display: matching uses ids.
+	maxKeptTitleBytes = 512
+	maxKeptTextBytes  = 2 << 10
+	// maxProviderIDBytes is far longer than any TMDB, IMDb, or TVDB id. Unmatched
+	// reasons repeat a show's ids for each of its episodes, so a longer one would
+	// cost a page many times its size.
 	maxProviderIDBytes = 64
-	// maxRangeItemIDBytes is far longer than any Emby or Jellyfin item id. Each
-	// episode of a multi-episode file gets its own copy of the id.
-	maxRangeItemIDBytes = 256
+	// maxSourceIDBytes is far longer than any Emby, Jellyfin, or Plex item id.
+	maxSourceIDBytes = 256
 	// upstreamErrorBodyBytes caps how much of a non-2xx body is kept for
 	// diagnostics.
 	upstreamErrorBodyBytes = 2048
@@ -156,43 +156,33 @@ type retainedSizer interface {
 // retainItems charges items the run keeps against its retained-memory budget.
 // Callers charge what they keep, after dropping anything they did not ask for.
 func retainItems[T retainedSizer](ctx context.Context, items []T) error {
-	return retainBytes(ctx, itemsSize(items))
+	budget := runBudgetFrom(ctx)
+	if budget == nil {
+		return nil
+	}
+	var size int64
+	for i := range items {
+		size += items[i].retainedSize()
+	}
+	budget.mu.Lock()
+	defer budget.mu.Unlock()
+	budget.retained += size
+	if budget.retained > maxRunRetainedBytes {
+		return limitErrorf("run_retained_bytes", "import keeps more than %d bytes of source items", maxRunRetainedBytes)
+	}
+	return nil
 }
 
 // releaseItems returns the retained-memory charge for items the run charged
 // with retainItems and has since dropped.
 func releaseItems[T retainedSizer](ctx context.Context, items []T) {
-	releaseBytes(ctx, itemsSize(items))
-}
-
-func itemsSize[T retainedSizer](items []T) int64 {
-	var size int64
-	for i := range items {
-		size += items[i].retainedSize()
-	}
-	return size
-}
-
-// retainBytes charges size to the run's retained-memory budget, or fails
-// without charging it when the run has no room left.
-func retainBytes(ctx context.Context, size int64) error {
-	budget := runBudgetFrom(ctx)
-	if budget == nil {
-		return nil
-	}
-	budget.mu.Lock()
-	defer budget.mu.Unlock()
-	if budget.retained+size > maxRunRetainedBytes {
-		return limitErrorf("run_retained_bytes", "import keeps more than %d bytes of source items", maxRunRetainedBytes)
-	}
-	budget.retained += size
-	return nil
-}
-
-func releaseBytes(ctx context.Context, size int64) {
 	budget := runBudgetFrom(ctx)
 	if budget == nil {
 		return
+	}
+	var size int64
+	for i := range items {
+		size += items[i].retainedSize()
 	}
 	budget.mu.Lock()
 	budget.retained -= size
@@ -203,16 +193,11 @@ func releaseBytes(ctx context.Context, size int64) {
 // value bytes.
 const mapEntryOverhead = 48
 
-// mapKeyBytes estimates what a map entry holds besides its value.
-func mapKeyBytes(key string) int64 {
-	return mapEntryOverhead + sizeOf[string]() + int64(len(key))
-}
-
-// boundedText returns a copy of source text cut to maxRunTextBytes. The copy
-// does not keep the longer original in memory.
-func boundedText(s string) string {
-	if len(s) > maxRunTextBytes {
-		s = strings.ToValidUTF8(s[:maxRunTextBytes], "")
+// keptText returns a copy of source text cut to limit bytes. The copy does not
+// hold the longer original in memory.
+func keptText(s string, limit int) string {
+	if len(s) > limit {
+		s = strings.ToValidUTF8(s[:limit], "")
 	}
 	return strings.Clone(s)
 }
@@ -224,7 +209,18 @@ func usableProviderID(id string) string {
 	if len(id) > maxProviderIDBytes {
 		return ""
 	}
-	return id
+	return strings.Clone(id)
+}
+
+// keptProviderIDs copies the ids a match can use and drops the rest.
+func keptProviderIDs(ids map[string]string) map[string]string {
+	kept := make(map[string]string, 3)
+	for _, key := range []string{"imdb", "tmdb", "tvdb"} {
+		if id := providerID(ids, key); id != "" {
+			kept[key] = id
+		}
+	}
+	return kept
 }
 
 func sizeOf[T any]() int64 {

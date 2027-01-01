@@ -30,9 +30,9 @@ type RecordBatch struct {
 type RecordSink func(RecordBatch) error
 
 // Provider streams a source's watch state page by page. Memory must not grow
-// with history size, and the source chooses how large its items and ids are, so
-// anything held across pages is charged to the run budget. A fixed entry cap
-// alone bounds only entries of a fixed size. from is nil for a fresh run.
+// with history size: anything held across pages has to be bounded, by the run
+// budget (in-progress lists) or a fixed entry cap (lookup caches). from is nil
+// for a fresh run.
 type Provider interface {
 	Stream(ctx context.Context, from *StreamPosition, sink RecordSink) error
 }
@@ -78,7 +78,7 @@ func addRunWarning(summary *ExecutionSummary, warnings ...string) {
 		if len(summary.Warnings) >= maxStoredWarnings {
 			return
 		}
-		warning = boundedText(warning)
+		warning = keptText(warning, maxKeptTextBytes)
 		if !slices.Contains(summary.Warnings, warning) {
 			summary.Warnings = append(summary.Warnings, warning)
 		}
@@ -99,73 +99,57 @@ const (
 	maxSeenHistoryItems = 500_000
 )
 
-// lookupCache is a fixed-size first-in-first-out cache. The values it hands
-// out for a page live as long as the page does, even when the cache has dropped
-// them, so the cache and each page charge the run's retained budget separately.
-// A page's charge ends with releasePage, and the cache's with release.
+// lookupCache is a fixed-size first-in-first-out cache. Its values must have a
+// bounded size too, or the entry count does not bound its memory.
 type lookupCache[V any] struct {
 	items map[string]V
 	ring  []string
 	next  int
-	// valueSize estimates the memory a value holds.
-	valueSize func(V) int64
 }
 
-func newLookupCache[V any](capacity int, valueSize func(V) int64) *lookupCache[V] {
-	return &lookupCache[V]{items: make(map[string]V, capacity), ring: make([]string, capacity), valueSize: valueSize}
+func newLookupCache[V any](capacity int) *lookupCache[V] {
+	return &lookupCache[V]{items: make(map[string]V, capacity), ring: make([]string, capacity)}
 }
 
-func (c *lookupCache[V]) entrySize(key string, value V) int64 {
-	return mapKeyBytes(key) + c.valueSize(value)
-}
-
-// startPage returns the cached values for keys and the distinct keys still to
-// look up, whose values put adds to the page.
-func (c *lookupCache[V]) startPage(ctx context.Context, keys []string) (map[string]V, []string, error) {
-	page := make(map[string]V)
+// split returns the cached values for keys and the distinct keys still to look up.
+// An id too long to be real is never looked up.
+func (c *lookupCache[V]) split(keys []string) (map[string]V, []string) {
+	hits := make(map[string]V)
 	var pending []string
 	for _, key := range uniqueNonEmpty(keys) {
-		value, ok := c.items[key]
-		if !ok {
+		if value, ok := c.items[key]; ok {
+			hits[key] = value
+		} else if len(key) <= maxSourceIDBytes {
 			pending = append(pending, key)
-			continue
 		}
-		if err := retainBytes(ctx, c.entrySize(key, value)); err != nil {
-			return nil, nil, err
-		}
-		page[key] = value
 	}
-	return page, pending, nil
+	return hits, pending
 }
 
-// put stores a value looked up for page, both there and in the cache. key must
-// be one of the page's pending keys.
-func (c *lookupCache[V]) put(ctx context.Context, page map[string]V, key string, value V) error {
-	oldest := c.ring[c.next]
-	if dropped, ok := c.items[oldest]; ok {
-		delete(c.items, oldest)
-		releaseBytes(ctx, c.entrySize(oldest, dropped))
+func (c *lookupCache[V]) put(key string, value V) {
+	if _, ok := c.items[key]; !ok {
+		delete(c.items, c.ring[c.next])
+		c.ring[c.next] = key
+		c.next = (c.next + 1) % len(c.ring)
 	}
-	if err := retainBytes(ctx, 2*c.entrySize(key, value)); err != nil {
-		return err
-	}
-	c.ring[c.next] = key
-	c.next = (c.next + 1) % len(c.ring)
 	c.items[key] = value
-	page[key] = value
-	return nil
 }
 
-func (c *lookupCache[V]) releasePage(ctx context.Context, page map[string]V) {
-	var size int64
-	for key, value := range page {
-		size += c.entrySize(key, value)
+// visitParts hands visit a page in parts of at most size items, the size that
+// was asked for, so a source that ignores it cannot make one visit look up tens
+// of thousands of series at once. Every part has the page's offset, because a
+// resume reads the whole page again. An empty page is visited once.
+func visitParts[T any](page []T, size, start int, visit func([]T, int) error) error {
+	for {
+		n := min(size, len(page))
+		if err := visit(page[:n:n], start); err != nil {
+			return err
+		}
+		if page = page[n:]; len(page) == 0 {
+			return nil
+		}
 	}
-	releaseBytes(ctx, size)
 }
-
-// release ends the cache's own charge once a stream is done with it.
-func (c *lookupCache[V]) release(ctx context.Context) { c.releasePage(ctx, c.items) }
 
 // heldItems is a short listing kept while a longer one streams past it, so
 // the two merge per item: the in-progress list held against the watched pages.
