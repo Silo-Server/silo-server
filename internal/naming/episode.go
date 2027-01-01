@@ -407,8 +407,9 @@ func inDatedEpisodeTitle(name string, index int) bool {
 // and followed by nothing but bracketed tags. Release details or a bracketed
 // tag before the code are not title words. The code still counts without a
 // show folder, when it is built from the date, as archives number their
-// episodes (S2024 - E0315, S01 - E20240315), and when a folder has its season
-// or a title that begins, or is begun by, those words.
+// episodes (S2024 - E0315, S01 - E20240315), when it numbers a special E00, and
+// when a folder has its season or a title that begins, or is begun by, those
+// words.
 func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool) bool {
 	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
 		return false
@@ -421,7 +422,8 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	if strings.Trim(name[:dateStart], " [(") != "" || match[0] <= dateEnd {
 		return false
 	}
-	if strconv.Itoa(season) == name[dateStart:dateStart+4] || match[5]-match[4] > maxEpisodeNumberDigits {
+	number := name[match[4]:match[5]]
+	if strconv.Itoa(season) == name[dateStart:dateStart+4] || len(number) > maxEpisodeNumberDigits || strings.Trim(number, "0") == "" {
 		return false
 	}
 	words := name[dateEnd:match[0]]
@@ -431,26 +433,26 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	if !bracketedTagsRe.MatchString(name[match[5]:]) {
 		return false
 	}
-	if _, folder, numbered := scanSeasonStructure(directories, name, "", allowNumericSeason, rootRelative); numbered && folder == season {
-		return false
-	}
 	words = normalizeInferComparable(words) + " "
-	for _, directory := range directories {
-		show, _, folder, ok := parseSeriesFolderIdentity(directory)
-		show = normalizeInferComparable(show) + " "
-		if (ok && folder == season) || strings.HasPrefix(show, words) || strings.HasPrefix(words, show) {
+	parent := ""
+	for i, directory := range directories {
+		atTop := i == 0 && rootRelative
+		folder, isSeason := seasonDirectoryNumber(directory, parent, allowNumericSeason && !atTop, false)
+		show, _, pack, isPack := parseSeriesFolderIdentity(directory)
+		// A season folder directly in the library can hold several shows, which
+		// only the titles before their codes tell apart.
+		if (atTop && (isSeason || isPack)) || (isSeason && folder == season) || (isPack && pack == season) {
 			return false
 		}
+		show = normalizeInferComparable(show) + " "
+		if strings.HasPrefix(show, words) || strings.HasPrefix(words, show) {
+			return false
+		}
+		parent = directory
 	}
 	// A bare name has no folder, or "." for one.
 	_, _, showDirectory := folderSeason(name, directories, rootRelative, allowNumericSeason)
-	if showDirectory == "" || showDirectory == "." {
-		return false
-	}
-	// A season folder directly in the library can hold several shows, which only
-	// the titles before their codes tell apart.
-	_, _, seasonFirst := scanSeasonStructure(directories[:1], name, "", allowNumericSeason, rootRelative)
-	return !rootRelative || !seasonFirst
+	return showDirectory != "" && showDirectory != "."
 }
 
 // delimitedEpisodeToken reads "Show - 05 - Part 2" and "05 - Title", where a
