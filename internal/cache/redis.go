@@ -100,10 +100,9 @@ const (
 	// plugin scheduled tasks. Replicas also re-sync on EventPluginsChanged.
 	EventPluginTasksChanged = "plugin_tasks_changed"
 	// EventCatalogItemChanged is published on ChannelCatalog after an admin
-	// changes catalog items' identity, fields or artwork outside a scan. The
-	// payload is one or more content IDs separated by spaces (a library
-	// refresh sends a batch); every API node evicts the cached home rails that
-	// list them.
+	// changes one catalog item's identity, fields or artwork outside a scan.
+	// The payload is the content ID; every API node evicts the cached home
+	// rails that list it.
 	EventCatalogItemChanged = "catalog_item_changed"
 )
 

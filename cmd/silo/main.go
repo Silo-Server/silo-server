@@ -1376,9 +1376,9 @@ func main() {
 		case cache.EventScanComplete:
 			sections.InvalidateResolvedListCache()
 		case cache.EventMetadataUpdated:
-			sections.NoteResolvedListCatalogChange()
+			sections.EvictResolvedLists()
 		case cache.EventCatalogItemChanged:
-			sections.EvictResolvedListItems(strings.Fields(event.Payload)...)
+			sections.EvictResolvedListItems(event.Payload)
 		}
 	}); err != nil {
 		slog.Warn("subscribe section cache invalidation failed", "error", err)
