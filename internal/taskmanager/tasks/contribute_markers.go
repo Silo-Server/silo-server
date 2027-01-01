@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -52,21 +53,17 @@ type ContributeMarkersTask struct {
 
 const (
 	contributionCandidateBatch = 500
-	// contributionMaxInlineWait bounds how long the task sleeps through a
-	// provider rate limit. Longer resets are daily usage limits: the run ends
-	// and the next scheduled run resumes.
+	// contributionMaxInlineWait bounds the wait to retry the same marker.
+	// A longer delay can be a block on this marker alone.
 	contributionMaxInlineWait = 2 * time.Minute
 	// contributionMaxRateLimitWaits caps consecutive short waits so a provider
 	// that keeps answering "retry shortly" cannot hold the task open forever.
 	contributionMaxRateLimitWaits = 20
-	// contributionErrorBackoff is the wait before the next file after one
-	// whose submissions all failed. It doubles for each further such file in a
-	// row, up to contributionMaxErrorBackoff, so a failing provider is not sent
-	// a full night's traffic.
+	// contributionErrorBackoff doubles for each consecutive failed file.
+	// A provider delay beyond contributionMaxErrorBackoff ends the run.
 	contributionErrorBackoff    = 30 * time.Second
 	contributionMaxErrorBackoff = 10 * time.Minute
-	// contributionMaxErrorWaits caps those waits: one more failed file ends
-	// the run, and the next scheduled run tries again.
+	// One more failure ends the run, or just this provider's manual resends.
 	contributionMaxErrorWaits = 8
 )
 
@@ -131,6 +128,10 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	}
 
 	var state contributionState
+	// A canceled wait or a failed lookup can leave a provider delay pending.
+	// Publish the final counts and any outstanding delay on every exit.
+	defer state.writeResult(progress)
+
 	// Manual markers first: there are fewer of them, and a backlog of local
 	// markers must not hold them back when a provider's daily limit ends the
 	// run. A provider that supports amend takes a correction of its earlier
@@ -156,6 +157,10 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	resendOpts := func(c markers.ContributionCandidate) markers.ContributeOptions {
 		return markers.ContributeOptions{Manual: true, Provider: c.Provider, Segments: []markers.MarkerKind{c.Segment}}
 	}
+	if len(resenders) > 0 {
+		// Corrections went to different providers that support amend.
+		state.errorStreak = 0
+	}
 	for _, resender := range resenders {
 		owedTo := []markers.FailedSubmissionContributor{resender}
 		resends := func(after *markers.ContributionCandidate) ([]markers.ContributionCandidate, error) {
@@ -165,13 +170,12 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 		if err != nil {
 			return err
 		}
-		if !stopped {
-			continue
-		}
-		if !state.failing {
+		if stopped && !state.failing {
 			return state.counts.failedRun()
 		}
-		state.failing, state.errorStreak, state.backoffDue = false, 0, false
+		// The next pass gets its own failure streak, but still owes the
+		// longer of the provider delay and the backoff for the last file.
+		state.failing, state.errorStreak = false, 0
 	}
 	// One pass per kind, intros first, so a pass asks each file for the one
 	// segment it was selected for.
@@ -194,22 +198,21 @@ func (t *ContributeMarkersTask) Execute(ctx context.Context, progress taskmanage
 	}
 
 	counts := state.counts
-	counts.write(progress, 0)
-	progress.Report(100, fmt.Sprintf("Contributed %d, skipped %d, invalid %d, failed %d", counts.submitted, counts.skipped, counts.invalid, counts.failed))
+	progress.Report(100, fmt.Sprintf("Contributed %d, skipped %d, invalid %d, failed %d", counts.submitted, counts.skipped(), counts.invalid, counts.failed))
 	return counts.failedRun()
 }
 
-// failedRun reports a run where every attempt failed, which must not read as
-// a success. Skipped (already submitted) and invalid outcomes are answers
-// from the provider, so a run that saw any is not a total failure.
+// failedRun ignores local skips when deciding whether every attempt failed.
+// Conflicts and invalid markers are definitive answers from a provider.
 func (c contributionCounts) failedRun() error {
-	if c.submitted != 0 || c.skipped != 0 || c.invalid != 0 || c.failed == 0 {
+	if c.submitted != 0 || c.conflicts != 0 || c.invalid != 0 || c.failed == 0 {
 		return nil
 	}
+	msg := fmt.Sprintf("no markers shared (%d failed, %d skipped)", c.failed, c.localSkips)
 	if c.lastErr != nil {
-		return fmt.Errorf("all %d contribution attempts failed, e.g. %w", c.failed, c.lastErr)
+		return fmt.Errorf("%s: %w", msg, c.lastErr)
 	}
-	return fmt.Errorf("all %d contribution attempts failed", c.failed)
+	return errors.New(msg)
 }
 
 // contributionState is one run's tallies and waits, carried across its
@@ -217,11 +220,12 @@ func (c contributionCounts) failedRun() error {
 type contributionState struct {
 	counts         contributionCounts
 	rateLimitWaits int
-	// errorStreak counts the files in a row whose submissions all failed.
+	// errorStreak counts consecutive failures, including blocked markers.
 	errorStreak int
-	// backoffDue is set by a failed file and cleared by the wait before the
-	// next one, so the files a provider never sees (skips) don't each wait.
-	backoffDue bool
+	// Wait once before the next file, even across passes. The provider's
+	// requested delay is a lower bound on the usual failure backoff.
+	backoff    time.Duration
+	retryAfter time.Duration
 	// failing is set when the error streak, not a usage limit, stopped a pass.
 	failing bool
 }
@@ -264,19 +268,12 @@ func (t *ContributeMarkersTask) contributeCandidates(
 			if file == nil {
 				continue
 			}
-			if state.backoffDue {
-				if state.errorStreak > contributionMaxErrorWaits {
-					counts.write(progress, 0)
-					progress.Report(100, fmt.Sprintf("Contribution unavailable after %d failed files in a row; the next scheduled run retries", state.errorStreak))
-					state.failing = true
-					return true, nil
-				}
-				backoff := contributionErrorWait(state.errorStreak)
+			if backoff := max(state.backoff, state.retryAfter); backoff > 0 {
 				progress.Report(50, fmt.Sprintf("Contribution failing; waiting %s", backoff))
 				if err := t.wait(ctx, backoff); err != nil {
 					return false, err
 				}
-				state.backoffDue = false
+				state.backoff, state.retryAfter = 0, 0
 			}
 			// A retry after a rate limit runs every provider again; the ones
 			// that already finished report skips that must not be counted twice.
@@ -292,13 +289,13 @@ func (t *ContributeMarkersTask) contributeCandidates(
 					failed = true
 					break
 				}
-				retryAfter, limited := counts.add(outcomes, tallied)
+				retryAfter, limited := state.add(outcomes, tallied)
 				if !limited {
 					state.rateLimitWaits = 0
 					break
 				}
+				state.retryAfter = retryAfter
 				if retryAfter <= 0 || retryAfter > contributionMaxInlineWait || state.rateLimitWaits >= contributionMaxRateLimitWaits {
-					counts.write(progress, retryAfter)
 					progress.Report(100, fmt.Sprintf("Contribution usage-limited; retry after %s", formatRetryAfter(retryAfter)))
 					return true, nil
 				}
@@ -307,8 +304,15 @@ func (t *ContributeMarkersTask) contributeCandidates(
 				if err := t.wait(ctx, retryAfter); err != nil {
 					return false, err
 				}
+				state.retryAfter = 0
 			}
 			state.noteFile(failed, tallied)
+			// Stop the pass that failed, even if this was its last file.
+			if state.errorStreak > contributionMaxErrorWaits {
+				progress.Report(100, fmt.Sprintf("Contribution unavailable after %d failed files in a row; the next scheduled run retries", state.errorStreak))
+				state.failing = true
+				return true, nil
+			}
 		}
 		if ctx.Err() != nil {
 			return false, ctx.Err()
@@ -318,10 +322,9 @@ func (t *ContributeMarkersTask) contributeCandidates(
 
 // noteFile updates the error streak with one file's result: failed reports
 // that ContributeFile itself returned an error, and tallied holds the file's
-// final status for each provider and segment. A file with an error and no
-// provider answer extends the streak and makes a wait due before the next
-// file. Any answer, a refusal included, shows the provider is up and resets
-// it. A skip never reached a provider and leaves it as it is.
+// final status for each provider and segment. A block still counts when
+// another provider answered. Otherwise any answer resets the streak and
+// a skip leaves it unchanged.
 func (s *contributionState) noteFile(failed bool, tallied map[string]string) {
 	answered := false
 	for _, status := range tallied {
@@ -334,11 +337,11 @@ func (s *contributionState) noteFile(failed bool, tallied map[string]string) {
 		}
 	}
 	switch {
+	case s.retryAfter > 0 || (failed && !answered):
+		s.errorStreak++
+		s.backoff = contributionErrorWait(s.errorStreak)
 	case answered:
 		s.errorStreak = 0
-	case failed:
-		s.errorStreak++
-		s.backoffDue = true
 	}
 }
 
@@ -352,20 +355,30 @@ func contributionErrorWait(n int) time.Duration {
 }
 
 type contributionCounts struct {
-	submitted, skipped, invalid, failed int
+	submitted, localSkips, conflicts, invalid, failed int
 	// lastErr is the most recent failure, reported when every attempt failed.
 	lastErr error
 }
 
+// The task result groups provider conflicts with local skips.
+func (c contributionCounts) skipped() int { return c.localSkips + c.conflicts }
+
 // add tallies one file's outcomes, once per provider and segment across the
 // file's retries (tallied holds the status counted for each). An error
 // releases its claim, so the retry submits again and its outcome replaces the
-// counted failure. A rate-limited outcome ends the file's attempt; its reset
-// is returned so the caller can wait or stop.
-func (c *contributionCounts) add(outcomes []markers.ContributionOutcome, tallied map[string]string) (time.Duration, bool) {
+// counted failure. Return a rate limit if the caller must retry this file
+// or end the run.
+func (s *contributionState) add(outcomes []markers.ContributionOutcome, tallied map[string]string) (time.Duration, bool) {
+	c := &s.counts
 	for _, o := range outcomes {
 		if o.Status == markers.OutcomeStatusRateLimited {
-			return o.RetryAfter, true
+			if o.RetryAfter <= contributionMaxInlineWait || o.RetryAfter > contributionMaxErrorBackoff {
+				return o.RetryAfter, true
+			}
+			// Retrying this marker can block every run at the same file.
+			// Count it as failed and honor the delay before the next file.
+			s.retryAfter = o.RetryAfter
+			o.Status = markers.OutcomeStatusError
 		}
 		key := fmt.Sprintf("%s|%d", o.Provider, o.Segment)
 		if prev, ok := tallied[key]; ok {
@@ -376,8 +389,10 @@ func (c *contributionCounts) add(outcomes []markers.ContributionOutcome, tallied
 		}
 		tallied[key] = o.Status
 		switch o.Status {
-		case markers.OutcomeStatusSkipped, markers.OutcomeStatusConflict:
-			c.skipped++
+		case markers.OutcomeStatusSkipped:
+			c.localSkips++
+		case markers.OutcomeStatusConflict:
+			c.conflicts++
 		case markers.OutcomeStatusInvalid:
 			c.invalid++
 		case markers.OutcomeStatusError:
@@ -390,14 +405,11 @@ func (c *contributionCounts) add(outcomes []markers.ContributionOutcome, tallied
 	return 0, false
 }
 
-func (c contributionCounts) write(progress taskmanager.ProgressReporter, retryAfter time.Duration) {
-	writeContributionTaskResult(progress, c.submitted, c.skipped, c.invalid, c.failed, retryAfter)
-}
-
-func writeContributionTaskResult(progress taskmanager.ProgressReporter, submitted, skipped, invalid, failed int, retryAfter time.Duration) {
-	result := map[string]int{"submitted": submitted, "skipped": skipped, "invalid": invalid, "failed": failed}
-	if retryAfter > 0 {
-		result["retry_after_seconds"] = int(retryAfter.Seconds())
+func (s *contributionState) writeResult(progress taskmanager.ProgressReporter) {
+	c := s.counts
+	result := map[string]int{"submitted": c.submitted, "skipped": c.skipped(), "invalid": c.invalid, "failed": c.failed}
+	if s.retryAfter > 0 {
+		result["retry_after_seconds"] = int(s.retryAfter.Seconds())
 	}
 	if data, err := json.Marshal(result); err == nil {
 		progress.SetResultData(data)
