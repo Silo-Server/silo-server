@@ -222,6 +222,19 @@ func (a *AdminDefaults) Changed(ctx context.Context, serverSettingKey string) {
 	a.retryAt = time.Time{}
 	a.mu.Unlock()
 	a.read(context.WithoutCancel(ctx), generation)
+
+	// A newer Changed discards this read's result. Wait for the newer read, or
+	// the caller would go on to announce a value this node does not serve yet.
+	a.mu.Lock()
+	wait := a.inflight
+	superseded := generation < a.fence
+	a.mu.Unlock()
+	if superseded && wait != nil {
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+	}
 }
 
 // Run refreshes the snapshot every half TTL until ctx ends, so it never

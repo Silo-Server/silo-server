@@ -333,3 +333,37 @@ func TestAdminDefaultsFailedFirstReadKeepsStoredThresholds(t *testing.T) {
 		t.Fatalf("thresholds after a failed first read = %+v, want watched=95", got)
 	}
 }
+
+// An admin write reaches Changed twice: directly and as the settings-changed
+// event. When the event's read supersedes the write's own, Changed must still
+// not return before the new value is served, or the next progress report uses
+// the old threshold.
+func TestAdminDefaultsSupersededChangedWaitsForNewValue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stored := map[string]string{userstore.WatchedThresholdSettingKey: "90"}
+		reader := &gatedManyReader{
+			started1: make(chan struct{}), release1: make(chan struct{}),
+			started2: make(chan struct{}), release2: make(chan struct{}),
+			firstVal:  map[string]string{userstore.WatchedThresholdSettingKey: "70"},
+			secondVal: map[string]string{userstore.WatchedThresholdSettingKey: "70"},
+		}
+		a := NewAdminDefaults(reader)
+		a.snapshot.Store(&adminDefaultsSnapshot{values: stored, expires: time.Now().Add(time.Hour)})
+
+		gotCh := make(chan int, 1)
+		go func() {
+			a.Changed(t.Context(), userstore.WatchedThresholdSettingKey)
+			gotCh <- userstore.ThresholdsFromSettings(t.Context(), a).WatchedPct
+		}()
+		<-reader.started1
+		go a.Changed(t.Context(), userstore.WatchedThresholdSettingKey)
+		<-reader.started2
+
+		close(reader.release1)
+		synctest.Wait()
+		close(reader.release2)
+		if got := <-gotCh; got != 70 {
+			t.Fatalf("watched threshold after Changed returned = %d, want 70", got)
+		}
+	})
+}
