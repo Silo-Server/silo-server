@@ -63,9 +63,48 @@ func (s *PostgresUserStore) UpdateProgress(ctx context.Context, profileID, media
 	if skip {
 		return nil
 	}
-	_, err := s.updateProgress(ctx, s.pool.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed})
+	_, err := s.updateProgress(ctx, lockedStatement{s, profileID}.Exec, profileID, mediaItemID, progressWrite{position: position, duration: duration, completed: completed})
 	return err
 }
+
+// lockedStatement runs one statement under the profile's shared history lock,
+// as the Exec or QueryRow a writer takes. The lock and the statement go in one
+// batch: one implicit transaction and one round trip, with the statement
+// reading the history hides committed before the lock was taken.
+type lockedStatement struct {
+	store     *PostgresUserStore
+	profileID string
+}
+
+func (l lockedStatement) run(ctx context.Context, sql string, args []any, read func(*pgx.QueuedQuery)) error {
+	batch := &pgx.Batch{}
+	batch.Queue(userstore.ImportedHistorySharedLockSQL, l.store.userID, l.profileID)
+	read(batch.Queue(sql, args...))
+	return l.store.pool.SendBatch(ctx, batch).Close()
+}
+
+func (l lockedStatement) Exec(ctx context.Context, sql string, args ...any) (tag pgconn.CommandTag, err error) {
+	err = l.run(ctx, sql, args, func(query *pgx.QueuedQuery) {
+		query.Exec(func(result pgconn.CommandTag) error {
+			tag = result
+			return nil
+		})
+	})
+	return tag, err
+}
+
+func (l lockedStatement) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return lockedRow(func(dest ...any) error {
+		return l.run(ctx, sql, args, func(query *pgx.QueuedQuery) {
+			query.QueryRow(func(row pgx.Row) error { return row.Scan(dest...) })
+		})
+	})
+}
+
+// lockedRow is a lockedStatement's row: Scan runs the batch.
+type lockedRow func(dest ...any) error
+
+func (r lockedRow) Scan(dest ...any) error { return r(dest...) }
 
 // WriteSequencedPlaybackProgress holds the attempt row through the watch-state
 // write. Heartbeats require a live attempt. A stop that won before expiry
@@ -90,6 +129,10 @@ func (s *PostgresUserStore) WriteSequencedPlaybackProgress(
 		return false, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Before the attempt row: a write waiting here holds up no newer sample.
+	if err := userstore.LockImportedHistoryShared(ctx, tx, s.userID, profileID); err != nil {
+		return false, false, err
+	}
 	var current bool
 	err = tx.QueryRow(ctx, lockSampleAttemptSQL, s.lockSampleAttemptArgs(sample, profileID)...).Scan(&current)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -154,7 +197,7 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 		sample: &sample, always: !ordered, stop: ordered, late: report.Paused && !report.Stop, hints: report.Hints,
 	}
 	if !completed {
-		_, err := s.updateProgress(ctx, s.pool.Exec, report.ProfileID, report.MediaItemID, write)
+		_, err := s.updateProgress(ctx, lockedStatement{s, report.ProfileID}.Exec, report.ProfileID, report.MediaItemID, write)
 		return false, err
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -162,6 +205,9 @@ func (s *PostgresUserStore) WritePlaybackReport(ctx context.Context, report user
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := userstore.LockImportedHistoryShared(ctx, tx, s.userID, report.ProfileID); err != nil {
+		return false, err
+	}
 	wasCompleted, err := s.progressCompleted(ctx, tx, report.ProfileID, report.MediaItemID)
 	if err != nil {
 		return false, err
@@ -219,14 +265,17 @@ func sampleMaySaveSQL(stopID, acceptedAt string) string {
 }
 
 // writeHeartbeat writes a resume point and its file hints in one round trip:
-// the batch is one implicit transaction. The first statement waits for the
-// attempt's lock, so the second reads the history hides committed before the
-// lock was taken; the second takes the lock again itself, so it never writes
-// without it.
+// the batch is one implicit transaction. The first statement takes the
+// profile's shared history lock, before the attempt's row: a heartbeat waiting
+// there holds up no newer sample, replan or stop of its session. The second
+// waits for the attempt's lock, so the third reads the history hides committed
+// before the locks were taken; the third takes the attempt's lock again
+// itself, so it never writes without it.
 func (s *PostgresUserStore) writeHeartbeat(ctx context.Context, profileID, mediaItemID string, write progressWrite) (written bool, err error) {
 	sample := write.sample
 	batch := &pgx.Batch{}
 	latest := false
+	batch.Queue(userstore.ImportedHistorySharedLockSQL, s.userID, profileID)
 	batch.Queue(lockSampleAttemptSQL, s.lockSampleAttemptArgs(*sample, profileID)...).Exec(func(tag pgconn.CommandTag) error {
 		latest = tag.RowsAffected() > 0
 		return nil
@@ -267,6 +316,12 @@ func (s *PostgresUserStore) CommitPlaybackStop(ctx context.Context, stop usersto
 	}
 	if marker.RowsAffected() == 0 {
 		return nil, true, nil
+	}
+	// After the marker, which locks the profile row: a profile delete takes
+	// that row before this lock, and the other order would deadlock with it.
+	// Before the expired markers, which span the account's profiles.
+	if err := userstore.LockImportedHistoryShared(ctx, tx, s.userID, entry.ProfileID); err != nil {
+		return nil, false, err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM playback_stop_commits WHERE user_id = $1 AND expires_at <= NOW()`, s.userID); err != nil {
 		return nil, false, err
@@ -519,19 +574,18 @@ func (s *PostgresUserStore) SetProgressIfNewer(ctx context.Context, profileID, m
 	if updatedAt.IsZero() {
 		updatedAt = time.Now().UTC()
 	}
-	suppressed, err := s.historyIsHidden(ctx, profileID, mediaItemID, updatedAt.UTC())
-	if err != nil {
-		return false, err
-	}
-	if suppressed {
-		return false, nil
-	}
+	// The write checks the removal watermark itself (historyIsHidden's test).
 	// event_at is the LWW comparison key (the clamped client event time); the
 	// synced_seq cursor is stamped server-side by the user_watch_progress trigger.
 	// A fast device must not put the resume point ahead of the next live seek.
-	tag, err := s.pool.Exec(ctx, `
+	tag, err := lockedStatement{s, profileID}.Exec(ctx, `
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed, updated_at, event_at, resume_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $7, LEAST($7::timestamptz, clock_timestamp()))
+		SELECT $1::integer, $2::text, $3::text, $4::double precision, $5::double precision, $6::boolean,
+			$7::timestamptz, $7::timestamptz, LEAST($7::timestamptz, clock_timestamp())
+		WHERE NOT EXISTS (
+			SELECT 1 FROM user_history_hidden_items hhi
+			WHERE hhi.user_id = $1 AND hhi.profile_id = $2 AND hhi.media_item_id = $3
+			  AND hhi.hidden_before >= $7::timestamptz)
 		ON CONFLICT(user_id, profile_id, media_item_id) DO UPDATE SET
 				position_seconds = EXCLUDED.position_seconds,
 				duration_seconds = EXCLUDED.duration_seconds,
@@ -650,7 +704,7 @@ func (s *PostgresUserStore) MarkWatched(ctx context.Context, profileID, mediaIte
 		duration = 0
 	}
 
-	_, err := s.updateProgress(ctx, s.pool.Exec, profileID, mediaItemID, progressWrite{duration: duration, completed: true})
+	_, err := s.updateProgress(ctx, lockedStatement{s, profileID}.Exec, profileID, mediaItemID, progressWrite{duration: duration, completed: true})
 	return err
 }
 
@@ -738,6 +792,9 @@ func (s *PostgresUserStore) MarkWatchedBatch(
 		return nil, fmt.Errorf("begin mark watched batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := userstore.LockImportedHistoryShared(ctx, tx, s.userID, profileID); err != nil {
+		return nil, err
+	}
 	written, err := s.markWatchedBatchTx(ctx, tx, profileID, targets, entries, nil, false)
 	if err != nil {
 		return nil, err
@@ -1730,7 +1787,7 @@ func (s *PostgresUserStore) AddHistory(ctx context.Context, entry userstore.Watc
 }
 
 func (s *PostgresUserStore) AddVisibleHistory(ctx context.Context, entry userstore.WatchHistoryEntry) (userstore.WatchHistoryEntry, error) {
-	return s.addVisibleHistory(ctx, s.pool, entry)
+	return s.addVisibleHistory(ctx, lockedStatement{s, entry.ProfileID}, entry)
 }
 
 func (s *PostgresUserStore) addVisibleHistory(ctx context.Context, db interface {
@@ -2133,6 +2190,36 @@ func (s *PostgresUserStore) ClearWatchedState(
 	return s.inHistoryCutoffTx(ctx, "clear watched state", func(tx pgx.Tx) error {
 		return s.clearWatchedState(ctx, tx, profileID, mediaItemIDs, clearedAt)
 	})
+}
+
+// ClearWatchedStateUnless reads and clears under the profile's history lock,
+// which live playback writes hold shared: one of them commits before the read,
+// or waits and lands after the clear.
+func (s *PostgresUserStore) ClearWatchedStateUnless(
+	ctx context.Context,
+	profileID, mediaItemID string,
+	clearedAt time.Time,
+	keep func(*userstore.WatchProgress) (bool, error),
+) (bool, error) {
+	cleared := false
+	err := s.inHistoryCutoffTx(ctx, "clear watched state", func(tx pgx.Tx) error {
+		if err := LockHistoryCutoff(ctx, tx, s.userID, profileID); err != nil {
+			return err
+		}
+		progress, err := scanProgressRow(tx.QueryRow(ctx, progressSQL, s.userID, profileID, mediaItemID))
+		if err != nil {
+			return fmt.Errorf("getting progress: %w", err)
+		}
+		if kept, err := keep(progress); err != nil || kept {
+			return err
+		}
+		cleared = true
+		return s.clearWatchedState(ctx, tx, profileID, []string{mediaItemID}, clearedAt)
+	})
+	if err != nil {
+		return false, err
+	}
+	return cleared, nil
 }
 
 func (s *PostgresUserStore) inHistoryCutoffTx(ctx context.Context, op string, fn func(pgx.Tx) error) error {
