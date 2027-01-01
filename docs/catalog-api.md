@@ -286,14 +286,14 @@ minutes, keyed by the scope's full SQL and arguments like the typeahead lists
 below, so viewers with different access never share them. A value that only a
 newly added or removed file brings or takes away can take up to five minutes to
 appear in or leave `technical`. After that, a request waits up to one second for
-each list to be read again. If the read takes longer, as it can with hundreds of
-thousands of files, or fails, the request gets the old list while the read
-finishes behind it. A list answers this way for at most one hour past its five
-minutes, and can still name a value found only on a title hidden from the viewer
-since. The other lists are read on every request. Pass
-`skip_technical=true` when a screen does not show the technical lists. The
-audio and subtitle language lists of the Jellyfin-compatible `/Items/Filters2`
-share these cached lists.
+each list to be read again. If the read takes longer, as it can with a million
+files, the request gets the old list while the read finishes behind it. If the
+read fails, the old list answers at once for the next minute. A list answers this
+way for at most one hour past its five minutes, never when it is empty, and can
+still name a value found only on a title hidden from the viewer since. The other
+lists are read on every request. Pass `skip_technical=true` when a screen does
+not show the technical lists. The Jellyfin-compatible API caches the audio and
+subtitle language lists of `/Items/Filters2` the same way, separately.
 
 ## Facet typeahead
 

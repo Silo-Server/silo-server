@@ -91,8 +91,10 @@ func newQueryCache[V any](ttl time.Duration, budget, fillLimit int, loadTimeout 
 // from the callers' contexts, bounded by loadTimeout, because the next
 // request usually needs the same value: a typeahead keystroke or the next
 // page of a jump. A caller whose context ends stops waiting; a failed load
-// caches nothing and every waiter gets its error, or the expired value that
-// staleFor still allows. A nil cache just loads.
+// caches nothing and every waiter gets its error. While staleFor allows, an
+// expired value answers instead of an error, once the load outlasts
+// queryCacheRefreshWait, and at once for queryCacheRefreshRetry after a failed
+// load. A nil cache just loads.
 func (c *queryCache[V]) get(ctx context.Context, key string, load func(context.Context) (V, error)) (V, error) {
 	var zero V
 	if c == nil {
@@ -107,8 +109,9 @@ func (c *queryCache[V]) get(ctx context.Context, key string, load func(context.C
 	}
 	flight := c.flights.DoChan(key, func() (any, error) {
 		v, err := c.fill(context.WithoutCancel(ctx), key, load)
-		if err != nil && c.pause(key) {
-			slog.WarnContext(ctx, "refreshing a cached catalog value failed, the old one still answers", "component", "catalog", "err", err)
+		if err != nil && hasOld {
+			c.pause(key)
+			slog.WarnContext(ctx, "refreshing a cached catalog value failed, the old one still answers", "component", "catalog", "error", err)
 		}
 		return &queryCacheFlight[V]{value: v}, err
 	})
@@ -137,27 +140,25 @@ func (c *queryCache[V]) get(ctx context.Context, key string, load func(context.C
 }
 
 // expired returns key's value while it may stand in for a slow or failed
-// refresh. paused says that a refresh failed too recently to try again.
+// refresh. paused says that a refresh failed too recently to try again. An
+// empty value never stands in: its library may have been filling up since.
 func (c *queryCache[V]) expired(key string) (v V, ok, paused bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	item, ok := c.entries[key]
-	if !ok {
+	if !ok || c.weigh(item.value) == 0 {
 		return v, false, false
 	}
 	return item.value, true, c.now().Before(item.retryAt)
 }
 
-// pause puts off key's next refresh after a failed one. It reports false when
-// no expired value is left to answer meanwhile.
-func (c *queryCache[V]) pause(key string) bool {
+// pause puts off key's next refresh after a failed one.
+func (c *queryCache[V]) pause(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	item, ok := c.entries[key]
-	if ok {
+	if item, ok := c.entries[key]; ok {
 		item.retryAt = c.now().Add(queryCacheRefreshRetry)
 	}
-	return ok
 }
 
 // lookup returns key's value while it is fresh, and drops it once staleFor has

@@ -115,10 +115,13 @@ func TestTechnicalFacetCacheRefreshesExpiredLists(t *testing.T) {
 				if value == "" {
 					return nil, errors.New("database down")
 				}
+				if value == "none" {
+					return nil, nil
+				}
 				return []string{value}, nil
 			})
-			if err != nil {
-				return "", time.Since(started), err
+			if err != nil || len(got) == 0 {
+				return "none", time.Since(started), err
 			}
 			return got[0], time.Since(started), nil
 		}
@@ -163,5 +166,11 @@ func TestTechnicalFacetCacheRefreshesExpiredLists(t *testing.T) {
 
 		pass(technicalFacetCacheTTL + technicalFacetStaleFor)
 		want("too old", "f", slow, "f", slow)
+
+		// A library that was empty at the last look may have filled up.
+		expire()
+		want("emptied", "none", quick, "none", quick)
+		expire()
+		want("after an empty list", "g", slow, "g", slow)
 	})
 }
