@@ -35,7 +35,7 @@ func TestBackupInterruptHelper(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
 		t.Fatal(err)
 	}
-	findBackupTools = func(context.Context) (backup.Tools, error) {
+	findBackupTools = func(context.Context, int) (backup.Tools, error) {
 		return backup.Tools{PgDump: "/bin/false", PgRestore: "/bin/false", Major: 99, Version: "99"}, nil
 	}
 	code := 0

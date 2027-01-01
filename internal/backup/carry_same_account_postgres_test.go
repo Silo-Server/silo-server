@@ -77,7 +77,7 @@ func (s sameAccountServer) backupOf(t *testing.T, dbURL, serverID string) *Sourc
 		Pool: pool, DatabaseURL: dbURL, Destination: NewStoreDestination(s.store),
 		Locker: PostgresLocker{Pool: pool}, KeyCheck: s.validate.KeyCheck, ManifestKey: s.validate.ManifestKey,
 		ServerID:  func(context.Context) (string, error) { return serverID, nil },
-		FindTools: func(context.Context) (Tools, error) { return s.tools, nil },
+		FindTools: func(context.Context, int) (Tools, error) { return s.tools, nil },
 	})
 	result, err := backupUnderLock(t, svc, KindManual)
 	if err != nil {

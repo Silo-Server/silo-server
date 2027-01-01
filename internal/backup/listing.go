@@ -321,19 +321,17 @@ func reachable(ctx context.Context, t target) bool {
 }
 
 func (s *Service) toolWarnings(ctx context.Context, listing *Listing) {
-	tools, err := s.findTools(ctx)
+	// 0, not known, still reports missing programs and never old ones.
+	major := 0
+	if s.opts.Pool != nil {
+		major, _ = ServerMajor(ctx, s.opts.Pool)
+	}
+	tools, err := s.findTools(ctx, major)
 	if err != nil {
 		listing.Warnings = append(listing.Warnings, Warning{Code: WarningToolsMissing, Message: "pg_dump is not installed on this server."})
 		return
 	}
-	if s.opts.Pool == nil {
-		return
-	}
-	var versionNum int
-	if err := s.opts.Pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&versionNum); err != nil {
-		return
-	}
-	if err := CheckToolsFor(tools, versionNum/10000); err != nil {
+	if err := CheckToolsFor(tools, major); err != nil {
 		listing.Warnings = append(listing.Warnings, Warning{Code: WarningToolsTooOld, Message: err.Error()})
 	}
 }

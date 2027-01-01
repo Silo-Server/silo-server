@@ -130,9 +130,10 @@ ARG SILO_FFMPEG_SHA256_ARM64=ecf7831ef1146e8ad209ec42390be77ad9207c20cf37ebd6dc8
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
 ARG DEPS_DATE=
 # Backups run pg_dump and pg_restore on the API server (internal/backup), and
-# pg_dump must be at least the database server's major version, so the
-# PostgreSQL 18 client comes from the PostgreSQL apt repository, as the
-# omnibus image's server does.
+# pg_dump must be at least the database server's major version. Both supported
+# majors are installed because a dump from a newer pg_dump may not restore into
+# an older server; backup.FindTools picks one per server. They come from the
+# PostgreSQL apt repository, as the omnibus image's server does.
 RUN echo "Packages as of ${DEPS_DATE:-this build}" && \
     apt-get update && \
     apt-get upgrade -y && \
@@ -144,7 +145,7 @@ RUN echo "Packages as of ${DEPS_DATE:-this build}" && \
       > /etc/apt/sources.list.d/pgdg.list && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-      git fonts-noto-core fonts-noto-cjk postgresql-client-18 \
+      git fonts-noto-core fonts-noto-cjk postgresql-client-18 postgresql-client-19 \
       libcgif0 libexif12 libexpat1 libglib2.0-0t64 libheif1 libhwy1t64 \
       libimagequant0 libjpeg62-turbo liblcms2-2 libpng16-16t64 librsvg2-2 libtiff6 libwebpdemux2 \
       libass9 libbluray2 libchromaprint1 libdav1d7 libdrm2 \

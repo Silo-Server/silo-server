@@ -1,12 +1,14 @@
 package backup
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -178,5 +180,80 @@ func TestCheckSeparateTargets(t *testing.T) {
 				t.Fatalf("checkSeparateTargets = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// Each server gets its own major's programs, or the oldest newer ones: a
+// newer pg_dump's archive may not restore into an older server.
+func TestFindToolsSuitsTheServer(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	libDirs := t.TempDir()
+	for _, major := range []string{"18", "19"} {
+		bin := filepath.Join(libDirs, major, "bin")
+		if err := os.MkdirAll(bin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, program := range []string{"pg_dump", "pg_restore"} {
+			script := "#!/bin/sh\necho '" + program + " (PostgreSQL) " + major + ".0'\n"
+			if err := os.WriteFile(filepath.Join(bin, program), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for server, want := range map[int]int{0: 19, 17: 18, 18: 18, 19: 19, 20: 19} {
+		tools, err := findToolsIn(t.Context(), libDirs, server)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bin := filepath.Join(libDirs, strconv.Itoa(want), "bin")
+		if tools.Major != want || tools.PgDump != filepath.Join(bin, "pg_dump") || tools.PgRestore != filepath.Join(bin, "pg_restore") {
+			t.Errorf("server %d got %+v, want major %d", server, tools, want)
+		}
+	}
+}
+
+func TestRestoreToolsMajor(t *testing.T) {
+	for _, c := range []struct {
+		dumped         string
+		target, choose int
+	}{
+		{"pg_dump (PostgreSQL) 18.7", 18, 18},
+		{"pg_dump (PostgreSQL) 18.7", 19, 19},
+		{"pg_dump (PostgreSQL) 19.0", 18, 19},
+		{"pg_dump (PostgreSQL) 18.7", 0, 18},
+		{"", 18, 18},
+	} {
+		if got := RestoreToolsMajor(&Manifest{PgDumpVersion: c.dumped}, c.target); got != c.choose {
+			t.Errorf("dump by %q into server %d: looks for %d, want %d", c.dumped, c.target, got, c.choose)
+		}
+	}
+}
+
+// An interrupted discovery can find only programs too old for the server; the
+// next backup must look again rather than fail until a restart.
+func TestServiceFindToolsLooksAgainAfterOldPrograms(t *testing.T) {
+	found := 18
+	svc := &Service{opts: Options{FindTools: func(context.Context, int) (Tools, error) {
+		return Tools{PgDump: "pg_dump", Major: found}, nil
+	}}}
+	if tools, err := svc.findTools(t.Context(), 19); err != nil || tools.Major != 18 {
+		t.Fatalf("first discovery got %d, %v", tools.Major, err)
+	}
+	found = 19
+	if tools, err := svc.findTools(t.Context(), 19); err != nil || tools.Major != 19 {
+		t.Fatalf("second discovery got %d, %v; want 19", tools.Major, err)
+	}
+}
+
+// A database server upgraded while Silo runs gets the programs for its new
+// major, not the ones cached for the old.
+func TestServiceFindToolsFollowsTheServer(t *testing.T) {
+	svc := &Service{opts: Options{FindTools: func(_ context.Context, major int) (Tools, error) {
+		return Tools{PgDump: "pg_dump", Major: major}, nil
+	}}}
+	for _, major := range []int{18, 19, 18} {
+		if tools, err := svc.findTools(t.Context(), major); err != nil || tools.Major != major {
+			t.Fatalf("server %d got %d, %v", major, tools.Major, err)
+		}
 	}
 }

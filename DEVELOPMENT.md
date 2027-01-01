@@ -65,9 +65,9 @@ make dev-backend
 ```
 
 When a migration is pending, the backend backs up the database before applying
-it and refuses to start if it cannot, for example when `pg_dump` 18 is not
-installed (the dev Compose file runs PostgreSQL in a container, so the host may
-have no client). For local development, add `SILO_BACKUP_BEFORE_UPGRADE=false`
+it and refuses to start if it cannot, for example when no `pg_dump` at least as
+new as the server is installed (the dev Compose file runs PostgreSQL in a
+container, so the host may have no client). For local development, add `SILO_BACKUP_BEFORE_UPGRADE=false`
 to `.env`, or turn off **Back up before upgrades** on the Backups page.
 To skip it for one start only, run
 `SILO_SKIP_BACKUP_BEFORE_MIGRATE=true make dev-backend`; in `.env` it would

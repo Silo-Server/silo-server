@@ -52,7 +52,7 @@ func testDB(t *testing.T) (*pgxpool.Pool, string) {
 
 func testTools(t *testing.T) Tools {
 	t.Helper()
-	tools, err := FindTools(t.Context())
+	tools, err := FindTools(t.Context(), 0)
 	if err != nil {
 		t.Skipf("PostgreSQL client tools: %v", err)
 	}
@@ -265,7 +265,7 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		ServerID:    func(context.Context) (string, error) { return serverID, nil },
 		KeyCheck:    keyCheck,
 		ManifestKey: manifestKey,
-		FindTools:   func(context.Context) (Tools, error) { return tools, nil },
+		FindTools:   func(context.Context, int) (Tools, error) { return tools, nil },
 	})
 	result, err := backupUnderLock(t, svc, KindManual)
 	if err != nil {
@@ -1222,7 +1222,7 @@ func TestBackupWritesManifestLastDB(t *testing.T) {
 		Locker:      PostgresLocker{Pool: pool},
 		Status:      PostgresStatus{Pool: pool},
 		ServerID:    func(context.Context) (string, error) { return serverID, nil },
-		FindTools:   func(context.Context) (Tools, error) { return tools, nil },
+		FindTools:   func(context.Context, int) (Tools, error) { return tools, nil },
 		Now:         func() time.Time { return now },
 	}
 	resetStatus := func() { _, _ = pool.Exec(context.Background(), `DELETE FROM backup_status`) }
@@ -1336,7 +1336,7 @@ func TestEncryptedS3RoundTripDB(t *testing.T) {
 		Locker:     PostgresLocker{Pool: pool},
 		ServerID:   func(context.Context) (string, error) { return serverID, nil },
 		ArchiveKey: key,
-		FindTools:  func(context.Context) (Tools, error) { return tools, nil },
+		FindTools:  func(context.Context, int) (Tools, error) { return tools, nil },
 	}
 	svc := New(opts)
 	result, err := backupUnderLock(t, svc, KindManual)

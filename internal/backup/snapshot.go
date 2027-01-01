@@ -71,7 +71,6 @@ type snapshotFacts struct {
 	gooseVersion    int64
 	applied         []int64
 	postgresVersion string
-	serverMajor     int
 	tables          []TableCount
 	blobs           []blobRef
 }
@@ -81,11 +80,9 @@ type snapshotFacts struct {
 // three describe the same database state.
 func readSnapshot(ctx context.Context, tx pgx.Tx, withBlobs, includeSubtitles bool) (snapshotFacts, error) {
 	var facts snapshotFacts
-	var versionNum int
-	if err := tx.QueryRow(ctx, `SELECT current_setting('server_version'), current_setting('server_version_num')::int`).Scan(&facts.postgresVersion, &versionNum); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT current_setting('server_version')`).Scan(&facts.postgresVersion); err != nil {
 		return facts, fmt.Errorf("reading the server version: %w", err)
 	}
-	facts.serverMajor = versionNum / 10000
 	var err error
 	if facts.gooseVersion, facts.applied, err = appliedMigrations(ctx, tx); err != nil {
 		return facts, err

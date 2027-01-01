@@ -40,12 +40,20 @@ const pgLibDirs = "/usr/lib/postgresql"
 
 var versionPattern = regexp.MustCompile(`\(PostgreSQL\)\s+(\d+)(?:\.(\d+))?`)
 
-// FindTools picks the newest pg_dump installed, with the pg_restore beside it:
-// a versioned Debian directory first, then PATH. Several majors can be
-// installed side by side and the PATH wrapper may not pick the newest.
-func FindTools(ctx context.Context) (Tools, error) {
+// FindTools picks the installed pg_dump that suits a server of serverMajor,
+// with the pg_restore beside it: that major, else the oldest newer one, else
+// the newest there is, which CheckToolsFor refuses. A newer pg_dump reads an
+// older server, but its dump may not restore into that server. A serverMajor
+// of 0, not known, picks the newest. Several majors can be installed side by
+// side, and the PATH wrapper may pick another, so a versioned Debian
+// directory comes before PATH.
+func FindTools(ctx context.Context, serverMajor int) (Tools, error) {
+	return findToolsIn(ctx, pgLibDirs, serverMajor)
+}
+
+func findToolsIn(ctx context.Context, libDirs string, serverMajor int) (Tools, error) {
 	var candidates []string
-	if dirs, err := filepath.Glob(filepath.Join(pgLibDirs, "*", "bin")); err == nil {
+	if dirs, err := filepath.Glob(filepath.Join(libDirs, "*", "bin")); err == nil {
 		candidates = append(candidates, dirs...)
 	}
 	if path, err := exec.LookPath("pg_dump"); err == nil {
@@ -61,7 +69,7 @@ func FindTools(ctx context.Context) (Tools, error) {
 		if err != nil {
 			continue
 		}
-		if major > best.Major {
+		if best.PgDump == "" || betterMajor(major, best.Major, serverMajor) {
 			best = Tools{PgDump: dump, PgRestore: restore, Major: major, Version: version}
 		}
 	}
@@ -69,6 +77,24 @@ func FindTools(ctx context.Context) (Tools, error) {
 		return Tools{}, ErrToolMissing
 	}
 	return best, nil
+}
+
+// betterMajor reports whether client major a suits a server of serverMajor
+// better than b does (FindTools).
+func betterMajor(a, b, serverMajor int) bool {
+	if serverMajor > 0 && a >= serverMajor && b >= serverMajor {
+		return a < b
+	}
+	return a > b
+}
+
+// ServerMajor is the major version of the PostgreSQL server q is connected to.
+func ServerMajor(ctx context.Context, q queryer) (int, error) {
+	var versionNum int
+	if err := q.QueryRow(ctx, `SELECT current_setting('server_version_num')::int`).Scan(&versionNum); err != nil {
+		return 0, fmt.Errorf("reading the server version: %w", err)
+	}
+	return versionNum / 10000, nil
 }
 
 func executable(path string) bool {
@@ -469,6 +495,18 @@ func parseDatabaseURL(databaseURL string) (*url.URL, url.Values, error) {
 		}
 	}
 	return u, query, nil
+}
+
+// RestoreToolsMajor is the major FindTools looks for to restore m into a
+// server of targetMajor (0 when not known): pg_restore must be at least as
+// new as the pg_dump that wrote the backup, and one newer than the target can
+// send it settings it does not have.
+func RestoreToolsMajor(m *Manifest, targetMajor int) int {
+	dumped, _, err := parseToolVersion(m.PgDumpVersion)
+	if err != nil {
+		return targetMajor
+	}
+	return max(dumped, targetMajor)
 }
 
 // CheckRestoreTools refuses a pg_restore older than the pg_dump that wrote

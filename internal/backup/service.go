@@ -111,7 +111,7 @@ type Options struct {
 	// with neither deletes no backup.
 	ActiveRestore func(ctx context.Context) (*RestoreRequest, error)
 	// FindTools overrides tool discovery for tests.
-	FindTools func(context.Context) (Tools, error)
+	FindTools func(ctx context.Context, serverMajor int) (Tools, error)
 	// UploadCheckTimeout overrides how long a completion may read an
 	// upload's parts.
 	UploadCheckTimeout time.Duration
@@ -130,7 +130,7 @@ type Service struct {
 	starter TaskStarter
 
 	toolsMu sync.Mutex
-	tools   *Tools
+	tools   map[int]Tools
 
 	pendingMu sync.Mutex
 	pending   *pendingRun
@@ -454,8 +454,15 @@ func (p *publishedOperation) end(ctx context.Context, last *LastRun) {
 
 func (s *Service) backup(ctx context.Context, prep backupPrep, kind Kind, started time.Time, progress func(float64, string), pinned map[string]bool) (RunResult, error) {
 	serverID, id := prep.serverID, prep.id
-	tools, err := s.findTools(ctx)
+	major, err := ServerMajor(ctx, s.opts.Pool)
 	if err != nil {
+		return RunResult{}, err
+	}
+	tools, err := s.findTools(ctx, major)
+	if err != nil {
+		return RunResult{}, err
+	}
+	if err := CheckToolsFor(tools, major); err != nil {
 		return RunResult{}, err
 	}
 	t, err := prepareTarget(ctx, prep.t, prep.folders)
@@ -497,9 +504,6 @@ func (s *Service) backup(ctx context.Context, prep backupPrep, kind Kind, starte
 	}
 	facts, err := readSnapshot(ctx, tx, withBlobs, includeSubtitles)
 	if err != nil {
-		return RunResult{}, err
-	}
-	if err := CheckToolsFor(tools, facts.serverMajor); err != nil {
 		return RunResult{}, err
 	}
 
@@ -623,18 +627,26 @@ func (s *Service) serverID(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// findTools caches a successful discovery for the process.
-func (s *Service) findTools(ctx context.Context) (Tools, error) {
+// findTools caches a discovery for the process, per server major: the database
+// server can be upgraded while this process runs. Programs too old for the
+// server are not cached, since an interrupted discovery can miss the right ones.
+func (s *Service) findTools(ctx context.Context, serverMajor int) (Tools, error) {
 	s.toolsMu.Lock()
 	defer s.toolsMu.Unlock()
-	if s.tools != nil {
-		return *s.tools, nil
+	if tools, ok := s.tools[serverMajor]; ok {
+		return tools, nil
 	}
-	tools, err := s.opts.FindTools(ctx)
+	tools, err := s.opts.FindTools(ctx, serverMajor)
 	if err != nil {
 		return Tools{}, err
 	}
-	s.tools = &tools
+	if CheckToolsFor(tools, serverMajor) != nil {
+		return tools, nil
+	}
+	if s.tools == nil {
+		s.tools = map[int]Tools{}
+	}
+	s.tools[serverMajor] = tools
 	return tools, nil
 }
 

@@ -406,13 +406,17 @@ the uploaded bytes.
 ## Tools
 
 `pg_dump` and `pg_restore` run on the API servers. The omnibus image carries
-them with its PostgreSQL server; the regular image installs
-`postgresql-client-18` from the PostgreSQL apt repository. `backup.FindTools`
-prefers the newest `/usr/lib/postgresql/<major>/bin` and falls back to `PATH`.
-`pg_dump`'s major version must be at least the server's: a backup checks
-before dumping, and the Backups list reports a missing or older client.
-Restoring needs a `pg_restore` at least as new as the `pg_dump` that wrote the
-backup.
+PostgreSQL 18 with its server; both images install `postgresql-client-18` and
+`postgresql-client-19` from the PostgreSQL apt repository, for an external
+server of either major. `backup.FindTools` looks in
+`/usr/lib/postgresql/<major>/bin`, then on `PATH`, and picks the server's own
+major, or else the oldest newer one: a dump from a newer `pg_dump` may not
+restore into an older server. A backup made on PostgreSQL 18 is therefore
+written by `pg_dump` 18. `pg_dump`'s major version must be at least the
+server's: a backup checks before dumping, and the Backups list reports a
+missing or older client. Restoring needs a `pg_restore` at least as new as the
+`pg_dump` that wrote the backup; the CLI picks for the newer of that `pg_dump`
+and the target server.
 
 ## Coordination
 

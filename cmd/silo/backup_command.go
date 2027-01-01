@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/joho/godotenv"
 
 	"github.com/Silo-Server/silo-server/internal/backup"
@@ -284,7 +285,7 @@ func runBackupRestore(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	src, tools, validate, cleanup, err := openBackupSource(ctx, f.from, sourceOptions{
+	src, validate, cleanup, err := openBackupSource(ctx, f.from, sourceOptions{
 		masterKey: masterKey, keyCheck: keyCheck, acceptLostCredentials: f.acceptLostCredentials, databaseOnly: f.databaseOnly,
 	}, out)
 	if err != nil {
@@ -296,8 +297,11 @@ func runBackupRestore(ctx context.Context, args []string, out io.Writer) error {
 	// every step reads those; they go when the command ends, failed or not.
 	// A restore that went ahead stays a success when they cannot be removed.
 	defer func() { _ = closeSource(src, out) }()
-	loader := backup.PGLoader{Tools: tools}
 	if f.into != "" {
+		loader, err := separateLoader(ctx, src.Manifest, f.into)
+		if err != nil {
+			return err
+		}
 		return runSeparateRestore(ctx, f, src, loader, validate, masterKey, liveURL, blobStore, out)
 	}
 	cipher, err := secret.New(masterKey)
@@ -309,6 +313,10 @@ func runBackupRestore(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	defer closeControl(ctx, ctl)
+	loader, err := restoreLoader(ctx, src.Manifest, ctl.Conn)
+	if err != nil {
+		return err
+	}
 	// Every connection the restore opens to the live database carries the
 	// control's application name, so the checks that no other client is
 	// connected leave out one of its own that is still closing.
@@ -497,7 +505,7 @@ func runBackupVerify(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	src, tools, validate, cleanup, err := openBackupSource(ctx, *from, sourceOptions{
+	src, validate, cleanup, err := openBackupSource(ctx, *from, sourceOptions{
 		masterKey: masterKey, keyCheck: keyCheck, acceptLostCredentials: *acceptLostCredentials,
 	}, out)
 	if err != nil {
@@ -505,8 +513,11 @@ func runBackupVerify(ctx context.Context, args []string, out io.Writer) error {
 	}
 	defer cleanup()
 	validate.AcceptSuperuser = *acceptSuperuser
-	verified := backup.VerifyBackup(ctx, src, backup.PGLoader{Tools: tools}, *scratch, validate, out)
-	return errors.Join(verified, closeSource(src, out))
+	loader, err := separateLoader(ctx, src.Manifest, *scratch)
+	if err == nil {
+		err = backup.VerifyBackup(ctx, src, loader, *scratch, validate, out)
+	}
+	return errors.Join(err, closeSource(src, out))
 }
 
 // runBackupDecrypt writes the plaintext of one encrypted backup object. With
@@ -627,6 +638,36 @@ type sourceOptions struct {
 // findBackupTools discovers pg_dump and pg_restore; tests replace it.
 var findBackupTools = backup.FindTools
 
+// restoreTools finds the pair that restores m into a server of targetMajor (0
+// when not known), refusing one too old to read the backup.
+func restoreTools(ctx context.Context, m *backup.Manifest, targetMajor int) (backup.Tools, error) {
+	tools, err := findBackupTools(ctx, backup.RestoreToolsMajor(m, targetMajor))
+	if err != nil {
+		return backup.Tools{}, err
+	}
+	return tools, backup.CheckRestoreTools(tools, m)
+}
+
+// restoreLoader loads m with the pg_restore that suits the server conn is on.
+func restoreLoader(ctx context.Context, m *backup.Manifest, conn *pgx.Conn) (backup.PGLoader, error) {
+	major, err := backup.ServerMajor(ctx, conn)
+	if err != nil {
+		return backup.PGLoader{}, err
+	}
+	tools, err := restoreTools(ctx, m, major)
+	return backup.PGLoader{Tools: tools}, err
+}
+
+// separateLoader is restoreLoader for the server of the database at target.
+func separateLoader(ctx context.Context, m *backup.Manifest, target string) (backup.PGLoader, error) {
+	conn, err := pgx.Connect(ctx, target)
+	if err != nil {
+		return backup.PGLoader{}, fmt.Errorf("connecting to the database to restore into: %w", err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	return restoreLoader(ctx, m, conn)
+}
+
 // closeSource removes the private copies validation made of src, warning
 // prominently, with the directory to delete, when it cannot.
 func closeSource(src *backup.Source, out io.Writer) error {
@@ -640,9 +681,9 @@ func closeSource(src *backup.Source, out io.Writer) error {
 // openBackupSource opens the backup at from: a local folder in place, or,
 // for an encrypted backup or one in a bucket, a plaintext copy fetched into
 // a working folder in the current directory, which cleanup removes.
-func openBackupSource(ctx context.Context, from string, so sourceOptions, out io.Writer) (*backup.Source, backup.Tools, backup.ValidateOptions, func(), error) {
-	fail := func(err error) (*backup.Source, backup.Tools, backup.ValidateOptions, func(), error) {
-		return nil, backup.Tools{}, backup.ValidateOptions{}, func() {}, err
+func openBackupSource(ctx context.Context, from string, so sourceOptions, out io.Writer) (*backup.Source, backup.ValidateOptions, func(), error) {
+	fail := func(err error) (*backup.Source, backup.ValidateOptions, func(), error) {
+		return nil, backup.ValidateOptions{}, func() {}, err
 	}
 	var objects backup.Objects = backup.DirObjects(from)
 	bucket, prefix, remote, err := parseS3Address(from)
@@ -660,11 +701,9 @@ func openBackupSource(ctx context.Context, from string, so sourceOptions, out io
 	if err != nil {
 		return fail(err)
 	}
-	tools, err := findBackupTools(ctx)
-	if err != nil {
-		return fail(err)
-	}
-	if err := backup.CheckRestoreTools(tools, m); err != nil {
+	// Checked before anything is fetched; restoreLoader picks the pair the
+	// restore runs, once it knows the target server.
+	if _, err := restoreTools(ctx, m, 0); err != nil {
 		return fail(err)
 	}
 	carried, err := database.MigrationVersions(migrations.FS, "sql")
@@ -681,7 +720,7 @@ func openBackupSource(ctx context.Context, from string, so sourceOptions, out io
 		validate.BinaryGooseVersion = carried[len(carried)-1]
 	}
 	if !remote && !m.Encrypted {
-		return &backup.Source{Dir: from, Manifest: m}, tools, validate, func() {}, nil
+		return &backup.Source{Dir: from, Manifest: m}, validate, func() {}, nil
 	}
 	if remote && !m.Encrypted {
 		return fail(backup.ErrPlaintextInBucket)
@@ -722,7 +761,7 @@ func openBackupSource(ctx context.Context, from string, so sourceOptions, out io
 		cleanup()
 		return fail(err)
 	}
-	return src, tools, validate, cleanup, nil
+	return src, validate, cleanup, nil
 }
 
 // liveConfigFromDatabase reads the configuration a database's settings
