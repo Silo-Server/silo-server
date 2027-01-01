@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Check, Settings } from "lucide-react";
 import { useT, type Translate } from "@/i18n";
 import { editionName } from "@/lib/editionName";
@@ -34,14 +34,23 @@ interface QualityMenuProps {
   onPlaybackSpeedChange?: (rate: number) => void;
 }
 
-function sourceFileLabel(t: Translate, file: PlayerFileVersion, hasEditions: boolean) {
-  const quality = `${file.resolution} ${file.codec_video.toUpperCase()}${file.hdr ? " HDR" : ""}`;
-  let label = quality;
+/** What tells one file of the title from another: "Extended Cut · 1080p HEVC · Part 2". */
+function sourceFileLabel(t: Translate, file: PlayerFileVersion, hasEditions: boolean): ReactNode {
+  const quality = [file.resolution, file.codec_video.toUpperCase(), file.hdr && "HDR"]
+    .filter(Boolean)
+    .join(" ");
+  let label: ReactNode = quality;
   if (hasEditions) {
-    const edition =
-      editionName(file.edition_raw, file.edition_key) || t("web.detail.versions.standardEdition");
-    label = t("web.issues.version.editionQuality", { edition, quality });
+    // Isolated, or a Hebrew or Arabic name would take the resolution's digits to its side.
+    const edition = (
+      <bdi>
+        {editionName(file.edition_raw, file.edition_key) ||
+          t("web.detail.versions.standardEdition")}
+      </bdi>
+    );
+    label = quality ? t("web.issues.version.editionQuality", { edition, quality }) : edition;
   }
+  label ||= t("web.detail.versions.fileIdFallback", { id: file.file_id });
   const part = file.presentation_part_index;
   return (file.presentation_part_total ?? 0) > 1 && part != null
     ? t("web.issues.version.part", { label, part })
@@ -168,7 +177,6 @@ export function QualityMenu({
                 {versions.map((v) => {
                   const statusLabels = buildVersionStatusLabels(v);
                   const file = v.file;
-                  const label = sourceFileLabel(t, file, hasEditions);
                   return (
                     <button
                       key={file.file_id}
@@ -184,8 +192,8 @@ export function QualityMenu({
                       <span aria-hidden="true" className="hud-check">
                         {v.isCurrentSource ? <Check /> : null}
                       </span>
-                      <span className="min-w-0 flex-1 wrap-anywhere" title={label}>
-                        {label}
+                      <span className="min-w-0 flex-1 wrap-anywhere">
+                        {sourceFileLabel(t, file, hasEditions)}
                       </span>
                       {statusLabels.length > 0 && (
                         <span className="flex shrink-0 gap-1">
