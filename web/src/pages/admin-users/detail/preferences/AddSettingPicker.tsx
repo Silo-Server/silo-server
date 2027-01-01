@@ -50,12 +50,15 @@ export function AddSettingPicker({
 
   // After a partial failure, settings that did land turn "set here" once the
   // list refreshes; drop them from the selection so a retry adds only the rest.
+  // One that turned unused can't be unticked anymore, so it goes too.
   useEffect(() => {
-    const stored = new Set(
-      categories.flatMap((group) => group.settings.filter((s) => s.setHere).map((s) => s.key)),
+    const taken = new Set(
+      categories.flatMap((group) =>
+        group.settings.filter((s) => s.setHere || s.unused).map((s) => s.key),
+      ),
     );
     setChosen((current) =>
-      current.some((key) => stored.has(key)) ? current.filter((key) => !stored.has(key)) : current,
+      current.some((key) => taken.has(key)) ? current.filter((key) => !taken.has(key)) : current,
     );
   }, [categories]);
 
@@ -137,7 +140,7 @@ export function AddSettingPicker({
                       type="button"
                       role="checkbox"
                       aria-checked={selected}
-                      disabled={setting.setHere}
+                      disabled={setting.setHere || setting.unused}
                       title={setting.description}
                       onClick={() => toggle(setting.key)}
                       className={cn(

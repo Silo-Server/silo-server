@@ -14,9 +14,9 @@ import (
 // or a source going away; the claim loss is another run having taken the
 // recap over. None of them is a provider failure, so none starts a cooldown.
 var (
-	// ErrLibraryOff means the server's Watch Companion setting is off, or the
+	// ErrLibraryOff means the server's Understory setting is off, or the
 	// playing file's library is disabled or no longer opted in.
-	ErrLibraryOff = errors.New("the Watch Companion is off for the server or the library")
+	ErrLibraryOff = errors.New("the server or the library has Understory off")
 	// ErrNoProvider means no AI text provider is configured.
 	ErrNoProvider = errors.New("no AI text provider is configured")
 	// ErrProviderChanged means the admin changed where text goes (the provider,
@@ -60,7 +60,7 @@ type FileLookup interface {
 
 // Consent reads, live, what must still hold at every send.
 type Consent struct {
-	// Enabled reads the server's Watch Companion setting as it is stored, so a
+	// Enabled reads the server's Understory setting as it is stored, so a
 	// send after a save sees it. Required.
 	Enabled   func(ctx context.Context) (bool, error)
 	Libraries Libraries
@@ -84,7 +84,7 @@ func (c Consent) Check(ctx context.Context, plan RecapPlan) error {
 func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
 	on, err := c.Enabled(ctx)
 	if err != nil {
-		return fmt.Errorf("read the Watch Companion setting: %w", err)
+		return fmt.Errorf("read the Understory setting: %w", err)
 	}
 	if !on {
 		return ErrLibraryOff
@@ -117,7 +117,7 @@ func (c Consent) checkFiles(ctx context.Context, library int, ids []int) error {
 func (c Consent) LibraryOpen(ctx context.Context, library int) (bool, error) {
 	on, err := c.Enabled(ctx)
 	if err != nil {
-		return false, fmt.Errorf("read the Watch Companion setting: %w", err)
+		return false, fmt.Errorf("read the Understory setting: %w", err)
 	}
 	if !on {
 		return false, nil

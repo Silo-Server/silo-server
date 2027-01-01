@@ -153,9 +153,7 @@ func serveTVImage(w http.ResponseWriter, r *http.Request, service TVChannelLogoS
 	case errors.Is(err, channellogo.ErrBadSignature):
 		// A made-up or expired URL is told apart from a missing image: it
 		// goes to the log at info level, with the client's address.
-		if o := observationFrom(r.Context()); o != nil {
-			o.quiet = false
-		}
+		unquiet(r)
 		writeProblem(w, r, NewProblem(TypeNotFound, Noun+" not found."))
 	case errors.Is(err, channellogo.ErrNotReady):
 		writeProblem(w, r, NewProblem(TypeDependencyUnavailable, "The "+noun+" is being fetched; ask again shortly.").WithRetryAfter(channellogo.RetryAfter))

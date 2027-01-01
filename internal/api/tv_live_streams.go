@@ -1,8 +1,12 @@
 package api
 
 import (
+	"context"
+
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 )
 
 // The admin stream list: what is being ingested and who is watching. It
@@ -13,21 +17,32 @@ func init() {
 	registerLiveTVPart(liveTVPart{
 		Name: "streams",
 		Build: func(deps Dependencies, core *liveTV) error {
-			core.StreamAdmin = &handlers.LiveStreams{
+			streams := &handlers.LiveStreams{
 				Hub:      func() livetv.Hub { return core.Hub },
 				Sessions: func() livetv.Sessions { return core.Sessions },
 				Scratch:  func() livetv.Scratch { return core.Scratch },
 				DB:       deps.DB,
-				// A viewer's channel logo, signed as the viewer reads sign it.
-				Artwork: deps.ArtworkResolver,
 				LiveLogos: func() handlers.TVLiveLogos {
 					if service := core.logos; service != nil {
-						return service
+						return serverLogos{service}
 					}
 					return nil
 				},
 			}
+			// A monitoring tool reads this list, so a logo is always a path
+			// on this server, as a session's poster is (artworkurl.ItemPosters).
+			if deps.ArtworkSigner != nil {
+				streams.Artwork = artworkurl.NewServerResolver(deps.ArtworkSigner)
+			}
+			core.StreamAdmin = streams
 			return nil
 		},
 	})
+}
+
+// serverLogos answers a live source's logos as paths on this server alone.
+type serverLogos struct{ service *channellogo.Service }
+
+func (l serverLogos) Logos(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
+	return l.service.ServerLogos(ctx, channelIDs)
 }

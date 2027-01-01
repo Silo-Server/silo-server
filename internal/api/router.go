@@ -526,21 +526,21 @@ func (d *Dependencies) CurrentConfig() *config.Config {
 	return d.Config
 }
 
-// watchCompanionEnabled reads the live watch_companion.enabled setting.
-func (d *Dependencies) watchCompanionEnabled() bool {
+// understoryEnabled reads the live understory.enabled setting.
+func (d *Dependencies) understoryEnabled() bool {
 	cfg := d.CurrentConfig()
-	return cfg != nil && cfg.WatchCompanion.Enabled
+	return cfg != nil && cfg.Understory.Enabled
 }
 
-// storedWatchCompanionEnabled reads watch_companion.enabled from the database.
+// storedUnderstoryEnabled reads understory.enabled from the database.
 // The live config trails a save until it reloads, up to a minute on a node that
 // missed the event, and nothing may be sent once the admin has turned it off.
 // No environment variable sets the key, so the row alone decides.
-func storedWatchCompanionEnabled(settings interface {
+func storedUnderstoryEnabled(settings interface {
 	Get(ctx context.Context, key string) (string, error)
 }) func(ctx context.Context) (bool, error) {
 	return func(ctx context.Context) (bool, error) {
-		value, err := settings.Get(ctx, config.WatchCompanionEnabledSettingKey)
+		value, err := settings.Get(ctx, config.UnderstoryEnabledSettingKey)
 		if err != nil || value == "" {
 			return false, err
 		}
@@ -2391,7 +2391,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	}
 
 	// Dialogue transcripts are built, stored and read only when a viewer asks,
-	// and the v2 operations answer 409 while watch_companion.enabled is off. The
+	// and the v2 operations answer 409 while understory.enabled is off. The
 	// services exist either way, so the setting takes effect without a restart.
 	dialogueWired := false
 	var (
@@ -2469,7 +2469,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			Sources:     dialogueLister,
 			Transcripts: dialogueService,
 			Chat:        newCompanionChat(aiClient, chatGPT),
-			Consent:     companion.Consent{Enabled: storedWatchCompanionEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
+			Consent:     companion.Consent{Enabled: storedUnderstoryEnabled(settingsRepo), Libraries: deps.FolderRepo, Files: deps.FileRepo},
 			Slots:       companion.NewSlots(deps.AppContext, aiSem),
 			Payloads:    dialogueStore,
 			Freshness:   dialogueLister,
@@ -2984,9 +2984,12 @@ func newChiRouter(deps Dependencies) chi.Router {
 		if deps.EventsHub != nil {
 			historyImportSvc.AddObserver(evt.NewHistoryImportObserver(deps.EventsHub))
 		}
+		var recSignals evt.SignalsNotifier
 		if deps.RecWorker != nil {
-			historyImportSvc.SetSignalsChangedNotifier(deps.RecWorker)
+			recSignals = deps.RecWorker
 		}
+		importedState := evt.NewImportedStateNotifier(deps.EventsHub, recSignals)
+		historyImportSvc.SetSignalsChangedNotifier(importedState)
 		historyImportSvc.StartBackgroundWork(deps.WorkQueues)
 		historyImportHandler = handlers.NewHistoryImportHandler(historyImportSvc)
 		if deps.UserStoreProvider != nil {
@@ -2994,9 +2997,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			webhookSyncSvc.SetLocalNetworkAccess(localNetworkAccess)
 			webhookSyncSvc.SetSettings(settingsRepo)
 			webhookSyncSvc.SetStableIdentityResolver(historyIdentity)
-			if deps.RecWorker != nil {
-				webhookSyncSvc.SetSignalsChangedNotifier(deps.RecWorker)
-			}
+			webhookSyncSvc.SetSignalsChangedNotifier(importedState)
 			webhookSyncHandler = handlers.NewWebhookSyncHandler(webhookSyncSvc, deps.UserStoreProvider)
 		}
 	}
@@ -3460,6 +3461,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 			events.SetTVLineups(tvProjector)
 		}
 		v2deps.EventsCapability = events
+		v2deps.UserStateMarker = events.HomeMarker
 		if sessionRepo != nil && userRepo != nil {
 			var socketKeys handlers.SocketAPIKeys
 			if apiKeyRepo != nil {
@@ -3551,7 +3553,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.AdminStorageTransition = deps.StorageTransition
 	}
 	if deps.ProfileTransfer != nil {
-		deps.ProfileTransfer.SetItemsChanged(importedChanges(deps.Notifications, deps.RecWorker))
+		deps.ProfileTransfer.SetItemsChanged(importedChanges(deps.Notifications, deps.RecWorker, deps.EventsHub))
 		v2deps.ProfileTransfer = deps.ProfileTransfer
 	}
 	if deps.Backups != nil {
@@ -3713,6 +3715,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				tvAdminHandler.SetAdminChannels(tvProjector.AdminChannels())
 				tvAdminHandler.SetArtwork(deps.Blobs.Assets, deps.ArtworkResolver)
 				tvAdminHandler.SetScheduleStarter(tvStarter.Start)
+				tvAdminHandler.SetPlaybackEnder(adminPlaybackControlHandler)
 				v2deps.AdminTV = tvAdminHandler
 				// Live TV access: allowances, the explanation (which resolves
 				// a profile's scope as its own request would), the counts
@@ -3941,7 +3944,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 	if catalogResourceHandler != nil {
 		v2deps.CatalogItems = catalogResourceHandler
 	}
-	v2deps.WatchCompanionEnabled = deps.watchCompanionEnabled
+	v2deps.UnderstoryEnabled = deps.understoryEnabled
 	if dialogueWired {
 		v2deps.WatchCompanion = catalogResourceHandler
 		if watchCompanionHandler != nil {
@@ -4722,7 +4725,7 @@ func llmConfigFromServer(cfg *config.Config) llm.Config {
 	}
 }
 
-// companionChat is the shared AI client asked with the Watch Companion's own
+// companionChat is the shared AI client asked with Understory's own
 // text model, when an administrator has set one. A call pinned with
 // llm.WithTextConfig keeps the settings it was pinned to.
 type companionChat struct {
@@ -4734,7 +4737,7 @@ func newCompanionChat(client *llm.Client, settings *chatgpt.Service) companion.C
 	if settings == nil {
 		return client
 	}
-	return companionChat{Client: client, textConfig: settings.WatchCompanionTextConfig}
+	return companionChat{Client: client, textConfig: settings.UnderstoryTextConfig}
 }
 
 // TextConfig bounds the settings read as the shared client does.

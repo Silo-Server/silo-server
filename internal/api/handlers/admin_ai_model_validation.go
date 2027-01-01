@@ -22,7 +22,7 @@ func (h *AdminHandler) prepareAIModelValidation(ctx context.Context, changes map
 		return nil, nil
 	}
 	touched := false
-	for _, key := range []string{adminAIAuthModeKey, adminAIChatModelKey, adminAILegacyChatModelKey, adminAIReasoningEffortKey, config.WatchCompanionChatModelSettingKey, config.WatchCompanionReasoningEffortSettingKey} {
+	for _, key := range []string{adminAIAuthModeKey, adminAIChatModelKey, adminAILegacyChatModelKey, adminAIReasoningEffortKey, config.UnderstoryChatModelSettingKey, config.UnderstoryReasoningEffortSettingKey} {
 		if _, ok := changes[key]; ok {
 			touched = true
 			break

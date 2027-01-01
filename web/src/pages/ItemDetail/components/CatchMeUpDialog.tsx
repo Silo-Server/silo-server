@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
 import { codeNumber, useT } from "@/i18n";
-import { formatEpisodeCode, formatEpisodeLabel } from "@/lib/episodeCardLabels";
+import { episodeOwnTitle, formatEpisodeCode, formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import type { BulletWording } from "@/player/companion/BulletList";
 import { LastSeasonGroup } from "@/player/companion/LastSeasonGroup";
 import { Notice } from "@/player/companion/Notice";
@@ -169,6 +169,7 @@ export default function CatchMeUpDialog({
   const notice = (section: RecapSection, kind: "so_far" | "previously") =>
     recapNotice(t, section, "previously", refused.has(kind));
 
+  const episodeTitle = episodeOwnTitle(episode?.episode_number, episode?.title);
   let subtitle: string | null = null;
   if (target) {
     const time = formatTime(target.resume_seconds);
@@ -177,8 +178,8 @@ export default function CatchMeUpDialog({
     } else if (code) {
       subtitle = resuming
         ? t("web.detail.catchMeUp.subtitleResumeEpisode", { code, time })
-        : episode?.title
-          ? t("web.detail.catchMeUp.subtitleEpisodeWithTitle", { code, title: episode.title })
+        : episodeTitle
+          ? t("web.detail.catchMeUp.subtitleEpisodeWithTitle", { code, title: episodeTitle })
           : t("web.detail.catchMeUp.subtitleEpisode", { code });
     }
   }

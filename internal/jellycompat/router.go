@@ -224,6 +224,7 @@ func NewRouter(deps Dependencies) chi.Router {
 	if deps.RecWorker != nil {
 		playbackHandler.signalsNotifier = deps.RecWorker
 	}
+	playbackHandler.events = deps.UserStateEvents
 	playbackHandler.completionObserver = deps.WatchCompletionObserver
 	playbackHandler.ratings = shownRatings
 	playbackHandler.RecipeNodeStore = deps.RecipeNodeStore
@@ -301,12 +302,16 @@ func NewRouter(deps Dependencies) chi.Router {
 	userImage.Get(compatUserImageQueryRoute, imagesHandler.HandleUserImage)
 	userImage.Method(http.MethodHead, compatUserImageQueryRoute, http.HandlerFunc(imagesHandler.HandleUserImage))
 	webHandler := http.StripPrefix("/web", newDynamicCompatWebHandler(deps))
-	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+	// Jellyfin redirects HEAD here as well as GET. The Jellyfin Xbox app sends
+	// HEAD to the address a person typed and takes the API base from where the
+	// redirect ends, so a plain 200 makes it reject the server.
+	redirectToWeb := func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/web/", http.StatusFound)
-	})
-	r.Get("/web", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/web/", http.StatusFound)
-	})
+	}
+	for _, path := range []string{"/", "/web"} {
+		r.Get(path, redirectToWeb)
+		r.Head(path, redirectToWeb)
+	}
 	r.Handle(compatWebAssetsRoute, webHandler)
 
 	if deps.Authenticator != nil {
@@ -475,7 +480,6 @@ func NewRouter(deps Dependencies) chi.Router {
 
 	r.Method(http.MethodHead, "/System/Info/Public", http.HandlerFunc(systemHandler.HandlePublicInfo))
 	r.Method(http.MethodHead, "/System/Ping", http.HandlerFunc(systemHandler.HandlePing))
-	r.Head("/", systemHandler.HandlePing)
 	r.NotFound(handleCompatNotFound)
 
 	return r
