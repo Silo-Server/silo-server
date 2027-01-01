@@ -8,9 +8,10 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-// audiobookSkipBatchSize bounds how many observed_root_path values are
-// prefetched per batch during an audiobook scan, keeping memory and snapshot
-// age independent of library size (mirroring ebookSkipBatchSize).
+// audiobookSkipBatchSize bounds how many physical audiobook candidates are
+// prefetched per batch during an audiobook scan (each candidate's alias roots
+// are loaded together), keeping memory and snapshot age independent of library
+// size (mirroring ebookSkipBatchSize).
 const audiobookSkipBatchSize = 500
 
 // audiobookSkipFile is the lightweight scalar projection of a present

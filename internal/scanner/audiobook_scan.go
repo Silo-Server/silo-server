@@ -144,11 +144,6 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 	if len(existing) == 0 {
 		return nil, nil
 	}
-	for _, file := range existing {
-		if file.canonicalRootPath != physical {
-			return nil, nil
-		}
-	}
 	book := &unchangedAudiobook{fileCount: len(existing)}
 	var onDisk []audiobookDiskFile
 	var source bookInfoSource
@@ -199,9 +194,6 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 			}
 			reloaded := make([]audiobookSkipFile, 0, len(fullFiles))
 			for _, mf := range fullFiles {
-				if mf == nil {
-					return nil, nil
-				}
 				reloaded = append(reloaded, skipFileFromMediaFile(mf))
 			}
 			if reloadedID, ok := audiobookSkipFilesMatch(reloaded, physical, onDisk); !ok || reloadedID != contentID {
