@@ -10,25 +10,27 @@ queues the first scan. If a provider entry fails to save, creation fails and
 the path stays available. Omitting `providers` uses the library type's defaults.
 
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
-`GET /api/v2/libraries/stale-ids`, `GET /api/v2/libraries/unmatched-items`, and
-`GET /api/v2/libraries/unlinked-episode-files` return
+`GET /api/v2/libraries/stale-ids`, `GET /api/v2/libraries/unmatched-items`,
+`GET /api/v2/libraries/unlinked-episode-files`, and
+`GET /api/v2/libraries/unsupported-files` return
 `{items, page, total}` collections, where `total`
 counts the matches across every page. `limit` defaults to 50 and is
 at most 200. Continue with `page.next_cursor` while `page.has_more` is true. A cursor
 is bound to the acting administrator and query filters; changing a filter starts a
 new listing without a cursor.
 
-All five operations accept a trimmed, case-insensitive substring query `q`. Search
+All six operations accept a trimmed, case-insensitive substring query `q`. Search
 runs before database pagination, so a match can be found without loading preceding
 pages. Percent signs and underscores are literal characters.
 
 | Operation | Search fields | Additional filters |
 | --- | --- | --- |
 | Roots | Root path, title, sample file path | Required `library_id`; optional `state` |
-| Skipped roots | Root path (sample file path with `unsupported_files`), library name, reason | Optional `unsupported_files` |
+| Skipped roots | Root path, library name, reason | None |
 | Stale IDs | Title, provider, provider ID, library name | Actionable provider IDs only |
 | Unmatched items | Title, type, status, library name | Optional `ignored` |
 | Unlinked episode files | Series title, file path, library name | None |
+| Unsupported files | File path, library name, reason | None |
 
 The roots list holds one item per scanned group and is ordered by the group's
 `last_seen_at`, newest first: the last time a scan changed what it records for that
@@ -36,19 +38,6 @@ group. A scan that finds a group unchanged leaves the time alone, except that a 
 scan can rewrite a group with files under two separate library paths, because each
 path infers the group from its own files. A group that no scan has changed since the
 upgrade keeps the time it was last seen before the upgrade.
-
-`listSkippedRoots` with `unsupported_files=true` lists the video files scans leave out because
-of their type instead of the skipped roots: DVD VOB files (`dvd_vob`), `.iso` disc images
-(`disc_image`), RealMedia (`realmedia`), and the streams of a Blu-ray or AVCHD disc folder
-(`disc_stream`). A disc image or RealMedia file is an entry of its own. VOB files and disc
-streams share one entry per folder. `root_path` is the folder, `sample_file_path` the file or
-the disc's first file, and `file_count` how many files the entry stands for. Without the
-parameter these entries aren't listed. Each library scan replaces the library's entries, and a
-subtree scan those under its subtree. Entries under an offline root or an unreadable folder
-disappear until a scan finds the files again. Files that are hidden, excluded by an ignore file
-or in a folder scans always skip, samples in a movie library, and files Silo doesn't take for
-video, such as subtitles, artwork and `.strm` files, aren't listed. `getLibraryCapabilities`
-reports `unsupported_files` when the server supports the parameter.
 
 The web administration page loads diagnostics when their section opens. It requests
 more results through **Load more** and starts a new first page when the search changes.
@@ -100,6 +89,27 @@ for the series. A refresh doesn't look up episodes for a series an admin ignored
 need an episode number, and a season from the name or the season folder.
 
 `getLibraryCapabilities` reports `unlinked_episode_files` when the server supports the list.
+
+## Unsupported files
+
+`GET /api/v2/libraries/unsupported-files` (`listUnsupportedFiles`) lists the video files that
+library scans leave out because of their type, newest sighting first. The web administration
+page shows them as **Files Not Cataloged**. `reason` is `dvd_vob` for DVD VOB files,
+`disc_image` for `.iso` disc images, `realmedia` for RealMedia files, or `disc_stream` for the
+streams of a Blu-ray or AVCHD disc folder. More reasons may be added.
+
+A disc image or RealMedia file is an entry of its own. VOB files and disc streams share one
+entry per folder: `file_path` is the disc's first file, and `file_count` is how many files the
+entry stands for.
+
+The list leaves out hidden files, files excluded by an ignore file, files in folders scans
+always skip, and samples in a movie library. It also leaves out files Silo doesn't treat as
+video, such as subtitles, artwork, and `.strm` files. Only movie, series and mixed libraries
+have entries. Each library scan replaces the library's entries, and a subtree scan replaces
+those under its subtree. Entries under an offline root or an unreadable folder disappear until
+a scan finds the files again. Existing entries in a disabled library stay listed.
+
+`getLibraryCapabilities` reports `unsupported_files` when the server supports the list.
 
 ## Unmatched items
 
