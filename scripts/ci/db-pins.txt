@@ -67,11 +67,18 @@
 # PostgreSQL search: stored documents preserve ranking and cursor tuples;
 # sparse first pages reuse one FTS probe, and trigger work stays bounded.
 ./internal/catalog TestSearchUsesCustomPlansPostgres
+./internal/catalog TestMixedSearchFirstPageDB
 ./internal/catalog TestSearchCursorPostgres
 ./internal/catalog TestEpisodeSearchPostgresAndDocumentSource
 
+# Short box-set searches stop checking memberships once the page is settled.
+./internal/catalog TestBoxSetShortSearchDB
+
 # List totals: counting a type's titles reads the index, not the wide rows.
 ./internal/catalog TestListTotalReadsOnlyTheIndexDB
+
+# A recent history page can stop after a prefix of the newest plays.
+./internal/catalog TestHistoryCursorRecentPlaysDB
 
 # Card play targets: leaf cards and a validated anchor hint resolve without a
 # watch-progress query, a page of cards reads the profile's resumable progress
@@ -79,12 +86,17 @@
 # PostgreSQL path picks what the general path picks.
 ./internal/catalog TestPlayableTargetResolverProfileStateAvailabilityAndAccess
 ./internal/catalog TestPlayableTargetResolverAnchoredCompletedRangePlan
+./internal/catalog TestPlayableTargetSparseSeriesDB
 # Card badges use a Limit over the rank index for each card.
 ./internal/catalog TestOverlaySummariesReadWinnersFromRankIndexDB
 
 # A page of series reads the profile's progress by each series' key range and
 # matches the per-episode rollup, unanchored episode IDs included.
 ./internal/userstore/pgstore TestSeriesWatchCountsReadsProgressByKeyRangeDB
+./internal/userstore/pgstore TestSparseSeriesWatchCountsDB
+
+# A short page should not read a profile's entire progress list.
+./internal/userstore/pgstore TestProgressPageReadBudgetDB
 
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
@@ -93,6 +105,10 @@
 # Continue Watching: only an in-progress episode sets how far back the
 # superseded walk reads the profile's completed rows.
 ./internal/catalog TestSupersededCutoffIgnoresInProgressMoviesPostgres
+
+# Filter panel of an episode view: the lists read each show once, not every
+# episode, and name only shows with an episode the viewer can see.
+./internal/catalog TestEpisodeFilterListsReadShowsDB
 
 # Server smart collection collages: built from the first matches each viewer
 # can access, ready once the collection is saved, and served by list reads
@@ -154,11 +170,15 @@
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestEbookScanBatchesSkipQueries
+./internal/scanner TestMangaScanBatchesSkipQueriesDB
 ./internal/scanner TestUnchangedAudiobookSkipQueriesDB
 
 # Artwork reference check (revision GC and storage sweep): every sweep surface
 # whose path column has an index uses it under a generic plan.
 ./internal/metadata TestArtworkReferenceChecksUsePathIndexesDB
+
+# A generic plan can still look up an ID after cleanup retires the full log indexes.
+./internal/opslog TestListUsesPartialIndexesWithGenericPlansDB
 
 ./internal/trickplay TestStaleReconcileCannotDowngradeConcurrentUpgradeDB
 
@@ -168,8 +188,13 @@
 # large the catalog.
 ./internal/recommendations TestDefaultRowQueriesWalkTypeIndexesPostgres
 
-# Home: the recommendation rows of one render share their reads.
+# Home filters two recommendation rows within the same statement budget for
+# short and long histories, and Hidden Gems reads plays only for candidates.
 ./internal/recommendations TestHomeRecommendationRowsShareTheirReadsPostgres
+./internal/catalog TestHiddenGemsReadsOnlyCandidatePlaysDB
+
+# Next Up should not rescan a profile's completions for every special.
+./internal/catalog TestNextUpProgressReadBudgetPostgres
 
 # Profile PIN proofs are invalidated by every PIN writer, including older nodes.
 ./internal/userstore/pgstore TestPostgresProfilePINRevision
@@ -210,11 +235,21 @@
 # The scan-cost write counter sees writes inside CTEs and triggers, and
 # setup writes do not leak into a measured interval.
 
+# Every file, episode and film a scan adds queues its change with a plan that is
+# kept and uses keys. Planning each one again is a tenth of a first scan's
+# database time.
+./internal/catalog TestItemChangeQueueKeepsItsPlanDB
+./internal/catalog TestItemChangeQueuePlanFromAnEmptyCatalogDB
+
 # Live TV query budgets.
 ./internal/tv TestDenseGuidePageStopsAtCellBudgetDB
 ./internal/tv TestHomeRowsAreKnownToExistCheaplyDB
 ./internal/tv TestRestrictedReadsCostWhatEveryoneReadsCostDB
 ./internal/historyimport TestMatchAllEpisodeReadBudget
+
+# Favorites and watchlist cards: a page's episodes check their series' access
+# in one statement.
+./internal/api/handlers TestEpisodeCardsCheckSeriesAccessOnceDB
 
 # Playback progress: every player reports every few seconds, so one report has a
 # fixed number of statements and re-reads the attempt only when it raced.
@@ -233,9 +268,20 @@
 # First scans: claiming a title reads what it leases instead of the backlog, and
 # a large import refreshes the planner statistics its matching depends on.
 ./internal/metadata TestMatchClaimReadsOnlyWhatItLeasesDB
+./internal/metadata TestSeriesRootSyncInScopePrunesWithoutReadingLibraryDB
+
+# The scan check's target queries run on a scope that is one folder on one check
+# and a whole library on the next, so each run is planned for its values: no
+# named prepared statement holds one, which PostgreSQL would move to its generic
+# plan after five runs. The season and episode queries join no rows pair by
+# pair, which made a scan of a long series take seconds.
+./internal/metadata TestReconcileTargetsPlansEachRunDB
 
 # Smart collections matching any of several file rules count each rule as a join
 # the planner can choose an index for, not as a subplan of the OR, and the split
 # count equals the whole OR's for every viewer and item limit.
 ./internal/catalog TestSplitCountsMatchTheWholeOrDB
 ./internal/catalog TestOnlyRareMatchesAreListedDB
+
+# Joining an active scan does not read older attempts at the same scope.
+./internal/scanqueue TestCoalesceReadsOnlyActiveScopeDB

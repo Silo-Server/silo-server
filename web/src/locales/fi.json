@@ -2919,6 +2919,18 @@
       "value": "Kirkkaus tallennetaan vain tälle laitteelle. Muut laitteet käyttävät profiilin asetuksia."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Valitse ensisijainen tekstityskieli. Ilman sitä vain pakotetut tekstitykset voivat näkyä."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityskieli"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Tekstityksen kirkkaus"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Käytetään, kun nimikkeessä ei ole tekstitystä ensisijaisella kielelläsi."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Toissijainen tekstityskieli"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Ei mitään"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27323,7 +27353,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut (nyt "
+      "value": "Sallii tekoälyn kertaukset ja vastaukset tässä kirjastossa. Kun katsojat katsovat sisältöä tai käyttävät Understory-toimintoa, Silo lähettää tekstitysten tekstin, jaksojen kuvaukset ja katsojien kysymykset palvelulle "
     },
     {
       "type": 1,
@@ -27331,39 +27361,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Catch me up -näkymän, Silo lähettää kohteen ja sen kertaamien aiempien jaksojen tekstitysten tekstin sekä näiden jaksojen kuvaukset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut. Silo kirjoittaa kertaukset, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Kun katsoja esittää kysymyksen Kysy-välilehdellä, Silo lähettää samalle palvelulle kysymyksen sekä tekstitysten tekstin siihen kohtaan asti, jossa katsoja on kohteessa ja sen aiemmissa jaksoissa. Silo ei tallenna kysymystä eikä vastausta. Just said toimii ilman tätä."
+      "value": "Sallii tekoälyn kertaukset ja vastaukset tässä kirjastossa. Kun katsojat katsovat sisältöä tai käyttävät Understory-toimintoa, Silo lähettää tekstitysten tekstin, jaksojen kuvaukset ja katsojien kysymykset tekstipalvelulle, joka on määritetty kohdassa Tekoälypalvelut."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Dialogin käsittely"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Kertaa tapahtumat -näkymän, Silo lähettää kohteen tekstitysten tekstin sekä sen kertaamien aiempien jaksojen tekstitykset ja kuvaukset kohdassa Tekoälypalvelut määritetylle tekstitekoälypalvelulle (nyt "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo kirjoittaa yhteenvedot, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Juuri sanottu toimii ilman tätä."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Kun joku aloittaa jakson, keskeyttää jakson tai elokuvan tai avaa Kertaa tapahtumat -näkymän, Silo lähettää kohteen tekstitysten tekstin sekä sen kertaamien aiempien jaksojen tekstitykset ja kuvaukset kohdassa Tekoälypalvelut määritetylle tekstitekoälypalvelulle. Silo kirjoittaa yhteenvedot, kääntää ne katsojan sovelluksen kielelle ja tallentaa ne tälle palvelimelle. Juuri sanottu toimii ilman tätä."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30762,6 +30772,24 @@
     {
       "type": 0,
       "value": "Näytä kaikki"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo ei hae alkutunnusten ja lopputekstien ohitusaikoja verkosta, ennen kuin käyttöönotto on valmis."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Käyttöönotto on kesken"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48658,7 +48686,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Hae ja avaa ylläpito-osioita."
+      "value": "Avaa asetus tai sivu kirjoittamalla nimi tai kysymys."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48696,25 +48724,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ei vastaavia ylläpito-osioita"
+      "value": "Ei vastaavia asetuksia tai sivuja"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Omat asetuksesi"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Ylläpito-osiot"
+      "value": "Asetukset ja ylläpitosivut"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita…"
+      "value": "Hae asetuksia tai kirjoita kysymys…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48752,7 +48786,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hae ylläpito-osioita"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -50044,13 +50078,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Kysy"
+      "value": "Understory: Kysy"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion -yhteenvedot"
+      "value": "Understory-kertaukset"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -53921,6 +53955,290 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Eniten toistoja keränneet profiilit ja niiden katseluaika"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Vilkkain viikonpäivä ja tunti katseluajan mukaan"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Katseluaikaa "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " istunnoissa, jotka alkoivat tässä aikaikkunassa."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Jaksojen toistot"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Elokuvien toistot"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksotoisto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksotoistoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Muistele vuoden katselua kaikissa tämän palvelimen profiileissa."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Vuoden "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped on täällä"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Katso Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Elokuvien ja jaksojen toistot"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Sisältää uusintatoistot, ja jatkettu toisto lasketaan yhdeksi toistoksi."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvatoisto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvatoistoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Samanaikaisten suoratoistojen huippu"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-päivä, jolta on palvelimen näytteitä. Näytteenotto voi ohittaa lyhyet huiput."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC-päivää, joilta on palvelimen näytteitä. Näytteenotto voi ohittaa lyhyet huiput."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samanaikainen suoratoisto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " samanaikaista suoratoistoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Näytä kaikki profiilit Insights-näkymässä"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktiivinen profiili"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " aktiivista profiilia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Palvelimen kokonaismäärät sisältävät kaikki tallennetut istunnot, myös kohteet, jotka eivät enää ole henkilökohtaisessa historiassa."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Katseluaika kuukausittain"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Kaikkien profiilien katseluaika"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Palvelimen Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Katalogin kärkielokuvat katseluajan mukaan"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Katalogin kärkisarjat katseluajan mukaan"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -70260,6 +70578,44 @@
       "value": "Käytössä: Tekstimalli. Tukee vain chattia, ei puhetta tai upotuksia."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Käytetään kertauksiin ja vastauksiin. Oletuksena käytetään tekstimallia."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Tekstimalli ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Testaa malli"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Testataan mallia…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory-malli"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -70348,6 +70704,12 @@
       "value": "Kääntää olemassa olevan tekstitysraidan toiselle kielelle pyynnöstä."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -70376,6 +70738,12 @@
     {
       "type": 0,
       "value": "Pois"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Näyttää tarinan kertaukset, viimeksi puhutut repliikit ja vastaukset kysymyksiin. Käyttää tekoälyä vain kirjastoissa, joissa Understory-toiminto on myös päällä."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78880,6 +79248,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjain löytyi, mutta Silo ei voi käyttää sitä."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84592,6 +84974,18 @@
     {
       "type": 0,
       "value": "Joku muu muutti tätä. Tarkista asetukset ja yritä uudelleen."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Nykyisten asetusten tuonti"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Kopioi tälle laajennukselle Silon käyttöön otetut palvelimet API-avaimineen sekä käytössä olevat yhteensopivat reitityssäännöt muuttamatta alkuperäisiä."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -92053,13 +92447,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hae ylläpidon osioista"
+      "value": "Hae asetuksia ja ylläpitosivuja"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hae ylläpidon osioista ("
+      "value": "Hae asetuksia ja ylläpitosivuja ("
     },
     {
       "type": 1,
@@ -93896,6 +94290,12 @@
       "value": "Poistetun median kuvien siivous"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Skannausajojen siivous"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93923,7 +94323,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Karsii vanhentuneet toiminta- ja käytäntölokit, tehtävähistorian, Autoscan-tapahtumat, kirjautumisistunnot, laitteiden kirjautumispyynnöt, OAuth-kirjautumisprosessit, hakuindeksin tapahtumat ja ilmoitukset sekä valmistelee tulevat lokipartitiot"
+      "value": "Karsii vanhentuneet toiminta- ja käytäntölokit, tehtävähistorian, Autoscan-tapahtumat, skannausajot, kirjautumisistunnot, laitteiden kirjautumispyynnöt, OAuth-kirjautumisprosessit, hakuindeksin tapahtumat ja ilmoitukset sekä valmistelee tulevat lokipartitiot"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -94067,7 +94467,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Tarkistaa hyväksytyt ja aktiiviset mediapyynnöt Radarria, Sonarria ja Silon katalogia vasten"
+      "value": "Tarkistaa hyväksytyt ja aktiiviset mediapyynnöt pyyntölaajennuksia ja Silon katalogia vasten"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -94139,7 +94539,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Päivittää niiden mediapyyntöjen latauksen edistymisen, joita Radarr, Sonarr tai jokin muu pyyntölaajennus lataa"
+      "value": "Päivittää latauksen edistymisen niille mediapyynnöille, joita jokin pyyntölaajennus lataa"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -97633,7 +98033,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Nyt menossa oleva ohjelma toistetaan loppuun muutoksen jälkeenkin."
+      "value": "Nyt menossa oleva ohjelma toistetaan loppuun, ellet korvaa sitä tallentaessasi."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98120,6 +98520,94 @@
       "value": "Uusi kanava"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Anna ohjelman päättyä"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Kukaan ei katso tätä kanavaa juuri nyt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” on menossa kello "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " asti. Anna sen päättyä ennen uuden aikataulun alkua tai korvaa se nyt."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Korvaa nyt"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Korvataanko nyt menossa oleva ohjelma?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jos korvaat ohjelman nyt, toisto keskeytyy "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nykyiseltä katsojalta. Katsoja voi avata kanavan uudelleen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Jos korvaat ohjelman nyt, toisto keskeytyy kaikilta "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nykyiseltä katsojalta. Katsojat voivat avata kanavan uudelleen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98246,6 +98734,12 @@
       "value": "Valitse lähteet, rajaa säännöillä ja valitse toistojärjestys. Esikatselu päivittyy reaaliajassa."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Kirjastot, joista tämä kanava toistaa sisältöä, on poistettu. Valitse, mistä kirjastoista kanava toistaa sisältöä nyt."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98256,6 +98750,12 @@
     {
       "type": 0,
       "value": "Säännöt"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Yksi kirjastoista, joista tämä kanava toisti sisältöä, on poistettu. Kanava toistaa edelleen sisältöä muista kirjastoista."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98960,6 +99460,12 @@
       "value": "Anna kelvollinen ohjelmaoppaan vähimmäiskesto."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Tallentaminen ei vielä onnistu: valitse kirjasto."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -99288,6 +99794,48 @@
     {
       "type": 0,
       "value": "Vaihtelee katsojan mukaan tai sisältää yksittäisiä jaksoja"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Kaikki versiot"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Ajoittaa kaikki ehtoja vastaavat elokuvat ja jaksot, myös ne, joista on vain 4K-versio."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K saatavilla"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Ajoittaa vain elokuvat ja jaksot, joista on 4K-versio. Katsojat voivat silti saada pienemmän resoluution version, jos sellainen on."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Ohita pelkkä 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Jättää pois elokuvat ja jaksot, joista on vain 4K-versio. Katsojat voivat silti katsoa 4K-laatuisena, kun 4K-versio on saatavilla."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Saatavilla olevat versiot"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -103493,6 +104041,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Puskuri alussa"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Käynnistyksen kesto"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -110304,6 +110864,12 @@
     {
       "type": 0,
       "value": "Pysähtyisi ensin"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Nyt menossa olevaa ohjelmaa ei korvattu. Se toistetaan loppuun."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -160764,6 +161330,30 @@
       "value": "Transkoodaus"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Levypuskuri"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " eteenpäin"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -163876,6 +164466,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ei käytettävissä oleva kirjasto"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ei käytettävissä olevaa kirjastoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Poistettu tai piilotettu"
     }
   ],
   "web.profiles.noLibraries": [
@@ -168984,6 +169614,18 @@
       "value": "Selaa pyydettäviä nimikkeitä sekä luo, seuraa ja peruuta mediapyyntöjä."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Katso profiilin henkilökohtaiset tv-kanavat, ajoitussäännöt ja käytettävissä olevat kanavavaihtoehdot."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Esikatsele, luo, muokkaa ja poista profiilin henkilökohtaisia tv-kanavia. Vaatii oikeuden tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -172323,7 +172965,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Kokeile luokan, ominaisuuden tai asetuksen nimeä."
+      "value": "Kokeile asetuksen nimeä tai kuvaile, mitä haluat muuttaa."
     }
   ],
   "web.settings.interface.addLink": [
@@ -172888,6 +173530,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Toissijainen tekstitys: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -175884,6 +176536,24 @@
     {
       "type": 0,
       "value": "Tallennetaan vain tähän selaimeen. Muut selaimet ja sovellukset säilyttävät oman valintansa."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Säilytä videopuskuria levyllä, jotta kelaus puskurin sisällä on nopeampaa ja toisto jatkuu, jos yhteytesi hidastuu tai katkeaa. Puskuri tyhjennetään, kun toisto päättyy, ja jotkin tiedostot puskuroidaan vähemmän tai puskuria ei käytetä niille lainkaan. Tulee voimaan seuraavasta aloittamastasi videosta."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Levypuskuri"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Pois"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -181048,6 +181718,244 @@
       "value": "Luo ylläpitäjän tili"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Lisää nimikesivuille Käännä-painikkeen, kun kuvaus ei ole katsojan kielellä."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Viimeistele odottamatta"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Yhdistä OpenAI, Gemini tai itse ylläpitämäsi palvelu, kuten Ollama, ja valitse sitten, mihin Silo sitä käyttää. Tämä vaihe on valinnainen; voit määrittää tai muuttaa sen myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Valitse malli."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Käytettävät mallit"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Palvelua ei ole yhdistetty. Voit viimeistellä käyttöönoton ilman sitä."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Tekoälypalvelu"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Ehdottaa nimikkeitä sen perusteella, mitä kukin henkilö katsoo. Ehdotukset valmistellaan yön aikana. Palvelu saa kunkin nimikkeen nimen, lajityypit, näyttelijät ja kuvauksen, mutta ei tietoa siitä, kuka katsoi mitäkin."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Poista palvelu "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen muutamaksi sekunniksi, kun käyttöönotto valmistuu. Kesken oleva skannaus jatkuu sen jälkeen."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen ottaakseen asetuksesi käyttöön. Käyttöönotto viimeistellään, kun Silo on taas käytettävissä."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Otetaan asetuksiasi käyttöön"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Tekoälyominaisuudet"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käynnistyy klo 04.00 palvelimen aikavyöhykkeen mukaan, säilyttää 7 kopiota ja tekee varmuuskopion ennen päivityksiä."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varmuuskopioi tietokannan sekä ladatut kuvitukset, profiilikuvat ja tekstitykset, mutta ei mediatiedostojasi. Voit muuttaa aikataulua myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen varmuuskopioasetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Käytössä on S3-säilö "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Pidä palvelimesi varmuuskopioituna"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Käytetään kutsujen, sähköpostien ja ilmoitusten linkeissä. Jätä tyhjäksi, jos käytät Siloa vain kotona. Tämä ei avaa Siloa internetiin; sen tekee verkkotunnuksesi tai käänteinen välityspalvelin."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite, kuten https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Verkko-osoite kodin ulkopuolella"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Käytä osoitetta "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Viimeistele käyttöönotto"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfinille tehdyt sovellukset, kuten Infuse ja Swiftfin, voivat kirjautua sisään Siloon ja toistaa sisältöä siitä. Päällä oletuksena; Silon omat sovellukset eivät tarvitse sitä."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Voit muuttaa mitä tahansa näistä myöhemmin kohdassa Ylläpito."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Palvelimen asetusten lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Anna koko osoite ilman polkua, kuten http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo hakee, milloin alkutunnukset, kertaukset ja lopputekstit alkavat ja päättyvät. Se lähettää verkkopalveluihin, kuten TheIntroDB:hen, elokuvien ja sarjojen tunnisteet, ei tiedostonimiä."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Alkutunnusten ja lopputekstien ohitus"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Älä salli"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Käyttää Silo Push Relay -palvelua"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Valitse, sallitaanko ilmoitukset puhelimissa ja tableteissa."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Push-ilmoitukset"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Lataa uusimmat asetukset"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Valintojesi tallentaminen epäonnistui."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Muutama valinta"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -181478,10 +182386,40 @@
       "value": "Kirjastosi"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Nimikkeet ja kuvat"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Mistä palveluista Silo hakee tietoja, missä järjestyksessä ja luetaanko mediasi viereen tallennetut tiedostot."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Uusi kirjasto"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Muutoksia ei voi seurata"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Esikatselut ja ohitettavien osien tunnistus"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Lukujen pikkukuvat, kelauksen esikatselut ja ohitettavien osien etsiminen. Nämä suoritetaan taustalla suorittimella."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181550,6 +182488,234 @@
       "value": "Lisää mediasi"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Muutoksia seurataan"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Tämän kirjaston lisääminen epäonnistui."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Lisää kansioita"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Lisätään…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Tarkista uudelleen"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Jos tiedostosi ovat suoraan tässä kansiossa, käytä sitä sellaisenaan. Jos odotit täällä olevan kansioita, tarkista MEDIA_ROOT-polku .env-tiedostossasi."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Ei kansioita polussa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo ei voi lukea tätä kansiota. Tarkista, että tilillä, jonka oikeuksilla Silo toimii (PUID ja PGID), on pääsy kansioon."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "Kirjastossa voi olla niin monta kansiota kuin haluat, millä tahansa asemalla."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Nimet ja kuvaukset kielellä"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Skannaus alkaa heti, kun lisäät kirjaston. Jos muutat tätä myöhemmin, kaikki tiedot haetaan uudelleen."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Lisää mediaa myöhemmin"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Kirjastojesi lataaminen epäonnistui."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Luo kirjasto kullekin mediatyypille. Silo vain lukee tiedostojasi eikä koskaan muuta, siirrä tai poista niitä."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tämän palvelimen kansioiden lukeminen epäonnistui."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Nyt lisäämissäsi kirjastoissa ei ehkä aluksi ole julisteita tai kuvauksia, koska niitä hakevia laajennuksia ei ole vielä asennettu. Silo lataa nämä laajennukset ensimmäisellä käynnistyskerralla, mikä vaatii internetyhteyden."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Jos Silo toimii Dockerissa, aseta .env-tiedostossa MEDIA_ROOT palvelimesi kansioon, jossa mediasi on, ja luo sitten kontti uudelleen. Jos mediasi on liitetty muualle, valitse kyseinen kansio."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Mediakansiota ei löytynyt"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muut kielet"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varakieli, kun nimi puuttuu, ja lisäkielet, jotka tallennetaan ensimmäisen skannauksen aikana."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Tämä on päällekkäinen kansion "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " kanssa. Valitse niistä toinen."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Käynnistä Silo uudelleen"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Julisteet ja kuvitus tallennetaan tälle palvelimelle. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Käytä sen sijaan S3:a"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Kirjastoja voi lisätä uudelleenkäynnistyksen jälkeen, jotta niiden kuvitus tallentuu oikeaan paikkaan."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Ota uusi tallennustila käyttöön käynnistämällä Silo uudelleen"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Julisteet ja kuvitus tallennetaan S3-tallennustilaasi."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Kuvituksen tallennuspaikkaa ei voitu tarkistaa, joten kirjastoja ei voi vielä lisätä."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Lisää mediasi"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Valitse kirjastotyyppi."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Aseta .env-tiedostossa PUID ja PGID tilille, joka voi lukea mediasi, ja luo sitten kontti uudelleen."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voi lukea kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Käytä kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Useimmat tiedostot toistuvat sellaisenaan. Kun laite ei pysty toistamaan tiedostoa, Silo muuntaa sen katselun aikana. Näytönohjain nopeuttaa tätä huomattavasti."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -181586,6 +182752,12 @@
       "value": "Tunnistetaan laitteistoa…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Käyttäjät voivat tallentaa elokuvia ja sarjoja katsottavaksi offline-tilassa. Silo tekee pienemmän tai yhteensopivamman kopion, kun laite tarvitsee sellaisen."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -181612,6 +182784,252 @@
       "value": "Lisää kohdassa Ylläpito › Asetukset › Toisto."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Kaikki laitteet eivät pysty toistamaan 4K-tiedostoja. Niiden muuntaminen katselun aikana on Silon raskainta työtä."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Salli"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Älä salli"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Jos et salli sitä, 4K-tiedosto toistuu vain sitä tukevilla laitteilla, ellei sinulla ole myös heikompilaatuista versiota."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Valitse, saako Silo muuntaa 4K-videota."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Saako Silo muuntaa 4K-videota?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi tekee tästä käytännöllistä, joten sallimista suositellaan."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Ilman näytönohjainta useimmat palvelimet eivät pysy perässä, joten toisto saattaa pysähtyä."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voi vielä käyttää valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaintasi"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Etsitään näytönohjainta…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Toistoasetuksesi tai transkoodaussolmusi määrittävät, miten Silo muuntaa videota. Voit muuttaa niitä Ylläpito-osiossa käyttöönoton jälkeen."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Videon muuntaminen on jo määritetty"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Piilota virhe"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Näytä virhe"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo havaitsee sen, mutta testimuunnos epäonnistui. Kunnes ongelma on korjattu, Silo muuntaa videota suorittimella."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaimesi ei läpäissyt testiä"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi ei läpäissyt testiä"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Lue koko opas"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta sen ajuri ei ole käynnissä. Asenna valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ajuri palvelimelle ja käynnistä sitten Silo uudelleen."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta tilillä, jolla Silo toimii, ei ole lupaa käyttää sitä."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo muuntaa videota suorittimella. Se toimii, mutta 4K voi olla raskasta. Jos tässä palvelimessa on näytönohjain, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "anna Silolle käyttöoikeus siihen"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Näytönohjainta ei löytynyt"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Se on tässä palvelimessa, mutta Silon säilöllä ei ole käyttöoikeutta siihen."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo teki testimuunnoksen ja käyttää sitä videota muunnettaessa."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Valmistajan "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " näytönohjaimesi on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Näytönohjaimesi on valmis"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "Poista tiedostossa docker-compose.yml #-merkki näiden rivien edestä. Jos rivejä ei ole, lisää ne Silon palvelun alle:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "Suorita samassa kansiossa:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Asenna "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " palvelimelle."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo käynnistyy uudelleen, ja tämä sivu päivittyy itsestään."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ei voinut tarkistaa näytönohjainta"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -181634,6 +183052,12 @@
     {
       "type": 0,
       "value": "Vahvistettua laitteistopohjaista sävykartoitinta ei ole vielä löytynyt; sen käyttöönotosta tässä ei ole haittaa."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Määritä toisto"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -181728,6 +183152,48 @@
       "value": "Videon transkoodaus"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Tili"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "Tekoäly"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varmuuskopiot"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Valinnat"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Käyttöönoton eteneminen"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Media"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Toisto"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -181786,6 +183252,346 @@
     {
       "type": 0,
       "value": "Tekstitykset"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Lisää kirjasto"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Kodin ulkopuolella"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Kotona"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Osoite kopioitu"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Kopioi osoite"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Asenna Silo-sovellus, anna tämä osoite ja kirjaudu sisään juuri luomallasi tilillä."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Asenna Silo-sovellus, anna jokin näistä osoitteista ja kirjaudu sisään juuri luomallasi tilillä."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Käytät palvelinta suoraan, joten tämän selaimen osoite ei toimi muilla laitteilla. Käytä sovelluksessa palvelimen IP-osoitetta verkossasi ja porttia "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Katso puhelimella, tabletilla tai televisiolla"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Siirry Etusivulle"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Nimikkeitä ilmestyy sitä mukaa, kun Silo hakee julisteita. Voit alkaa katsoa jo nyt."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Mediasi on lisätty. On aika katsoa jotain."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Enää puuttuu vain jotain katsottavaa. Lisää kirjasto, kun mediasi on valmiina."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo ei ole vielä löytänyt yhtään nimikettä. Tarkista kirjastosi alta."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo skannaa mediaasi. Voit alkaa katsoa heti, kun nimikkeitä ilmestyy."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Kirjastosi"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Etsitään nimikkeitäsi…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Määritä Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Anna Sonarrin, Radarrin ja muiden sovellusten kertoa Silolle, kun uusia tiedostoja saapuu"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Vahvista varmuuskopioavaimesi"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Salli lataukset"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Tallenna elokuvia ja sarjoja katsottavaksi offline-tilassa"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Käytä näytönohjaintasi"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo ei löytänyt näytönohjainta, joten se muuntaa videon suorittimella"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Kunnes se on määritetty, Silo muuntaa videota suorittimella"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Tuo katseluhistoriasi"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plexistä, Jellyfinistä tai Embystä"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Kutsu muita"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Anna jokaiselle oma tili"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Määritä ilmoitukset"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Sähköposti-, Discord-, webhook- ja selainilmoitukset"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Katso kodin ulkopuolella"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Määritä osoite, jota käytetään verkkosi ulkopuolelta"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Etsi puuttuvia tekstityksiä"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Yhdistä OpenSubtitles, SubDL tai SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Kun olet valmis"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Skannattu"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ei vielä skannattu"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Skannaa nyt"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Skannataan, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Odottaa skannausta"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Skannataan…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Aloita katselu"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo testaa säilön, tallentaa nämä asetukset ja käynnistyy itsestään uudelleen, minkä jälkeen käyttöönotto jatkuu. Valitse S3 nyt, jos haluat käyttää sitä; myöhempi siirto vaatii tiedostojen kopioimista."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Pidä julkinen käyttö pois päältä. Silo tallentaa yksityiset tiedostot oletuksena tänne ja jakaa niihin linkkejä, jotka vanhenevat."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Puhelimet, televisiot ja selaimet lataavat julisteet suoraan tästä osoitteesta. Älä käytä osoitetta, jonka vain tämä palvelin tavoittaa."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Valinnainen. Silo luo tämän kansion sisään yhden kansion kuvamateriaalille ja toisen yksityisille tiedostoille, tai säilön juureen, jos kenttä jätetään tyhjäksi."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Anna käyttöavain ja salainen avain."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Lisää vaihtoehtoja"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Säilö yksityisille tiedostoille"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Profiilikuville ja ongelmaraporteille; tarvitaan, jos kuka tahansa voi lukea pääsäilöä. Jätä tyhjäksi, jos haluat pitää ne omassa kansiossaan samassa säilössä."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Yksityisten tiedostojen säilön testi epäonnistui: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Testaa ja käytä S3:a"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Tallenna kuvamateriaali S3:een"
     }
   ],
   "web.setup.server.footnote": [
@@ -182398,6 +184204,176 @@
     {
       "type": 0,
       "value": "Jätä tyhjäksi, jos haluat säilyttää tallennetun käyttäjänimen."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Tarkistetaan, voiko Silo seurata näitä kansioita…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo päivittää tämän kirjaston sekunneissa, kun tiedostoja lisätään, nimetään uudelleen tai poistetaan."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ei voi seurata kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Yöllinen skannaus löytää uudet tiedostot edelleen. Jos haluat ne käyttöön nopeammin, määritä Autoscan käyttöönoton jälkeen, jotta Sonarr, Radarr ja muut sovellukset kertovat Silolle, kun tiedostoja saapuu."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin on saavuttanut seurattavien kansioiden enimmäismäärän, joten Silo ei voi seurata kansiota "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " on verkkoasemalla ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), joka ei ilmoita Silolle muutoksista, joten Silo ei voi seurata sitä."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minuutti kului, eikä Silo havainnut muutoksia kansiossa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Uudet tiedostot löytyvät vain yöllisellä skannauksella, Autoscanilla tai painikkeella ”Skannaa nyt”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Tämä palvelin sallii Silon seurata näitä kansioita. Testaa seuranta varmistaaksesi, että muutokset välittyvät."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Muutosten seuranta"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testaa seuranta"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testaa uudelleen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Mikä tahansa muutos suoraan kyseisessä kansiossa kelpaa. Silo odottaa minuutin ja päivittää tämän näkymän heti, kun se havaitsee muutoksen."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Testin suorittaminen epäonnistui."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Luo uusi kansio kansioon "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Kansio "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " on yhdistetyllä tai jaetulla asemalla ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Tämän liitoksen ulkopuolella tehdyt muutokset eivät välttämättä välity Silolle, joten varmista asia testaamalla."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo havaitsi muutoksen kansiossa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", joten seuranta toimii. Jos loit testikansion, voit poistaa sen nyt."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -185968,6 +187944,256 @@
       "value": "Seuraavaksi"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Valitse, mistä lajityypeistä tehdään kanavia. Olemassa olevia kanavia ei ole valittu valmiiksi."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Voit luoda kerralla enintään "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " kanavaa."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Kanavaa on muutettu muualla. Muokkauksesi ovat yhä tallessa. Uudelleenlataus hylkää ne."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Kanavaa on muutettu muualla. Tarkista päivitetty versio ennen kuin poistat sen."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Tämä poistaa kanavan ohjelmaoppaastasi ja suosikeistasi. Elokuvasi, sarjasi ja kokoelmasi säilyvät ennallaan."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Poistetaanko kanava "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Muokkaa kanavaa"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "Ohjelmaoppaassasi ei ole kanavia"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Tarkista kohdasta Hallitse kanavia, mitkä palvelimen kanavat ja kokoelmat on piilotettu."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Henkilökohtaisia kanavia ei ole lähetyksessä"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Luo kanava tai tarkista aikataulut kohdassa Hallitse kanavia."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Salli henkilökohtaiset kanavat"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Profiilit, joilla on pääsy kaikkiin kanaviin, voivat luoda yksityisiä kanavia elokuvista ja sarjoista, joita ne voivat katsoa. Lasten profiilit eivät voi luoda niitä. Kun tämä on pois päältä, henkilökohtaiset kanavat eivät ole käytettävissä, mutta niitä ei poisteta."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Alkamisajat ovat arvioita, kunnes kanava alkaa lähettää."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Aikataulun luominen epäonnistui. Yritä uudelleen muokkaamalla kanavaa."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Voit näyttää sen uudelleen kohdassa Hallitse kanavia."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Piilota kanava"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kanavien lataaminen epäonnistui."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Luo kanava"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Hallitse kanavia"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Ohjelmaoppaaseen tehdyt muutokset koskevat tätä profiilia kaikilla laitteilla."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Omat kanavat"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Näytä lisää tuloksia"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Ei toistettavia nimikkeitä. Valitse toistettava sisältö muokkaamalla kanavaa."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Uusi kanava"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Et ole piilottanut kanavia."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Ei näytettäviä palvelimen kanavia."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Vaihtoehtojen lataaminen epäonnistui. Yritä uudelleen."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Luodaan aikataulua…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Kanavien päivittäminen epäonnistui."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Kanava tallennettu. Tarkista sen aikataulu kohdassa Hallitse kanavia."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Vain tämä profiili näkee kanavan. Sen lähetys jatkuu, kun olet poissa."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Hae palvelimen kanavia"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Palvelimen kanavat"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "Jotkin sovellukset saattavat näyttää tyhjän ohjelmaoppaan. Ota palvelimen kanavat takaisin käyttöön täällä, niin näet ne taas."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Kun tämä on pois päältä, kaikki palvelimen kanavat piilotetaan, myös suosikit ja uudet lisäykset. Yksittäiset valintasi tallennetaan."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Näytä palvelimen kanavat"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Jos kanava puuttuu yhä, tarkista piilotetut kokoelmasi."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Lähde ei käytettävissä"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -186124,6 +188350,12 @@
     {
       "type": 0,
       "value": "Kanava jatkuu seuraavalla ohjelmalla."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Tämä ohjelma on saatavilla vain 4K-laatuisena, ja se on transkoodattava tätä laitetta varten, mutta 4K-transkoodaus on poistettu käytöstä tällä palvelimella."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -189832,6 +192064,1390 @@
     {
       "type": 0,
       "value": "järjestäjä"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Useimmin ruudullasi"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Esiintyi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " katsomassasi nimikkeessä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Esiintyi "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " katsomassasi nimikkeessä"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Katselupäivät"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Yhteenvetokuvan luominen epäonnistui."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisältää vain vuoden ja yhteenvetoluvut, ei profiilien nimiä, nimikkeitä eikä katselupäivämääriä."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " peräkkäinen päivä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " peräkkäistä päivää"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Kokonaismäärät sisältävät vain näkyvät, tallennetut elokuvien ja jaksojen suoratoistot. Tuonteja ja offline-katselua ei lasketa."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " katselupäivä"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " katselupäivää"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "Vuosikymmen "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "Tälle vuodelle ei ole tallennettua katselua."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Eniten saman sarjan eri jaksoja yhdessä päivässä"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Wrappedin lataaminen epäonnistui."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Osa vanhemmasta katseluajasta on arvioitu."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Vuoden kooste"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Ensimmäinen tallennettu suoratoisto Silossa"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Vuoden ensimmäinen nimike"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Katselutapasi tänä vuonna"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Katsottu esityspäivänä"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakson sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " sen esityspäivänä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " niiden esityspäivänä."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "Yksi jakso kustakin"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit vain yhden jakson "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit vain yhden jakson kustakin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Koko kausi putkeen"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kauden "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kauden "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Ahkerin katselupäivä"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " oli suurin katselupäiväsi: vuoden aikana yhteensä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Ensimmäinen tallennettu historia tuotu palvelusta "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Palaa tarinoihin, jotka täyttivät vuotesi, ja katso, mitä ne kertovat sinusta."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Ehkä myöhemmin"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Oma Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " on täällä"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Katso oma Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Vuoden viimeisin nimike"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Suoratoistetut eri elokuvat ja jaksot"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Kukin kohde lasketaan kerran, kun se on katsottu loppuun tai sitä on suoratoistettu tänä vuonna vähintään 30 sekuntia."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Kuukausi "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": yhteensä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Tähän nimikkeeseen käytetty aika: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Katsotuimmat kuukausittain"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuva"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvaa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Seuraava kohtaus"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "Mistä kaikki alkoi"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Vilkkain päivä oli "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", ja katseluaikaa kertyi "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Vilkkain kuukausi oli "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", ja katseluaikaa kertyi "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Edellinen kohtaus"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Toista uudelleen"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Useimmin uudelleen katsottu elokuva"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Vuotesi kuukausi kuukaudelta"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Tallenna PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Jaa kuva"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Yhteenvetokuvan jakaminen epäonnistui. Lataa kuva valitsemalla Tallenna PNG."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Kohtaus "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": "/"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Pisin katseluputki"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Eniten katsottu näinä päivinä: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Vielä yksi jakso"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakson sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " yhden päivän aikana."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa sarjasta "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " yhden päivän aikana."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Kukaan ei usko, kun sanot katsovasi vain yhden jakson."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Katselutyylini: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Sisältää vain vuoden, yhteenvetoluvut, kuukausikaavion ja katselutyylisi. Ei sisällä profiilien nimiä, nimikkeitä eikä katselupäiviä."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Elokuvat ensin"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit tänä vuonna "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvan."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit tänä vuonna "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvaa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Kun sarja vaatii useita kausia, valitset kohteliaasti mieluummin elokuvan."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Vähän kaikkea"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " elokuvan tai jakson, eikä mikään tapa noussut muiden ylitse."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit yhteensä "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " eri elokuvaa ja jaksoa, eikä mikään tapa noussut muiden ylitse."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Kukaan ei arvaa katseluhistoriastasi, mitä toistat seuraavaksi."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Katselutyylisi"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Yksi sarja koko vuoden"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Katsoit tänä vuonna sarjaa "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " yhteensä "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Hyräilet tunnusmusiikkia luultavasti jo täysin huomaamattasi."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Uutuudet saavat odottaa"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Eniten katseluaikaa keräsivät nimikkeet vuosikymmeneltä "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Annat muiden testata uutuudet ja siirryt itse suoraan klassikoihin."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Ensimmäisenä katsomassa"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakson sen esityspäivänä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa niiden esityspäivänä."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Kukaan ei ehdi paljastaa sinulle uuden jakson juonenkäänteitä."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Suosikki toistolla"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit elokuvan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " alusta loppuun "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kerran."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit elokuvan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " alusta loppuun "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " kertaa."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "Kirjastossasi on kokonainen joukko elokuvia, joita et ole koskaan nähnyt, ja valitsit silti tämän."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Täsmällisesti aikataulussa"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pisin putkesi oli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päivä."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Pisin putkesi oli "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " päivää peräkkäin."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Painat toistoa joka päivä luotettavammin kuin useimmat junat saapuvat ajallaan."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Kaikkia sarjoja kokeilemassa"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit yhden jakson "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Tänä vuonna katsoit yhden jakson kustakin "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " sarjasta (sarjoja yhteensä "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": ")."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Annat monelle sarjalle mahdollisuuden ennen kuin päätät, mitkä ansaitsevat toisen kierroksen."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Koko kausi putkeen"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kokonaisen kauden ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jakso) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Katsoit sarjan "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " kokonaisen kauden ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " jaksoa) loppuun, aikaa kului "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Kun koko kausi on valmiina, et näe syytä venyttää sitä kuukausien ajalle."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Makusi katseluajan mukaan"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Katseluun käyttämäsi aika"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Kärkielokuvat katseluajan mukaan"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Kärkisarjat katseluajan mukaan"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Yleisin aloitustuntisi oli "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " erillinen katselukerta"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " erillistä katselukertaa"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped-vuosi"
     }
   ]
 }

@@ -90,12 +90,65 @@ func TestThePaceOfAConversion(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				ended, ok := paceOf(tc.source, tc.speed, 600)
+				ended, ok := paceOf(false, tc.source, tc.speed, 600)
 				if ok != (tc.ends != never) || ended > max(tc.ends, 0) {
 					t.Errorf("ended: %v, after %.0f s; want by %.0f s", ok, ended, tc.ends)
 				}
 			})
 		})
+	}
+	t.Run("half as fast, but a copy", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			if ended, ok := paceOf(true, live(2), steady(0.5), 600); ok {
+				t.Errorf("ended after %.0f s", ended)
+			}
+		})
+	})
+}
+
+// A conversion that kept up and then fell out of the ring is measured as at
+// first, and is known to keep up again once it has the source wait.
+func TestAConversionKeepsUpAgainAfterAFall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := newPaceMeter(false)
+		keepsUp := func() bool {
+			p.newRun()
+			// Well before paceSteady, which shows it another way.
+			for began := time.Now(); time.Since(began) < paceSettle+4*pacePart; {
+				p.waits()
+				time.Sleep(100 * time.Millisecond) //nolint:forbidigo // in a made-up clock
+				p.got()
+				time.Sleep(100 * time.Millisecond) //nolint:forbidigo // in a made-up clock
+				p.tooSlow(time.Now(), float64(int(time.Since(began).Seconds()/transcodeTarget))*transcodeTarget, false)
+				if p.kept.Load() {
+					return true
+				}
+			}
+			return false
+		}
+		if !keepsUp() {
+			t.Fatal("it never kept up")
+		}
+		p.fellOut()
+		if p.kept.Load() {
+			t.Fatal("it is not measured again after a fall")
+		}
+		if !keepsUp() {
+			t.Fatal("it never kept up again")
+		}
+	})
+}
+
+// Room is made only for a conversion that has shown it keeps up. One that never
+// did ends itself, and costs no later channel its place.
+func TestNoRoomIsMadeForOneThatNeverKeptUp(t *testing.T) {
+	p, _ := testPackager(t, "", 0)
+	first, later := &rendition{p: p, number: 1, pace: newPaceMeter(false)}, &rendition{p: p, number: 2, pace: newPaceMeter(false)}
+	later.began = time.Now().Add(time.Second)
+	p.renditions[first], p.renditions[later] = struct{}{}, struct{}{}
+	t.Cleanup(func() { clear(p.renditions) }) // they run nothing to stop
+	if p.makeRoom(first) {
+		t.Fatal("a later channel was ended for it")
 	}
 }
 
@@ -130,13 +183,13 @@ func TestFallsBesideALaterConversionAreForgotten(t *testing.T) {
 	})
 }
 
-// paceOf runs a conversion of so many seconds in a made-up clock: a feed that
-// reads a ring of 13 seconds, and a packager that converts at a speed.
-func paceOf(source, speed func(float64) float64, seconds float64) (after float64, ended bool) {
+// paceOf runs a conversion, or a copy, of so many seconds in a made-up clock: a
+// feed that reads a ring of 13 seconds, and a packager that works at a speed.
+func paceOf(copies bool, source, speed func(float64) float64, seconds float64) (after float64, ended bool) {
 	const ring, block = 13.0, 0.1
 	began := time.Now()
 	now := func() float64 { return time.Since(began).Seconds() }
-	p := newPaceMeter(false)
+	p := newPaceMeter(copies)
 	var made atomic.Int64 // blocks
 	var fell, over atomic.Bool
 	var feed sync.WaitGroup
@@ -189,51 +242,17 @@ func convertedPlan() livetv.RenditionPlan {
 // A conversion slower than its channel would leave its players stalling for as
 // long as they stay. It ends, and says why.
 func TestAConversionTooSlowForItsChannelSaysSo(t *testing.T) {
-	for name, ring := range map[string]int{
-		"it runs behind": 1 << 24,
-		// At a high bitrate the ring has moved on before it is judged, and the
-		// next run fares no better.
-		"it keeps falling out of the ring": 20 * 100 * 188,
-	} {
-		t.Run(name, func(t *testing.T) {
-			ffmpeg := useFakeFFmpeg(t, "late")
-			// The pipe to the packager holds a second of this stream, and until
-			// it is full the feed still waits.
-			shortPace(t, 2*time.Second, time.Second)
-			p, _ := testPackager(t, ffmpeg.path, 0)
-			ring := newBoundedRing(ring)
-			feedRing(t.Context(), ring, newTSSource(), 100*time.Millisecond)
-			r := startRendition(t, p, ring, convertedPlan(), time.Minute)
-			waitDone(t, r)
-			if !errors.Is(r.Err(), livetv.ErrConversionTooSlow) {
-				t.Fatalf("ended with %v", r.Err())
-			}
-		})
-	}
-}
-
-// What is slow without being the conversion's fault, or for a while only, is
-// left to play.
-func TestWhatIsNoSlowConversionGoesOn(t *testing.T) {
-	for name, tc := range map[string]struct {
-		mode   string
-		plan   livetv.RenditionPlan
-		every  time.Duration // a tenth of a second of the channel comes
-		settle time.Duration
-	}{
-		"the source sends slowly":               {"tenths", convertedPlan(), 300 * time.Millisecond, 200 * time.Millisecond},
-		"a copy":                                {"late", copyPlan(), 100 * time.Millisecond, 2 * time.Second},
-		"it kept up until something else began": {"tires", convertedPlan(), 100 * time.Millisecond, 200 * time.Millisecond},
-	} {
-		t.Run(name, func(t *testing.T) {
-			ffmpeg := useFakeFFmpeg(t, tc.mode)
-			shortPace(t, tc.settle, time.Second)
-			p, _ := testPackager(t, ffmpeg.path, 0)
-			ring := newBoundedRing(1 << 20)
-			feedRing(t.Context(), ring, newTSSource(), tc.every)
-			r := startRendition(t, p, ring, tc.plan, time.Minute)
-			goesOnFor(t, r, 6*time.Second)
-		})
+	ffmpeg := useFakeFFmpeg(t, "late")
+	// The pipe to the packager holds a second of this stream, and until it is
+	// full the feed still waits.
+	shortPace(t, 2*time.Second, time.Second)
+	p, _ := testPackager(t, ffmpeg.path, 0)
+	ring := newBoundedRing(1 << 24)
+	feedRing(t.Context(), ring, newTSSource(), 100*time.Millisecond)
+	r := startRendition(t, p, ring, convertedPlan(), time.Minute)
+	waitDone(t, r)
+	if !errors.Is(r.Err(), livetv.ErrConversionTooSlow) {
+		t.Fatalf("ended with %v", r.Err())
 	}
 }
 
@@ -278,22 +297,6 @@ func playing(t *testing.T, p *Packager, plan livetv.RenditionPlan, heavy bool) *
 	return startRendition(t, p, ring, plan, time.Minute)
 }
 
-// A channel that plays well is not given up for one that is opened later, even
-// if that one needs little and keeps up.
-func TestAConversionThatKeptUpStaysAndALaterOneGoes(t *testing.T) {
-	ffmpeg := useFakeFFmpeg(t, "heavy")
-	shortPace(t, time.Second, time.Second)
-	p, _ := testPackager(t, ffmpeg.path, 0)
-	first := playing(t, p, convertedPlan(), true)
-	waitFor(t, "the first to keep up", first.pace.kept.Load)
-	second := playing(t, p, convertedPlan(), false)
-	waitDone(t, second)
-	if !errors.Is(second.Err(), livetv.ErrConversionMadeRoom) {
-		t.Fatalf("the later one ended with %v", second.Err())
-	}
-	waitFor(t, "the first to keep up again", first.pace.kept.Load)
-}
-
 // One that is too slow all the same costs one other channel, not all of them,
 // and never one that is only copied.
 func TestAConversionHasRoomMadeForItOnce(t *testing.T) {
@@ -305,7 +308,7 @@ func TestAConversionHasRoomMadeForItOnce(t *testing.T) {
 	second, third, copied := playing(t, p, convertedPlan(), false), playing(t, p, convertedPlan(), false), playing(t, p, copyPlan(), false)
 	for _, r := range []*rendition{third, first} {
 		waitDone(t, r)
-		if !errors.Is(r.Err(), livetv.ErrConversionTooSlow) {
+		if !errors.Is(r.Err(), livetv.ErrConversionTooSlow) || errors.Is(r.Err(), livetv.ErrConversionMadeRoom) != (r == third) {
 			t.Fatalf("ended with %v", r.Err())
 		}
 		if r == third {
@@ -313,20 +316,6 @@ func TestAConversionHasRoomMadeForItOnce(t *testing.T) {
 		}
 	}
 	goesOnFor(t, second, time.Second)
-	goesOnFor(t, copied, 0)
-}
-
-// Later channels that play well say nothing for one that never kept up.
-func TestAConversionTooSlowEndsBesideLaterOnesThatPlay(t *testing.T) {
-	ffmpeg := useFakeFFmpeg(t, "heavy")
-	shortPace(t, time.Second, time.Second)
-	p, _ := testPackager(t, ffmpeg.path, 0)
-	first, light, copied := playing(t, p, convertedPlan(), true), playing(t, p, convertedPlan(), false), playing(t, p, copyPlan(), false)
-	waitDone(t, first)
-	if !errors.Is(first.Err(), livetv.ErrConversionTooSlow) {
-		t.Fatalf("ended with %v", first.Err())
-	}
-	goesOnFor(t, light, time.Second)
 	goesOnFor(t, copied, 0)
 }
 

@@ -132,3 +132,13 @@ func TestTheGapOfATooSlowConversionIsNotTheChannels(t *testing.T) {
 		}
 	}
 }
+
+// How far the audio was read says nothing of the video's rate or size.
+func TestAudioLeftUnreadIsTheSameVideo(t *testing.T) {
+	read, other := hevcStream, hevcStream
+	read.AudioChannels, read.AudioSampleRate, read.AudioProfile = 2, 48000, livetv.AudioProfileLC
+	other.Height++
+	if !sameVideo(read, hevcStream) || sameVideo(other, hevcStream) {
+		t.Error("told apart by the audio, or not by the picture")
+	}
+}

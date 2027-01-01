@@ -279,9 +279,9 @@ puts notable titles first (a logo and at least five keywords, since most
 titles have no recorded vote count and an obscure title's rating rests on a
 handful of votes), then rating reliability (an IMDb rating below 9.6, then a
 TMDB rating below 9.5; higher scores are nearly always a few votes or a
-copied score), then that rating. Highly Rated and the quality prior use
-the same ratings. The 16 cached genres are those most accounts watched,
-once at least 2 share one, then the largest.
+copied score), then that rating. Highly Rated and the catalog rating signal
+under Ranking use the same ratings. The 16 cached genres are those most
+accounts watched, once at least 2 share one, then the largest.
 
 Pick what you love builds a single order in groups of 30, independent of
 the client's page size. Each group reserves 10 places for the saved weekly
@@ -512,19 +512,42 @@ library sections, which scope the whole row to their libraries.
   step. Rows are not built while the turned-away titles, or a pool's
   embeddings, cannot be read; an anchor that leaves the main row also leaves
   the pool type supplements are drawn from.
-- **Quality prior.** Before MMR a candidate's score becomes
-  `score + 0.5 × sd(pool scores) × clamp(z, −1, 1)`, where `z` standardizes
-  its catalog rating (trusted IMDb, else trusted TMDB) among the pool's rated
-  candidates of the same media type. A type with fewer than 10 rated
-  candidates or no spread in ratings is left alone, and cluster and Because
-  You Watched pools under 30 candidates get no prior.
-- **Freshness.** Before MMR, on the main row's pools and the cluster pools,
-  the positive score of a title added in the last 14 days is multiplied by up
-  to 1.05, less the older it is. A pool with more than a quarter of its
-  candidates inside the window, such as a freshly imported library, gets no
-  boost, so it never ranks by scan order. The date is the title's own, so a
-  new episode of an older series does not count, and the boost cannot reach
-  a title its candidate query did not retrieve.
+- **Signals beside the embedding.** Before MMR, each candidate in the main
+  row's pools, type supplements and cluster pools gains
+  `weight × sd(pool scores) × clamp(z, −5, 5)` per signal, where `z`
+  standardizes the signal among the pool's candidates of the same media type:
+
+  | Signal | Weight |
+  | --- | --- |
+  | Catalog rating (trusted IMDb, else trusted TMDB, of a notable title) | 0.5 |
+  | Logarithm of the TMDB vote count | 0.2 |
+  | Match with the profile's directors, cast and writers | 0.2 each |
+  | Match with the profile's keywords | 0.3 |
+
+  Measuring in the pool's own spread lets one set of weights serve every
+  embedding model. A candidate without a rating or vote count keeps its score
+  for that signal, and a media type with fewer than 10 values or no spread
+  skips it. Cluster pools under 30 candidates skip all of these signals.
+  Because You Watched uses the rating alone, clamped to ±1, in pools of at
+  least 30. The weights were chosen by replaying this package over MovieLens
+  histories. A heavier rating weight predicts more of what profiles go on to
+  like, but nearly all of the extra titles are popular ones.
+- **Taste terms.** A taste refresh weighs the directors, writers, first 10
+  cast members and keywords of the titles that shape the vector, and stores
+  them in `user_taste_profiles.taste_terms`. Each title spreads its weight
+  over its terms by how rare they are in the library, and the 500 strongest
+  of each field are kept. In each field, a candidate scores the sum of its
+  matching term weights divided by the square root of how many terms it has.
+  Each server counts the library's keywords at most every 6 hours; people are
+  counted per refresh. A profile not refreshed since the column was added
+  ranks without its terms.
+- **Freshness.** Before MMR, on the main row's pools and the cluster pools, a
+  title added in the last 14 days gains up to `0.5 × sd(pool scores)`, taken
+  after the signals above, less the older it is. A pool with more than a
+  quarter of its candidates inside the window, such as a freshly imported
+  library, gets no boost, so it never ranks by scan order. The date is the
+  title's own, so a new episode of an older series does not count, and the
+  boost cannot reach a title its candidate query did not retrieve.
 - **Labels.** A cluster's label names the genres that set it apart: those
   that at least 40% of its titles carry, and carry at least 1.5 times as
   often as the profile's positive titles do, most distinctive first, with

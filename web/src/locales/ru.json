@@ -3071,6 +3071,18 @@
       "value": "Яркость сохраняется только на этом устройстве. На других устройствах используются настройки профиля."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Выберите предпочитаемый язык субтитров. Без него могут показываться только принудительные субтитры."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Выберите язык субтитров"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3615,6 +3627,24 @@
     {
       "type": 0,
       "value": "Яркость субтитров"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Используется, если у фильма или сериала нет субтитров на предпочитаемом языке."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Запасной язык субтитров"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Нет"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -33067,7 +33097,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Когда кто-то начинает серию, ставит серию или фильм на паузу или открывает «Напомнить сюжет», Silo отправляет текст субтитров этого видео и предыдущих серий, которые входят в пересказ, а также описания этих серий текстовому провайдеру, заданному в разделе «ИИ-сервисы» (сейчас: "
+      "value": "Разрешает пересказы и ответы ИИ для этой медиатеки. Когда зрители смотрят видео или пользуются Understory, Silo отправляет провайдеру "
     },
     {
       "type": 1,
@@ -33075,39 +33105,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo создаёт пересказы, переводит их на язык приложения зрителя и хранит на этом сервере. Когда зритель задаёт вопрос в разделе «Вопросы», Silo отправляет тому же провайдеру вопрос и текст субтитров этого видео и его предыдущих серий до текущего момента просмотра. Silo не хранит ни вопрос, ни ответ. «Только что прозвучало» работает и без этого."
+      "value": " текст субтитров, описания серий и вопросы зрителей."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Когда кто-то начинает серию, ставит серию или фильм на паузу или открывает «Напомнить сюжет», Silo отправляет текст субтитров этого видео и предыдущих серий, которые входят в пересказ, а также описания этих серий текстовому провайдеру, заданному в разделе «ИИ-сервисы». Silo создаёт пересказы, переводит их на язык приложения зрителя и хранит на этом сервере. Когда зритель задаёт вопрос в разделе «Вопросы», Silo отправляет тому же провайдеру вопрос и текст субтитров этого видео и его предыдущих серий до текущего момента просмотра. Silo не хранит ни вопрос, ни ответ. «Только что прозвучало» работает и без этого."
+      "value": "Разрешает пересказы и ответы ИИ для этой медиатеки. Когда зрители смотрят видео или пользуются Understory, Silo отправляет текст субтитров, описания серий и вопросы зрителей текстовому провайдеру, заданному в разделе «ИИ-сервисы»."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Обрабатывать диалоги"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Когда кто-то начинает серию, ставит серию или фильм на паузу или открывает «Напомнить сюжет», Silo отправляет текст субтитров этого фильма или серии и предыдущих пересказываемых серий, а также описания этих серий провайдеру текстового ИИ, заданному в разделе «ИИ-сервисы» (сейчас: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Он пишет пересказы, переводит их на язык приложения зрителя и хранит их на этом сервере. «Только что прозвучало» работает и без этого."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Когда кто-то начинает серию, ставит серию или фильм на паузу или открывает «Напомнить сюжет», Silo отправляет текст субтитров этого фильма или серии и предыдущих пересказываемых серий, а также описания этих серий провайдеру текстового ИИ, заданному в разделе «ИИ-сервисы». Он пишет пересказы, переводит их на язык приложения зрителя и хранит их на этом сервере. «Только что прозвучало» работает и без этого."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -37516,6 +37526,24 @@
     {
       "type": 0,
       "value": "Показать все"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Завершить настройку"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Пока настройка не завершится, Silo не будет искать в интернете время пропуска заставок и титров."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Настройка не завершена"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -60423,7 +60451,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Найдите и откройте разделы администрирования."
+      "value": "Введите название или вопрос, чтобы открыть настройку или страницу."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -60483,25 +60511,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Нет подходящих разделов администрирования"
+      "value": "Нет подходящих настроек или страниц"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ваши настройки"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Разделы администрирования"
+      "value": "Настройки и страницы администрирования"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования"
+      "value": "Поиск по настройкам и страницам администрирования"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования…"
+      "value": "Найдите настройку или задайте вопрос…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -60561,7 +60595,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования"
+      "value": "Поиск по настройкам и страницам администрирования"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -62425,13 +62459,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Вопросы Watch Companion"
+      "value": "Understory: вопросы"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Пересказы Watch Companion"
+      "value": "Understory: пересказы"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -66914,6 +66948,400 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Профили с наибольшим числом воспроизведений и их время просмотра"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Самый загруженный день недели и час по времени просмотра"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "Просмотрено в сеансах, начатых в этот временной интервал: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Воспроизведения серий"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Воспроизведения фильмов"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведение серий"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведения серий"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведений серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведения серий"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Вспомните, что смотрели за год во всех профилях на этом сервере."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " уже здесь"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Смотреть Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Воспроизведения фильмов и серий"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Включая повторные воспроизведения; возобновления считаются одним воспроизведением."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведение фильмов"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведения фильмов"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведений фильмов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " воспроизведения фильмов"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Пик одновременных потоков"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день (UTC) с замерами сервера. Замеры могут пропускать кратковременные пики."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня (UTC) с замерами сервера. Замеры могут пропускать кратковременные пики."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дней (UTC) с замерами сервера. Замеры могут пропускать кратковременные пики."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня (UTC) с замерами сервера. Замеры могут пропускать кратковременные пики."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одновременный поток"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одновременных потока"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одновременных потоков"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одновременного потока"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Посмотреть все профили в Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активный профиль"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активных профиля"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активных профилей"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активного профиля"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Итоги по серверу учитывают все записанные сеансы, включая то, чего больше нет в личной истории."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Время просмотра по месяцам"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Время просмотра по всем профилям"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped сервера"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Лучшие фильмы каталога по времени просмотра"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Лучшие сериалы каталога по времени просмотра"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -86075,6 +86503,44 @@
       "value": "Используется: Текстовая модель. Поддерживает только чат, без распознавания речи и эмбеддингов."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Используется для пересказов и ответов. По умолчанию — текстовая модель."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Текстовая модель ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Проверить модель"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Проверка модели…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Модель для Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -86163,6 +86629,12 @@
       "value": "Переводит существующую дорожку субтитров на другой язык по запросу."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -86191,6 +86663,12 @@
     {
       "type": 0,
       "value": "Выкл."
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Показывает пересказы сюжета, последние произнесённые реплики и ответы на вопросы. ИИ используется только в медиатеках, где тоже включена функция Understory."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -95131,6 +95609,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Обнаружена видеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", но Silo не может её использовать."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -101113,6 +101605,18 @@
     {
       "type": 0,
       "value": "Эти параметры изменил кто-то другой. Проверьте настройки и повторите попытку."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Импортировать текущие настройки"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Копирует включённые в Silo серверы для этого плагина вместе с их API-ключами, а также используемые совместимые правила маршрутизации. Исходные настройки не изменяются."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -109064,13 +109568,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования"
+      "value": "Поиск по настройкам и страницам администрирования"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Поиск по разделам администрирования ("
+      "value": "Поиск по настройкам и страницам администрирования ("
     },
     {
       "type": 1,
@@ -111059,6 +111563,12 @@
       "value": "Очистка изображений удалённых медиа"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Очистка запусков сканирования"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -111086,7 +111596,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Удаляет просроченные журналы активности и политик, историю задач, события Autoscan, сеансы входа, запросы на вход с устройств, процессы входа через OAuth, события индекса поиска и уведомления, а также подготавливает партиции журналов на будущее"
+      "value": "Удаляет просроченные журналы активности и политик, историю задач, события Autoscan, запуски сканирования, сеансы входа, запросы на вход с устройств, процессы входа через OAuth, события индекса поиска и уведомления, а также подготавливает партиции журналов на будущее"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -111230,7 +111740,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Сверяет одобренные и активные запросы медиа с Radarr, Sonarr и каталогом Silo"
+      "value": "Сверяет одобренные и активные запросы медиа с плагинами запросов и каталогом Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -111302,7 +111812,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Обновляет прогресс скачивания запросов медиа, которые скачивает Radarr, Sonarr или другой плагин запросов"
+      "value": "Обновляет прогресс скачивания запросов медиа, которые скачивает плагин запросов"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -115820,7 +116330,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "После изменения текущая передача всё равно идёт до конца."
+      "value": "Текущая передача идёт до конца, если вы не замените её при сохранении."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -116335,6 +116845,126 @@
       "value": "Новый канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Дождаться окончания"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Сейчас этот канал никто не смотрит."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Передача «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» идёт до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Можно дождаться её окончания перед запуском нового расписания или заменить её сейчас."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Заменить сейчас"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Заменить текущую передачу?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Если заменить передачу сейчас, воспроизведение остановится у "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущего зрителя. Зритель сможет снова открыть канал."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Если заменить передачу сейчас, воспроизведение остановится у всех "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущих зрителей. Они смогут снова открыть канал."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Если заменить передачу сейчас, воспроизведение остановится у всех "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущих зрителей. Они смогут снова открыть канал."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Если заменить передачу сейчас, воспроизведение остановится у всех "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущих зрителей. Они смогут снова открыть канал."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -116461,6 +117091,12 @@
       "value": "Выберите источники, отфильтруйте их правилами и укажите порядок воспроизведения. Предпросмотр обновляется сразу."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Медиатеки, из которых воспроизводил контент этот канал, удалены. Выберите, из каких медиатек он будет воспроизводить контент теперь."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -116471,6 +117107,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Одна из медиатек, из которых воспроизводил контент этот канал, удалена. Канал продолжит воспроизводить контент из остальных."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -117371,6 +118013,12 @@
       "value": "Укажите допустимую минимальную длительность в телепрограмме."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Сохранить пока нельзя: выберите медиатеку."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -117723,6 +118371,48 @@
     {
       "type": 0,
       "value": "Зависит от зрителя или содержит отдельные серии"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Любая версия"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "В расписание попадают все подходящие фильмы и серии, включая те, что есть только в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Есть 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "В расписание попадают только фильмы и серии, у которых есть версия в 4K. Зрители по-прежнему могут получить версию с меньшим разрешением, если она есть."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Без «только 4K»"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Фильмы и серии, которые есть только в 4K, не попадают в расписание. Зрители по-прежнему могут смотреть в 4K, если есть версия в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Доступные версии"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -123020,6 +123710,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер при запуске"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Время до запуска"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -131833,6 +132535,12 @@
     {
       "type": 0,
       "value": "Остановится первым"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Текущая передача не заменена. Она продолжится до конца."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -190585,6 +191293,30 @@
       "value": "Транскодирование"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер на диске"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", на "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " вперёд"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -194225,6 +194957,70 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступная медиатека"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступные медиатеки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступных медиатек"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступной медиатеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Удалены или скрыты"
     }
   ],
   "web.profiles.noLibraries": [
@@ -199879,6 +200675,18 @@
       "value": "Просматривать произведения, доступные для запроса, а также создавать, отслеживать и отменять запросы медиа."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Просматривать личные ТВ-каналы профиля, правила расписания и доступные параметры каналов."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Предварительно просматривать, создавать, изменять и удалять личные ТВ-каналы профиля. Требуется tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -203546,7 +204354,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Попробуйте название категории, функции или параметра."
+      "value": "Введите название настройки или опишите, что вы хотите изменить."
     }
   ],
   "web.settings.interface.addLink": [
@@ -204111,6 +204919,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Запасные субтитры: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -207267,6 +208085,24 @@
     {
       "type": 0,
       "value": "Сохраняется только в этом браузере. В других браузерах и приложениях действует их собственный выбор."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Хранить буфер видео на диске, чтобы перемотка в его пределах была быстрее, а воспроизведение продолжалось, если подключение замедлится или прервётся. Буфер очищается после окончания воспроизведения; для некоторых файлов он меньше или не используется. Применяется со следующего запущенного видео."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Буфер на диске"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Выкл."
     }
   ],
   "web.settings.playback.browser.title": [
@@ -212897,6 +213733,244 @@
       "value": "Создайте аккаунт администратора"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Добавляет на страницы фильмов и сериалов кнопку «Перевести», если описание не на языке зрителя."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Завершить, не дожидаясь"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Подключите OpenAI, Gemini или собственный провайдер, например Ollama, и выберите, для чего Silo будет его использовать. Этот шаг необязателен: настроить или изменить его можно позже в панели администратора."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Выберите модель."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Используемые модели"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Провайдер не подключён. Завершить настройку можно и без него."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Провайдер ИИ"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Предлагает фильмы и сериалы с учётом того, что смотрит каждый человек; подборки готовятся ночью. Провайдер получает название, жанры, актёров и описание каждого фильма или сериала, но не сведения о том, кто что смотрел."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Удалить провайдер "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "После завершения настройки Silo перезапустится на несколько секунд. Начатое сканирование продолжится."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo перезапускается, чтобы применить ваши настройки. Настройка завершится, когда сервер снова заработает."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Применение настроек"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Функции ИИ"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Запускается в 04:00 по часовому поясу сервера, хранит 7 копий и создаёт резервную копию перед обновлениями."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo создаёт резервные копии базы данных и загруженных изображений, аватаров и субтитров, но не ваших медиафайлов. Расписание можно позже изменить в панели администратора."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить настройки резервного копирования сервера."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Используется бакет "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Настройте резервное копирование сервера"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Для ссылок в приглашениях, письмах и уведомлениях. Оставьте поле пустым, если пользуетесь Silo только дома. Это не открывает доступ к Silo из интернета — это делает ваш домен или обратный прокси."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Введите полный адрес, например https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Веб-адрес для доступа вне дома"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Использовать "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Завершить настройку"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Приложения для Jellyfin, например Infuse и Swiftfin, могут входить в Silo и воспроизводить из него медиафайлы. Включено по умолчанию; собственным приложениям Silo это не требуется."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Любой из этих параметров можно позже изменить в панели администратора."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить настройки сервера."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Введите полный адрес без пути, например http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo узнаёт, когда начинаются и заканчиваются заставки, краткие пересказы и титры. В онлайн-сервисы, например TheIntroDB, отправляются идентификаторы фильмов и сериалов, а не имена файлов."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Пропускать заставки и титры"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Разрешить"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Не разрешать"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Через сервис Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Укажите, разрешать ли уведомления на телефонах и планшетах."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Включить push-уведомления"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Загрузить актуальные настройки"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить ваш выбор."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Несколько параметров"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -213335,10 +214409,40 @@
       "value": "Ваши медиатеки"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Названия и обложки"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Каких провайдеров опрашивает Silo, в каком порядке и нужно ли читать файлы, сохранённые рядом с вашими медиафайлами."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Новая медиатека"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Отслеживание изменений недоступно"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Превью и поиск фрагментов для пропуска"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Миниатюры глав, превью при перемотке и поиск фрагментов для пропуска. Эти задачи выполняются на процессоре в фоновом режиме."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -213431,6 +214535,234 @@
       "value": "Добавьте медиа"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Изменения отслеживаются"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось добавить эту медиатеку."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Добавить папки"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Добавление…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Проверить снова"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Если ваши файлы лежат прямо в этой папке, используйте её как есть. Если вы ожидали увидеть здесь папки, проверьте путь MEDIA_ROOT в файле .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "Нет папок в "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo не может прочитать эту папку. Проверьте, есть ли доступ у аккаунта, от имени которого работает Silo (PUID и PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "В медиатеке может быть сколько угодно папок на любых дисках."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Язык названий и описаний"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Сканирование начинается сразу после добавления медиатеки. Если изменить это позже, всё придётся загружать заново."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Добавить медиафайлы позже"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить ваши медиатеки."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Создайте медиатеку для каждого типа медиафайлов. Silo только читает ваши файлы и никогда не изменяет, не перемещает и не удаляет их."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось прочитать папки на этом сервере."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "У медиатек, добавленных сейчас, поначалу может не быть постеров и описаний, потому что плагины, которые их находят, ещё не установлены. Silo скачивает эти плагины при первом запуске, и для этого нужно подключение к интернету."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Если Silo работает в Docker, укажите в MEDIA_ROOT в файле .env папку на сервере, где хранятся ваши медиафайлы, а затем пересоздайте контейнер. Если медиафайлы смонтированы в другом месте, выберите эту папку."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Папка с медиафайлами не найдена"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Другие языки"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Запасной язык на случай, если нет названия, и дополнительные языки, которые сохраняются при первом сканировании."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Эта папка пересекается с папкой "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Выберите одну из них."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Перезапустить Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Постеры и обложки сохраняются на этом сервере. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Использовать S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Медиатеки можно будет добавить после перезапуска, чтобы их изображения сохранялись в нужном месте."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Перезапустите Silo, чтобы использовать новое хранилище"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Постеры и обложки сохраняются в вашем хранилище S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Не удалось проверить, где будут сохраняться изображения, поэтому медиатеки пока нельзя добавить."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Добавьте медиафайлы"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Выберите тип медиатеки."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Укажите в PUID и PGID в файле .env аккаунт, который может читать ваши медиафайлы, а затем пересоздайте контейнер."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo не может прочитать папку "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Использовать "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Большинство файлов воспроизводится как есть. Если устройство не может воспроизвести файл, Silo перекодирует его прямо во время просмотра. С видеокартой это происходит намного быстрее."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -213467,6 +214799,12 @@
       "value": "Определение оборудования…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Пользователи могут сохранять фильмы и сериалы для просмотра офлайн. Если устройству это нужно, Silo создаёт копию меньшего размера или в более совместимом формате."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -213493,6 +214831,248 @@
       "value": "Другие параметры — в разделе «Администрирование › Настройки › Воспроизведение»."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Не все устройства могут воспроизводить файлы 4K. Перекодирование таких файлов во время просмотра — самая тяжёлая работа для Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Разрешить"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Не разрешать"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Если не разрешить, файл 4K будет воспроизводиться только на устройствах с поддержкой 4K, если у вас нет версии в более низком качестве."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Укажите, может ли Silo перекодировать видео 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Разрешить Silo перекодировать видео 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Ваша видеокарта с этим справится, поэтому рекомендуем разрешить."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Без видеокарты большинство серверов не справляется, и воспроизведение может прерываться."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo пока не может использовать видеокарту "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Поиск видеокарты…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Способ перекодирования видео в Silo определяют ваши настройки воспроизведения или узлы транскодирования. Изменить их можно в панели администратора после настройки."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Перекодирование видео уже настроено"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Скрыть ошибку"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Показать ошибку"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo видит её, но тестовое перекодирование не удалось. Пока это не исправлено, Silo перекодирует видео на процессоре."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Видеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " не прошла проверку"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокарта не прошла проверку"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Читать полное руководство"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Она установлена на этом сервере, но её драйвер не запущен. Установите драйвер "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " на сервере, затем перезапустите Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Она установлена на этом сервере, но у аккаунта, от имени которого работает Silo, нет прав на её использование."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo перекодирует видео на процессоре. Это работает, хотя с 4K могут быть сложности. Если на этом сервере есть видеокарта, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "откройте Silo доступ к ней"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Видеокарта не найдена"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Она установлена на этом сервере, но у контейнера Silo нет к ней доступа."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo выполнил тестовое перекодирование и будет использовать её для перекодирования видео."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Видеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " готова"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Видеокарта готова"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "В файле docker-compose.yml удалите # перед этими строками. Если их нет, добавьте их в сервис Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "В той же папке выполните:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Установите "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " на сервере."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo перезапустится, и эта страница обновится автоматически."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo не удалось проверить наличие видеокарты"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -213515,6 +215095,12 @@
     {
       "type": 0,
       "value": "Проверенный аппаратный модуль тонального отображения пока не найден; включение этого параметра ничем не навредит."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Настройка воспроизведения"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -213609,6 +215195,48 @@
       "value": "Транскодирование видео"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Аккаунт"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "ИИ"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Резервные копии"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Параметры"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Ход настройки"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Медиафайлы"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Воспроизведение"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -213667,6 +215295,346 @@
     {
       "type": 0,
       "value": "Субтитры"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Добавить медиатеку"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Вне дома"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Дома"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Адрес скопирован"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Скопировать адрес"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Установите приложение Silo, введите этот адрес и войдите с аккаунтом, который вы только что создали."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Установите приложение Silo, введите один из этих адресов и войдите с аккаунтом, который вы только что создали."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Вы открыли страницу на самом сервере, поэтому адрес в этом браузере не будет работать на других устройствах. В приложении используйте IP-адрес сервера в вашей сети и порт "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Смотрите на телефоне, планшете или телевизоре"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Перейти в раздел «Главная»"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Названия появляются, пока Silo загружает постеры. Смотреть можно уже сейчас."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Ваши медиафайлы добавлены. Пора что-нибудь посмотреть."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Не хватает только того, что можно посмотреть. Добавьте медиатеку, когда ваши медиафайлы будут готовы."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Пока ничего не найдено. Проверьте свои медиатеки ниже."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo сканирует ваши медиафайлы. Смотреть можно, как только появятся первые названия."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Ваши медиатеки"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Поиск ваших фильмов и сериалов…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Настроить Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Пусть Sonarr, Radarr и другие приложения сообщают Silo о новых файлах"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Подтвердить ключ резервного копирования"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Разрешить скачивание"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Сохраняйте фильмы и сериалы для просмотра офлайн"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Использовать видеокарту"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Видеокарта не найдена, поэтому Silo преобразует видео на процессоре"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Пока она не настроена, Silo перекодирует видео на процессоре"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Перенести историю просмотра"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Из Plex, Jellyfin или Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Пригласить людей"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Создайте каждому свой аккаунт"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Настроить уведомления"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Электронная почта, Discord, веб-хуки и уведомления в браузере"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Смотреть вне дома"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Укажите адрес для подключения из-за пределов вашей сети"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Найти недостающие субтитры"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Подключите OpenSubtitles, SubDL или SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Когда будете готовы"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Просканировано"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ещё не сканировалось"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Сканировать сейчас"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Сканирование: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "В очереди на сканирование"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Сканирование…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Начать просмотр"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo проверит бакет, сохранит эти настройки и сам перезапустится, после чего настройка продолжится. Если вам нужен S3, выберите его сейчас: при переходе позже придётся копировать файлы."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Оставьте публичный доступ выключенным. По умолчанию Silo хранит здесь личные файлы и выдаёт ссылки с ограниченным сроком действия."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Телефоны, телевизоры и браузеры скачивают постеры напрямую с этого адреса. Не используйте адрес, доступный только этому серверу."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Необязательно. Silo создаст внутри этой папки папку для изображений и папку для личных файлов, а если поле пустое — в корне бакета."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Введите ключ доступа и секретный ключ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Другие параметры"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Бакет для личных файлов"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Для фото профиля и отчётов о проблемах; нужен, если основной бакет доступен для чтения всем. Оставьте поле пустым, чтобы хранить их в отдельной папке того же бакета."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Проверка бакета для личных файлов не пройдена: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Проверить и использовать S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Хранить изображения в S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -214299,6 +216267,176 @@
     {
       "type": 0,
       "value": "Оставьте пустым, чтобы сохранить текущее имя пользователя."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Проверка, может ли Silo отслеживать эти папки…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo обновляет эту медиатеку в течение нескольких секунд после добавления, переименования или удаления файлов."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo не может отслеживать папку "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Ночное сканирование всё равно найдёт новые файлы. Чтобы они появлялись быстрее, после первоначальной настройки подключите Autoscan — тогда Sonarr, Radarr и другие приложения будут сообщать Silo о новых файлах."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "На этом сервере достигнут лимит отслеживаемых папок, поэтому Silo не может отслеживать папку "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Папка "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " находится на сетевом диске ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), который не сообщает Silo об изменениях, поэтому Silo не может её отслеживать."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Прошла минута, но Silo не обнаружил изменений в папке "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Новые файлы будут найдены только при ночном сканировании, через Autoscan или по кнопке «Сканировать сейчас»."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Этот сервер позволяет Silo отслеживать эти папки. Проверьте, что изменения действительно доходят."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Отслеживать изменения"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Проверить отслеживание"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Проверить ещё раз"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Подойдёт любое изменение непосредственно в этой папке. Silo подождёт одну минуту и обновит информацию здесь, как только заметит изменение."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo не удалось запустить проверку."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Создайте новую папку здесь: "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Папка "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " находится на объединённом или общем диске ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Изменения, сделанные вне этой точки монтирования, могут не доходить до Silo, поэтому проверьте отслеживание."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo обнаружил изменение в папке "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", значит, отслеживание работает. Если вы создали тестовую папку, теперь её можно удалить."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -218351,6 +220489,256 @@
       "value": "Далее"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Выберите жанры, из которых нужно создать каналы. С существующих каналов отметка снята."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "За один раз вы можете создать каналов: не более "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Этот канал изменён в другом месте. Ваши правки сохранены здесь. При перезагрузке они будут потеряны."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Этот канал изменён в другом месте. Проверьте обновлённую версию, прежде чем удалять его."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Канал будет удалён из вашей телепрограммы и избранного. Ваши фильмы, сериалы и коллекции не изменятся."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Удалить канал «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Изменить канал"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "В вашей телепрограмме нет каналов"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Откройте «Управление каналами», чтобы увидеть, какие каналы сервера и коллекции скрыты."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Нет личных каналов в эфире"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Создайте канал или проверьте расписания в разделе «Управление каналами»."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Разрешить личные каналы"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Профили с доступом ко всем каналам могут создавать личные каналы из фильмов и сериалов, которые им доступны. Детские профили не могут их создавать. Если выключить эту настройку, личные каналы станут недоступны, но не будут удалены."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Время начала приблизительное, пока канал не выйдет в эфир."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Не удалось составить расписание. Измените канал, чтобы повторить попытку."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Снова показать его можно в разделе «Управление каналами»."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Скрыть канал"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить ваши каналы."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Создать канал"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Управление каналами"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Изменения телепрограммы применяются к этому профилю на всех устройствах."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Мои каналы"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Показать больше результатов"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Нет доступных для воспроизведения произведений. Измените канал и выберите, что показывать."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Новый канал"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Вы не скрыли ни одного канала."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Нет каналов сервера для показа."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить параметры. Повторите попытку."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Составление расписания…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось обновить ваши каналы."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Канал сохранён. Проверьте его расписание в разделе «Управление каналами»."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Канал виден только этому профилю. Он продолжает вещание, пока вас нет."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Поиск каналов сервера"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Каналы сервера"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "В некоторых приложениях телепрограмма может быть пустой. Чтобы снова видеть каналы сервера, включите их здесь."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Если выключить эту настройку, будут скрыты все каналы сервера, включая избранные и новые. Ваш выбор для отдельных каналов сохранится."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Показывать каналы сервера"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Если канала по-прежнему нет, проверьте скрытые коллекции."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Источник недоступен"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -218507,6 +220895,12 @@
     {
       "type": 0,
       "value": "Канал продолжит со следующей передачи."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Эта передача доступна только в 4K, и для этого устройства её нужно транскодировать, но транскодирование 4K на этом сервере выключено."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -222967,6 +225361,2028 @@
     {
       "type": 0,
       "value": "организатор"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Чаще всех на вашем экране"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " просмотренном вами фильме или сериале"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " просмотренных вами фильмах и сериалах"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " просмотренных вами фильмах и сериалах"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Появляется в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " просмотренных вами фильмах и сериалах"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Дни просмотра"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Не удалось создать итоговое изображение."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Содержит только год и итоговые показатели — без имён профилей, названий и дат просмотра."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день подряд"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня подряд"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дней подряд"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня подряд"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Учитываются только видимые записанные просмотры фильмов и серий через стриминг; импорт и офлайн-просмотр не учитываются."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день просмотра"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня просмотра"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дней просмотра"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня просмотра"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "-е"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "За этот год нет записанных просмотров."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Больше всего разных серий одного сериала за день"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Не удалось загрузить Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Часть более раннего времени просмотра рассчитана приблизительно."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Итоги года"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Первое записанное воспроизведение в Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Первый просмотр года"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Ваши привычки в этом году"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Просмотр в день выхода"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серию сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день её выхода."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день их выхода."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день их выхода."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» в день их выхода."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "По одной серии"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только одну серию."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только по одной серии."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только по одной серии."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели только по одной серии."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Сезон целиком"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели весь сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Главный день недели"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Ваш главный день — "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " просмотра за год."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Первая импортированная история просмотра (источник: "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Вспомните истории, которыми был наполнен ваш год, и узнайте, что они говорят о вас."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Позже"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " уже ждёт вас"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Смотреть мой Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Последний просмотр года"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Просмотренные уникальные фильмы и серии"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Каждый элемент учитывается один раз, если в этом году его досмотрели или воспроизводили не менее 30 секунд."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Всего за "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Время просмотра этого названия: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Самое просматриваемое по месяцам"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильм"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильма"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильмов"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильма"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Следующая сцена"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "С чего всё началось"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Самый насыщенный день — "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ": просмотрено "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Самый насыщенный месяц — "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": просмотрено "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Предыдущая сцена"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Посмотреть снова"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Фильм, который вы пересматривали чаще всего"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Ваш год по месяцам"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Сохранить PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Поделиться изображением"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Не удалось поделиться изображением с итогами. Нажмите «Сохранить PNG», чтобы скачать его."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Сцена "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " из "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Больше всего дней просмотра подряд"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Чаще всего в эти дни: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Ещё только одну серию"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серию сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» за один день."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Когда вы говорите, что посмотрите только одну серию, вам уже никто не верит."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Мой стиль просмотра: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Показываются только год, общие итоги, график по месяцам и ваш стиль просмотра. Имена профилей, названия и даты просмотров не показываются."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Кино прежде всего"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильм."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильма."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильмов."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильма."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Когда сериал требует нескольких сезонов, вы вежливо выбираете фильм."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Всего понемногу"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фильм или серию, и ни одна привычка не взяла верх."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разных фильма и серии, и ни одна привычка не взяла верх."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разных фильмов и серий, и ни одна привычка не взяла верх."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разных фильма и серии, и ни одна привычка не взяла верх."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Глядя на вашу историю, никто не угадает, что вы включите следующим."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Ваш стиль просмотра"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Один сериал на весь год"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "В этом году вы посвятили сериалу «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Вы наверняка напеваете заставку, даже не замечая этого."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Новинки подождут"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Больше всего времени вы провели с фильмами и сериалами одного десятилетия: "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Пусть новинки проверяют другие — вы сразу идёте к классике."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "В день премьеры"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серию в день её выхода."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии в день их выхода."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий в день их выхода."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии в день их выхода."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Никто не успевает проспойлерить вам новую серию."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Любимое на повторе"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раз."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раза."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раз."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели фильм «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» от начала до конца "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раза."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "В медиатеке полно фильмов, которые вы ещё не видели, а вы всё равно выбрали этот."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Точно по расписанию"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня подряд."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дней подряд."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Самый долгий период просмотров без перерыва — "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня подряд."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Вы включаете что-нибудь каждый день точнее, чем ходит большинство поездов."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Каждый сериал на пробу"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели одну серию."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели по одной серии."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериалов из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели по одной серии."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "В этом году у "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " сериала из "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " вы посмотрели по одной серии."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Вы даёте шанс множеству сериалов, прежде чем решить, к каким вернуться."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Сезон за один заход"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серия) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серий) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Вы посмотрели целый сезон сериала «"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "» ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серии) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Когда весь сезон уже вышел, вы не видите смысла растягивать его на месяцы."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Ваши вкусы по времени просмотра"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Сколько времени вы смотрели"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Лучшие фильмы по времени просмотра"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Лучшие сериалы по времени просмотра"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Чаще всего вы начинали просмотр в этот час: "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отдельный просмотр"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отдельных просмотра"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отдельных просмотров"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " отдельного просмотра"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Год Wrapped"
     }
   ]
 }

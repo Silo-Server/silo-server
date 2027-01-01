@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -769,7 +768,7 @@ func (w *MatchWorker) processQueuedMovieFiles(ctx context.Context, jobs []models
 	}
 	// One catalog search provider lookup serves the whole batch.
 	ctx = w.withSearchIndexProvider(ctx)
-	defer w.releaseMovieLeases(jobs)
+	defer w.releaseMovieLeases(ctx, jobs)
 
 	jobChan := make(chan models.MovieMatchJob, len(jobs))
 	for _, job := range jobs {
@@ -799,7 +798,7 @@ func (w *MatchWorker) processQueuedMovieFiles(ctx context.Context, jobs []models
 	return int(processed.Load())
 }
 
-func (w *MatchWorker) releaseMovieLeases(jobs []models.MovieMatchJob) {
+func (w *MatchWorker) releaseMovieLeases(ctx context.Context, jobs []models.MovieMatchJob) {
 	if w == nil || w.movieClaimer == nil {
 		return
 	}
@@ -810,7 +809,7 @@ func (w *MatchWorker) releaseMovieLeases(jobs []models.MovieMatchJob) {
 		}
 	}
 	for token := range tokens {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		_, err := w.movieClaimer.ReleaseLease(releaseCtx, token)
 		cancel()
 		if err != nil {
@@ -917,7 +916,7 @@ func (w *MatchWorker) processQueuedMovieFile(ctx context.Context, job models.Mov
 			return false
 		} else if result != nil && !result.Updated && !result.Pinned {
 			w.logStatusUpdateFailure(ctx, contentID, "unmatched", "content_id", contentID, "file_id", file.ID, "path", file.FilePath)
-			if updateErr := w.updateMovieFailure(ctx, file.ID, job.LeaseToken, result.Decision); updateErr != nil {
+			if updateErr := w.updateMovieFailure(ctx, job, req, result.Decision); updateErr != nil {
 				slog.WarnContext(ctx, "metadata: failed to update movie queue error", "component", "metadata",
 					"file_id", file.ID,
 					"path", file.FilePath,
@@ -1241,7 +1240,7 @@ func (w *MatchWorker) processSeriesRoots(ctx context.Context, jobs []models.Seri
 	}
 	// One catalog search provider lookup serves the whole batch.
 	ctx = w.withSearchIndexProvider(ctx)
-	defer w.releaseSeriesLeases(jobs)
+	defer w.releaseSeriesLeases(ctx, jobs)
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -1284,7 +1283,7 @@ func (w *MatchWorker) processSeriesRoots(ctx context.Context, jobs []models.Seri
 	return int(processed.Load()), firstErr
 }
 
-func (w *MatchWorker) releaseSeriesLeases(jobs []models.SeriesRootMatchJob) {
+func (w *MatchWorker) releaseSeriesLeases(ctx context.Context, jobs []models.SeriesRootMatchJob) {
 	if w == nil || w.seriesClaimer == nil {
 		return
 	}
@@ -1295,7 +1294,7 @@ func (w *MatchWorker) releaseSeriesLeases(jobs []models.SeriesRootMatchJob) {
 		}
 	}
 	for token := range tokens {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		_, err := w.seriesClaimer.ReleaseLease(releaseCtx, token)
 		cancel()
 		if err != nil {
@@ -1412,7 +1411,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 				if result != nil && result.Pinned {
 					w.synthesizePinnedSeriesEpisodes(ctx, contentID)
 				} else if result != nil && !result.Updated {
-					if updateErr := w.updateSeriesFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, result.Decision); updateErr != nil {
+					if updateErr := w.updateSeriesFailure(ctx, job, req, result.Decision); updateErr != nil {
 						return 0, updateErr
 					}
 					w.logStatusUpdateFailure(ctx, contentID, "unmatched",
@@ -1547,7 +1546,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		} else if result != nil && result.Pinned {
 			w.synthesizePinnedSeriesEpisodes(ctx, contentID)
 		} else if result != nil && !result.Updated {
-			if updateErr := w.updateSeriesFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, result.Decision); updateErr != nil {
+			if updateErr := w.updateSeriesFailure(ctx, job, req, result.Decision); updateErr != nil {
 				return 0, updateErr
 			}
 			w.logStatusUpdateFailure(ctx, contentID, "unmatched",
@@ -1722,12 +1721,23 @@ func matchFailureFromDecision(decision *MatchDecision) MatchFailure {
 	return MatchFailure{Kind: kind, Message: message, Decision: decision}
 }
 
-func (w *MatchWorker) updateMovieFailure(ctx context.Context, mediaFileID int, leaseToken string, decision *MatchDecision) error {
-	return w.movieClaimer.UpdateFailure(ctx, mediaFileID, leaseToken, matchFailureFromDecision(decision))
+// updateMovieFailure records the failed match that req asked for on the job's
+// queue row.
+func (w *MatchWorker) updateMovieFailure(ctx context.Context, job models.MovieMatchJob, req ProcessRequest, decision *MatchDecision) error {
+	failure := matchFailureFromDecision(decision)
+	if decision != nil {
+		failure.inputDigest = w.service.failedMatchDigest(ctx, job.File.MediaFolderID, req, []string{job.File.FilePath}, decision)
+	}
+	return w.movieClaimer.UpdateFailure(ctx, job.File.ID, job.LeaseToken, failure)
 }
 
-func (w *MatchWorker) updateSeriesFailure(ctx context.Context, folderID int, observedRootPath, leaseToken string, decision *MatchDecision) error {
-	return w.seriesClaimer.UpdateFailure(ctx, folderID, observedRootPath, leaseToken, matchFailureFromDecision(decision))
+// updateSeriesFailure is updateMovieFailure for a series root.
+func (w *MatchWorker) updateSeriesFailure(ctx context.Context, job models.SeriesRootMatchJob, req ProcessRequest, decision *MatchDecision) error {
+	failure := matchFailureFromDecision(decision)
+	if decision != nil {
+		failure.inputDigest = w.service.failedMatchDigest(ctx, job.MediaFolderID, req, req.Hints.AllGroupFilePaths, decision)
+	}
+	return w.seriesClaimer.UpdateFailure(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, failure)
 }
 
 func (w *MatchWorker) logStatusUpdateFailure(ctx context.Context, contentID, status string, attrs ...any) {
@@ -1954,7 +1964,9 @@ func truncateSeriesQueueError(errText string) string {
 }
 
 // RetryUnmatchedItemsByFolderAndPathPrefix revisits linked unmatched items in
-// scope once. Per-item retry failures are counted as warnings, not fatal.
+// scope once, except those a match queue should leave waiting (see
+// match_queue_waiting.go). Per-item retry failures are counted as warnings, not
+// fatal.
 // Items rekeyed since the list was taken are skipped uncounted; see
 // retryItemGone.
 func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string) (retried int, stillUnmatched int, err error) {
@@ -1973,28 +1985,30 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 		return 0, 0, err
 	}
 
-	// A movie the queue already rejected, whose inputs have not changed since,
-	// would get the same answer from the same provider lookups. The queue
-	// schedules its next attempt (and an input change or an explicit rerun
-	// wakes it), so a routine rescan leaves it alone and counts it unmatched.
-	skipped := w.rejectedMoviesAwaitingBackoff(ctx, contentIDs)
-	retried, err = w.retryChangedMovies(ctx, folderID, pathPrefix, skipped)
-	if err != nil {
-		return retried, 0, fmt.Errorf("checking local movie matches: %w", err)
-	}
-	if retried > 0 {
-		// A successful match can change the item's ID. Get a fresh list.
-		contentIDs, err = w.itemLister.ListUnmatchedByFolderAndPathPrefix(ctx, folderID, pathPrefix, 0)
-		if err != nil {
-			return retried, 0, err
+	var waiting map[string]struct{}
+	if len(contentIDs) > 0 {
+		processed, tried, retryErr := w.retryWaitingMatches(ctx, folderID, pathPrefix)
+		retried = processed
+		if ctx.Err() != nil {
+			return retried, 0, ctx.Err()
 		}
-		// Keep the original set as well. A local retry can change a
-		// rejection into a transient failure with its own backoff.
-		maps.Copy(skipped, w.rejectedMoviesAwaitingBackoff(ctx, contentIDs))
+		if tried {
+			// A match can change the item's ID. Get a fresh list.
+			contentIDs, err = w.itemLister.ListUnmatchedByFolderAndPathPrefix(ctx, folderID, pathPrefix, 0)
+			if err != nil {
+				return retried, 0, err
+			}
+		}
+		if retryErr == nil {
+			waiting = w.waitingItems(ctx, folderID, contentIDs)
+		} else {
+			// A title that changed may still be waiting: try every item.
+			slog.WarnContext(ctx, "metadata: retrying queued titles failed; retrying every unmatched item", "component", "metadata",
+				"folder_id", folderID, "path_prefix", pathPrefix, "error", retryErr)
+		}
 	}
-
 	for _, contentID := range contentIDs {
-		if _, queued := skipped[contentID]; queued {
+		if _, ok := waiting[contentID]; ok {
 			stillUnmatched++
 			continue
 		}
@@ -2065,107 +2079,6 @@ func (w *MatchWorker) RetryUnmatchedItemsByFolderAndPathPrefix(ctx context.Conte
 	}
 
 	return retried, stillUnmatched, nil
-}
-
-// rejectedMovieSkipper is the optional movie queue read behind
-// rejectedMoviesAwaitingBackoff.
-type rejectedMovieSkipper interface {
-	RejectedContentIDsAwaitingBackoff(ctx context.Context, contentIDs []string) (map[string]struct{}, error)
-}
-
-func (w *MatchWorker) rejectedMoviesAwaitingBackoff(ctx context.Context, contentIDs []string) map[string]struct{} {
-	skipper, ok := w.movieClaimer.(rejectedMovieSkipper)
-	if !ok || len(contentIDs) == 0 {
-		return nil
-	}
-	skipped, err := skipper.RejectedContentIDsAwaitingBackoff(ctx, contentIDs)
-	if err != nil {
-		slog.WarnContext(ctx, "metadata: failed to read rejected movie queue rows; retrying every unmatched item", "component", "metadata",
-			"error", err)
-		return nil
-	}
-	return skipped
-}
-
-// A sidecar edit can resolve a parked movie. Compare only local evidence
-// and put changed files through the normal queue, which owns the lease and
-// records a new digest if the movie still cannot be matched.
-func (w *MatchWorker) retryChangedMovies(ctx context.Context, folderID int, pathPrefix string, skipped map[string]struct{}) (int, error) {
-	queue, ok := w.movieClaimer.(*MovieMatchQueueRepository)
-	if !ok || len(skipped) == 0 || w.service.chainRepo == nil {
-		return 0, nil
-	}
-	chain, err := w.service.resolveChainCached(ctx, folderID, matchContentTypeMovie)
-	if err != nil {
-		// Without the chain we cannot rule out a local correction. Fall
-		// back to ordinary retries instead of aborting scan finalization.
-		slog.WarnContext(ctx, "metadata: cannot check local providers; retrying unmatched items", "folder_id", folderID, "error", err)
-		clear(skipped)
-		return 0, nil
-	}
-	var local []SearchProvider
-	for _, provider := range chain {
-		if _, ok := provider.(IdentityHintProvider); !ok {
-			continue
-		}
-		if search, ok := provider.(SearchProvider); ok {
-			local = append(local, search)
-		}
-	}
-	if len(local) == 0 {
-		return 0, nil
-	}
-	matched := 0
-	for batch := range slices.Chunk(slices.Sorted(maps.Keys(skipped)), movieRetryBatchSize) {
-		inputs, err := queue.rejectedMovieInputs(ctx, folderID, filepath.Clean(pathPrefix), batch)
-		if err != nil {
-			return matched, err
-		}
-		for _, input := range inputs {
-			if err := ctx.Err(); err != nil {
-				return matched, err
-			}
-			if !input.changed(ctx, local) {
-				continue
-			}
-			changed, err := queue.wakeLocalMovie(ctx, input)
-			if err != nil {
-				return matched, err
-			}
-			if !changed {
-				continue
-			}
-			// Only claim this file. A mixed library can have unrelated movie
-			// and series work waiting under the same scan prefix.
-			jobs, err := queue.ClaimByFolderAndPathPrefix(ctx, folderID, input.file, 1, time.Time{})
-			if err != nil {
-				return matched, err
-			}
-			matched += w.processQueuedMovieFiles(ctx, jobs)
-		}
-	}
-	return matched, nil
-}
-
-func (input rejectedMovieInput) changed(ctx context.Context, local []SearchProvider) bool {
-	query := SearchQuery{
-		ContentType: matchContentTypeMovie, FilePath: input.file,
-		RepresentativeFilePath: input.file, AllGroupFilePaths: []string{input.file},
-	}
-	if input.root != "" {
-		query.ObservedRootPath = input.root
-		query.PrimarySidecarSearchPaths = []string{input.root}
-	}
-	var results []SearchResult
-	for _, provider := range local {
-		found, err := provider.Search(ctx, query)
-		if err != nil {
-			// An unreadable directory cannot prove the NFO was removed.
-			return false
-		}
-		results = append(results, found...)
-	}
-	return movieIdentityDigest(results) != input.digest
 }
 
 // tvQuietWindowFlusher is the series-root queue's quiet-window flush.

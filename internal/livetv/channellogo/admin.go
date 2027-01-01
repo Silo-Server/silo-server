@@ -3,7 +3,6 @@ package channellogo
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 )
 
@@ -120,26 +119,25 @@ func (s *Service) viewed(ctx context.Context, channelIDs []string, views map[str
 	return viewed
 }
 
-// serveStored writes the image of a source that is off, or that failed a moment
-// ago, as it is stored: on this server's disk, else read from the shared store into it, at any
-// age, one read for each image however many requests ask for it at once.
-// Its provider is never asked. ErrNotFound when neither has it, or it does
-// not render; ErrNotReady when the store holds it but cannot hand it over
-// now (an error, or no answer within waitForFetch), as for a fetch.
-func (s *Service) serveStored(w http.ResponseWriter, r *http.Request, cache *diskCache, c Candidate, digest string, size int, exp int64) error {
-	if s.serve(w, r, cache, c, digest, size, exp, nil) {
-		return nil
-	}
-	if s.shared == nil {
-		return ErrNotFound
-	}
+// readStored loads a shared image of any age onto disk once per digest.
+// Serving the copy and deciding whether to refresh it belong to the caller.
+func (s *Service) readStored(ctx context.Context, cache *diskCache, c Candidate, digest string) error {
 	read := s.storedReads.DoChan(digest, func() (any, error) {
 		if cache.has(digest) {
 			// A read that ended just before this one began stored it.
 			return nil, nil
 		}
-		// Not the first caller's to stop: the others wait for it too.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), waitForFetch)
+		// A shared read outlives any one waiter, but not the service.
+		sh := s.shared
+		sh.mu.Lock()
+		if sh.closing {
+			sh.mu.Unlock()
+			return nil, ErrNotReady
+		}
+		sh.ioWG.Add(1)
+		sh.mu.Unlock()
+		defer sh.ioWG.Done()
+		ctx, cancel := context.WithTimeout(s.running, waitForFetch)
 		defer cancel()
 		return nil, s.fetcher.getStored(ctx, &job{digest: digest, candidate: c, storedOnly: true, queued: time.Now()})
 	})
@@ -153,11 +151,8 @@ func (s *Service) serveStored(w http.ResponseWriter, r *http.Request, cache *dis
 		default:
 			return ErrNotReady
 		}
-	case <-r.Context().Done():
+	case <-ctx.Done():
 		return ErrNotReady
 	}
-	if s.serve(w, r, cache, c, digest, size, exp, nil) {
-		return nil
-	}
-	return ErrNotFound
+	return nil
 }

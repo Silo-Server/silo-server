@@ -2939,6 +2939,18 @@
       "value": "ब्राइटनेस सिर्फ़ इस डिवाइस पर सेव की जाती है। दूसरे डिवाइस प्रोफ़ाइल की सेटिंग इस्तेमाल करते हैं।"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की कोई पसंदीदा भाषा चुनें। भाषा चुने बिना सिर्फ़ फ़ोर्स्ड सबटाइटल दिख सकते हैं।"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "सबटाइटल की भाषा चुनें"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3483,6 +3495,24 @@
     {
       "type": 0,
       "value": "सबटाइटल की ब्राइटनेस"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "जब किसी टाइटल में आपकी पसंदीदा भाषा में सबटाइटल न हों, तब इसका इस्तेमाल होता है।"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक सबटाइटल भाषा"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "कोई नहीं"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -27259,7 +27289,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
+      "value": "इस लाइब्रेरी के लिए AI रीकैप और जवाबों की अनुमति देता है। जब दर्शक कुछ देखते हैं या Understory इस्तेमाल करते हैं, तो Silo सबटाइटल टेक्स्ट, एपिसोड के विवरण और दर्शकों के सवाल "
     },
     {
       "type": 1,
@@ -27267,39 +27297,19 @@
     },
     {
       "type": 0,
-      "value": ") को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+      "value": " को भेजता है।"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "जब कोई एपिसोड शुरू किया जाता है, कोई एपिसोड या फ़िल्म रोकी जाती है, या “कहानी अब तक” खोला जाता है, तो Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, और साथ में उन एपिसोड के विवरण, AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। Silo रीकैप लिखता है, उनका अनुवाद दर्शक की ऐप भाषा में करता है, और उन्हें इस सर्वर पर स्टोर करता है। जब “पूछें” में कोई सवाल पूछा जाता है, तो Silo सवाल और उस टाइटल व उसके पिछले एपिसोड का सबटाइटल टेक्स्ट, प्लेबैक की मौजूदा जगह तक, उसी प्रोवाइडर को भेजता है। Silo सवाल या जवाब स्टोर नहीं करता। “अभी कहा गया” इसके बिना भी काम करता है।"
+      "value": "इस लाइब्रेरी के लिए AI रीकैप और जवाबों की अनुमति देता है। जब दर्शक कुछ देखते हैं या Understory इस्तेमाल करते हैं, तो Silo सबटाइटल टेक्स्ट, एपिसोड के विवरण और दर्शकों के सवाल AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है।"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "डायलॉग प्रोसेसिंग"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "कोई एपिसोड शुरू करने, किसी एपिसोड या फ़िल्म को रोकने, या “कहानी याद दिलाएँ” खोलने पर Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, उन एपिसोड के विवरणों के साथ AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर (अभी "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": ") को भेजता है। यह रीकैप लिखता है, दर्शक की ऐप की भाषा में उनका अनुवाद करता है, और उन्हें इस सर्वर पर स्टोर करता है। “अभी कहा गया” इसके बिना भी काम करता है।"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "कोई एपिसोड शुरू करने, किसी एपिसोड या फ़िल्म को रोकने, या “कहानी याद दिलाएँ” खोलने पर Silo उस टाइटल और उन पिछले एपिसोड का सबटाइटल टेक्स्ट, जिनका वह रीकैप बनाता है, उन एपिसोड के विवरणों के साथ AI सेवाएँ में सेट किए गए टेक्स्ट प्रोवाइडर को भेजता है। यह रीकैप लिखता है, दर्शक की ऐप की भाषा में उनका अनुवाद करता है, और उन्हें इस सर्वर पर स्टोर करता है। “अभी कहा गया” इसके बिना भी काम करता है।"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -30626,6 +30636,24 @@
     {
       "type": 0,
       "value": "सभी देखें"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा करें"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा होने तक Silo इंट्रो और क्रेडिट स्किप करने के समय ऑनलाइन नहीं ढूँढेगा।"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा नहीं हुआ है"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -48318,7 +48346,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें और खोलें।"
+      "value": "कोई सेटिंग या पेज खोलने के लिए कोई नाम या सवाल टाइप करें।"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48356,25 +48384,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "कोई मिलता-जुलता एडमिन सेक्शन नहीं"
+      "value": "मिलती-जुलती कोई सेटिंग या पेज नहीं"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन"
+      "value": "सेटिंग और एडमिन पेज"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें"
+      "value": "सेटिंग और एडमिन पेज खोजें"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें…"
+      "value": "सेटिंग खोजें या कोई सवाल टाइप करें…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48412,7 +48446,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें"
+      "value": "सेटिंग और एडमिन पेज खोजें"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -49664,13 +49698,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: पूछें"
+      "value": "Understory: पूछें"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion रीकैप"
+      "value": "Understory रीकैप"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -53505,6 +53539,302 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "सबसे ज़्यादा प्ले वाली प्रोफ़ाइलें और उनके देखने का समय"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "देखने के समय के अनुसार हफ़्ते का सबसे व्यस्त दिन और घंटा"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "इस टाइम स्लॉट में शुरू हुए सेशन में "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " देखा गया।"
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "एपिसोड प्ले"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "फ़िल्म प्ले"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्ले"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड प्ले"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "इस सर्वर की सभी प्रोफ़ाइलों में साल भर की देखने की गतिविधि पर फिर से नज़र डालें।"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped आ गया है"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrapped देखें"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "फ़िल्म और एपिसोड के प्ले"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "दोबारा किए गए प्ले भी शामिल हैं, और जारी रखे गए प्लेबैक को एक ही प्ले गिना जाता है।"
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म प्ले"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म प्ले"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "एक साथ अधिकतम स्ट्रीम"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर सैंपल वाला "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC दिन। सैंपलिंग में कुछ पल के पीक छूट सकते हैं।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "सर्वर सैंपल वाले "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " UTC दिन। सैंपलिंग में कुछ पल के पीक छूट सकते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "एक साथ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " स्ट्रीम"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "एक साथ "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " स्ट्रीम"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Insights में सभी प्रोफ़ाइलें देखें"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सक्रिय प्रोफ़ाइल"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सक्रिय प्रोफ़ाइलें"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "सर्वर के कुल आँकड़ों में दर्ज किए गए सभी सेशन गिने जाते हैं, उन आइटम के भी जो अब निजी इतिहास में नहीं हैं।"
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "महीने के अनुसार देखने का समय"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "सभी प्रोफ़ाइलों का देखने का समय"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "सर्वर Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "देखने के समय के अनुसार कैटलॉग की टॉप फ़िल्में"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "देखने के समय के अनुसार कैटलॉग की टॉप सीरीज़"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -69840,6 +70170,44 @@
       "value": "टेक्स्ट मॉडल में इस्तेमाल हो रहा है। सिर्फ़ चैट सपोर्ट करता है, स्पीच या एम्बेडिंग नहीं।"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "रीकैप और जवाबों के लिए इस्तेमाल होता है। डिफ़ॉल्ट रूप से टेक्स्ट मॉडल इस्तेमाल होता है।"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "टेक्स्ट मॉडल ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "मॉडल टेस्ट करें"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "मॉडल टेस्ट हो रहा है…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory मॉडल"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -69928,6 +70296,12 @@
       "value": "अनुरोध करने पर, मौजूदा सबटाइटल ट्रैक को किसी दूसरी भाषा में बदलता है।"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -69956,6 +70330,12 @@
     {
       "type": 0,
       "value": "बंद"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "कहानी के रीकैप, आखिरी बोली गई पंक्तियाँ और सवालों के जवाब दिखाता है। AI का इस्तेमाल सिर्फ़ उन लाइब्रेरियों में होता है जिनमें Understory भी चालू है।"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -78460,6 +78840,16 @@
       "value": ") का इस्तेमाल करता है।"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड मिला, लेकिन Silo उसका इस्तेमाल नहीं कर सकता।"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -84184,6 +84574,18 @@
     {
       "type": 0,
       "value": "किसी और ने इसे बदल दिया है। सेटिंग जाँचें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "मौजूदा सेटिंग इंपोर्ट करें"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "मूल सेटिंग बदले बिना, इस प्लगइन के लिए Silo के चालू सर्वर, उनकी API कुंजियों समेत, और इस्तेमाल हो रहे कंपैटिबल रूटिंग नियम कॉपी करता है।"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -91593,13 +91995,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें"
+      "value": "सेटिंग और एडमिन पेज खोजें"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "एडमिन सेक्शन खोजें ("
+      "value": "सेटिंग और एडमिन पेज खोजें ("
     },
     {
       "type": 1,
@@ -93448,6 +93850,12 @@
       "value": "हटाए गए मीडिया की इमेज की सफ़ाई"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "स्कैन रन की सफ़ाई"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -93475,7 +93883,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "समय-सीमा पार कर चुके गतिविधि और नीति लॉग, टास्क इतिहास, Autoscan इवेंट, लॉगिन सेशन, डिवाइस साइन-इन अनुरोध, OAuth साइन-इन फ़्लो, खोज इंडेक्स इवेंट और सूचनाएँ हटाता है, और आने वाले लॉग पार्टिशन तैयार करता है"
+      "value": "समय-सीमा पार कर चुके गतिविधि और नीति लॉग, टास्क इतिहास, Autoscan इवेंट, स्कैन रन, लॉगिन सेशन, डिवाइस साइन-इन अनुरोध, OAuth साइन-इन फ़्लो, खोज इंडेक्स इवेंट और सूचनाएँ हटाता है, और आने वाले लॉग पार्टिशन तैयार करता है"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -93619,7 +94027,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "स्वीकार किए गए और सक्रिय मीडिया अनुरोधों की Radarr, Sonarr और Silo कैटलॉग से जाँच करता है"
+      "value": "स्वीकार किए गए और सक्रिय मीडिया अनुरोधों की अनुरोध प्लगइन और Silo कैटलॉग से जाँच करता है"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -93691,7 +94099,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr, Sonarr या कोई दूसरा अनुरोध प्लगइन जिन मीडिया अनुरोधों को डाउनलोड कर रहा है, उनकी डाउनलोड प्रगति रीफ़्रेश करता है"
+      "value": "कोई अनुरोध प्लगइन जिन मीडिया अनुरोधों को डाउनलोड कर रहा है, उनकी डाउनलोड प्रगति रीफ़्रेश करता है"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -97193,7 +97601,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "बदलाव के बाद भी अभी चल रहा प्रोग्राम अंत तक चलता है।"
+      "value": "अभी चल रहा प्रोग्राम अंत तक चलता है, जब तक कि सेव करते समय उसे बदला न जाए।"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -97680,6 +98088,94 @@
       "value": "नया चैनल"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "इसे पूरा होने दें"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "अभी इस चैनल का कोई दर्शक नहीं है।"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "प्रोग्राम “"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " तक चलेगा। नया शेड्यूल शुरू होने से पहले इसे पूरा होने दें, या इसे अभी बदलें।"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "इसे अभी बदलें"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "अभी चल रहा प्रोग्राम बदलें?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इसे अभी बदलने पर "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " मौजूदा दर्शक के लिए प्लेबैक रुक जाएगा। वे चैनल फिर से खोल सकते हैं।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इसे अभी बदलने पर सभी "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " मौजूदा दर्शकों के लिए प्लेबैक रुक जाएगा। वे चैनल फिर से खोल सकते हैं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -97806,6 +98302,12 @@
       "value": "सोर्स चुनें, नियमों से फ़िल्टर करें और प्लेबैक का क्रम चुनें। प्रीव्यू तुरंत अपडेट होता है।"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "यह चैनल जिन लाइब्रेरियों से चलता था, वे मिटा दी गई हैं। चुनें कि अब यह किन लाइब्रेरियों से चले।"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -97816,6 +98318,12 @@
     {
       "type": 0,
       "value": "नियम"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "यह चैनल जिन लाइब्रेरियों से चलता था, उनमें से एक मिटा दी गई है। यह बाकी लाइब्रेरियों से चलता रहेगा।"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98512,6 +99020,12 @@
       "value": "गाइड की सही न्यूनतम अवधि डालें।"
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "अभी सेव नहीं किया जा सकता: कोई लाइब्रेरी चुनें।"
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -98836,6 +99350,48 @@
     {
       "type": 0,
       "value": "हर दर्शक के लिए अलग है या इसमें अलग-अलग एपिसोड हैं"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "कोई भी वर्शन"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "मेल खाने वाली हर फ़िल्म और हर एपिसोड शेड्यूल किया जाता है, इनमें सिर्फ़ 4K वाले भी शामिल हैं।"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4K वाले"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ वे फ़िल्में और एपिसोड शेड्यूल किए जाते हैं जिनका 4K वर्शन है। कम रिज़ॉल्यूशन वाला वर्शन होने पर दर्शकों को फिर भी वह मिल सकता है।"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ 4K वाले छोड़ें"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "वे फ़िल्में और एपिसोड छोड़ दिए जाते हैं जो सिर्फ़ 4K में हैं। 4K वर्शन होने पर दर्शक फिर भी 4K में देख सकते हैं।"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "उपलब्ध वर्शन"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -102993,6 +103549,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "शुरुआत में बफ़र"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "शुरू होने में लगा समय"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -109826,6 +110394,12 @@
     {
       "type": 0,
       "value": "सबसे पहले रुकेगा"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "अभी चल रहा प्रोग्राम बदला नहीं गया। यह अंत तक चलेगा।"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -159564,6 +160138,30 @@
       "value": "ट्रांसकोड"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "डिस्क बफ़र"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " आगे तक"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -162640,6 +163238,46 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुपलब्ध लाइब्रेरी"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " अनुपलब्ध लाइब्रेरी"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "मिटाई गई या छिपी हुई"
     }
   ],
   "web.profiles.noLibraries": [
@@ -167716,6 +168354,18 @@
       "value": "अनुरोध किए जा सकने वाले टाइटल ब्राउज़ करें, और मीडिया अनुरोध बनाएँ, फ़ॉलो करें और रद्द करें।"
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "प्रोफ़ाइल के निजी टीवी चैनल, शेड्यूल करने के नियम और उपलब्ध चैनल विकल्प देखें।"
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "प्रोफ़ाइल के निजी टीवी चैनलों का प्रीव्यू देखें, उन्हें बनाएँ, बदलें और मिटाएँ। इसके लिए tv:channels:read ज़रूरी है।"
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -170995,7 +171645,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "किसी कैटेगरी, सुविधा या सेटिंग का नाम आज़माएँ।"
+      "value": "किसी सेटिंग का नाम आज़माएँ या बताएँ कि क्या बदलना है।"
     }
   ],
   "web.settings.interface.addLink": [
@@ -171560,6 +172210,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "फ़ॉलबैक सबटाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -174524,6 +175184,24 @@
     {
       "type": 0,
       "value": "सिर्फ़ इस ब्राउज़र में सेव किया जाता है। दूसरे ब्राउज़र और ऐप अपनी-अपनी पसंद रखते हैं।"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "डिस्क पर वीडियो का बफ़र रखें, ताकि उसके भीतर आगे-पीछे जाना तेज़ हो और आपका कनेक्शन धीमा होने या टूटने पर भी प्लेबैक जारी रहे। प्लेबैक खत्म होने पर इसे साफ़ कर दिया जाता है, और कुछ फ़ाइलें कम बफ़र करती हैं या इसका इस्तेमाल नहीं करतीं। यह अगला वीडियो शुरू करने से लागू होता है।"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "डिस्क बफ़र"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "बंद"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -179600,6 +180278,244 @@
       "value": "एडमिन खाता बनाएँ"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "जब विवरण देखने वाले की भाषा में न हो, तो टाइटल पेजों पर “अनुवाद करें” बटन जोड़ता है।"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "इंतज़ार किए बिना पूरा करें"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAI, Gemini या अपना चलाया हुआ कोई प्रोवाइडर, जैसे Ollama, कनेक्ट करें, फिर चुनें कि Silo उसे किस काम में इस्तेमाल करे। यह चरण वैकल्पिक है; इसे बाद में एडमिन में सेट अप किया या बदला जा सकता है।"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "कोई मॉडल चुनें।"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "इस्तेमाल किए जाने वाले मॉडल"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "कोई प्रोवाइडर कनेक्ट नहीं है। इसके बिना भी सेटअप पूरा किया जा सकता है।"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI प्रोवाइडर"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "हर व्यक्ति जो देखता है, उसके आधार पर टाइटल सुझाता है, जो रात भर में तैयार किए जाते हैं। प्रोवाइडर को हर टाइटल का नाम, जॉनर, कलाकार और विवरण मिलता है, यह नहीं कि किसने क्या देखा।"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " हटाएँ"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा होने पर Silo कुछ सेकंड के लिए रीस्टार्ट होता है। चल रहा कोई भी स्कैन फिर से जारी हो जाता है।"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग लागू करने के लिए Silo रीस्टार्ट हो रहा है। इसके वापस आने पर सेटअप पूरा हो जाएगा।"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "आपकी सेटिंग लागू की जा रही हैं"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI सुविधाएँ"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "सर्वर के टाइम ज़ोन में 04:00 बजे चलता है, 7 कॉपी रखता है, और अपग्रेड से पहले बैकअप लेता है।"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo डेटाबेस और अपलोड किए गए आर्टवर्क, अवतार और सबटाइटल का बैकअप लेता है, आपकी मीडिया फ़ाइलों का नहीं। शेड्यूल बाद में एडमिन में बदला जा सकता है।"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "सर्वर की बैकअप सेटिंग लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "बकेट "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल हो रहा है।"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "अपने सर्वर का बैकअप रखें"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "आमंत्रणों, ईमेल और सूचनाओं में लिंक के लिए; सिर्फ़ घर पर इस्तेमाल के लिए इसे खाली छोड़ें। इससे Silo इंटरनेट के लिए नहीं खुलता; यह काम आपका डोमेन या रिवर्स प्रॉक्सी करता है।"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "पूरा पता डालें, जैसे https://silo.example.com।"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "घर से बाहर के लिए वेब पता"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल करें"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "सेटअप पूरा करें"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Jellyfin के लिए बने ऐप, जैसे Infuse और Swiftfin, Silo में साइन इन करके वहाँ से मीडिया चला सकते हैं। यह डिफ़ॉल्ट रूप से चालू है; Silo के अपने ऐप को इसकी ज़रूरत नहीं होती।"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "इनमें से किसी को भी बाद में एडमिन में बदला जा सकता है।"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "सर्वर की सेटिंग लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "पूरा पता डालें, जैसे http://192.168.1.20:8080, बिना किसी पाथ के।"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo पता लगाता है कि इंट्रो, रीकैप और क्रेडिट कब शुरू और खत्म होते हैं। यह TheIntroDB जैसी ऑनलाइन सेवाओं को फ़िल्मों और सीरीज़ के ID भेजता है, फ़ाइलों के नाम नहीं।"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "इंट्रो और क्रेडिट स्किप करना"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "अनुमति दें"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "अनुमति न दें"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Silo Push Relay सेवा का इस्तेमाल होता है"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "चुनें कि फ़ोन और टैबलेट पर सूचनाओं की अनुमति देनी है या नहीं।"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "पुश सूचनाएँ चालू करना"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "नवीनतम सेटिंग लोड करें"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "आपके विकल्प सेव नहीं किए जा सके।"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "कुछ विकल्प"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -180038,10 +180954,40 @@
       "value": "आपकी लाइब्रेरी"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "टाइटल और आर्टवर्क"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo किन प्रोवाइडर से पूछता है, किस क्रम में, और क्या वह आपके मीडिया के पास सेव की गई फ़ाइलें पढ़ता है।"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "नई लाइब्रेरी"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "बदलावों की निगरानी नहीं हो सकती"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "प्रीव्यू और स्किप की पहचान"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "चैप्टर थंबनेल, आगे-पीछे करते समय प्रीव्यू, और स्किप करने लायक हिस्से ढूँढना। ये बैकग्राउंड में प्रोसेसर पर चलते हैं।"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -180110,6 +181056,238 @@
       "value": "अपना मीडिया जोड़ें"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "बदलावों की निगरानी हो रही है"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "यह लाइब्रेरी जोड़ी नहीं जा सकी।"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर जोड़ें"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "जोड़ा जा रहा है…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "फिर से जाँचें"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "अगर आपकी फ़ाइलें सीधे इसी फ़ोल्डर में हैं, तो इसे जैसा है वैसा ही इस्तेमाल करें। अगर यहाँ फ़ोल्डर होने चाहिए थे, तो अपनी .env फ़ाइल में MEDIA_ROOT पाथ जाँचें।"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " में कोई फ़ोल्डर नहीं है"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo इस फ़ोल्डर को नहीं पढ़ सकता। जाँचें कि जिस खाते से यह चलता है (PUID और PGID), उसके पास ऐक्सेस है।"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "एक लाइब्रेरी में किसी भी ड्राइव से जितने चाहें उतने फ़ोल्डर हो सकते हैं।"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "टाइटल और विवरण की भाषा"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी जोड़ते ही स्कैन शुरू हो जाता है। इसे बाद में बदलने पर सब कुछ फिर से लाना होगा।"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "मीडिया बाद में जोड़ें"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "आपकी लाइब्रेरी लोड नहीं की जा सकीं।"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "हर तरह के मीडिया के लिए एक लाइब्रेरी बनाएँ। Silo सिर्फ़ आपकी फ़ाइलें पढ़ता है, उन्हें कभी बदलता, कहीं और ले जाता या मिटाता नहीं है।"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "इस सर्वर पर फ़ोल्डर पढ़े नहीं जा सके।"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "अभी जोड़ी गई लाइब्रेरियों में शुरू में पोस्टर या विवरण नहीं हो सकते, क्योंकि उन्हें ढूँढने वाले प्लगइन अभी इंस्टॉल नहीं हुए हैं। Silo पहली बार शुरू होने पर ये प्लगइन डाउनलोड करता है, जिसके लिए इंटरनेट कनेक्शन ज़रूरी है।"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "अगर Silo Docker में चलता है, तो अपनी .env फ़ाइल में MEDIA_ROOT को अपने सर्वर के उस फ़ोल्डर पर सेट करें जिसमें आपका मीडिया है, फिर कंटेनर को फिर से बनाएँ। अगर आपका मीडिया कहीं और माउंट है, तो वह फ़ोल्डर चुनें।"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "कोई मीडिया फ़ोल्डर नहीं मिला"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "दूसरी भाषाएँ"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "जब किसी टाइटल की जानकारी न मिले, तब के लिए फ़ॉलबैक भाषा, और पहले स्कैन के दौरान सेव की जाने वाली अतिरिक्त भाषाएँ।"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "यह "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " से ओवरलैप करता है। इनमें से कोई एक चुनें।"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Silo रीस्टार्ट करें"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "पोस्टर और आर्टवर्क इस सर्वर पर सेव किए जाते हैं। "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "इसके बजाय S3 इस्तेमाल करें"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी रीस्टार्ट के बाद जोड़ी जा सकती हैं, ताकि उनका आर्टवर्क सही जगह पर जाए।"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "नया स्टोरेज इस्तेमाल करने के लिए Silo रीस्टार्ट करें"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "पोस्टर और आर्टवर्क आपके S3 स्टोरेज में सेव किए जाते हैं।"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "यह जाँचा नहीं जा सका कि आर्टवर्क कहाँ सेव होगा, इसलिए अभी लाइब्रेरी नहीं जोड़ी जा सकतीं।"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "अपना मीडिया जोड़ें"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी का कोई टाइप चुनें।"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "अपनी .env फ़ाइल में PUID और PGID को ऐसे खाते पर सेट करें जो आपका मीडिया पढ़ सके, फिर कंटेनर को फिर से बनाएँ।"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " को नहीं पढ़ सकता"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल करें"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ज़्यादातर फ़ाइलें जैसी हैं, वैसी ही चलती हैं। जब कोई डिवाइस किसी फ़ाइल को नहीं चला पाता, तो Silo प्लेबैक के दौरान ही उसे कन्वर्ट कर देता है। ग्राफ़िक्स कार्ड से यह काम कहीं ज़्यादा तेज़ी से होता है।"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -180146,6 +181324,12 @@
       "value": "हार्डवेयर का पता लगाया जा रहा है…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "उपयोगकर्ता फ़िल्में और सीरीज़ ऑफ़लाइन देखने के लिए सेव कर सकते हैं। जब किसी डिवाइस को ज़रूरत होती है, तो Silo एक छोटी या ज़्यादा कंपैटिबल कॉपी बनाता है।"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -180172,6 +181356,252 @@
       "value": "ज़्यादा विकल्प एडमिन › सेटिंग › प्लेबैक में हैं।"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "हर डिवाइस 4K फ़ाइलें नहीं चला सकता। प्लेबैक के दौरान उन्हें कन्वर्ट करना Silo का सबसे भारी काम है।"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "अनुमति दें"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "अनुमति न दें"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "अनुमति न देने पर, 4K फ़ाइल सिर्फ़ उन्हीं डिवाइसों पर चलती है जो उसे सपोर्ट करते हैं, जब तक कि आपके पास कम क्वालिटी वाला वर्शन भी न हो।"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "चुनें कि Silo 4K वीडियो कन्वर्ट कर सकता है या नहीं।"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Silo को 4K वीडियो कन्वर्ट करने दें?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "आपके ग्राफ़िक्स कार्ड की वजह से यह व्यावहारिक है, इसलिए अनुमति देने का सुझाव दिया जाता है।"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "ग्राफ़िक्स कार्ड के बिना ज़्यादातर सर्वर रफ़्तार बनाए नहीं रख पाते, इसलिए प्लेबैक रुक सकता है।"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo अभी आपके "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड का इस्तेमाल नहीं कर सकता"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "ग्राफ़िक्स कार्ड की जाँच हो रही है…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo वीडियो को कैसे कन्वर्ट करता है, यह आपकी प्लेबैक सेटिंग या ट्रांसकोड नोड तय करते हैं। सेटअप के बाद इन्हें एडमिन में बदला जा सकता है।"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "वीडियो कन्वर्ज़न पहले से सेट है"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "गड़बड़ी छिपाएँ"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "गड़बड़ी दिखाएँ"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo को कार्ड दिख रहा है, लेकिन टेस्ट कन्वर्ज़न विफल रहा। जब तक यह ठीक नहीं होता, Silo वीडियो को प्रोसेसर पर कन्वर्ट करता है।"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "आपका "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड टेस्ट में पास नहीं हुआ"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "आपका ग्राफ़िक्स कार्ड टेस्ट में पास नहीं हुआ"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "पूरी गाइड पढ़ें"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "कार्ड इस सर्वर में है, लेकिन उसका ड्राइवर नहीं चल रहा। सर्वर पर "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ड्राइवर सेट अप करें, फिर Silo को रीस्टार्ट करें।"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "कार्ड इस सर्वर में है, लेकिन जिस खाते से Silo चलता है, उसे इसका इस्तेमाल करने की अनुमति नहीं है।"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo वीडियो को प्रोसेसर पर कन्वर्ट करता है। यह काम करता है, हालाँकि 4K में दिक्कत हो सकती है। अगर इस सर्वर में कोई कार्ड है, तो "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Silo को उसका ऐक्सेस दें"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "।"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "कोई ग्राफ़िक्स कार्ड नहीं मिला"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "कार्ड इस सर्वर में है, लेकिन Silo के कंटेनर के पास उसका ऐक्सेस नहीं है।"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo ने टेस्ट कन्वर्ज़न चलाया और वीडियो कन्वर्ट करते समय इसी कार्ड का इस्तेमाल करेगा।"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "आपका "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " ग्राफ़िक्स कार्ड तैयार है"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "आपका ग्राफ़िक्स कार्ड तैयार है"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.yml में इन पंक्तियों के आगे से # हटाएँ। अगर ये पंक्तियाँ वहाँ नहीं हैं, तो इन्हें Silo की सर्विस के नीचे जोड़ें:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "उसी फ़ोल्डर में यह चलाएँ:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "सर्वर पर "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " इंस्टॉल करें।"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo रीस्टार्ट होगा और यह पेज अपने-आप अपडेट हो जाएगा।"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo ग्राफ़िक्स कार्ड की जाँच नहीं कर सका"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -180194,6 +181624,12 @@
     {
       "type": 0,
       "value": "अभी तक कोई जाँचा गया हार्डवेयर टोन मैपर नहीं मिला; इसे यहाँ चालू करने से कोई नुकसान नहीं है।"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "प्लेबैक सेट अप करें"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -180288,6 +181724,48 @@
       "value": "वीडियो ट्रांसकोडिंग"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "खाता"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "बैकअप"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "विकल्प"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "सेटअप की प्रगति"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "मीडिया"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "प्लेबैक"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -180346,6 +181824,346 @@
     {
       "type": 0,
       "value": "सबटाइटल"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "लाइब्रेरी जोड़ें"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "घर से बाहर"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "घर पर"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "पता कॉपी किया गया"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "पता कॉपी करें"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Silo ऐप इंस्टॉल करें, यह पता डालें, और अभी बनाए गए खाते से साइन इन करें।"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Silo ऐप इंस्टॉल करें, इनमें से कोई एक पता डालें, और अभी बनाए गए खाते से साइन इन करें।"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "आप सर्वर पर ही हैं, इसलिए इस ब्राउज़र का पता दूसरे डिवाइसों पर काम नहीं करेगा। ऐप में, अपने नेटवर्क पर सर्वर का IP पता और पोर्ट "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": " इस्तेमाल करें।"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "अपने फ़ोन, टैबलेट या टीवी पर देखें"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "होम पर जाएँ"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo पोस्टर ला रहा है, और इस बीच टाइटल आ रहे हैं। अब देखना शुरू किया जा सकता है।"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "आपका मीडिया जुड़ गया है। अब कुछ देखने का समय है।"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "बस देखने के लिए कुछ चाहिए। मीडिया तैयार होने पर कोई लाइब्रेरी जोड़ें।"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo को अभी तक कोई टाइटल नहीं मिला। नीचे अपनी लाइब्रेरी जाँचें।"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo आपका मीडिया स्कैन कर रहा है। टाइटल दिखते ही देखना शुरू किया जा सकता है।"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "आपकी लाइब्रेरी"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "आपके टाइटल ढूँढे जा रहे हैं…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan सेट अप करें"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "नई फ़ाइलें आने पर Sonarr, Radarr और दूसरे ऐप Silo को बता सकें"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "अपनी बैकअप कुंजी की पुष्टि करें"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "डाउनलोड की अनुमति दें"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "ऑफ़लाइन देखने के लिए फ़िल्में और सीरीज़ सेव करें"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "अपना ग्राफ़िक्स कार्ड इस्तेमाल करें"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo को कोई ग्राफ़िक्स कार्ड नहीं मिला, इसलिए यह वीडियो को प्रोसेसर पर कन्वर्ट करता है"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "सेट अप होने तक Silo वीडियो को प्रोसेसर पर कन्वर्ट करता है"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "अपना देखने का इतिहास लाएँ"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plex, Jellyfin या Emby से"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "लोगों को आमंत्रित करें"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "सबको अपना-अपना खाता दें"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "सूचनाएँ सेट अप करें"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "ईमेल, Discord, वेबहुक और ब्राउज़र सूचनाएँ"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "घर से बाहर देखें"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "वह पता सेट करें जिसे लोग आपके नेटवर्क के बाहर इस्तेमाल करते हैं"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "गायब सबटाइटल ढूँढें"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles, SubDL या SubSource कनेक्ट करें"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "जब आप तैयार हों"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "स्कैन हो गया"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "अभी स्कैन नहीं हुआ"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "अभी स्कैन करें"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "स्कैन हो रहा है, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "स्कैन की कतार में"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "स्कैन हो रहा है…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "देखना शुरू करें"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo बकेट की जाँच करता है, ये सेटिंग सेव करता है और अपने-आप रीस्टार्ट होता है, फिर सेटअप जारी रहता है। अगर S3 चाहिए तो इसे अभी चुनें; बाद में बदलने पर फ़ाइलें कॉपी करनी होंगी।"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "सार्वजनिक ऐक्सेस बंद रखें। Silo डिफ़ॉल्ट रूप से निजी फ़ाइलें यहीं रखता है और ऐसे लिंक देता है जिनकी समय-सीमा खत्म हो जाती है।"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "फ़ोन, टीवी और ब्राउज़र पोस्टर सीधे इसी पते से डाउनलोड करते हैं। ऐसा पता इस्तेमाल न करें जिस तक सिर्फ़ यह सर्वर पहुँच सके।"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "वैकल्पिक। Silo इसके अंदर आर्टवर्क के लिए एक फ़ोल्डर और निजी फ़ाइलों के लिए एक फ़ोल्डर बनाता है; खाली छोड़ने पर ये बकेट के सबसे ऊपर बनते हैं।"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "ऐक्सेस कुंजी और सीक्रेट कुंजी डालें।"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "और विकल्प"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "निजी फ़ाइलों के लिए बकेट"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "प्रोफ़ाइल फ़ोटो और समस्या रिपोर्ट के लिए; अगर मुख्य बकेट को कोई भी पढ़ सकता है, तो यह ज़रूरी है। इन्हें उसी बकेट में इनके अपने फ़ोल्डर में रखने के लिए खाली छोड़ें।"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "निजी फ़ाइलों के बकेट की जाँच विफल रही: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "जाँचें और S3 इस्तेमाल करें"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "आर्टवर्क S3 में सेव करें"
     }
   ],
   "web.setup.server.footnote": [
@@ -180954,6 +182772,180 @@
     {
       "type": 0,
       "value": "सेव किया गया यूज़रनेम रखने के लिए खाली छोड़ें।"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "जाँचा जा रहा है कि Silo इन फ़ोल्डरों की निगरानी कर सकता है या नहीं…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "फ़ाइलें जोड़ने, उनका नाम बदलने या उन्हें हटाने पर Silo कुछ ही सेकंड में यह लाइब्रेरी अपडेट कर देता है।"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " की निगरानी नहीं कर सकता।"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "रात का स्कैन फिर भी नई फ़ाइलें ढूँढ लेगा। उन्हें जल्दी लाने के लिए, सेटअप के बाद Autoscan सेट अप करें, ताकि फ़ाइलें आने पर Sonarr, Radarr और दूसरे ऐप Silo को बता सकें।"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "यह सर्वर निगरानी वाले फ़ोल्डरों की अपनी सीमा तक पहुँच गया है, इसलिए Silo फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " की निगरानी नहीं कर सकता।"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " एक नेटवर्क ड्राइव ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") पर है, जो Silo को बदलावों के बारे में नहीं बताती, इसलिए Silo इसकी निगरानी नहीं कर सकता।"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "एक मिनट बीत गया और Silo को फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " में कोई बदलाव नहीं दिखा।"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "नई फ़ाइलें सिर्फ़ रात के स्कैन, Autoscan या “अभी स्कैन करें” से मिलेंगी।"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "यह सर्वर Silo को इन फ़ोल्डरों की निगरानी करने देता है। पक्का करने के लिए टेस्ट करें कि बदलाव पहुँच रहे हैं।"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "बदलावों की निगरानी"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "निगरानी टेस्ट करें"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "फिर से टेस्ट करें"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "सीधे उस फ़ोल्डर में किया गया कोई भी बदलाव गिना जाता है। Silo एक मिनट इंतज़ार करेगा और बदलाव दिखते ही यहाँ अपडेट करेगा।"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo टेस्ट नहीं चला सका।"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " में एक नया फ़ोल्डर बनाएँ"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " एक पूल्ड या शेयर्ड ड्राइव ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") पर है। इस माउंट के बाहर किए गए बदलाव शायद Silo तक न पहुँचें, इसलिए पक्का करने के लिए टेस्ट करें।"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo को फ़ोल्डर "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " में बदलाव दिखा, इसलिए निगरानी काम कर रही है। अगर आपने टेस्ट फ़ोल्डर बनाया था, तो उसे अब मिटाया जा सकता है।"
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -184528,6 +186520,256 @@
       "value": "इसके बाद"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "चुनें कि किन जॉनर से चैनल बनाने हैं। मौजूदा चैनल पहले से चुने हुए नहीं होते।"
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "एक बार में ज़्यादा से ज़्यादा "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " चैनल बनाए जा सकते हैं।"
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "यह चैनल कहीं और बदला गया है। आपके बदलाव अभी भी यहाँ हैं। फिर से लोड करने पर वे हट जाएँगे।"
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "यह चैनल कहीं और बदला गया है। इसे मिटाने से पहले इसका अपडेट किया गया वर्शन देखें।"
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "इससे चैनल आपकी गाइड और पसंदीदा से हट जाता है। आपकी फ़िल्में, सीरीज़ और कलेक्शन जैसे हैं वैसे ही रहेंगे।"
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "चैनल "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " मिटाएँ?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "चैनल बदलें"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "आपकी गाइड में कोई चैनल नहीं है"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "कौन-से सर्वर चैनल और कलेक्शन छिपे हुए हैं, यह देखने के लिए “चैनल मैनेज करें” देखें।"
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "कोई निजी चैनल ऑन एयर नहीं है"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "कोई चैनल बनाएँ, या “चैनल मैनेज करें” में शेड्यूल देखें।"
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "निजी चैनलों की अनुमति दें"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "जिन प्रोफ़ाइलों को सभी चैनलों का ऐक्सेस है, वे उन फ़िल्मों और सीरीज़ से प्राइवेट चैनल बना सकती हैं जिन्हें वे देख सकती हैं। बच्चों की प्रोफ़ाइलें इन्हें नहीं बना सकतीं। इसे बंद करने से निजी चैनल मिटते नहीं, बस उपलब्ध नहीं रहते।"
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "चैनल के ऑन एयर होने तक शुरू होने के समय अनुमानित हैं।"
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "शेड्यूल नहीं बनाया जा सका। फिर से कोशिश करने के लिए यह चैनल बदलें।"
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "इसे “चैनल मैनेज करें” में फिर से दिखाएँ।"
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "चैनल छिपाएँ"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "आपके चैनल लोड नहीं किए जा सके।"
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "चैनल बनाएँ"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "चैनल मैनेज करें"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "आपकी गाइड में किए गए बदलाव सभी डिवाइसों पर इस प्रोफ़ाइल पर लागू होते हैं।"
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "मेरे चैनल"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "और नतीजे दिखाएँ"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "चलाने लायक कोई टाइटल नहीं है। क्या चलाना है, यह चुनने के लिए यह चैनल बदलें।"
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "नया चैनल"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "आपने कोई चैनल नहीं छिपाया है।"
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "दिखाने के लिए कोई सर्वर चैनल नहीं है।"
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "विकल्प लोड नहीं किए जा सके। फिर से कोशिश करें।"
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "शेड्यूल बन रहा है…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "आपके चैनल अपडेट नहीं किए जा सके।"
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "चैनल सेव किया गया। “चैनल मैनेज करें” में इसका शेड्यूल देखें।"
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "यह चैनल सिर्फ़ यही प्रोफ़ाइल देख सकती है। आपके न होने पर भी यह चलता रहता है।"
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "सर्वर चैनल खोजें"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "सर्वर चैनल"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "कुछ ऐप में गाइड खाली दिख सकती है। सर्वर चैनल फिर से देखने के लिए उन्हें यहाँ फिर से चालू करें।"
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "इसे बंद करने पर सभी सर्वर चैनल छिप जाते हैं, पसंदीदा और नए जोड़े गए चैनल भी। आपकी अलग-अलग चैनलों के लिए की गई पसंद सेव रहती है।"
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "सर्वर चैनल दिखाएँ"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "अगर चैनल अब भी नहीं दिख रहा है, तो अपने छिपे हुए कलेक्शन देखें।"
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "सोर्स उपलब्ध नहीं है"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -184684,6 +186926,12 @@
     {
       "type": 0,
       "value": "चैनल अगले प्रोग्राम के साथ जारी रहेगा।"
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "यह प्रोग्राम सिर्फ़ 4K में उपलब्ध है और इस डिवाइस के लिए इसे ट्रांसकोड करना होगा, लेकिन इस सर्वर पर 4K ट्रांसकोडिंग बंद है।"
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -188412,6 +190660,1402 @@
     {
       "type": 0,
       "value": "होस्ट"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "आपकी स्क्रीन पर सबसे ज़्यादा बार"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपके देखे "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " टाइटल में मौजूद"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपके देखे "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " टाइटलों में मौजूद"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "देखने के दिन"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "सारांश इमेज नहीं बनाई जा सकी।"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "इसमें सिर्फ़ साल और सारांश के आँकड़े शामिल हैं, प्रोफ़ाइलों के नाम, टाइटल या देखने की तारीख़ें नहीं।"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "लगातार "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "लगातार "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "कुल आँकड़ों में सिर्फ़ दिखने वाली और दर्ज की गई फ़िल्मों और एपिसोड की स्ट्रीमिंग गिनी जाती है; इंपोर्ट और ऑफ़लाइन देखना इसमें शामिल नहीं है।"
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "देखने का "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "देखने के "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " का दशक"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "इस साल देखने का कुछ भी दर्ज नहीं है।"
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "एक दिन में एक ही सीरीज़ के सबसे ज़्यादा अलग-अलग एपिसोड"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Wrapped लोड नहीं हो सका।"
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "पुराने देखने के समय का कुछ हिस्सा अनुमानित है।"
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "साल की झलक"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Silo पर पहली दर्ज स्ट्रीम"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "साल का पहला टाइटल"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "इस साल की आपकी आदतें"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "प्रसारण के दिन ही देखे"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उसके प्रसारण के दिन ही देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " के "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उनके प्रसारण के दिन ही देखे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "हर सीरीज़ का एक एपिसोड"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने सिर्फ़ एक एपिसोड देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने सिर्फ़ एक-एक एपिसोड देखा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "पूरा सीज़न लगातार"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का सीज़न "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में पूरा कर लिया।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का सीज़न "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में पूरा कर लिया।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "सबसे ज़्यादा देखने का दिन"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "पूरे साल में "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " के साथ "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": " आपका सबसे बड़ा दिन रहा।"
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": " से इंपोर्ट किया गया पहला दर्ज इतिहास"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "उन कहानियों को फिर से देखें जिनसे आपका साल भरा रहा, और जानें कि वे आपके बारे में क्या कहती हैं।"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "शायद बाद में"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "आपका "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped आ गया है"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "मेरा Wrapped देखें"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "साल का सबसे हालिया टाइटल"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "स्ट्रीम की गई अलग-अलग फ़िल्में और एपिसोड"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "इस साल पूरा देखे जाने या कम से कम 30 सेकंड स्ट्रीम किए जाने पर हर आइटम एक बार गिना जाता है।"
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " में कुल "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "इस टाइटल पर बिताया गया समय: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "हर महीने सबसे ज़्यादा देखा गया"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्में"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "अगला सीन"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "शुरुआत कहाँ से हुई"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "सबसे व्यस्त दिन "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": " था, जब "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " देखा गया।"
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "सबसे व्यस्त महीना "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": " था, जब "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " देखा गया।"
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "पिछला सीन"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "फिर से चलाएँ"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "सबसे ज़्यादा बार दोबारा देखी गई फ़िल्म"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "आपका साल, महीने-दर-महीने"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNG सेव करें"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "इमेज शेयर करें"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "सारांश इमेज शेयर नहीं की जा सकी। इसे डाउनलोड करने के लिए “PNG सेव करें” चुनें।"
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": " में से सीन "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "देखने का सबसे लंबा सिलसिला"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "इन दिनों सबसे ज़्यादा देखा गया टाइटल: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "बस एक और एपिसोड"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने एक ही दिन में "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने एक ही दिन में "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " के "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड देखे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "“बस एक एपिसोड” कहने पर अब कोई आपका यकीन नहीं करता।"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "मेरा देखने का अंदाज़: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "इसमें सिर्फ़ साल, कुल संख्याएँ, हर महीने का चार्ट और आपका देखने का अंदाज़ शामिल है। प्रोफ़ाइलों के नाम, टाइटल और देखने की तारीखें शामिल नहीं हैं।"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "फ़िल्में पहले"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म देखी।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्में देखीं।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "जब कोई सीरीज़ कई सीज़न माँगती है, तो आपकी विनम्र पसंद एक फ़िल्म होती है।"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "थोड़ा-थोड़ा सब कुछ"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " फ़िल्म या एपिसोड देखा, और कोई एक पैटर्न हावी नहीं रहा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " अलग-अलग फ़िल्में और एपिसोड देखे, और कोई एक पैटर्न हावी नहीं रहा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "आपका इतिहास देखकर कोई अंदाज़ा नहीं लगा सकता कि आपका अगला टाइटल क्या होगा।"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "आपका देखने का अंदाज़"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "पूरे साल एक ही सीरीज़"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "इस साल आपने "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " देखने में "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " बिताए।"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "शायद उसका थीम सॉन्ग अब बिना ध्यान दिए ही आपके होंठों पर आ जाता है।"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "नई रिलीज़ बाद में"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "आपने किसी भी और दशक से ज़्यादा समय "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " के टाइटलों के साथ बिताया।"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "नई रिलीज़ को परखने का काम बाकी सबका, और आपका रास्ता सीधे क्लासिक्स की ओर।"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "सबसे पहला प्ले"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उसके प्रसारण के दिन ही देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड उनके प्रसारण के दिन ही देखे।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "किसी को भी आपके लिए नए एपिसोड का स्पॉइलर देने का मौका नहीं मिलता।"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "पसंदीदा बार-बार"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " को शुरू से आखिर तक "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " बार देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " को शुरू से आखिर तक "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " बार देखा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "आपकी लाइब्रेरी अनदेखी फ़िल्मों से भरी है, फिर भी आपकी पसंद यही रही।"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "बिल्कुल समय पर"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपकी सबसे लंबी स्ट्रीक "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन की रही।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपकी सबसे लंबी स्ट्रीक लगातार "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " दिन की रही।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "ज़्यादातर ट्रेनें भी उतनी समय की पाबंद नहीं, जितना आपका रोज़ का प्ले।"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "हर सीरीज़ को एक मौका"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने एक एपिसोड देखा।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "इस साल देखी गई "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ में से "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " सीरीज़ का आपने एक-एक एपिसोड देखा।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "बहुत-सी सीरीज़ को आपकी ओर से एक मौका मिलता है, फिर तय होता है कि किसे दूसरा मौका मिलेगा।"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "एक ही बार में पूरा सीज़न"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का पूरा सीज़न ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में खत्म कर लिया।"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "आपने "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " का पूरा सीज़न ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " एपिसोड) "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": " में खत्म कर लिया।"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "जब पूरा सीज़न तैयार हो, तो उसे महीनों तक खींचने की कोई वजह आपको नहीं दिखती।"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "देखने के समय के अनुसार आपकी पसंद"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "देखने में बिताया गया आपका समय"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "देखने के समय के अनुसार टॉप फ़िल्में"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "देखने के समय के अनुसार टॉप सीरीज़"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "आपका सबसे आम शुरुआती समय "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": " था।"
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " अलग बार देखी गई"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " अलग-अलग बार देखी गई"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped का साल"
     }
   ]
 }

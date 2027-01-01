@@ -30,6 +30,7 @@ interface SubtitlesPopoverProps {
   selectionMode?: "auto" | "off" | "explicit";
   explicitSelection?: PrePlaySubtitleSelection | null;
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
@@ -202,6 +203,7 @@ export default function SubtitlesPopover({
   selectionMode = "auto",
   explicitSelection = null,
   preferredSubtitleLanguage,
+  fallbackSubtitleLanguage,
   preferredSubtitleTrackSignature,
   subtitleMode,
   showForcedSubtitles = true,
@@ -233,6 +235,7 @@ export default function SubtitlesPopover({
       resolveAutoSubtitleSelection({
         candidates: candidates.all,
         preferredSubtitleLanguage,
+        fallbackSubtitleLanguage,
         preferredSubtitleTrackSignature,
         subtitleMode,
         showForcedSubtitles,
@@ -242,6 +245,7 @@ export default function SubtitlesPopover({
       activeAudioLanguage,
       candidates.all,
       preferredSubtitleLanguage,
+      fallbackSubtitleLanguage,
       preferredSubtitleTrackSignature,
       showForcedSubtitles,
       subtitleMode,

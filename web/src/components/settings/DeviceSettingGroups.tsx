@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import { Lock, RotateCcw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { NextUpSelect } from "./NextUpSelect";
+import {
+  ChooseSubtitleLanguageDialog,
+  ChooseSubtitleLanguageNote,
+} from "@/components/settings/ChooseSubtitleLanguageDialog";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
 import { SettingSlider } from "@/components/settings/SettingSlider";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
@@ -21,6 +26,8 @@ import { bitrateSelectChoices } from "@/lib/bitrateOptions";
 import { languagePickerValue, namedLanguageOptionsFor } from "@/lib/languageOptions";
 import { controlKindFor, formatSettingValue, optionsFor } from "@/lib/settingsDisplay";
 import { settingDescription, settingLabel, settingUnsetLabel } from "@/lib/settingsText";
+import { alwaysOnNeedsLanguage, lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
+import { isSubtitleSettingUnused } from "@/lib/subtitleSettings";
 import { cn } from "@/lib/utils";
 import { normalizeQualityPreferenceV3 } from "@/player/protocol-v3";
 
@@ -61,8 +68,12 @@ export interface DeviceSettingGroupsProps {
    * stay visible and resettable.
    */
   storedOnDevice?: Partial<Record<SettingKey, unknown>>;
+  /** False when the last read of [settings] failed, so an empty language may not be None. */
+  settingsKnown?: boolean;
   disabled?: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
+  /** Saves Always on and its subtitle language together on this device. */
+  onChooseAlwaysOn: (language: string) => Promise<unknown>;
   onReset: (key: SettingKey) => void;
   /** Opens the editor for a structured setting. */
   onOpenPanel?: (key: SettingKey) => void;
@@ -75,13 +86,29 @@ export function DeviceSettingGroups({
   owner,
   devicePlatform,
   storedOnDevice,
+  settingsKnown = true,
   disabled = false,
   onChange,
+  onChooseAlwaysOn,
   onReset,
   onOpenPanel,
 }: DeviceSettingGroupsProps) {
+  const [choosingLanguage, setChoosingLanguage] = useState(false);
   // Group titles come from groupDeviceSettings; re-render when the language changes.
   useAppLanguage();
+  const language = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
+  const mode = settings[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE];
+  function change(key: SettingKey, value: unknown) {
+    if (
+      key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE &&
+      language &&
+      alwaysOnNeedsLanguage(value, settingsKnown && language.value)
+    ) {
+      setChoosingLanguage(true);
+      return;
+    }
+    onChange(key, value);
+  }
   const storedHere = new Set([
     ...(Object.keys(settings) as SettingKey[]).filter(
       (key) => settings[key]?.scope === "profile_device",
@@ -90,6 +117,12 @@ export function DeviceSettingGroups({
   ]);
   return (
     <div className="space-y-4">
+      <ChooseSubtitleLanguageDialog
+        open={choosingLanguage}
+        suggestedLanguages={language?.suggested_values}
+        onChoose={onChooseAlwaysOn}
+        onClose={() => setChoosingLanguage(false)}
+      />
       {groupDeviceSettings(keys, {
         devicePlatform,
         keysWithStoredValues: storedHere,
@@ -103,9 +136,19 @@ export function DeviceSettingGroups({
               nextUp={key === SETTING_KEYS.PLAYBACK_NEXT_UP_PROMPT_SECONDS ? nextUp : undefined}
               nextUpEnabled={settings[SETTING_KEYS.PLAYBACK_NEXT_UP_ENABLED]}
               storedOnDevice={storedOnDevice}
+              unused={isSubtitleSettingUnused(key, {
+                mode: settings[SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]?.value,
+                language: settings[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]?.value ?? null,
+              })}
               owner={owner}
+              needsLanguage={
+                settingsKnown &&
+                key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE &&
+                language !== undefined &&
+                lacksSubtitleLanguage(mode?.value, language.value)
+              }
               disabled={disabled}
-              onChange={onChange}
+              onChange={change}
               onReset={onReset}
               onOpenPanel={onOpenPanel}
             />
@@ -122,7 +165,11 @@ interface DeviceSettingRowProps {
   settingKey: SettingKey;
   effective: EffectiveSetting | undefined;
   storedOnDevice: Partial<Record<SettingKey, unknown>> | undefined;
+  /** Grays out the control but not the reset: a value stored here stays clearable. */
+  unused: boolean;
   owner: DeviceSettingsOwner;
+  /** The subtitle language row while the behavior needs a language and none applies. */
+  needsLanguage: boolean;
   disabled: boolean;
   onChange: (key: SettingKey, value: unknown) => void;
   onReset: (key: SettingKey) => void;
@@ -135,13 +182,16 @@ function DeviceSettingRow({
   settingKey,
   effective,
   storedOnDevice,
+  unused,
   owner,
+  needsLanguage,
   disabled,
   onChange,
   onReset,
   onOpenPanel,
 }: DeviceSettingRowProps) {
   const t = useT();
+  const noteId = useId();
   const definition = SETTING_DEFINITIONS[settingKey];
   if (!definition) return null;
 
@@ -220,6 +270,7 @@ function DeviceSettingRow({
           <p className="text-muted-foreground text-[0.8125rem] leading-relaxed">
             {settingDescription(definition)}
           </p>
+          {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
           {constrained ? (
             <p className="text-[0.8125rem] leading-relaxed text-amber-300/90">
               {constraintExplanation(t, effective)}
@@ -263,7 +314,8 @@ function DeviceSettingRow({
               settingKey={settingKey}
               effective={effective}
               value={value}
-              disabled={disabled || locked || profileWide}
+              disabled={disabled || locked || profileWide || unused}
+              describedBy={needsLanguage ? noteId : undefined}
               onChange={onChange}
               onOpenPanel={onOpenPanel}
             />
@@ -339,6 +391,7 @@ interface DeviceSettingControlProps {
   effective: EffectiveSetting | undefined;
   value: unknown;
   disabled: boolean;
+  describedBy?: string;
   onChange: (key: SettingKey, value: unknown) => void;
   onOpenPanel?: (key: SettingKey) => void;
 }
@@ -356,6 +409,7 @@ function DeviceSettingControl({
   effective,
   value,
   disabled,
+  describedBy,
   onChange,
   onOpenPanel,
 }: DeviceSettingControlProps) {
@@ -425,6 +479,7 @@ function DeviceSettingControl({
       <div className="w-full @lg:w-[220px]">
         <LanguageSelect
           aria-label={settingLabel(definition)}
+          aria-describedby={describedBy}
           value={languageValue === "" ? EMPTY_SELECT_VALUE : languageValue}
           options={languageOptions}
           disabled={disabled}

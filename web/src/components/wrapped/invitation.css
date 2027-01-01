@@ -1,0 +1,175 @@
+.wr-invite {
+  --glow: var(--wr-blue);
+  --glow-x: 90%;
+  background:
+    radial-gradient(
+      ellipse at var(--glow-x) 42%,
+      color-mix(in srgb, var(--glow) 29%, transparent),
+      transparent 60%
+    ),
+    linear-gradient(125deg, var(--wr-navy), var(--wr-night) 72%);
+  border: 1px solid var(--wr-line);
+}
+.wr-invite[data-server="true"] {
+  --glow: var(--wr-red);
+}
+.wr-invite:dir(rtl) {
+  --glow-x: 10%;
+}
+.wr-invite-card {
+  --edge: clamp(1.35rem, 5vw, 3.25rem);
+  max-width: min(55rem, 100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  grid-template-columns: 55% 45%;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border-radius: calc(var(--radius) * 1.8);
+  overflow-x: hidden;
+  box-shadow: var(--shadow-xl);
+}
+.wr-invite-copy {
+  grid-area: 1 / 1;
+  padding: var(--edge) 0;
+  padding-inline-start: var(--edge);
+}
+.wr-invite-copy h2 {
+  font-size: clamp(2rem, 6.25vw, 3.8rem);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  word-spacing: 0.025em;
+  line-height: 1.07;
+  text-wrap: balance;
+}
+.wr-invite-copy p {
+  max-width: 35ch;
+  margin-block: 1.2rem 2rem;
+  color: var(--secondary-foreground);
+  font-size: 1.05rem;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.wr-invite-art {
+  grid-area: 1 / 2;
+  position: relative;
+  width: 90%;
+  margin-block: 1rem;
+  justify-self: center;
+  pointer-events: none;
+  transform: scaleX(var(--dir-sign));
+}
+.wr-invite-art .wr-reel {
+  width: 100%;
+  overflow: visible;
+  transform: rotate(-4deg);
+}
+.wr-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.wr-invite-actions button {
+  flex: auto;
+}
+.wr-invite button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.875rem;
+  max-width: 100%;
+  padding: 0.72rem 1.25rem;
+  font-weight: 750;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  border: 1px solid var(--wr-line);
+  border-radius: var(--radius);
+}
+.wr-invite button svg {
+  width: 1.12em;
+  height: 1.12em;
+  flex: none;
+}
+.wr-invite button:hover {
+  background: var(--wr-line);
+}
+.wr-invite .wr-invite-close {
+  border-radius: 50%;
+  min-width: 2.875rem;
+  padding: 0;
+}
+.wr-invite-card .wr-invite-close {
+  position: absolute;
+  inset-block-start: 0.85rem;
+  inset-inline-end: 0.85rem;
+  background-color: var(--surface);
+}
+.wr-invite-card .wr-invite-close:hover {
+  background: var(--surface-hover);
+}
+.wr-invite:dir(rtl) * {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+@media (max-width: 43rem) and (height > 27rem), (width < 34rem) {
+  .wr-invite.wr-invite-card {
+    --glow-x: 50%;
+    max-width: min(29rem, 100% - 1.5rem);
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1rem var(--edge) var(--edge);
+    text-align: center;
+  }
+  .wr-invite-art {
+    grid-area: auto;
+    width: min(57%, 24dvh);
+    margin: 0 0 0.85rem;
+  }
+  .wr-invite-art .wr-reel {
+    transform: rotate(15deg);
+  }
+  .wr-invite-copy {
+    grid-area: auto;
+    padding: 0;
+  }
+  .wr-invite-copy h2 {
+    font-size: clamp(1.625rem, 8.7vw, 2.7rem);
+  }
+  .wr-invite-copy p {
+    margin: 0.75rem auto 1.125rem;
+    font-size: 1rem;
+  }
+  .wr-invite-actions {
+    flex-direction: column;
+  }
+  .wr-invite-actions button {
+    padding-inline: 1rem;
+  }
+}
+@media (max-width: 43rem) and (max-height: 37rem) {
+  .wr-invite-art {
+    width: min(50%, 18dvh);
+    margin-bottom: 0.45rem;
+  }
+  .wr-invite-actions {
+    gap: 0.6rem;
+  }
+  .wr-invite-copy p {
+    font-size: 0.9375rem;
+  }
+}
+@media (min-width: 34rem) and (max-height: 27rem) {
+  .wr-invite-card {
+    --edge: 1.5rem;
+  }
+  .wr-invite-art {
+    width: min(80%, 58dvh);
+    margin: 0.75rem 0;
+  }
+  .wr-invite-copy h2 {
+    font-size: clamp(1.7rem, 4.7vw, 2.35rem);
+  }
+  .wr-invite-copy p {
+    margin-block: 0.75rem 1.125rem;
+  }
+}

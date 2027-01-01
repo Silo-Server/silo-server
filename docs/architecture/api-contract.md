@@ -626,9 +626,10 @@ value it admits or emits has one shape; members that also accept language names,
 values older than canonicalization, carry none.
 
 Enums are lowercase strings, never numbers. Request enums are closed and reject unknown values
-with `422`; response enums are additive and clients retain an unknown/raw fallback. One request
-list is open on purpose: `client_capabilities.dynamic_ranges` of `startTVLiveSession` names what a
-player can show, so a value the server does not know is ignored and the player gets SDR. Existing
+with `422`; response enums are additive and clients retain an unknown/raw fallback. Four request
+lists are open on purpose, all in `client_capabilities` of `startTVLiveSession`: `dynamic_ranges`,
+`direct.dynamic_ranges`, `direct.video_codecs` and `direct.audio_codecs` name what a player can show or decode, so a value
+the server does not know is ignored before the server chooses the form it gives. Existing
 values are never renamed or repurposed. A nullable enum lists `null` among its values, because
 JSON Schema applies `type` and `enum` separately: the generator adds it, and the spec lint fails a
 nullable enum anywhere in a component schema without it. Polymorphic objects use a required string
@@ -731,9 +732,9 @@ names, Go implementation artifacts, and anonymous top-level JSON objects do not 
 committed contract. Every top-level request, success response, problem extension, event, and job
 object has a stable name; primitive parameters may remain inline.
 
-Native transport projections live in `internal/apiv2`. Shared domain protocol values may be
-exposed only through the explicit ownership allowlist in `schema_ownership_test.go`; new
-handler-owned transport types fail that guard. Structurally similar forms share components
+Request and response types live in `internal/apiv2`. Operations expose a type owned by another
+package only if it is a shared domain protocol value; they never expose handler-owned transport
+types. No test checks this. Structurally similar forms share components
 only when their requiredness, nullability, numeric ranges, and meaning agree. The schema namer
 assigns product names to approved domain values whose Go names would otherwise be ambiguous.
 
@@ -1493,7 +1494,7 @@ service layer as its v1 handler, which stayed byte-identical while v1 was served
 
 | Operation | v2 | v1 (retired) | Proves |
 | --- | --- | --- | --- |
-| `getSetupStatus` | `GET /api/v2/system/setup` | `GET /api/v1/auth/setup` | `public` discovery; v2 adds `wizard_completed` (the `setup.completed` marker the web wizard writes on its last screen, so the client refuses to reopen `/setup`) |
+| `getSetupStatus` | `GET /api/v2/system/setup` | `GET /api/v1/auth/setup` | `public` discovery; v2 adds `wizard_completed` (the `setup.completed` marker web setup writes with its last choices) |
 | `getCurrentUser` | `GET /api/v2/account/me` | `GET /api/v1/auth/me` | `authenticated`, no profile |
 | `listProgress` | `GET /api/v2/progress` | `GET /api/v1/progress/` | `profile_scoped` read with query parameters and cursor pagination |
 | `updateProfile` | `PATCH /api/v2/profiles/{id}` | `PUT /api/v1/profiles/{id}` | `profile_scoped` JSON mutation with a path parameter |
@@ -1892,7 +1893,9 @@ card shows the completed play and appears on the page that holds its witness row
 The operation answers
 `CatalogItem` cards with a `watch` record (`media_item_id`,
 `watched_at` instant, `duration_seconds`, `completed`, `source`); `removeHistoryEntries` takes a
-closed `scope` enum and answers `204`; `syncProgress` takes `position_ms`/`duration_ms` as
+closed `scope` enum and answers `204`, skipping missing or inaccessible targets as no-ops the
+reply doesn't report and removing the rest in one transaction (`404` only when no target can be
+found or accessed); `syncProgress` takes `position_ms`/`duration_ms` as
 integer milliseconds, string item ids and an `updated_at` instant (a malformed one is `422`, not a
 per-item error) and answers `ProgressSyncBatchResult` (per-item `items` plus a bulk `summary`);
 `getWatchState` keeps the profile header optional as v1 did (narrowed by the household rule under

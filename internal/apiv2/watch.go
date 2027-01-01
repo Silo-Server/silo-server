@@ -33,37 +33,38 @@ type WatchDetailOutput struct {
 // WatchDetail is the playable detail of one item: its file versions, playback
 // variants, subtitles, markers, and the acting profile's progress.
 type WatchDetail struct {
-	ContentID                       string                  `json:"content_id" example:"movie:heat-1995"`
-	Type                            string                  `json:"type" doc:"movie, episode, audiobook, ebook" example:"movie"`
-	Title                           string                  `json:"title" example:"Heat"`
-	Year                            int                     `json:"year,omitempty" example:"1995"`
-	Overview                        string                  `json:"overview,omitempty"`
-	Versions                        []WatchFileVersion      `json:"versions" doc:"Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null"`
-	PlaybackVariants                []WatchPlaybackVariant  `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition"`
-	Subtitles                       []WatchSubtitle         `json:"subtitles" doc:"Empty, never null"`
-	Intro                           *WatchMarker            `json:"intro,omitempty"`
-	Credits                         *WatchMarker            `json:"credits,omitempty"`
-	Recap                           *WatchMarker            `json:"recap,omitempty"`
-	Preview                         *WatchMarker            `json:"preview,omitempty"`
-	UserData                        *WatchUserData          `json:"user_data,omitempty" doc:"The acting profile's progress; absent without a profile or progress"`
-	SeriesID                        string                  `json:"series_id,omitempty" doc:"Owning series of an episode"`
-	SeriesTitle                     string                  `json:"series_title,omitempty"`
-	EpisodeLabels                   string                  `json:"episode_labels,omitempty" enum:"air_date" doc:"The series' episode labels, as on CatalogItem: air_date means show air_date where the season and episode numbers would go; absent or unknown means show the numbers" example:"air_date"`
-	AirDate                         *string                 `json:"air_date,omitempty" format:"date" doc:"An episode's air date, YYYY-MM-DD; sent when episode_labels is air_date"`
-	SeasonNumber                    int                     `json:"season_number,omitempty"`
-	EpisodeNumber                   int                     `json:"episode_number,omitempty"`
-	EffectiveSubtitleLanguage       *string                 `json:"effective_subtitle_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The subtitle language the profile's preferences resolve to: BCP 47 tag; empty when the preference is None"`
-	EffectiveSubtitleMode           *string                 `json:"effective_subtitle_mode,omitempty"`
-	EffectiveShowForcedSubtitles    *bool                   `json:"effective_show_forced_subtitles,omitempty"`
-	EffectiveSubtitleTrackSignature *WatchSubtitleSignature `json:"effective_subtitle_track_signature,omitempty" doc:"The subtitle track the profile last chose on this item"`
-	EffectiveVersionResolution      *string                 `json:"effective_version_resolution,omitempty" doc:"The version resolution the profile last played"`
-	EffectiveVersionHDR             *bool                   `json:"effective_version_hdr,omitempty"`
-	EffectiveVersionCodecVideo      *string                 `json:"effective_version_codec_video,omitempty"`
-	EffectiveVersionEditionKey      *string                 `json:"effective_version_edition_key,omitempty"`
-	PosterURL                       string                  `json:"poster_url,omitempty" format:"uri-reference" doc:"The item's poster, an episode's still, or a local extra's still (its parent's poster when it has none), sized by image_size; for system media controls"`
-	PosterThumbhash                 string                  `json:"poster_thumbhash,omitempty"`
-	BackdropURL                     string                  `json:"backdrop_url,omitempty" format:"uri-reference" doc:"The item's backdrop, an episode's series backdrop, or an extra's parent backdrop, sized by image_size"`
-	BackdropThumbhash               string                  `json:"backdrop_thumbhash,omitempty"`
+	ContentID                         string                  `json:"content_id" example:"movie:heat-1995"`
+	Type                              string                  `json:"type" doc:"movie, episode, audiobook, ebook" example:"movie"`
+	Title                             string                  `json:"title" example:"Heat"`
+	Year                              int                     `json:"year,omitempty" example:"1995"`
+	Overview                          string                  `json:"overview,omitempty"`
+	Versions                          []WatchFileVersion      `json:"versions" doc:"Every playable file of the item; video versions are ordered in server preference order (highest resolution, then HDR, then file size, with first presentation parts before later parts), while audiobook and ebook versions keep part and file order; empty, never null"`
+	PlaybackVariants                  []WatchPlaybackVariant  `json:"playback_variants,omitempty" doc:"Logical watch choices in server recommendation order: explicitly scoped file first, then the viewer's remembered edition, then standard before theatrical before other cuts, then first-part quality. playback_variants[0] is the recommended edition"`
+	Subtitles                         []WatchSubtitle         `json:"subtitles" doc:"Empty, never null"`
+	Intro                             *WatchMarker            `json:"intro,omitempty"`
+	Credits                           *WatchMarker            `json:"credits,omitempty"`
+	Recap                             *WatchMarker            `json:"recap,omitempty"`
+	Preview                           *WatchMarker            `json:"preview,omitempty"`
+	UserData                          *WatchUserData          `json:"user_data,omitempty" doc:"The acting profile's progress; absent without a profile or progress"`
+	SeriesID                          string                  `json:"series_id,omitempty" doc:"Owning series of an episode"`
+	SeriesTitle                       string                  `json:"series_title,omitempty"`
+	EpisodeLabels                     string                  `json:"episode_labels,omitempty" enum:"air_date" doc:"The series' episode labels, as on CatalogItem: air_date means show air_date where the season and episode numbers would go; absent or unknown means show the numbers" example:"air_date"`
+	AirDate                           *string                 `json:"air_date,omitempty" format:"date" doc:"An episode's air date, YYYY-MM-DD; sent when episode_labels is air_date"`
+	SeasonNumber                      int                     `json:"season_number,omitempty"`
+	EpisodeNumber                     int                     `json:"episode_number,omitempty"`
+	EffectiveSubtitleLanguage         *string                 `json:"effective_subtitle_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The subtitle language the profile's preferences resolve to: BCP 47 tag; empty when the preference is None"`
+	EffectiveSubtitleFallbackLanguage *string                 `json:"effective_subtitle_fallback_language,omitempty" pattern:"^(?:[a-z]{2,3}(?:-[0-9A-Za-z]{1,8})*|x(?:-[0-9A-Za-z]{1,8})+)?$" doc:"The fallback subtitle language the profile's preferences resolve to, used when effective_subtitle_language has no playable track, or only forced ones: BCP 47 tag; absent when no fallback is stored, empty when the stored choice is None"`
+	EffectiveSubtitleMode             *string                 `json:"effective_subtitle_mode,omitempty"`
+	EffectiveShowForcedSubtitles      *bool                   `json:"effective_show_forced_subtitles,omitempty"`
+	EffectiveSubtitleTrackSignature   *WatchSubtitleSignature `json:"effective_subtitle_track_signature,omitempty" doc:"The subtitle track the profile last chose on this item"`
+	EffectiveVersionResolution        *string                 `json:"effective_version_resolution,omitempty" doc:"The version resolution the profile last played"`
+	EffectiveVersionHDR               *bool                   `json:"effective_version_hdr,omitempty"`
+	EffectiveVersionCodecVideo        *string                 `json:"effective_version_codec_video,omitempty"`
+	EffectiveVersionEditionKey        *string                 `json:"effective_version_edition_key,omitempty"`
+	PosterURL                         string                  `json:"poster_url,omitempty" format:"uri-reference" doc:"The item's poster, an episode's still, or a local extra's still (its parent's poster when it has none), sized by image_size; for system media controls"`
+	PosterThumbhash                   string                  `json:"poster_thumbhash,omitempty"`
+	BackdropURL                       string                  `json:"backdrop_url,omitempty" format:"uri-reference" doc:"The item's backdrop, an episode's series backdrop, or an extra's parent backdrop, sized by image_size"`
+	BackdropThumbhash                 string                  `json:"backdrop_thumbhash,omitempty"`
 }
 
 // WatchFileVersion is one playable file of the item.
@@ -506,6 +507,9 @@ func watchDetailOf(d *catalogpkg.WatchDetail) WatchDetail {
 	}
 	if d.HasEffectiveSubtitleLang {
 		out.EffectiveSubtitleLanguage = ptr(d.EffectiveSubtitleLanguage)
+	}
+	if d.HasEffectiveSubtitleFallbackLang {
+		out.EffectiveSubtitleFallbackLanguage = ptr(d.EffectiveSubtitleFallbackLanguage)
 	}
 	if d.HasEffectiveSubtitleMode {
 		out.EffectiveSubtitleMode = ptr(d.EffectiveSubtitleMode)

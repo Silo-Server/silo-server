@@ -9,6 +9,7 @@ const STORAGE_KEYS = {
   VOLUME: "player-volume",
   MUTED: "player-muted",
   BROWSER_DECODING: "silo-player-browser-decoding",
+  DISK_BUFFER_BYTES: "silo-player-disk-buffer-bytes",
   STILL_WATCHING_THRESHOLD: "silo-player-still-watching-threshold",
   AUDIOBOOK_SKIP_BACK: "audiobook-skip-back",
   AUDIOBOOK_SKIP_FORWARD: "audiobook-skip-forward",

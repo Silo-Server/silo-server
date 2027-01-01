@@ -10,18 +10,49 @@ connection has used, a third the statements prepared on it. Every connection
 builds both for itself, so a request on a new connection is slower than one on a
 warm connection.
 
-The spare connections of a burst close one to two minutes after it, also while
-other requests keep coming. That needs a health check no more often than the
-idle limit: pgxpool hands out the most recently used connection first, but each
-check puts the idle ones back in reverse, so a spare one is used next and its
-idle time starts over. An operator who sets `pool_max_conn_idle_time` in
-`DATABASE_URL` should set `pool_health_check_period` to at least the same.
-Bursts more than two minutes apart open their connections again each time.
+The spare connections of a burst close 30 to 60 seconds after it while other
+requests keep coming, and `procmem` resets open pools when the server settles
+into a quiet window after a scan or image-cache burst so trigger- and
+catalog-cached backend memory is returned promptly. That idle close still needs
+a health check no more often than the idle limit: pgxpool hands out the most
+recently used connection first, but each check puts the idle ones back in
+reverse, so a spare one is used next and its idle time starts over. An operator
+who sets `pool_max_conn_idle_time` in `DATABASE_URL` should set
+`pool_health_check_period` to at least the same. Bursts more than a minute apart
+open their connections again each time.
 
 A narrower pool saves memory while a server is busy. It is slower during a
 library scan and whenever the disk stalls, because a request that writes holds
 its connection until PostgreSQL has synced each commit and others queue behind
 it. It also leaves less room for the locks below.
+
+## The share scans may use
+
+A library scan starts eight match workers (`matcher.workers`) for each folder of
+the library, beside the scanner's own eight. The pool lends connections first
+come, first served, so with several folders a page would wait behind every one
+of them.
+
+Work whose context carries `database.WithBackgroundShare` therefore holds at
+most three quarters of the pool: 15 of 20 connections. The rest stay free for
+unmarked work (pages, small imports and other background tasks), which may still
+use the whole pool while no marked work holds connections. A scan of a whole
+library and the scheduled match task carry the mark, and contexts derived from
+theirs keep it. A scan of one folder or file does not, so a new file does not
+wait behind the workers of a large scan.
+
+- The limit is on connections, not on titles. A match that waits for a provider
+  holds no connection, so slow providers still answer many titles at once. One
+  limit on titles for all folders slowed a scan of eight folders when a provider
+  was slow.
+- The share has to stay above half of the pool, because the two locks below used
+  during matching can hold that much between them. A pool of fewer than four
+  connections is not divided: at three, those locks could fill the share.
+- The pool's tracer enforces it (`internal/database/background_share.go`), since
+  pgxpool has no other hook that runs before a request joins the queue. A
+  connection taken with `Hijack` never reports its release, so marked work must
+  close and release a connection it wants to drop. The wait for a place counts
+  as acquire time in the pool's metrics.
 
 ## Work that holds a connection and needs another
 

@@ -1,13 +1,18 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, Trash2 } from "lucide-react";
 
 import { readableErrorText } from "@/api/v2/request";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PlatformTile, classifyPlatform, platformLabel } from "@/components/admin/deviceOverrides";
+import {
+  ChooseSubtitleLanguageDialog,
+  ChooseSubtitleLanguageNote,
+} from "@/components/settings/ChooseSubtitleLanguageDialog";
 import { RegistrySettingControl } from "@/components/settings/RegistrySettingControl";
 import { Button } from "@/components/ui/button";
 import {
+  useChooseAlwaysOnForAdminUser,
   useDeleteAdminUserSetting,
   useDeleteAllAdminUserDeviceSettingsForDevice,
   useUpdateAdminUserSetting,
@@ -20,7 +25,9 @@ import {
   getSettingDefinition,
   isStructuredSetting,
 } from "@/lib/settingsDisplay";
+import { SETTING_KEYS } from "@/lib/settingsContract";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
+import { alwaysOnNeedsLanguage, subtitleLanguageNoteKey } from "@/lib/subtitleBehavior";
 
 import { formatLastSeen } from "../format";
 import { DetailCard } from "../ui";
@@ -30,6 +37,8 @@ import {
   categoryTitle,
   identityOf,
   levelPlace,
+  isUnusedSubtitleSetting,
+  levelLacksSubtitleLanguage,
   replacedValue,
   replacesText,
   type LevelKind,
@@ -121,6 +130,8 @@ function emptyText(t: Translate, level: PreferenceLevel): { title: string; detai
 function SettingRow({
   entry,
   replaces,
+  needsLanguage,
+  unused,
   busy,
   onChange,
   onEditJson,
@@ -128,12 +139,17 @@ function SettingRow({
 }: {
   entry: AdminUserSettingEntry;
   replaces: string;
+  /** Shows that no subtitle language applies. */
+  needsLanguage: boolean;
+  /** Grays out the control but not Remove. */
+  unused: boolean;
   busy: boolean;
   onChange: (value: string) => void;
   onEditJson: () => void;
   onRemove: () => void;
 }) {
   const t = useT();
+  const noteId = useId();
   const definition = getSettingDefinition(entry.key);
   const label = definition ? settingLabel(definition) : entry.key;
   // A key this build does not know, an object-valued one, or one the manifest
@@ -168,6 +184,7 @@ function SettingRow({
           {label}
         </div>
         <div className="text-muted-foreground text-xs">{replaces}</div>
+        {needsLanguage && <ChooseSubtitleLanguageNote id={noteId} />}
       </div>
       <div className="col-start-2 flex min-w-0 flex-wrap items-center gap-2 md:col-start-auto md:justify-end">
         {jsonOnly ? (
@@ -194,7 +211,8 @@ function SettingRow({
           <RegistrySettingControl
             definition={definition}
             value={entry.value}
-            disabled={busy}
+            disabled={busy || unused}
+            aria-describedby={needsLanguage ? noteId : undefined}
             onChange={onChange}
           />
         )}
@@ -223,8 +241,11 @@ export function LevelSettings({
 }) {
   const t = useT();
   const updateSetting = useUpdateAdminUserSetting();
+  const chooseAlwaysOn = useChooseAlwaysOnForAdminUser();
   const deleteSetting = useDeleteAdminUserSetting();
   const clearDevice = useDeleteAllAdminUserDeviceSettingsForDevice();
+  // The behavior row Always on was picked on while no language applies.
+  const [languageFor, setLanguageFor] = useState<AdminUserSettingEntry | null>(null);
   const [removing, setRemoving] = useState<AdminUserSettingEntry | null>(null);
   const [clearing, setClearing] = useState(false);
   const [jsonEditor, setJsonEditor] = useState<AdminUserSettingEntry | null>(null);
@@ -236,7 +257,11 @@ export function LevelSettings({
     setJsonError("");
   };
 
-  const busy = updateSetting.isPending || deleteSetting.isPending || clearDevice.isPending;
+  const busy =
+    updateSetting.isPending ||
+    chooseAlwaysOn.isPending ||
+    deleteSetting.isPending ||
+    clearDevice.isPending;
   // Labels are read in the current language when the list is built.
   const language = useAppLanguage();
   const addable = useMemo(
@@ -247,6 +272,14 @@ export function LevelSettings({
   const canAdd = addable.length > 0;
   const addLabel = t(ADD_LABEL[level.kind]);
   const replacedFor = (key: string) => replacedValue(level, key, profileEntries, profileAllEntries);
+
+  const subtitleLanguage =
+    level.entries.find((entry) => entry.key === SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE)?.value ??
+    replacedFor(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE).raw;
+  const needsLanguage = levelLacksSubtitleLanguage(level, profileEntries, profileAllEntries);
+  const noteKey = subtitleLanguageNoteKey(level.entries.map((entry) => entry.key));
+  const asksForLanguage = (key: string, value: string) =>
+    key === SETTING_KEYS.PLAYBACK_SUBTITLE_MODE && alwaysOnNeedsLanguage(value, subtitleLanguage);
 
   const add = async (keys: string[]) => {
     // A retry after a partial failure must not overwrite what already landed.
@@ -352,10 +385,19 @@ export function LevelSettings({
               key={`${level.id}:${entry.key}`}
               entry={entry}
               replaces={replacesText(replacedFor(entry.key))}
+              needsLanguage={needsLanguage && entry.key === noteKey}
+              unused={isUnusedSubtitleSetting(entry.key, level, profileEntries, profileAllEntries)}
               busy={busy}
-              onChange={(value) =>
-                updateSetting.mutate({ userId, key: entry.key, identity: identityOf(entry), value })
-              }
+              onChange={(value) => {
+                if (asksForLanguage(entry.key, value)) setLanguageFor(entry);
+                else
+                  updateSetting.mutate({
+                    userId,
+                    key: entry.key,
+                    identity: identityOf(entry),
+                    value,
+                  });
+              }}
               onEditJson={() => {
                 setJsonEditor(entry);
                 setJsonValue(entry.value);
@@ -366,6 +408,15 @@ export function LevelSettings({
         )}
       </DetailCard>
 
+      <ChooseSubtitleLanguageDialog
+        open={languageFor !== null}
+        onChoose={(language) =>
+          languageFor
+            ? chooseAlwaysOn.mutateAsync({ userId, identity: identityOf(languageFor), language })
+            : undefined
+        }
+        onClose={() => setLanguageFor(null)}
+      />
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => {

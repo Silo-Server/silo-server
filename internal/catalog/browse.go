@@ -195,7 +195,11 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, countArgs); err != nil {
+			total, err = list.total(hasExtraRow, func() (count int, err error) {
+				err = r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&count)
+				return count, err
+			})
+			if err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
@@ -943,6 +947,17 @@ func filterWhereClauseForSource(filters BrowseFilters, baseRelation string, medi
 	return fromClause, whereClause, args, false
 }
 
+// showValuesSource is filterWhereClauseForSource for the columns an episode
+// takes from its series, which it reads per series where it can.
+func showValuesSource(filters BrowseFilters, baseRelation, mediaScope string) (fromClause, whereClause string, args []any, empty bool) {
+	if isEpisodeCatalogScope(mediaScope) {
+		if fromClause, whereClause, args, ok := episodeShowValuesSource(filters); ok {
+			return fromClause, whereClause, args, false
+		}
+	}
+	return filterWhereClauseForSource(filters, baseRelation, mediaScope)
+}
+
 // listDistinctArrayColumn returns sorted distinct non-empty values from an
 // array column (genres, studios, networks, countries).
 func (r *BrowseRepository) listDistinctArrayColumn(ctx context.Context, column string, filters BrowseFilters) ([]string, error) {
@@ -957,7 +972,7 @@ func listDistinctArrayColumnWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	fromClause, whereClause, args, empty := showValuesSource(filters, baseRelation, mediaScope)
 	if empty {
 		return []string{}, nil
 	}
@@ -1014,7 +1029,7 @@ func listDistinctScalarColumnWithSource(
 	baseRelation string,
 	mediaScope string,
 ) ([]string, error) {
-	fromClause, whereClause, args, empty := filterWhereClauseForSource(filters, baseRelation, mediaScope)
+	fromClause, whereClause, args, empty := showValuesSource(filters, baseRelation, mediaScope)
 	if empty {
 		return []string{}, nil
 	}
@@ -1194,38 +1209,30 @@ func listSubtitleLanguagesWithSource(
 	mediaFileJoin := catalogMediaFileJoinConditionForScope(mediaScope, "mf", "mi")
 	fileAccess, args := facetFileAccessSQL(filters, args)
 
-	// Embedded subtitles use the migration 104 generated text[]
-	// `subtitle_language_codes`; external subs still need a JSONB unnest
-	// because the generated column only covers subtitle_tracks
-	// (audit 2026-05-01 §2.5b).
-	//
-	// Each arm applies its own DISTINCT before the UNION ALL so the merge
-	// only sees the handful of distinct language codes per arm. A plain
-	// UNION here forces one deduplication pass across every unnested track
-	// row — millions of rows on a large catalog.
+	// Read the scoped files once and unpack each pair of language lists
+	// once. Group by sidecar languages alone, since paths differ by file.
+	// The strict path reads the same top-level keys as track->>'language'.
+	// Grouping their text keeps legacy spellings such as 1 and 1.0 distinct.
 	query := fmt.Sprintf(`
-		SELECT DISTINCT value
+		SELECT DISTINCT lang AS value
 		FROM (
-			SELECT DISTINCT lang AS value
+			SELECT DISTINCT mf.subtitle_language_codes,
+				CASE WHEN jsonb_typeof(mf.external_subtitles) = 'array' AND mf.external_subtitles <> '[]'::jsonb
+					THEN jsonb_path_query_array(mf.external_subtitles,
+						'strict $[*] ? (exists (@.language)).language')::text
+				END AS sidecars
 			FROM %s
 			JOIN media_files mf ON %s
-			CROSS JOIN LATERAL UNNEST(mf.subtitle_language_codes) AS lang
 			%s
 			  AND mf.missing_since IS NULL%s
-
-			UNION ALL
-
-			SELECT DISTINCT LOWER(COALESCE(track->>'language', '')) AS value
-			FROM %s
-			JOIN media_files mf ON %s
-			CROSS JOIN LATERAL jsonb_array_elements(COALESCE(mf.external_subtitles, '[]'::jsonb)) AS track
-			%s
-			  AND mf.missing_since IS NULL%s
-		) languages
-		WHERE value IS NOT NULL AND value <> ''
+		) tracks
+		CROSS JOIN LATERAL UNNEST(tracks.subtitle_language_codes || ARRAY(
+			SELECT LOWER(code) FROM jsonb_array_elements_text(tracks.sidecars::jsonb) AS code
+		)) AS lang
+		WHERE lang IS NOT NULL AND lang <> ''
 		ORDER BY value ASC
 		LIMIT %d
-	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), fileAccess, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
+	`, fromClause, mediaFileJoin, browseFilterPrefix(whereClause), fileAccess, catalogFacetMaxValues)
 	return cachedTechnicalFacet(ctx, cache, query, args, func(ctx context.Context) ([]string, error) {
 		values, err := queryDistinctStrings(ctx, pool, query, args)
 		if err != nil {
@@ -1236,8 +1243,8 @@ func listSubtitleLanguagesWithSource(
 }
 
 // canonicalSubtitleFacetValues restores canonical BCP 47 casing to facet
-// values. Both arms of the facet query lowercase (the generated column through
-// canonical_language_code, the external arm explicitly) so that filter
+// values. Both sources lowercase (the generated column through
+// canonical_language_code, the sidecars explicitly) so that filter
 // comparisons are case-insensitive; the API still returns the same spelling
 // the items themselves carry, "zh-Hant" rather than "zh-hant". Values the
 // canonicalizer cannot parse are returned as stored so a legacy tag never
@@ -1285,16 +1292,33 @@ func listDistinctPeopleByKindWithSource(
 	}
 	args = append(args, int(kind))
 	kindIdx := len(args)
+	// Walking people in name order stops early in a large book library,
+	// but probes every person when the library has no credits of this kind.
+	// Read up to one credit past the cap first. If that covers the scope,
+	// only those IDs need a name. On overflow, let the name index drive
+	// the complete query, since the first credits needn't be first by name.
 	query := fmt.Sprintf(`
+		WITH credits AS NOT MATERIALIZED (
+			SELECT credit.person_id
+			FROM %s
+			JOIN item_people credit ON credit.content_id = mi.content_id AND credit.kind = $%d
+			%s
+		), first_credits AS MATERIALIZED (
+			SELECT person_id FROM credits LIMIT %[4]d + 1
+		), overflow AS (
+			SELECT count(*) > %[4]d AS more FROM first_credits
+		)
 		SELECT DISTINCT p.name
-		FROM %s
-		JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = $%d
-		JOIN people p ON p.id = ip.person_id
-		%s
-		  AND p.name IS NOT NULL
-		  AND BTRIM(p.name) <> ''
-		ORDER BY p.name ASC
-		LIMIT %d
+		FROM first_credits c JOIN people p ON p.id = c.person_id
+		WHERE NOT (SELECT more FROM overflow) AND BTRIM(p.name) <> ''
+		UNION ALL
+		(
+			SELECT DISTINCT p.name
+			FROM credits c JOIN people p ON p.id = c.person_id
+			WHERE (SELECT more FROM overflow) AND BTRIM(p.name) <> ''
+			ORDER BY p.name LIMIT %[4]d
+		)
+		ORDER BY name
 	`, fromClause, kindIdx, browseFilterPrefix(whereClause), catalogFacetMaxValues)
 	return queryDistinctStrings(ctx, pool, query, args)
 }
@@ -1364,8 +1388,8 @@ func searchDistinctPeopleByKindWithSource(
 		SELECT name, n FROM (
 			SELECT p.name AS name, count(DISTINCT mi.content_id) AS n
 			FROM %s
-			JOIN item_people ip ON ip.content_id = mi.content_id AND ip.kind = $%d
-			JOIN people p ON p.id = ip.person_id
+			JOIN item_people credit ON credit.content_id = mi.content_id AND credit.kind = $%d
+			JOIN people p ON p.id = credit.person_id
 			%s
 			  AND p.name IS NOT NULL
 			  AND BTRIM(p.name) <> ''
@@ -1524,10 +1548,12 @@ func queryDistinctStrings(ctx context.Context, pool *pgxpool.Pool, query string,
 
 // browseItemColumns returns the item columns prefixed with the given alias.
 // Keywords are left out: no browse caller reads them, and cards carry none.
+// Localizing a card compares its target language with the language columns.
 func browseItemColumns(alias string) string {
 	cols := []string{
 		"content_id", "type", "title", "sort_title", "original_title", "year", "genres",
 		"content_rating", "runtime", "overview", "tagline",
+		"default_metadata_language", childColumnOverviewLanguage, columnTaglineLanguage,
 		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 		"imdb_id", "tmdb_id", "tvdb_id",
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
@@ -1621,6 +1647,7 @@ func browseGroupByColumns(alias string) string {
 	cols := []string{
 		"content_id", "type", "title", "sort_title", "original_title", "year", "genres",
 		"content_rating", "runtime", "overview", "tagline",
+		"default_metadata_language", childColumnOverviewLanguage, columnTaglineLanguage,
 		"rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience",
 		"imdb_id", "tmdb_id", "tvdb_id",
 		"poster_path", "poster_thumbhash", "backdrop_path", "backdrop_thumbhash", "logo_path",
@@ -1673,6 +1700,9 @@ func scanBrowseItems(rows pgx.Rows) ([]*models.MediaItem, error) {
 			&item.Runtime,
 			&item.Overview,
 			&item.Tagline,
+			&item.DefaultMetadataLanguage,
+			&item.OverviewLanguage,
+			&item.TaglineLanguage,
 			&item.RatingIMDB,
 			&item.RatingTMDB,
 			&item.RatingRTCritic,

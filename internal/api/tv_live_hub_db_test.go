@@ -54,6 +54,10 @@ func (s liveSources) GetPlaybackSource(_ context.Context, id string) (livetv.Sou
 
 type openGuard struct{}
 
+func (g openGuard) Recheck(ctx context.Context, id string) (livetv.Session, error) {
+	return g.Authorize(ctx, id)
+}
+
 func (openGuard) Authorize(context.Context, string) (livetv.Session, error) {
 	return livetv.Session{}, livetv.ErrSessionEnded
 }

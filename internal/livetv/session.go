@@ -20,6 +20,9 @@ const (
 	// StartAnswer bounds how long a start request waits for its channel. A
 	// channel that takes longer is answered as starting, and goes on.
 	StartAnswer = 2500 * time.Millisecond
+	// MaxSettleWait bounds how long a read of a session that is starting waits
+	// for it (Sessions.Settled).
+	MaxSettleWait = 10 * time.Second
 	// PausedExpiry is how long a session with no rewind window may stay
 	// paused. One with a window may stay paused as long as the window.
 	PausedExpiry = 30 * time.Minute
@@ -293,6 +296,10 @@ type Session struct {
 	// Delay is where its player starts, kept for the session's life: a
 	// player's hold-back may not change.
 	Delay StartDelay
+	// Quick is a session whose player takes parts of segments, and was begun as
+	// soon as there was one (QuickRendition). InParts is one that was given them:
+	// a channel packaged elsewhere has none, nor has one passed on as H.265.
+	Quick, InParts bool
 	// Stalls is what its player last said of its picture; nil from one that
 	// does not count.
 	Stalls *Stalls
@@ -342,6 +349,9 @@ type Session struct {
 	// a heartbeat. A session never seen is one its player may not know of.
 	Seen      bool
 	ExpiresAt time.Time
+	// Direct is set once the session is ready, for one that is given the stream
+	// as it came (StreamPath) and has no playlist. It never changes.
+	Direct bool
 	// NotGivenHEVC is why its player was not given the channel's H.265 as it
 	// came (ReasonNotGivenHEVC's value); "" when it was, or there is none.
 	NotGivenHEVC string
@@ -473,6 +483,10 @@ type AccountLimits interface {
 type Sessions interface {
 	Start(ctx context.Context, req StartRequest) (Session, error)
 	Get(ctx context.Context, viewer Viewer, id string) (Session, error)
+	// Settled is Get once the session's start has come to something, or after
+	// wait, MaxSettleWait at most: a player that was told its session is
+	// starting then learns of it at once, and need not ask again and again.
+	Settled(ctx context.Context, viewer Viewer, id string, wait time.Duration) (Session, error)
 	// Heartbeat extends the session and answers its current state. A
 	// session that ended answers ErrSessionEnded once, with its reason
 	// readable through Get until the record expires.
@@ -480,6 +494,9 @@ type Sessions interface {
 	// Stop ends the session, and a start still on its way with it. Stopping
 	// one that is gone is not an error.
 	Stop(ctx context.Context, viewer Viewer, id string) error
+	// Release is Stop for a player that goes to another channel: the source's
+	// connection is not kept for a while when nobody else watches.
+	Release(ctx context.Context, viewer Viewer, id string) error
 	// EndFor ends every session a filter matches: a profile switched away
 	// from on one player, a login session that ended, a channel whose source
 	// changed. It reports how many it ended.

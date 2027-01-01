@@ -9,14 +9,19 @@ import { fetchWatchDetail } from "@/hooks/queries/items";
 import { catalogKeys, itemKeys } from "@/hooks/queries/keys";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT, type Translate } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 import { titleCount } from "@/lib/homeRows/describe";
 import { itemTypeLabel } from "@/lib/itemTypeLabels";
 
 const SEARCH_LIMIT = 10;
 const SEARCH_DEBOUNCE_MS = 250;
 
-function itemLabel(t: Translate, title: string, year?: number): string {
-  return year ? t("web.home.addRow.curated.title", { title, year: year }) : title;
+function itemLabel(
+  t: Translate,
+  item: { title: string; episode_number?: number | null; year?: number },
+): string {
+  const title = episodeName(t, item.episode_number, item.title);
+  return item.year ? t("web.home.addRow.curated.title", { title, year: item.year }) : title;
 }
 
 /**
@@ -52,7 +57,7 @@ export function CuratedTitlesEditor({
   const loadedLabels: Record<string, string> = {};
   unlabeled.forEach((id, index) => {
     const detail = details[index]?.data;
-    if (detail) loadedLabels[id] = itemLabel(t, detail.title, detail.year);
+    if (detail) loadedLabels[id] = itemLabel(t, detail);
   });
 
   const searchState = useMemo(
@@ -79,7 +84,7 @@ export function CuratedTitlesEditor({
     if (picked.has(item.content_id)) return;
     setLabels((current) => ({
       ...current,
-      [item.content_id]: itemLabel(t, item.title, item.year),
+      [item.content_id]: itemLabel(t, item),
     }));
     onChange([...itemIds, item.content_id]);
   }
@@ -133,13 +138,14 @@ export function CuratedTitlesEditor({
             {found.map((item) => {
               const already = picked.has(item.content_id);
               const type = itemTypeLabel(t, item.type);
+              const title = episodeName(t, item.episode_number, item.title);
               return (
                 <li key={item.content_id} className="flex items-center gap-2 px-3 py-2 text-sm">
                   {/* The year and type sit under the title so the title has the
                       whole width; only the title is cut, from its own start. */}
                   <span className="min-w-0 flex-1">
                     <span dir="auto" className="bidi-text block truncate">
-                      {item.title}
+                      {title}
                     </span>
                     <span className="text-muted-foreground block text-xs">
                       {item.year
@@ -157,8 +163,8 @@ export function CuratedTitlesEditor({
                     disabled={already}
                     aria-label={
                       already
-                        ? t("web.home.addRow.curated.isAdded", { title: item.title })
-                        : t("web.home.addRow.curated.addTitle", { title: item.title })
+                        ? t("web.home.addRow.curated.isAdded", { title })
+                        : t("web.home.addRow.curated.addTitle", { title })
                     }
                     onClick={() => add(item)}
                   >
