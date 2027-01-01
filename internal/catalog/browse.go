@@ -195,7 +195,11 @@ func (r *BrowseRepository) browse(ctx context.Context, filters BrowseFilters, in
 			total = plan.offset + len(items)
 		default:
 			countSQL, countArgs := plan.countSQL()
-			if total, err = list.total(ctx, r.pool, hasExtraRow, countSQL, countArgs); err != nil {
+			total, err = list.total(hasExtraRow, func() (count int, err error) {
+				err = r.pool.QueryRow(ctx, countSQL, countArgs...).Scan(&count)
+				return count, err
+			})
+			if err != nil {
 				return nil, fmt.Errorf("count browse page: %w", err)
 			}
 		}
