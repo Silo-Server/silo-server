@@ -10,9 +10,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+	"weak"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/zstd"
@@ -215,4 +217,33 @@ func decodeBody(coding string, b []byte) (string, error) {
 	}
 	out, err := io.ReadAll(r)
 	return string(out), err
+}
+
+// TestCodingPutDetachesDestination guards against an idle pooled encoder
+// keeping the last response's writer or buffer in memory. Brotli is absent
+// because brotliWriter.Close already drops its destination.
+func TestCodingPutDetachesDestination(t *testing.T) {
+	for _, name := range []string{codingZstd, codingGzip} {
+		t.Run(name, func(t *testing.T) {
+			c := &coding{name: name, newEncoder: codings[codingIndex(name)].newEncoder}
+			enc, gone := func() (encoder, weak.Pointer[bytes.Buffer]) {
+				dst := new(bytes.Buffer)
+				enc := c.get(dst)
+				if _, err := io.WriteString(enc, strings.Repeat("payload", 600)); err != nil {
+					t.Fatal(err)
+				}
+				if err := enc.Close(); err != nil {
+					t.Fatal(err)
+				}
+				c.put(enc)
+				return enc, weak.Make(dst)
+			}()
+
+			runtime.GC()
+			if gone.Value() != nil {
+				t.Fatal("pooled encoder kept its previous destination reachable")
+			}
+			runtime.KeepAlive(enc)
+		})
+	}
 }

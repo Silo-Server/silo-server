@@ -1194,7 +1194,8 @@ func episodeOrdinal(meta SectionItemMeta) int {
 	if meta.EpisodeNumber != nil {
 		episode = *meta.EpisodeNumber
 	}
-	return season*100000 + episode
+	// Episode numbers built from a date run to nine digits.
+	return season*1_000_000_000 + episode
 }
 
 func (f *Fetcher) listContinueWatchingDismissals(ctx context.Context, store userstore.UserStore, profileID string) catalog.HomeDismissalIndex {
