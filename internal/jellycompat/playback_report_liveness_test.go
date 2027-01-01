@@ -280,6 +280,61 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 		}
 	})
 
+	// A repeated PlaybackInfo replaces the linked negotiation before it reports.
+	t.Run("a late report after the linked negotiation was replaced", func(t *testing.T) {
+		handler, _, report := newHandler(t, device, device, 0)
+		linked, _ := handler.playbackStore.Get("play-2")
+		for _, id := range []string{"play-3", "play-4"} {
+			linked.ID, linked.NegotiationVariant, linked.CreatedAt = id, "other track", linked.CreatedAt.Add(time.Second)
+			if err := handler.playbackStore.PutNegotiated(*linked); err != nil {
+				t.Fatal(err)
+			}
+			if id == "play-3" {
+				report(id, "/Progress")
+			}
+		}
+		report("play-2", "/Progress")
+		report("play-2", "/Stopped")
+		if _, ok := handler.playbackStore.Get("play-1"); !ok {
+			t.Fatal("the late stop ended the play")
+		}
+		report("play-4", "/Progress")
+		report("play-4", "/Stopped")
+		if _, ok := handler.playbackStore.Get("play-1"); ok {
+			t.Fatal("the replacement's stop did not end the play")
+		}
+	})
+
+	t.Run("a play reported under the client's own id", func(t *testing.T) {
+		handler, _, report := newHandler(t, device, device, 0)
+		if err := handler.playbackStore.Update("play-1", func(play *PlaybackSession) error {
+			play.ClientPlaySessionID = "client-id"
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		report("play-2", "/Progress")
+		report("client-id", "/Stopped")
+		if _, ok := handler.playbackStore.Get("play-1"); ok {
+			t.Fatal("the stop under the client's own id did not end the play")
+		}
+	})
+
+	// An HLS client reports under the id in its stream URL.
+	t.Run("a play that is not direct", func(t *testing.T) {
+		handler, mgr, report := newHandler(t, device, device, 0)
+		if err := handler.playbackStore.Update("play-1", func(play *PlaybackSession) error {
+			play.UpstreamPlayMethod = string(playback.PlayTranscode)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		report("play-2", "/Progress")
+		if play, _ := handler.playbackStore.Get("play-1"); play.ClientPlaySessionID != "" || len(mgr.progressUpdates) != 0 {
+			t.Fatalf("alias = %q, progress updates = %+v, want none", play.ClientPlaySessionID, mgr.progressUpdates)
+		}
+	})
+
 	t.Run("a session that no longer exists", func(t *testing.T) {
 		handler, _, report := newHandler(t, device, device, 0)
 		handler.playbackStore = unstreamedRouteStore{handler.playbackStore}
@@ -299,6 +354,34 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 	})
 }
 
+// A stream opened without PlaybackInfo still names its device, so another
+// device sharing the token can't move or end the play.
+func TestStaticStreamKeepsAnotherDevicesReportsOut(t *testing.T) {
+	for device, sameDevice := range map[string]bool{"device-1": true, "device-2": false} {
+		t.Run(device, func(t *testing.T) {
+			handler, itemID, _ := newStaticDirectPlayHandler(t)
+			sourceID := handler.codec.EncodeIntID(EncodedIDMediaSource, 42)
+			if rec := serveStaticStream(handler, itemID, "Static=true&DeviceId=device-1&MediaSourceId="+sourceID); rec.Code != http.StatusOK {
+				t.Fatalf("stream status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+			play, err := handler.playbackStore.FindUnidentifiedPlayback("token-1", itemID, sourceID)
+			if err != nil || play == nil {
+				t.Fatalf("streaming play = %v, %v", play, err)
+			}
+			if err := handler.playbackStore.PutNegotiated(PlaybackSession{
+				ID: "negotiated", CompatToken: "token-1", ClientDeviceID: device, ItemID: "movie-1", RouteItemID: itemID,
+				UserID: "user-1", MediaSources: play.MediaSources, CreatedAt: play.CreatedAt,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			postProgressReport(handler, `{"PlaySessionId":"negotiated","ItemId":"`+itemID+`","MediaSourceId":"`+sourceID+`","PositionTicks":600000000}`)
+			if updates := handler.sessionMgr.(*testCompatSessionManager).progressUpdates; (len(updates) == 1) != sameDevice {
+				t.Fatalf("progress updates = %+v, want one only from the streaming device", updates)
+			}
+		})
+	}
+}
+
 // unstreamedRouteStore finds play-2 by route. The real lookup picks any session
 // for the item.
 type unstreamedRouteStore struct{ CompatPlaybackStore }
@@ -315,6 +398,7 @@ func (s racingAliasStore) FindUnidentifiedPlayback(compatToken, routeItemID, med
 	play, err := s.CompatPlaybackStore.FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID)
 	_ = s.Update("play-1", func(current *PlaybackSession) error {
 		current.ClientPlaySessionID = "play-3"
+		current.ClientNegotiatedAt = current.CreatedAt.Add(time.Second)
 		return nil
 	})
 	return play, err

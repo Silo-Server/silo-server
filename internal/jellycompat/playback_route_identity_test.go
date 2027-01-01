@@ -47,7 +47,7 @@ func TestVideoStreamTokenAuthRouteIdentity(t *testing.T) {
 				"unknown":        "unknown",
 			}
 			if tc.seeded {
-				session, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, item, source, "")
+				session, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, item, source, "", "")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -263,7 +263,7 @@ func TestStaticPlaySessionRejectsUnselectedSourceRouteAlias(t *testing.T) {
 		playbackStore: NewPlaybackSessionStore(time.Hour, nil),
 		sessionMgr:    &testCompatSessionManager{},
 	}
-	ps, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, itemID, src1, "client-ps")
+	ps, _, err := h.createStaticPlaySession(t.Context(), &Session{Token: "token-1", StreamAppUserID: 1}, itemID, src1, "client-ps", "")
 	if err != nil {
 		t.Fatal(err)
 	}

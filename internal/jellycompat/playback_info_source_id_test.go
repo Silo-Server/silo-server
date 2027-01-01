@@ -69,7 +69,7 @@ func TestMediaSourceRouteMissingVersionIsNotFound(t *testing.T) {
 	session := &Session{Token: "token-1", StreamAppUserID: 1, ProfileID: "profile-1"}
 	removed := h.codec.EncodeIntID(EncodedIDMediaSource, 99)
 
-	if _, _, err := h.createStaticPlaySession(t.Context(), session, removed, "", ""); !errors.Is(err, ErrSessionNotFound) {
+	if _, _, err := h.createStaticPlaySession(t.Context(), session, removed, "", "", ""); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("static session err = %v, want ErrSessionNotFound", err)
 	}
 	if rec := serveStaticStream(h, removed, "Static=true"); rec.Code != http.StatusNotFound {
