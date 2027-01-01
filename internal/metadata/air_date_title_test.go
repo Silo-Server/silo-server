@@ -20,6 +20,8 @@ func TestSelectAirDateEpisodeCandidateReadsTheTitleBeforeASonarrQuality(t *testi
 		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Evening Case DVD.mp4", "ep-evening"},
 		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Morning Case Raw-HD Proper REAL.mp4", "ep-morning"},
 		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Evening Case Unknown v2.mp4", "ep-evening"},
+		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Morning Case SDTV(PROPER).mp4", "ep-morning"},
+		{"/media/tv/Show/Season 03/Show - 2020-01-15 - Evening Case DVD(Proper REAL).mp4", "ep-evening"},
 	} {
 		hint := episodeLinkHint{seasonNum: 3, seasonKnown: true, airDate: "2020-01-15", title: extractAirDateMatchTitle(tc.path), ok: true}
 		got, ok := selectAirDateEpisodeCandidate([]*models.Episode{morning, evening}, series, hint)
@@ -33,16 +35,28 @@ func TestSelectAirDateEpisodeCandidateReadsTheTitleBeforeASonarrQuality(t *testi
 	}
 }
 
-// "Unknown" can be the end of a title instead of Sonarr's quality. Cutting it
+// A file named only by its date and quality has no title to compare, so it
+// takes the regular episode over a special from the same day.
+func TestSelectAirDateEpisodeCandidateReadsAParenthesizedRevisionAsNoTitle(t *testing.T) {
+	special := &models.Episode{ContentID: "ep-special", SeasonNumber: 0, EpisodeNumber: 1, Title: "Studio Tour"}
+	regular := &models.Episode{ContentID: "ep-regular", SeasonNumber: 1, EpisodeNumber: 1, Title: "Opening Night"}
+	hint := parseEpisodeLinkHint(&models.MediaFile{FilePath: "/media/tv/Show/Show - 2020-01-15 - SDTV(PROPER).mp4"})
+	if got, ok := selectAirDateEpisodeCandidate([]*models.Episode{special, regular}, nil, hint); !ok || got != regular {
+		t.Errorf("title %q linked to %+v (%v), want ep-regular", hint.title, got, ok)
+	}
+}
+
+// A quality word can be part of a title instead of Sonarr's quality. Cutting it
 // must not take a file from the episode its full title or season folder names.
-func TestSelectAirDateEpisodeCandidateKeepsAQualityWordThatEndsTheTitle(t *testing.T) {
-	shorter := &models.Episode{ContentID: "ep-shorter", SeasonNumber: 0, EpisodeNumber: 1, Title: "Into the"}
+func TestSelectAirDateEpisodeCandidateKeepsAQualityWordInTheTitle(t *testing.T) {
 	for _, tc := range []struct {
-		path, title string
+		path, title, shorter string
 	}{
-		{"/media/tv/Show/Show - 2019-02-15 - Into the Unknown.mkv", "Into the Unknown"},
-		{"/media/tv/Show/Season 01/Show - 2019-02-15 - Into the Unknown.mkv", "Into the Unknown (1)"},
+		{"/media/tv/Show/Show - 2019-02-15 - Into the Unknown.mkv", "Into the Unknown", "Into the"},
+		{"/media/tv/Show/Season 01/Show - 2019-02-15 - Into the Unknown.mkv", "Into the Unknown (1)", "Into the"},
+		{"/media/tv/Show/Show - 2019-02-15 - Made for HDTV(s).mkv", "Made for HDTV(s)", "Made for"},
 	} {
+		shorter := &models.Episode{ContentID: "ep-shorter", SeasonNumber: 0, EpisodeNumber: 1, Title: tc.shorter}
 		full := &models.Episode{ContentID: "ep-full", SeasonNumber: 1, EpisodeNumber: 1, Title: tc.title}
 		hint := parseEpisodeLinkHint(&models.MediaFile{FilePath: tc.path})
 		if got, ok := selectAirDateEpisodeCandidate([]*models.Episode{shorter, full}, nil, hint); !ok || got != full {
