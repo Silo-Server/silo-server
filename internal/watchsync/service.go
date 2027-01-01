@@ -2518,7 +2518,7 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 			connAction = scrobbleActionStop
 		}
 		var writeErr error
-		if connAction == scrobbleActionStart || event.Spanned {
+		if connAction == scrobbleActionStart || event.SpannedBy != "" {
 			// The sweep retries an undelivered stop, and an import recognizes the
 			// provider's copy of the play, only when the session is stored.
 			writeErr = s.repo.UpsertScrobbleSession(ctx, event, conn.ID, connAction)

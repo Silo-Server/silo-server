@@ -1350,6 +1350,18 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 		if spanErr != nil {
 			slog.ErrorContext(ctx, "failed to mark multi-episode file episodes watched", "component", "api", "session", session.ID, "error", spanErr)
 		}
+		played := playback.PlayedItemFromContext(ctx)
+		if result.Completed && slices.ContainsFunc(targets, func(target watchstate.LeafWatchTarget) bool { return target.MediaItemID == played }) {
+			// The client opened a later episode. Its frontend reports that one, so
+			// the first is among the others.
+			others := []userstore.WatchHistoryEntry{{ID: result.HistoryID, MediaItemID: targetID}}
+			for _, entry := range result.Spanned {
+				if entry.MediaItemID != played {
+					others = append(others, entry)
+				}
+			}
+			result.Spanned = others
+		}
 	}
 	// Let other clients re-read after the final writes, including when an
 	// earlier progress sample already marked the first episode watched.
@@ -1681,9 +1693,9 @@ func (h *PlaybackHandler) notifyStoppedSession(ctx context.Context, session *pla
 	}
 }
 
-// scrobbleSpannedEpisodes tells watch providers about the later episodes a
-// finished multi-episode file marked watched. The play's own event names one
-// episode, and a provider cannot know that the file holds more.
+// scrobbleSpannedEpisodes tells watch providers about the episodes a finished
+// multi-episode file also played. The play's own event names one episode, and a
+// provider cannot know that the file holds more.
 func (h *PlaybackHandler) scrobbleSpannedEpisodes(ctx context.Context, play watchsync.ScrobbleEvent, spanned []userstore.WatchHistoryEntry) {
 	if h.WatchScrobbler == nil {
 		return

@@ -2399,6 +2399,7 @@ const EndReasonReplaced = "replaced"
 
 type endReasonKey struct{}
 type detachedFinishKey struct{}
+type playedItemKey struct{}
 
 // WithEndReason tells the finish hooks why the play ended. Without it a
 // finished play ended because its client stopped it.
@@ -2410,6 +2411,19 @@ func WithEndReason(ctx context.Context, reason string) context.Context {
 func EndReasonFromContext(ctx context.Context) string {
 	reason, _ := ctx.Value(endReasonKey{}).(string)
 	return reason
+}
+
+// WithPlayedItem tells the finish hooks which item the frontend's client
+// played and the frontend reports to watch providers. It can be a later episode
+// of a multi-episode file, which the session does not show.
+func WithPlayedItem(ctx context.Context, mediaItemID string) context.Context {
+	return context.WithValue(ctx, playedItemKey{}, mediaItemID)
+}
+
+// PlayedItemFromContext is the item WithPlayedItem recorded, or "".
+func PlayedItemFromContext(ctx context.Context) string {
+	mediaItemID, _ := ctx.Value(playedItemKey{}).(string)
+	return mediaItemID
 }
 
 // IsDetachedFinish reports whether a finish hook runs for a FinishDetached

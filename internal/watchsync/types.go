@@ -774,13 +774,14 @@ type ScrobbleEvent struct {
 	// ended without a user stop: it expired idle or was aborted. Providers
 	// that mirror live sessions, which are plugins, receive a stop instead.
 	SessionEnded bool
-	// Spanned marks the stop of a later episode of a multi-episode file. The
-	// file plays as its first episode, so this one had no start.
-	Spanned    bool
+	// SpannedBy is set on the stop of an episode that a multi-episode file's
+	// play finished without reporting it as the item played, so it had no start.
+	// It names the scrobble session of that play.
+	SpannedBy  string
 	OccurredAt time.Time
 }
 
-// SpannedEpisode returns the event to fill in for mediaItemID, a later episode
+// SpannedEpisode returns the event to fill in for mediaItemID, another episode
 // of the multi-episode file whose finished play e reports. It has its own
 // scrobble session, named after e's.
 func (e ScrobbleEvent) SpannedEpisode(mediaItemID, historyID string) ScrobbleEvent {
@@ -793,7 +794,7 @@ func (e ScrobbleEvent) SpannedEpisode(mediaItemID, historyID string) ScrobbleEve
 		PositionSeconds:   e.PositionSeconds,
 		DurationSeconds:   e.DurationSeconds,
 		Completed:         true,
-		Spanned:           true,
+		SpannedBy:         e.PlaybackSessionID,
 		OccurredAt:        e.OccurredAt,
 	}
 }

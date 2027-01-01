@@ -374,6 +374,55 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 	}
 }
 
+// A play's other episodes follow its Watch Party account: a viewer who links
+// another account mid-play must not have them sent there. A repeated stop, after
+// a server died part way, must not send a delivered one again.
+func TestSpannedEpisodeStopDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	play := f.addPlay(t, "first-episode", "start", "stopped", 5*time.Minute)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET party_provider_account_id='account' WHERE playback_session_id=$1`, play)
+	sent := make(chan ScrobbleEvent, 4)
+	failure := errors.New("provider is down")
+	service := NewService(f.repo, registryWith(t, f.keeper(func(event ScrobbleEvent) error {
+		sent <- event
+		return failure
+	})))
+	event := ScrobbleEvent{
+		PlaybackSessionID: play, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, PositionSeconds: 6900, DurationSeconds: 7200, OccurredAt: time.Now(),
+	}.SpannedEpisode(testMovieMediaID, "history-2")
+	stop := func() {
+		t.Helper()
+		if err := service.ScrobbleStop(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+		waitForScrobbleQueues(t, service)
+	}
+	link := func(account string) {
+		t.Helper()
+		f.exec(t, `UPDATE watch_provider_connections SET provider_account_id=$2 WHERE id=$1`, f.conn.ID, account)
+	}
+	link("other-account")
+	stop()
+	if len(sent) != 0 {
+		t.Fatal("the episode went to an account linked after the party started")
+	}
+	link("account")
+	stop()
+	link("other-account")
+	stop() // its own session keeps the binding for a retry
+	if len(sent) != 1 {
+		t.Fatalf("sent %d stops, want only the one to the party's account", len(sent))
+	}
+	link("account")
+	failure = nil
+	stop()
+	stop()
+	if len(sent) != 2 {
+		t.Fatalf("sent %d stops, want the failed one, its retry and no repeat after delivery", len(sent))
+	}
+}
+
 // Slow providers can keep a sweep busy long enough for the viewer to play one
 // of its later titles again. The old position must not follow the new one.
 func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {

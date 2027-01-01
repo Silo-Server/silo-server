@@ -899,7 +899,7 @@ func TestPersistStopAndHistory_MarksSpannedEpisodesWatched(t *testing.T) {
 // Watch providers hear of every episode a finished multi-episode file marks
 // watched, not only the one the file plays as (issue #7570), and of none the
 // viewer had watched before. A Jellyfin frontend reports the episode its client
-// played, so its finish adds only the others.
+// opened, so its finish adds only the others.
 func TestFinishedMultiEpisodeFileScrobblesEveryEpisode(t *testing.T) {
 	stop := func(h *PlaybackHandler) context.Context {
 		return h.withNativeStop(context.Background(), nil, "session-1", playback.StopReceiptV3{StopID: "stop-1"})
@@ -921,6 +921,17 @@ func TestFinishedMultiEpisodeFileScrobblesEveryEpisode(t *testing.T) {
 			h.handleFinishedSession(context.Background(), s)
 			h.handleFinishedSession(context.Background(), s)
 		}, []string{"episode-3"}},
+		{"Jellyfin client opened the last episode", true, func(h *PlaybackHandler, s *playback.Session) {
+			store, err := h.StoreProvider.ForUser(context.Background(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Its Stopped report marks the episode before the play finishes.
+			if _, err := userstore.MarkWatchedBatch(context.Background(), store, "profile-1", []userstore.MarkWatchedTarget{{MediaItemID: "episode-3"}}, nil); err != nil {
+				t.Fatal(err)
+			}
+			h.handleFinishedSession(playback.WithPlayedItem(context.Background(), "episode-3"), s)
+		}, []string{"episode-1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()

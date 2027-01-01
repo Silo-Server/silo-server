@@ -2164,6 +2164,7 @@ func (h *PlaybackHandler) cleanupPlaySession(
 		// finish hook records the play in watch and admin history. Mid-play
 		// replacements keep using StopSession.
 		if finisher, ok := h.sessionMgr.(sessionFinisher); ok {
+			ctx := playback.WithPlayedItem(ctx, playSession.ItemID)
 			err := finisher.FinishSession(ctx, playSession.UpstreamSessionID)
 			// The stop reached a replica without the native copy. Record the
 			// play from the stop's snapshot, or, when the stop reported no

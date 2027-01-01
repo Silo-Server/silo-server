@@ -49,8 +49,9 @@ type PlaybackStopResult struct {
 	// AlreadyRecorded reports a RecordPlaybackStopOnce call whose play was
 	// already in watch history, so it wrote nothing.
 	AlreadyRecorded bool
-	// Spanned is the history of the later episodes of a multi-episode file that
-	// the play marked watched. Episodes watched before are not in it.
+	// Spanned is the history the play added for the episodes of a multi-episode
+	// file other than the one played: MediaItemID, or the later episode a
+	// Jellyfin client opened. Later episodes watched before are not in it.
 	Spanned []userstore.WatchHistoryEntry
 }
 
@@ -201,7 +202,9 @@ func (s *Service) RecordFinalPlaybackStop(
 	if alreadyRecorded {
 		// The server that recorded the stop may have died before it told watch
 		// providers, so the repeat reports the same episodes.
-		spanned, err = recordedSpannedHistory(ctx, store, profileID, historyID, spannedIDs)
+		// It repeats one from at most the marker's lifetime ago.
+		since := watchedAt.Add(watchedAt.Sub(replayUntil))
+		spanned, err = recordedSpannedHistory(ctx, store, profileID, historyID, spannedIDs, since)
 		if err != nil {
 			return result, err
 		}
@@ -228,13 +231,15 @@ func spannedHistoryID(historyID, mediaItemID string) string {
 }
 
 // recordedSpannedHistory returns the rows an earlier stop with historyID wrote
-// for the later episodes mediaItemIDs, leaving out any marked unwatched since.
-func recordedSpannedHistory(ctx context.Context, store userstore.UserStore, profileID, historyID string, mediaItemIDs []string) ([]userstore.WatchHistoryEntry, error) {
+// for the later episodes mediaItemIDs after since, leaving out any marked
+// unwatched meanwhile.
+func recordedSpannedHistory(ctx context.Context, store userstore.UserStore, profileID, historyID string, mediaItemIDs []string, since time.Time) ([]userstore.WatchHistoryEntry, error) {
 	if len(mediaItemIDs) == 0 {
 		return nil, nil
 	}
 	rows, err := store.ListCompletedHistory(ctx, userstore.CompletedHistoryQuery{
 		ProfileID: profileID, MediaItemIDs: mediaItemIDs, IncludeSources: []userstore.WatchHistorySource{userstore.WatchHistorySourcePlayback},
+		After: &userstore.CompletedHistoryKey{WatchedAt: formatWatchedAt(since)},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list spanned episode history: %w", err)
