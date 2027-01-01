@@ -38,6 +38,7 @@ type AdminInsightsCapabilities struct {
 	Problems        bool `json:"problems" doc:"The Problems read (getAdminInsightsProblems) is served"`
 	ProblemsPage    bool `json:"problems_page,omitempty" doc:"True when the paginated Problems read (getAdminInsightsProblemsPage) is served, with daily counts, independent list pagination and kind filters. Absent on servers without it"`
 	Downloads       bool `json:"downloads,omitempty" doc:"True while the server records media sent outside a playback session: listAdminMediaTransfers is served, with its time window, account and at_playback_speed filters"`
+	LiveTV          bool `json:"live_tv,omitempty" doc:"The live TV reads (getAdminTVLiveInsights, listAdminTVLiveHistory) are served and open to admin:monitor:read keys. Absent on older servers or when unavailable"`
 	Invitations     bool `json:"invitations,omitempty" doc:"True when this interactive login session can claim or dismiss the invitation for the active profile"`
 }
 
@@ -603,6 +604,7 @@ func registerAdminInsightsCapabilities(reg *Registry) {
 		out.Body.Problems = available
 		out.Body.ProblemsPage = available
 		out.Body.Downloads = reg.deps.AdminMediaTransfers != nil
+		out.Body.LiveTV = reg.hasLiveHistory()
 		claims := claimsFrom(ctx)
 		out.Body.Invitations = available && reg.deps.Wrapped != nil && profileFrom(ctx) != "" &&
 			claims.IsOwnLoginSession() && !claims.IsGrantedApp()

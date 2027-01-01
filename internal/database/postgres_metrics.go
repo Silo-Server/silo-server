@@ -21,14 +21,17 @@ const postgresOperationOther = "other"
 
 type postgresTraceKey struct{ operation string }
 type postgresTracer struct {
-	role      string
-	attribute bool
+	role       string
+	attribute  bool
+	background *backgroundShare
 }
 
 type postgresTraceNode struct {
 	context.Context //nolint:containedctx // The trace node carries its parent context and owns operation state.
 	slot            string
 	finish          func(error)
+	// background is set when an acquire took a place in the background share.
+	background bool
 	// done makes completion run once: pgx v5.9.2 ends a batch twice after an
 	// early error (conn.go deferred end, then batch.go Close).
 	done atomic.Bool
@@ -57,7 +60,7 @@ func queryOperation(sql string) string {
 	}
 }
 
-func (t postgresTracer) start(ctx context.Context, slot, operation string, op queryattr.Op) context.Context {
+func (t postgresTracer) start(ctx context.Context, slot, operation string, op queryattr.Op) *postgresTraceNode {
 	ctx, finish := telemetry.StartDependency(ctx, "postgres", t.role, operation)
 	node := &postgresTraceNode{Context: ctx, slot: slot, finish: finish, op: op}
 	if span := trace.SpanFromContext(node); span.IsRecording() && op.Site() != "" {
@@ -119,10 +122,19 @@ func (t postgresTracer) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, 
 	if t.attribute {
 		op = queryattr.Begin(ctx, queryattr.KindAcquire, "", nil, 0)
 	}
-	return t.start(ctx, "acquire", "acquire", op)
+	node := t.start(ctx, "acquire", "acquire", op)
+	node.background = t.background.wait(node)
+	return node
 }
 func (t postgresTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, d pgxpool.TraceAcquireEndData) {
+	// The pool hands back the context TraceAcquireStart returned.
+	if node, ok := ctx.(*postgresTraceNode); ok && node.background {
+		t.background.acquired(d.Conn)
+	}
 	endPostgres(ctx, "acquire", d.Err)
+}
+func (t postgresTracer) TraceRelease(_ *pgxpool.Pool, d pgxpool.TraceReleaseData) {
+	t.background.released(d.Conn)
 }
 
 type postgresPoolCollector struct {
@@ -159,6 +171,29 @@ func ClosePool(pool *pgxpool.Pool) {
 	delete(postgresPools.pools, weak.Make(pool))
 	postgresPools.mu.Unlock()
 	pool.Close()
+}
+
+// ResetOpenPools resets every live pool tracked by NewPoolForRole so idle
+// PostgreSQL backends whose private relcache, catcache, PL/pgSQL trigger plan
+// caches, and glibc heaps grew during a scan or burst close promptly without
+// disrupting in-flight queries (which close on release).
+func ResetOpenPools() {
+	postgresPools.mu.Lock()
+	live := make([]*pgxpool.Pool, 0, len(postgresPools.pools))
+	for ref := range postgresPools.pools {
+		pool := ref.Value()
+		if pool == nil {
+			delete(postgresPools.pools, ref)
+			continue
+		}
+		live = append(live, pool)
+	}
+	postgresPools.mu.Unlock()
+	for _, pool := range live {
+		if pool.Stat().TotalConns() > 0 {
+			pool.Reset()
+		}
+	}
 }
 
 // Collect reads only pgx's in-memory pool statistics. Weak references ensure

@@ -48,11 +48,19 @@ type walkListings struct {
 	totalBytes   int
 	items        map[string]*list.Element
 	recent       *list.List
-	// themeless holds the directories last listed without a theme file or
-	// theme-music folder. It outlives eviction, so on a library larger than
-	// the cache the theme pass doesn't list nearly every directory again.
-	themeless map[string]struct{}
+	// lacks holds what each directory was last listed without. It outlives
+	// eviction, so on a library larger than the cache the subtitle lookups and
+	// the theme pass don't list nearly every directory again.
+	lacks map[string]listingLacks
 }
+
+// listingLacks says what a directory's listing held nothing of.
+type listingLacks uint8
+
+const (
+	lacksThemes    listingLacks = 1 << iota // theme files and theme-music folders
+	lacksSubtitles                          // subtitle files and subtitle folders
+)
 
 func newWalkListings() *walkListings {
 	return newBoundedWalkListings(walkListingsMaxEntries, walkListingsMaxBytes)
@@ -64,7 +72,7 @@ func newBoundedWalkListings(maxEntries, maxBytes int) *walkListings {
 		maxBytes:   maxBytes,
 		items:      make(map[string]*list.Element),
 		recent:     list.New(),
-		themeless:  make(map[string]struct{}),
+		lacks:      make(map[string]listingLacks),
 	}
 }
 
@@ -75,7 +83,7 @@ func (l *walkListings) release() {
 	defer l.mu.Unlock()
 	l.items = make(map[string]*list.Element)
 	l.recent = list.New()
-	l.themeless = make(map[string]struct{})
+	l.lacks = make(map[string]listingLacks)
 	l.totalEntries, l.totalBytes = 0, 0
 }
 
@@ -144,15 +152,21 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 		maxSingleBytes /= 4
 	}
 
-	themed := slices.ContainsFunc(entries, isThemeEntry)
+	var lacks listingLacks
+	if !slices.ContainsFunc(entries, isThemeEntry) {
+		lacks |= lacksThemes
+	}
+	if !slices.ContainsFunc(entries, isSubtitleEntry) {
+		lacks |= lacksSubtitles
+	}
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if themed {
-		delete(l.themeless, dir)
+	if lacks == 0 {
+		delete(l.lacks, dir)
 	} else {
-		l.themeless[dir] = struct{}{}
+		l.lacks[dir] = lacks
 	}
 
 	if entryCount > maxSingleEntries || byteSize > maxSingleBytes {
@@ -197,13 +211,17 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 // listedWithoutTheme reports whether dir's last listing held nothing the theme
 // pass looks for.
 func (l *walkListings) listedWithoutTheme(dir string) bool {
+	return l.listedWithout(dir, lacksThemes)
+}
+
+// listedWithout reports whether dir's last listing held nothing of what.
+func (l *walkListings) listedWithout(dir string, what listingLacks) bool {
 	if l == nil {
 		return false
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	_, ok := l.themeless[dir]
-	return ok
+	return l.lacks[dir]&what != 0
 }
 
 func (l *walkListings) removeLocked(elem *list.Element) {

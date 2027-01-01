@@ -2032,6 +2032,7 @@ func (s *Server) handleChapterThumbnailExtract(w http.ResponseWriter, r *http.Re
 		HWDevice:             cfg.Playback.HWDevice,
 		ToneMap:              req.ToneMap,
 		ToneMapSource:        req.ToneMapSource,
+		Profile81RPU:         req.Profile81RPU,
 		AllowSoftwareToneMap: req.AllowSoftwareToneMap,
 		Width:                req.Width,
 		VideoBitDepth:        req.VideoBitDepth,
