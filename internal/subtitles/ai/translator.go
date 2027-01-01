@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -18,7 +19,7 @@ import (
 // model — timestamps never leave the server — so timing alignment is
 // structurally guaranteed. A few preceding source cues are included as
 // untranslated context so the model can keep scene continuity across batch
-// boundaries.
+// boundaries. A text repeated by nearby cues is sent once.
 type LLMTranslator struct {
 	client *llm.Client
 	// batching is atomic so admin settings changes apply to jobs started
@@ -67,9 +68,13 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 	out := make([]SubtitleCue, total)
 	copy(out, req.Cues)
 
-	segments := make([]aitranslate.Segment, total)
-	for i, c := range req.Cues {
-		segments[i] = aitranslate.Segment{ID: strconv.Itoa(i + 1), Text: strings.Join(c.Lines, "\n")}
+	groups := groupRepeats(req.Cues)
+	if err := new(workload).add(groups); err != nil {
+		return nil, err
+	}
+	segments := make([]aitranslate.Segment, len(groups))
+	for i, g := range groups {
+		segments[i] = aitranslate.Segment{ID: strconv.Itoa(i + 1), Text: g.text}
 	}
 
 	srcName := aitranslate.LanguageDisplayName(req.SourceLanguage)
@@ -97,30 +102,32 @@ func (t *LLMTranslator) Translate(ctx context.Context, req TranslateRequest, onB
 		return content, nil
 	}
 
-	translated, err := aitranslate.Translate(ctx, chat, aitranslate.Request{
+	done := 0
+	_, err := aitranslate.Translate(ctx, chat, aitranslate.Request{
 		Segments:         segments,
 		SystemPrompt:     translationSystemPrompt(srcName, tgtName),
 		TargetName:       tgtName,
 		EntryNoun:        "cues",
 		BatchSize:        int(t.batchSize.Load()),
 		ContextNeighbors: int(t.contextNeighbors.Load()),
-	}, func(batch []aitranslate.Segment, done, totalSegs int) {
-		// Batches are sequential ranges, so this batch covers [done-len, done).
-		start := done - len(batch)
-		for i, seg := range batch {
-			out[start+i].Lines = splitCueLines(seg.Text)
+	}, func(batch []aitranslate.Segment, doneSegs, _ int) {
+		// Batches are sequential ranges of groups ending at doneSegs.
+		var filled []SubtitleCue
+		for i, g := range groups[doneSegs-len(batch) : doneSegs] {
+			for _, cue := range g.cues {
+				out[cue].Lines = splitCueLines(batch[i].Text)
+				filled = append(filled, out[cue])
+			}
 		}
-		if onBatch != nil {
-			onBatch(out[start:done], done, totalSegs)
+		for update := range slices.Chunk(filled, maxCuesPerUpdate) {
+			done += len(update)
+			if onBatch != nil {
+				onBatch(update, done, total)
+			}
 		}
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	// Map the full result too: covers callers without an onBatch callback.
-	for i, seg := range translated {
-		out[i].Lines = splitCueLines(seg.Text)
 	}
 	return out, nil
 }

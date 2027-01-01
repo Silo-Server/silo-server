@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -400,6 +401,12 @@ func (s *Service) run(ctx context.Context, job *Job) {
 		s.finishWithError(ctx, job, err)
 		return
 	}
+	// Players show drawing commands as text, so the translated track omits them.
+	cues = slices.DeleteFunc(cues, isDrawing)
+	if len(cues) == 0 {
+		s.finishWithError(ctx, job, fmt.Errorf("%w: every cue is a drawing", errSourceEmpty))
+		return
+	}
 	if job.SourceLanguage == "" {
 		job.SourceLanguage = normalizeOptionalLanguageCode(sourceLang)
 	}
@@ -619,6 +626,7 @@ type liveTranslateState struct {
 	err            error
 	failedNotified bool
 	cues           []SubtitleCue
+	work           workload // the whole job's, across chunks
 }
 
 func (s *Service) translateLiveChunk(
@@ -634,14 +642,18 @@ func (s *Service) translateLiveChunk(
 	if state.err != nil || len(chunk) == 0 {
 		return
 	}
-	translatedChunk, err := s.translator.Translate(ctx, TranslateRequest{
-		Cues:           chunk,
-		SourceLanguage: state.sourceLanguage,
-		TargetLanguage: job.TargetLanguage,
-	}, func(batch []SubtitleCue, _, _ int) {
-		s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
-			toStreamCues(batch), done, total)
-	})
+	var translatedChunk []SubtitleCue
+	err := state.work.add(groupRepeats(chunk))
+	if err == nil {
+		translatedChunk, err = s.translator.Translate(ctx, TranslateRequest{
+			Cues:           chunk,
+			SourceLanguage: state.sourceLanguage,
+			TargetLanguage: job.TargetLanguage,
+		}, func(batch []SubtitleCue, _, _ int) {
+			s.notifierFor(job).TranslationCues(ctx, job.SessionID, job.MediaFileID, job.ID, trackKey,
+				toStreamCues(batch), done, total)
+		})
+	}
 	if err != nil {
 		state.err = err
 		if !state.failedNotified {
@@ -948,7 +960,7 @@ func toStreamCues(cues []SubtitleCue) []playback.StreamCue {
 		out = append(out, playback.StreamCue{
 			Start: c.Start.Seconds(),
 			End:   c.End.Seconds(),
-			Text:  strings.Join(c.Lines, "\n"),
+			Text:  cueText(c),
 		})
 	}
 	return out

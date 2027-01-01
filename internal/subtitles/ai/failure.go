@@ -13,7 +13,7 @@ import (
 // errSourceMissing reports a source track index the file no longer has.
 var errSourceMissing = errors.New("source track not found")
 
-// errSourceEmpty reports a text source track with no subtitle lines.
+// errSourceEmpty reports a text source track with no lines to translate.
 var errSourceEmpty = errors.New("source track has no subtitle lines")
 
 // providerError marks an error returned by an AI provider request. Only these
@@ -60,6 +60,7 @@ const (
 	failureSourceText        = "This subtitle track can't be translated. Choose a text subtitle track such as SRT or WebVTT."
 	failureSourceMissing     = "The selected track is no longer available. Reopen the subtitle menu and try again."
 	failureSourceEmpty       = "This subtitle track has no lines to translate. Choose another subtitle track."
+	failureTooMuchText       = "This track has too much text to translate. Choose another track."
 
 	// Only the worker that fails to confirm admission can store this marker.
 	// Clients receive the generic failure through PublicFailureMessage.
@@ -75,6 +76,7 @@ var publicFailureReasons = map[string]bool{
 	failureAudioTooLarge: true, failureLiveAudioTooLarge: true, failureTextTooLarge: true, failureRateLimited: true, failureUnavailable: true, failureRejected: true,
 	failureTimeout: true, failureUnreachable: true, failureUnusableOutput: true, failureNoSpeech: true,
 	failureNoAudio: true, failureSourceText: true, failureSourceMissing: true, failureSourceEmpty: true,
+	failureTooMuchText: true,
 }
 
 // failureOutcome returns the status and stored message for a job that stopped
@@ -104,6 +106,8 @@ func failureReason(kind JobKind, err error) string {
 		return failureSourceMissing
 	case errors.Is(err, errSourceEmpty):
 		return failureSourceEmpty
+	case errors.Is(err, errTooMuchText):
+		return failureTooMuchText
 	case errors.Is(err, ErrSourceUnsupported) && kind.IsTranscribe():
 		return failureNoAudio
 	case errors.Is(err, ErrSourceUnsupported):
