@@ -568,23 +568,21 @@ func renameAuthorInTx(ctx context.Context, tx pgx.Tx, id int64, name string) (re
 	if books, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
 		return 0, false, nil, fmt.Errorf("list author books: %w", err)
 	}
-	// Another person credited as an audiobook author under the name.
-	var target int64
-	err = tx.QueryRow(ctx, `
-		SELECT p.id FROM people p
-		WHERE LOWER(p.name) = LOWER($1) AND p.id <> $2
-		  AND EXISTS (SELECT 1 FROM item_people ip
-		              JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
-		              WHERE ip.person_id = p.id AND ip.kind = $3)
-		ORDER BY p.id LIMIT 1`, name, id, authorKind).Scan(&target)
+	// Writing the books first takes their rows before any person or credit
+	// row, the order a book edit locks them in.
+	if _, err := tx.Exec(ctx, lockFieldsSQL, books, []int{lockCrew}); err != nil {
+		return 0, false, nil, fmt.Errorf("lock author credits: %w", err)
+	}
+	target, err := mergeTargetAuthor(ctx, tx, id, name)
+	if err != nil {
+		return 0, false, nil, err
+	}
 	resultID = id
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
+	switch target {
+	case 0:
 		if _, err := tx.Exec(ctx, `UPDATE people SET name = $2, updated_at = NOW() WHERE id = $1`, id, name); err != nil {
 			return 0, false, nil, fmt.Errorf("rename author: %w", err)
 		}
-	case err != nil:
-		return 0, false, nil, fmt.Errorf("find author to merge into: %w", err)
 	default:
 		resultID, merged = target, true
 		if _, err := tx.Exec(ctx, `
@@ -601,10 +599,67 @@ func renameAuthorInTx(ctx context.Context, tx pgx.Tx, id int64, name string) (re
 			return 0, false, nil, fmt.Errorf("merge author credits: %w", err)
 		}
 	}
-	if _, err := tx.Exec(ctx, lockFieldsSQL, books, []int{lockCrew}); err != nil {
-		return 0, false, nil, fmt.Errorf("lock author credits: %w", err)
-	}
 	return resultID, merged, books, nil
+}
+
+// mergeTargetAuthor returns the audiobook author a rename of id to name merges
+// into: the oldest other one of that name whose external IDs do not conflict
+// with id's, or 0 when there is none. It locks id and the candidates, lowest id
+// first, until tx ends, and judges them as read under those locks. The lock
+// stops updates and deletes of those rows but lets a new credit name them.
+func mergeTargetAuthor(ctx context.Context, tx pgx.Tx, id int64, name string) (int64, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT p.id FROM people p
+		WHERE LOWER(p.name) = LOWER($1) AND p.id <> $2
+		  AND EXISTS (SELECT 1 FROM item_people ip
+		              JOIN media_items mi ON mi.content_id = ip.content_id AND mi.type = 'audiobook'
+		              WHERE ip.person_id = p.id AND ip.kind = $3)`, name, id, authorKind)
+	if err != nil {
+		return 0, fmt.Errorf("find author to merge into: %w", err)
+	}
+	candidates, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, fmt.Errorf("find author to merge into: %w", err)
+	}
+
+	rows, err = tx.Query(ctx, `
+		SELECT id, name, tmdb_id, imdb_id, tvdb_id, plex_guid, LOWER(name) = LOWER($2)
+		FROM people WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE`, append(candidates, id), name)
+	if err != nil {
+		return 0, fmt.Errorf("lock authors to merge: %w", err)
+	}
+	type lockedAuthor struct {
+		person   models.Person
+		sameName bool
+	}
+	locked, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (lockedAuthor, error) {
+		var l lockedAuthor
+		p := &l.person
+		err := row.Scan(&p.ID, &p.Name, &p.TmdbID, &p.ImdbID, &p.TvdbID, &p.PlexGUID, &l.sameName)
+		return l, err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("lock authors to merge: %w", err)
+	}
+	var source *models.Person
+	var namesakes []models.Person
+	for _, l := range locked {
+		switch {
+		case l.person.ID == id:
+			source = &l.person
+		case l.sameName:
+			namesakes = append(namesakes, l.person)
+		}
+	}
+	if source == nil {
+		return 0, abs.ErrNotFound
+	}
+	for _, candidate := range namesakes {
+		if !catalog.ExternalIDsConflict(*source, candidate) {
+			return candidate.ID, nil
+		}
+	}
+	return 0, nil
 }
 
 // SetAuthorDescription implements abs.CatalogEditor. Only people with a
