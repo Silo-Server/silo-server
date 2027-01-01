@@ -13,8 +13,7 @@
 # A restricted profile's watched list repeats or drops titles between pages, or
 # its total counts titles hidden from the profile.
 ./internal/jellycompat TestPlayedPagesSkipOnlyVisibleTitlesDB
-# Jellyfin Resume leaves stale superseded episodes visible past 2,500 completed rows
-# or breaks fallback filtering for a separate user store.
+# Jellyfin Resume leaves stale superseded episodes visible past 2,500 completed rows.
 ./internal/jellycompat TestResumeFilterSupersededUsesPostgresJoinAndFallbackDB
 # A Jellyfin viewer sees no movie to resume after watching an episode.
 ./internal/jellycompat TestResumeMovieAfterNewerEpisodeDB

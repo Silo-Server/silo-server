@@ -167,9 +167,6 @@ func (f *ContinueWatchingProgressFilter) querySupersededEpisodeProgress(ctx cont
 // such as jellycompat Resume do not know each entry's type, and an unfinished
 // movie would otherwise set the completed-walk cutoff.
 func (f *ContinueWatchingProgressFilter) episodeSnapshots(ctx context.Context, snapshots []ProgressSnapshot) ([]ProgressSnapshot, error) {
-	if len(snapshots) == 0 {
-		return snapshots, nil
-	}
 	ids, _ := splitProgressSnapshots(snapshots)
 	rows, err := f.pool.Query(ctx, `SELECT content_id FROM episodes WHERE content_id = ANY($1::text[])`, ids)
 	if err != nil {
@@ -391,10 +388,10 @@ func splitProgressSnapshots(snapshots []ProgressSnapshot) ([]string, []time.Time
 }
 
 // buildSupersededEpisodeProgressPostgresQuery joins the caller's in-progress
-// snapshots against a profile progress relation sharing the catalog pool. It
-// probes only later episodes of each in-progress episode's series (stopping on
-// the first match via EXISTS) rather than scanning completed history or stopping
-// at a row cap.
+// snapshots against a profile progress relation sharing the catalog pool. Using
+// EXISTS lets PostgreSQL evaluate the check as a semi-join against later
+// episodes of each in-progress series rather than scanning completed history in
+// Go or stopping at a row cap.
 //
 // completed IS TRUE keeps exact completed-row semantics (including rewatches
 // with completed = TRUE and position_seconds > 0) while preventing the planner
@@ -407,7 +404,7 @@ func buildSupersededEpisodeProgressPostgresQuery(progressRelation string) string
 		WITH in_progress(content_id, updated_at) AS (
 			SELECT * FROM unnest($1::text[], $2::timestamptz[])
 		)
-		SELECT DISTINCT ip.content_id
+		SELECT ip.content_id
 		FROM in_progress ip_progress
 		JOIN episodes ip ON ip.content_id = ip_progress.content_id
 		WHERE EXISTS (

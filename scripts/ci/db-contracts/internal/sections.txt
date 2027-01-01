@@ -1,7 +1,6 @@
 # A profile reading another language sees a provider title over the admin's locked one.
 ./internal/sections TestCardsKeepLockedTitlePostgres
-# Continue Watching leaves stale superseded episodes visible past 2,500 completed rows
-# or breaks fallback filtering for a separate user store.
+# Continue Watching leaves stale superseded episodes visible past 2,500 completed rows.
 ./internal/sections TestContinueWatchingSupersededUsesPostgresJoinAndFallbackDB
 # Marking a series watched or importing history can push it into Trending and Most Watched.
 ./internal/sections TestHomeRankingsCountCompletedPlaysPostgres

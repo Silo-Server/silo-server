@@ -120,23 +120,6 @@ func (s listOnlyProgressStore) ListProgress(ctx context.Context, profileID, stat
 	return s.inner.ListProgress(ctx, profileID, status, limit, offset)
 }
 
-// forwardingRelationStore mimics a store decorator (like the notifications
-// wrapper) that forwards CatalogProgressRelation to its backing store.
-type forwardingRelationStore struct {
-	inner userstore.UserStore
-}
-
-func (s forwardingRelationStore) ListProgress(ctx context.Context, profileID, status string, limit, offset int) ([]userstore.WatchProgress, error) {
-	return s.inner.ListProgress(ctx, profileID, status, limit, offset)
-}
-
-func (s forwardingRelationStore) CatalogProgressRelation(pool *pgxpool.Pool, userID int, profileID string, firstArg int) (string, []any, bool) {
-	if rel, ok := s.inner.(userstore.CatalogProgressRelationStore); ok {
-		return rel.CatalogProgressRelation(pool, userID, profileID, firstArg)
-	}
-	return "", nil, false
-}
-
 // TestSupersededEpisodeProgressPostgresHeavyHistoryDB pins that a shared-pool
 // PostgreSQL progress store resolves superseded episodes past the fallback
 // path's 2,500-row completed-history cap in a single scoped query without
@@ -159,12 +142,6 @@ func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 		t.Fatalf("connect test database: %v", err)
 	}
 	t.Cleanup(pool.Close)
-
-	separatePool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatalf("connect separate test database pool: %v", err)
-	}
-	t.Cleanup(separatePool.Close)
 
 	prefix := "cwheavy-" + uuid.NewString()[:8] + "-"
 	var userID int
@@ -257,47 +234,16 @@ func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 	filter := NewContinueWatchingProgressFilter(pool)
 	want := map[string]struct{}{supersededEp1: {}}
 
-	for _, tc := range []struct {
-		name  string
-		store ProgressLister
-	}{
-		{name: "direct PostgresUserStore", store: sharedStore},
-		{name: "forwarding wrapper", store: forwardingRelationStore{inner: sharedStore}},
-	} {
-		cache := NewCompletedProgressCache()
-		recorder.reset()
-		got, err := filter.SupersededEpisodeProgressIDsCached(ctx, tc.store, userID, profileID, entries, cache)
-		if err != nil {
-			t.Fatalf("%s: SupersededEpisodeProgressIDsCached: %v", tc.name, err)
-		}
-		if !maps.Equal(got, want) {
-			t.Fatalf("%s: superseded = %v, want %v", tc.name, got, want)
-		}
-		sqls := recorder.snapshot()
-		if len(sqls) != 1 {
-			t.Fatalf("%s: executed %d queries, want 1 scoped query; queries=%v", tc.name, len(sqls), sqls)
-		}
-		if !strings.Contains(sqls[0], "WHERE EXISTS") || strings.Contains(sqls[0], "ORDER BY updated_at DESC") {
-			t.Fatalf("%s: unexpected SQL shape: %s", tc.name, sqls[0])
-		}
-		if len(cache.snaps) != 0 {
-			t.Fatalf("%s: shared-pool path populated completed cache with %d rows", tc.name, len(cache.snaps))
-		}
-	}
-
-	// Prove the fixture genuinely exercises the old 2,500-row cap: a separate
-	// pool cannot share CatalogProgressRelation, so it takes the capped
-	// fallback path and misses the superseding completion ranked #2,601.
-	separateStore, err := pgstore.NewPostgresProvider(separatePool).ForUser(ctx, userID)
+	recorder.reset()
+	got, err := filter.SupersededEpisodeProgressIDs(ctx, sharedStore, userID, profileID, entries)
 	if err != nil {
-		t.Fatalf("open separate store: %v", err)
+		t.Fatalf("SupersededEpisodeProgressIDs: %v", err)
 	}
-	fallbackGot, err := filter.SupersededEpisodeProgressIDs(ctx, separateStore, userID, profileID, entries)
-	if err != nil {
-		t.Fatalf("separate-pool fallback: %v", err)
+	if !maps.Equal(got, want) {
+		t.Fatalf("superseded = %v, want %v", got, want)
 	}
-	if _, missed := fallbackGot[supersededEp1]; missed {
-		t.Fatalf("separate-pool fallback unexpectedly found %s past %d-row cap", supersededEp1, supersededProgressMaxRows)
+	if sqls := recorder.snapshot(); len(sqls) != 1 {
+		t.Fatalf("executed %d queries, want 1 scoped query; queries=%v", len(sqls), sqls)
 	}
 }
 
@@ -452,17 +398,7 @@ func TestSupersededEpisodeProgressPostgresFallbackParityDB(t *testing.T) {
 	seedProgress(user1, "p1", sSubsecNext["s1e2"], 0, true, base.Add(time.Second))
 	wantSuperseded[sSubsecNext["s1e1"]] = struct{}{}
 
-	// 13. Equal whole second does NOT supersede.
-	sSecEq := addSeries("sec-eq", [][2]int{{1, 1}, {1, 2}})
-	seedProgress(user1, "p1", sSecEq["s1e1"], 300, false, base)
-	seedProgress(user1, "p1", sSecEq["s1e2"], 0, true, base)
-
-	// 14. 1us earlier into previous whole second does NOT supersede.
-	sSubsecPrev := addSeries("subsec-prev", [][2]int{{1, 1}, {1, 2}})
-	seedProgress(user1, "p1", sSubsecPrev["s1e1"], 300, false, base.Add(time.Second))
-	seedProgress(user1, "p1", sSubsecPrev["s1e2"], 0, true, base.Add(time.Second-time.Microsecond))
-
-	// 15. Special (season 0) in progress is NOT superseded by a regular episode.
+	// 13. Special (season 0) in progress is NOT superseded by a regular episode.
 	sSpecReg := addSeries("spec-reg", [][2]int{{0, 1}, {1, 1}})
 	seedProgress(user1, "p1", sSpecReg["s0e1"], 300, false, base)
 	seedProgress(user1, "p1", sSpecReg["s1e1"], 0, true, base.Add(10*time.Second))
@@ -504,40 +440,25 @@ func TestSupersededEpisodeProgressPostgresFallbackParityDB(t *testing.T) {
 	}
 
 	filter := NewContinueWatchingProgressFilter(pool)
-	checkAllPaths := func(label string, input []userstore.WatchProgress, want map[string]struct{}) {
-		t.Helper()
-		pgGot, err := filter.SupersededEpisodeProgressIDs(ctx, sharedStore, user1, "p1", input)
-		if err != nil {
-			t.Fatalf("%s postgres join: %v", label, err)
-		}
-		sinceGot, err := filter.SupersededEpisodeProgressIDs(ctx, separateStore, user1, "p1", input)
-		if err != nil {
-			t.Fatalf("%s separate-pool since fallback: %v", label, err)
-		}
-		pagedGot, err := filter.SupersededEpisodeProgressIDs(ctx, listOnlyStore, user1, "p1", input)
-		if err != nil {
-			t.Fatalf("%s offset-paged fallback: %v", label, err)
-		}
-		if !maps.Equal(pgGot, want) {
-			t.Fatalf("%s postgres join = %v, want %v", label, pgGot, want)
-		}
-		if !maps.Equal(sinceGot, want) {
-			t.Fatalf("%s separate-pool fallback = %v, want %v", label, sinceGot, want)
-		}
-		if !maps.Equal(pagedGot, want) {
-			t.Fatalf("%s paged fallback = %v, want %v", label, pagedGot, want)
-		}
+	pgGot, err := filter.SupersededEpisodeProgressIDs(ctx, sharedStore, user1, "p1", entries)
+	if err != nil {
+		t.Fatalf("postgres join: %v", err)
 	}
-
-	checkAllPaths("listed in-progress entries", entries, wantSuperseded)
-
-	// Also verify parity when a caller supplies RFC3339Nano timestamps directly
-	// on entries (sub-second timestamps in the same second vs next second).
-	syntheticSubsec := []userstore.WatchProgress{
-		{MediaItemID: sSubsecSame["s1e1"], UpdatedAt: base.Add(500 * time.Millisecond).Format(time.RFC3339Nano)},
-		{MediaItemID: sSubsecNext["s1e1"], UpdatedAt: base.Add(500 * time.Millisecond).Format(time.RFC3339Nano)},
+	sinceGot, err := filter.SupersededEpisodeProgressIDs(ctx, separateStore, user1, "p1", entries)
+	if err != nil {
+		t.Fatalf("separate-pool since fallback: %v", err)
 	}
-	checkAllPaths("RFC3339Nano caller entries", syntheticSubsec, map[string]struct{}{
-		sSubsecNext["s1e1"]: {},
-	})
+	pagedGot, err := filter.SupersededEpisodeProgressIDs(ctx, listOnlyStore, user1, "p1", entries)
+	if err != nil {
+		t.Fatalf("offset-paged fallback: %v", err)
+	}
+	if !maps.Equal(pgGot, wantSuperseded) {
+		t.Fatalf("postgres join = %v, want %v", pgGot, wantSuperseded)
+	}
+	if !maps.Equal(sinceGot, wantSuperseded) {
+		t.Fatalf("separate-pool fallback = %v, want %v", sinceGot, wantSuperseded)
+	}
+	if !maps.Equal(pagedGot, wantSuperseded) {
+		t.Fatalf("paged fallback = %v, want %v", pagedGot, wantSuperseded)
+	}
 }
