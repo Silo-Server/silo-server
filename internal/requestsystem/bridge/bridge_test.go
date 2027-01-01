@@ -60,6 +60,9 @@ func (b *both) WatchlistRemoved(_ context.Context, _ requestsystem.Person, title
 	b.left = append(b.left, id)
 	return nil
 }
+func (b *both) KeepWatchlisted(context.Context, requestsystem.Person, *pluginv1.RequestTitle) error {
+	return nil
+}
 func (b *both) RequestsUsed(_ context.Context, _ requestsystem.Owner, accountID, days int) (int, error) {
 	return accountID * days, nil
 }

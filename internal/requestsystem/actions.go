@@ -182,6 +182,11 @@ func (s *Store) StartAction(ctx context.Context, owner Owner, req *pluginv1.Requ
 	if err != nil {
 		return ActionStart{}, err
 	}
+	if next.kind == kindCreate {
+		if err := s.KeepWatchlisted(ctx, next.person, req.GetTitle()); err != nil {
+			return ActionStart{}, err
+		}
+	}
 	key := req.GetIdempotencyKey()
 	// On its own, so it holds no lock while the rest waits.
 	if err := s.pruneActions(ctx, owner, next.person, key); err != nil {

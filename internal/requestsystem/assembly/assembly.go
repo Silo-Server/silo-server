@@ -157,6 +157,10 @@ func (r records) WatchlistRemoved(ctx context.Context, person requestsystem.Pers
 	return nil
 }
 
+func (r records) KeepWatchlisted(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error {
+	return r.records.KeepWatchlisted(ctx, person, title)
+}
+
 func (r records) RequestsUsed(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error) {
 	return r.permissions.RequestsUsed(ctx, owner, accountID, days)
 }

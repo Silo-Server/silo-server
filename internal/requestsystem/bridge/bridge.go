@@ -84,6 +84,8 @@ type Records interface {
 	// WatchlistRemoved tells every plugin with an open request of the person
 	// that the title left their watchlist, once that plugin runs.
 	WatchlistRemoved(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error
+	// KeepWatchlisted takes that back, as far as plugins have not dealt with it.
+	KeepWatchlisted(ctx context.Context, person requestsystem.Person, title *pluginv1.RequestTitle) error
 	// RequestsUsed counts the requests an account made of the plugin in the
 	// last days, as its limit does.
 	RequestsUsed(ctx context.Context, owner requestsystem.Owner, accountID, days int) (int, error)
@@ -593,6 +595,9 @@ func (s *Service) WatchlistRequestStates(ctx context.Context, viewer mediareques
 // RequestFromWatchlist asks for a title added to a watchlist. A refusal keeps
 // the entry and only shows in the state.
 func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests.Viewer, added mediarequests.WatchlistTitle) (mediarequests.RequestState, error) {
+	if err := s.records.KeepWatchlisted(ctx, personOf(viewer), titleRef(added.MediaType, added.TMDBID)); err != nil {
+		return mediarequests.RequestState{}, err
+	}
 	if added.Synced {
 		fresh, err := s.neverAsked(ctx, viewer, []mediarequests.WatchlistTitle{added})
 		if err != nil {
