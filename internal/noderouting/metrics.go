@@ -5,11 +5,6 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
-const (
-	reasonSelected = "selected"
-	reasonFallback = "fallback"
-)
-
 var routingDecisions = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "silo_playback_routing_decisions_total",
 	Help: "Playback route decisions by workload, selected topology, and outcome.",
@@ -31,9 +26,7 @@ func InitDecisionMetrics() {
 				continue
 			}
 			for _, shape := range legalShapes(workload, delivery) {
-				for _, fallback := range []bool{false, true} {
-					routingDecisions.WithLabelValues(decisionLabels(workload, Decision{Shape: shape, Outcome: OutcomeSelected, fallback: fallback})...)
-				}
+				routingDecisions.WithLabelValues(decisionLabels(workload, Decision{Shape: shape, Outcome: OutcomeSelected})...)
 			}
 		}
 		for _, failure := range failures {
@@ -60,10 +53,7 @@ func decisionLabels(workload Workload, decision Decision) []string {
 
 func decisionReason(decision Decision) string {
 	if decision.Selected() {
-		if decision.fallback {
-			return reasonFallback
-		}
-		return reasonSelected
+		return "selected"
 	}
 	clientUnsupported := len(decision.Rejected) > 0
 	for _, rejection := range decision.Rejected {

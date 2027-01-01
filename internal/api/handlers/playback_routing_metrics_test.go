@@ -59,10 +59,10 @@ func TestDirectStartSkipsPreviewRoutingMetrics(t *testing.T) {
 			wantMetricKey:  "direct_play/none/proxy/selected/selected",
 		},
 		{
-			name:           "fallback to api records fallback once despite preview",
+			name:           "api route counts once despite preview",
 			proxies:        0,
 			wantProxyPlans: 2, // pass-1 preview, actual start
-			wantMetricKey:  "direct_play/none/api/selected/fallback",
+			wantMetricKey:  "direct_play/none/api/selected/selected",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

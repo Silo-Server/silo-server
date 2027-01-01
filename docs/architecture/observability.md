@@ -772,12 +772,7 @@ administrator resource DTOs, so the additive resource response needs no native m
 non-dry-run route resolution, including retries within a start, move, or theme publication attempt
 even when preparing the chosen transport later fails; dry-run probes (host-class previews,
 bandwidth speed-test redirects, and rehome attempt-limit probes) do not increment it. When
-`outcome` is `selected`, `reason` is `selected` for the top-ranked legal candidate under the
-active policy and `fallback` when the resolver skipped a higher-ranked candidate (whether due to
-planner capacity/unavailability or caller-excluded shapes such as compatibility redirects or
-progressive remux without a recipe store). `fallback` is therefore not a fault by itself: under the
-default policy, which ranks node routes first, a server with no media nodes reports it for every
-start. On failure, `reason` is `route_client_unsupported` when
+`outcome` is `selected`, so is `reason`. On failure, `reason` is `route_client_unsupported` when
 every rejected shape failed only because the client does not accept proxy egress, and otherwise
 matches `outcome` (`routing_policy_unsatisfied` or `route_capacity_unavailable`).
 

@@ -155,13 +155,9 @@ const (
 )
 
 type Decision struct {
-	Shape   Shape
-	Plan    nodepool.Plan
-	Outcome Outcome
-	// fallback reports that Resolve skipped one or more higher-ranked legal
-	// candidates (due to capacity/planner unavailability or ExcludedShapeIDs)
-	// before selecting Shape.
-	fallback bool
+	Shape    Shape
+	Plan     nodepool.Plan
+	Outcome  Outcome
 	Rejected []Rejection
 }
 
@@ -180,7 +176,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 	}
 
 	plannerAttempted := false
-	for idx, shape := range compiled.Candidates {
+	for _, shape := range compiled.Candidates {
 		if _, excluded := request.ExcludedShapeIDs[shape.ID]; excluded {
 			continue
 		}
@@ -193,12 +189,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 					releaser.ReleaseSession(request.SessionID)
 				}
 			}
-			return decided(request, Decision{
-				Shape:    shape,
-				Outcome:  OutcomeSelected,
-				fallback: idx > 0,
-				Rejected: compiled.Rejected,
-			})
+			return decided(request, Decision{Shape: shape, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
 		}
 		if planner == nil {
 			continue
@@ -223,13 +214,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			shape.NeedsProxyNode() != (plan.ProxyNode != nil) {
 			continue
 		}
-		return decided(request, Decision{
-			Shape:    shape,
-			Plan:     plan,
-			Outcome:  OutcomeSelected,
-			fallback: idx > 0,
-			Rejected: compiled.Rejected,
-		})
+		return decided(request, Decision{Shape: shape, Plan: plan, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
 	}
 
 	return decided(request, Decision{Outcome: OutcomeCapacityUnavailable, Rejected: compiled.Rejected})
@@ -250,8 +235,7 @@ func logDecision(workload Workload, decision Decision) {
 	if decision.Selected() {
 		slog.Debug("playback route selected", "component", "noderouting",
 			"workload", decision.Shape.Workload, "shape", decision.Shape.ID,
-			"execution", decision.Shape.Execution, "egress", decision.Shape.Egress,
-			"reason", decisionReason(decision))
+			"execution", decision.Shape.Execution, "egress", decision.Shape.Egress)
 		return
 	}
 	slog.Warn("playback route unavailable", "component", "noderouting", "workload", workload,
