@@ -336,9 +336,9 @@ for that viewing ID. Once that screen lets go, the source of a `move` is
 restored. If that screen left the list or says nothing more, the source stays
 off, because the channel may be playing out of reach.
 
-Syncs can overtake each other. The one with the highest `revision` counts. After
-the server has taken an answer about a channel, a sync from before that which
-names another viewing, or none, is ignored.
+Syncs can overtake each other. The one with the highest `revision` counts.
+After the server accepts a reply for a channel, a sync with an earlier
+`revision` that names another viewing, or none, is ignored.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.
