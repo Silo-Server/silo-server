@@ -465,11 +465,17 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	}
 }
 
+// told reports whether the newest snapshot still holds a command. Nothing but
+// that ends the start of a channel, which has no reservation to expire.
+func (c *simScreen) told(cmd RemoteCommand) bool {
+	return slices.ContainsFunc(c.snap.Commands, func(now RemoteCommand) bool { return now.ID == cmd.ID })
+}
+
 // retune changes channel for the group. A screen takes the command for what it
 // plays and for what its last change named. Modes 4 and 5 are refused, and it
 // goes back to the channel it showed or plays nothing.
 func (s *sim) retune(c *simScreen, cmd RemoteCommand, mode int) {
-	if !slices.ContainsFunc(c.snap.Commands, func(now RemoteCommand) bool { return now.ID == cmd.ID }) {
+	if !c.told(cmd) {
 		return // Replaced.
 	}
 	if c.over != cmd.SessionID && (c.p == nil || c.p.session != cmd.SessionID) {
@@ -498,6 +504,9 @@ func (s *sim) retune(c *simScreen, cmd RemoteCommand, mode int) {
 
 // load opens the player for a start. It shows its first frame later.
 func (s *sim) load(c *simScreen, cmd RemoteCommand, slot *simSlot, mode int) {
+	if cmd.ChannelID != "" && !c.told(cmd) {
+		return
+	}
 	if cmd.ChannelID != "" {
 		id := cmd.PlaybackAttemptID
 		c.p = &simPlay{id: id, session: id, login: c.name, channel: cmd.ChannelID, saved: true, at: s.now, cmd: cmd}
@@ -521,6 +530,10 @@ func (s *sim) load(c *simScreen, cmd RemoteCommand, slot *simSlot, mode int) {
 func (s *sim) show(c *simScreen, mode int) {
 	p := c.p
 	if p == nil || p.shown {
+		return
+	}
+	if p.channel != "" && p.cmd.Action == commandStart && !c.told(p.cmd) {
+		s.stop(c) // The server took the start back while it was opening.
 		return
 	}
 	if mode == 9 {

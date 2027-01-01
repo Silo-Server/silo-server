@@ -349,12 +349,14 @@ limited to one connection, which the rooms hold until they stop:
    screen went back to the old channel, or without `session_id` if it plays
    nothing.
 3. The others get a `start` for the channel the source now plays, without an
-   `offer`. One that cannot start is named in `skipped`.
+   `offer`. One that cannot start, is gone or plays something else by then is
+   named in `skipped`. Those that start return under a new `group_id`.
 
 If the source went back to its old channel, so do the others, and the operation
 fails with the source's `reason`. If it plays nothing, the operation fails and
 every screen stays off. If the source's reply is lost, its latest sync decides.
-If that sync reports no viewing, the source gets a `stop`.
+An older viewing counts only if the sync's `revision` shows that the source had
+the command. Otherwise, or if it reports no viewing, the source gets a `stop`.
 
 A newer `tune` or `stop_all` takes over at any step; name the source and the
 `session_id` it has in the snapshot. The older operation fails with
