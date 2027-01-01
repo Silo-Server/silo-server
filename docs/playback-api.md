@@ -358,19 +358,21 @@ If that sync reports no viewing, the source gets a `stop`.
 
 A newer `tune` or `stop_all` takes over at any step; name the source and the
 `session_id` it has in the snapshot. The older operation fails with
-`cancelled`. Until the source has answered, a `remove` that names it stops it
-too, and the rooms stay off. An `only` that names it lets it change channel
-alone. Other requests get a 409 until then. After that, `play` and `pause`
-work, and the rest get a 409 until the others have started. The group is
-missing from the snapshot until the first of them is back. Watch the operation.
+`cancelled`. Until the source has answered, a `remove` that names the source
+stops it too and leaves the rooms off. An `only` that names the source lets it
+change channel alone. Other requests get a 409 until then. Once the source has
+answered, `play` and `pause` work, and the rest get a 409 until the other
+screens have started. The group is missing from the snapshot until the first of
+them is back. Watch the operation.
 
 A source does not have to answer before it can get the next `tune` or a
-`stop`. The unanswered `tune` disappears and needs no answer; a late one gets a
-404. The new command names the same `session_id` as the one it replaces, because
-the server does not know how far the source got. Accept it if that is the
-viewing on the screen or the `session_id` of the latest `tune` the screen took.
-Cancel what is opening. Report `failed` with the `session_id` of whatever the
-screen plays, also if that is a viewing from a replaced `tune`.
+`stop`. The unanswered `tune` disappears and needs no reply; a late reply gets
+a 404. The new command names the same `session_id` as the one it replaces,
+because the server does not know how far the source got. Accept the command if
+its `session_id` is the viewing on the screen or the `session_id` the screen's
+latest `tune` command carried. Cancel what is opening. For a `tune`, report
+`failed` with the `session_id` of whatever the screen plays, even if that
+viewing came from a replaced `tune`.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.
