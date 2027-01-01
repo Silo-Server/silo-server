@@ -94,3 +94,36 @@ func TestH264TranscodeFitsDecoderLevel(t *testing.T) {
 		}
 	}
 }
+
+// A declared client's entries bound an encode as they bound a copy, whatever
+// their hardware flag says. An entry without limits leaves the frame alone.
+func TestDeclaredLimitsBoundH264Transcode(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		decoder             VideoDecodeCapabilityV3
+		width, height, kbps int
+	}{
+		{"level only", VideoDecodeCapabilityV3{Levels: []int{41, 42}, Hardware: true}, 1920, 810, 6000},
+		{"software size and bitrate", VideoDecodeCapabilityV3{MaxWidth: 1920, MaxHeight: 1080, MaxFrameRate: 30, MaxBitrateKbps: 5500}, 1920, 810, 5500},
+		{"no limits", VideoDecodeCapabilityV3{BitDepths: []int{8}}, 2560, 1080, 8000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := hevcTranscodePlannerInputV3(false, false, false)
+			track := &in.EffectiveFile.VideoTracks[0]
+			track.Width, track.Height = 2560, 1080
+			tc.decoder.Codec = "h264"
+			in.Request.QualityPreference = QualityAutoV3
+			in.Request.Capabilities.VideoEvidence = EvidenceDeclaredV3
+			in.Request.Capabilities.CodecsVideo = []string{"h264"}
+			in.Request.Capabilities.VideoDecode = []VideoDecodeCapabilityV3{tc.decoder}
+			result := PlanPlaybackV3(in)
+			if result.Plan == nil || result.PlayMethod != PlayTranscode {
+				t.Fatal(ExplainPlannerResultV3(result))
+			}
+			recipe := result.Plan.EffectiveRecipe
+			if optionalValueV3(recipe.Width) != tc.width || optionalValueV3(recipe.Height) != tc.height || result.TargetBitrateKbps != tc.kbps {
+				t.Errorf("planned %dx%d at %d kbps, want %dx%d at %d", optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetBitrateKbps, tc.width, tc.height, tc.kbps)
+			}
+		})
+	}
+}
