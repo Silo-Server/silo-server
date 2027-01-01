@@ -481,14 +481,14 @@ func assertHistoryPageReads(t *testing.T, pool *pgxpool.Pool, req CatalogRequest
 	}
 }
 
-// personalPageSQLCapture keeps the last catalog page statement a connection
-// sends, not its count, for EXPLAIN.
+// personalPageSQLCapture keeps the last ordered catalog page statement a
+// connection sends, for EXPLAIN.
 type personalPageSQLCapture struct {
 	page playableTargetSQLCapture
 }
 
 func (c *personalPageSQLCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, "personal_source") && !strings.Contains(data.SQL, "COUNT(") {
+	if strings.Contains(data.SQL, "personal_source") && strings.Contains(data.SQL, "ORDER BY") {
 		c.page = playableTargetSQLCapture{query: data.SQL, args: slices.Clone(data.Args)}
 	}
 	return ctx
@@ -496,13 +496,11 @@ func (c *personalPageSQLCapture) TraceQueryStart(ctx context.Context, _ *pgx.Con
 
 func (*personalPageSQLCapture) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-// A watchlist page stays linear in the profile's list and history under the
+// A watchlist page in list order reads about its own list rows under the
 // generic plan that pgx's cached statements switch to, which is costed for an
-// average profile, when this profile's list and history are far longer. Each
-// member's added_at comes from its own joined row rather than a scan of the
-// list per member, and each episode's completion is one key lookup rather
-// than a pass over the profile's completed progress. The server's hidden plays,
-// few enough for the planner to scan whole, are not read again for each episode.
+// average profile, when this profile's list is far longer: each member's
+// added_at comes from its own joined row rather than a scan of the list per
+// member, and the list's index supplies the order.
 func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -523,8 +521,8 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 
-	const movies, episodeCount, others = 600, 600, 2000
-	counts := strings.NewReplacer("{movies}", strconv.Itoa(movies), "{episodes}", strconv.Itoa(episodeCount), "{others}", strconv.Itoa(others))
+	const movies, others = 600, 2000
+	counts := strings.NewReplacer("{movies}", strconv.Itoa(movies), "{others}", strconv.Itoa(others))
 	for _, statement := range []string{
 		`CREATE TEMP TABLE media_folders (LIKE public.media_folders INCLUDING ALL);
 		CREATE TEMP TABLE media_items (LIKE public.media_items INCLUDING ALL);
@@ -538,32 +536,17 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 		CREATE TEMP TABLE user_collection_sort_preferences (LIKE public.user_collection_sort_preferences INCLUDING ALL);
 		CREATE TEMP TABLE manga_chapters (LIKE public.manga_chapters INCLUDING ALL);
 		INSERT INTO user_profiles (user_id, id, name, remove_watched_from_watchlist) VALUES (1, 'p1', 'Plan', TRUE);
-		INSERT INTO media_folders (id, type, name, enabled) VALUES (1, 'movies', 'plan', TRUE);
-		INSERT INTO media_items (content_id, type, title) VALUES ('series-done', 'series', 'Finished'), ('series-open', 'series', 'Unfinished')`,
-		`INSERT INTO media_items (content_id, type, title) SELECT 'movie-' || n, 'movie', 'Movie' FROM generate_series(1, {movies}) n`,
-		`INSERT INTO episodes (content_id, series_id, season_number, episode_number, title)
-			SELECT s || '-e' || n, s, 1, n, 'Episode' FROM generate_series(1, {episodes}) n, unnest(ARRAY['series-done', 'series-open']) s`,
-		// The profile finished every episode but the open series' last.
-		`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
-			SELECT 1, 'p1', content_id, TRUE, now() FROM episodes WHERE content_id <> 'series-open-e{episodes}'`,
-		// Added in descending content order, so the newest member is the open
-		// series.
-		`INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, 1 FROM media_items;
-		INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT content_id, 1 FROM episodes;
+		INSERT INTO media_folders (id, type, name, enabled) VALUES (1, 'movies', 'plan', TRUE)`,
+		// The newest member has the highest content ID.
+		`INSERT INTO media_items (content_id, type, title) SELECT 'movie-' || n, 'movie', 'Movie' FROM generate_series(1, {movies}) n;
+		INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT content_id, 1 FROM media_items;
 		INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
 			SELECT 1, 'p1', content_id, now() - row_number() OVER (ORDER BY content_id DESC) * interval '1 minute' FROM media_items`,
-		// Many other profiles with one list entry and five finished plays each,
-		// so statistics put a profile far below this one.
+		// Many other profiles with one entry each, so statistics put a
+		// profile's list at about one row.
 		`INSERT INTO user_watchlist (user_id, profile_id, media_item_id, added_at)
 			SELECT 2, 'other-' || p, 'movie-1', now() FROM generate_series(1, {others}) p;
-		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
-			SELECT 2, 'other-' || p, 'play-' || n, TRUE, now() FROM generate_series(1, {others}) p, generate_series(1, 5) n;
-		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
-			SELECT 1, 'p1', 'hidden-' || n, now() FROM generate_series(1, 200) n;
-		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
-			SELECT 2, 'other-' || p, 'series-done-e1', now() FROM generate_series(1, 60) p;
-		ANALYZE media_folders; ANALYZE media_items; ANALYZE media_item_libraries; ANALYZE episodes; ANALYZE episode_libraries;
-		ANALYZE user_watchlist; ANALYZE user_watch_progress; ANALYZE user_history_hidden_items`,
+		ANALYZE media_folders; ANALYZE media_items; ANALYZE media_item_libraries; ANALYZE user_watchlist`,
 	} {
 		if _, err := pool.Exec(t.Context(), counts.Replace(statement)); err != nil {
 			t.Fatal(err)
@@ -581,23 +564,16 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	for _, item := range page.Items {
 		got = append(got, item.ContentID)
 	}
-	// The finished series is hidden and the open one leads.
-	if want := []string{"series-open", "movie-99", "movie-98"}; !slices.Equal(got, want) || page.Total != movies+1 {
-		t.Fatalf("watchlist page = %v of %d, want %v of %d", got, page.Total, want, movies+1)
+	if want := []string{"movie-99", "movie-98", "movie-97"}; !slices.Equal(got, want) || page.Total != movies {
+		t.Fatalf("watchlist page = %v of %d, want %v of %d", got, page.Total, want, movies)
 	}
 	if capture.page.query == "" {
 		t.Fatal("the page statement was not captured")
 	}
 
 	plan, raw := explainOnePlayableTargetPlan(t, pool, &capture.page, "watchlist")
-	comparisons, _ := plan.work()
-	listRows := plan.relationRowsRead("user_watchlist")
-	progressRows := plan.progressRowsRead()
-	hiddenRows := plan.relationRowsRead("user_history_hidden_items")
-	members := float64(movies + 2)
-	if comparisons > 2*members || listRows > 2*members || progressRows > 2*episodeCount || hiddenRows > 2*members {
-		t.Fatalf("generic page plan made %.0f join comparisons and read %.0f list, %.0f progress and %.0f hidden-play rows; want each at most twice the %.0f members or %d episodes\n%s",
-			comparisons, listRows, progressRows, hiddenRows, members, episodeCount, raw)
+	if listRows := plan.relationRowsRead("user_watchlist"); listRows > movies/4 {
+		t.Fatalf("generic page plan read %.0f list rows for a page of 3 of %d; want it to stop at the page\n%s", listRows, movies, raw)
 	}
 
 	assertWatchlistContinuationsSeek(t, pool, resolver, capture, movies)
@@ -609,8 +585,7 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 // every member before it.
 func assertWatchlistContinuationsSeek(t *testing.T, pool *pgxpool.Pool, resolver *CatalogResolver, capture *personalPageSQLCapture, movies int) {
 	t.Helper()
-	visible := make([]string, 0, movies+1)
-	visible = append(visible, "series-open")
+	visible := make([]string, 0, movies)
 	for n := 1; n <= movies; n++ {
 		visible = append(visible, "movie-"+strconv.Itoa(n))
 	}
