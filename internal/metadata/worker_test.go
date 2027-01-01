@@ -383,7 +383,7 @@ func TestDrainMatchJobsLeavesNothingLeased(t *testing.T) {
 				defer cancelScan()
 				var mu sync.Mutex
 				leased, claims, jobs := map[int]bool{}, 0, 0
-				claimed, _, err := drainMatchJobs(scan, workers, 100, func(_ context.Context, limit int) ([]int, error) {
+				claimed, _, err := drainMatchJobs(scan, NewMatchWorker(nil, nil, workers, 100, 0), 100, func(_ context.Context, limit int) ([]int, error) {
 					mu.Lock()
 					defer mu.Unlock()
 					claims++
@@ -437,7 +437,7 @@ func TestDrainMatchJobsFailedTitleStopsAWaitingClaim(t *testing.T) {
 	broken := errors.New("title is broken")
 	waiting := make(chan struct{})
 	claims := 0
-	_, _, err := drainMatchJobs(t.Context(), 2, 100, func(ctx context.Context, _ int) ([]int, error) {
+	_, _, err := drainMatchJobs(t.Context(), NewMatchWorker(nil, nil, 2, 100, 0), 100, func(ctx context.Context, _ int) ([]int, error) {
 		if claims++; claims == 1 {
 			return []int{1, 2}, nil
 		}

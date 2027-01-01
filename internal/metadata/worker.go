@@ -671,7 +671,7 @@ func (w *MatchWorker) isMatchSuppressed(ctx context.Context, file *models.MediaF
 // title would leave fewer, but each claim reads past the titles waiting in the
 // library's other root folders and in disabled libraries.
 func drainMatchJobs[J any](
-	scanCtx context.Context, workers, limit int,
+	scanCtx context.Context, w *MatchWorker, limit int,
 	claim func(ctx context.Context, limit int) ([]J, error),
 	release func(ctx context.Context, jobs []J),
 	match func(ctx context.Context, job J, folders *sync.Map) (int, error),
@@ -684,6 +684,7 @@ func drainMatchJobs[J any](
 	}
 	ctx, cancel := context.WithCancel(scanCtx)
 	defer cancel()
+	workers := w.workerCount()
 	var (
 		wg      sync.WaitGroup
 		failed  sync.Once
@@ -736,8 +737,10 @@ func drainMatchJobs[J any](
 			job, from = next()
 		}
 	}
-	// An empty queue costs one claim.
+	// An empty queue costs one claim and no other query.
 	if job, from := next(); from != nil {
+		// The titles share one lookup of the catalog's search provider.
+		ctx = w.withSearchIndexProvider(ctx)
 		wg.Go(func() { work(job, from) })
 		for range workers - 1 {
 			wg.Go(func() { work(next()) })
@@ -755,8 +758,7 @@ func drainMatchJobs[J any](
 
 // drainMovies matches up to limit queued films. See drainMatchJobs.
 func (w *MatchWorker) drainMovies(ctx context.Context, limit int, claim func(context.Context, int) ([]models.MovieMatchJob, error)) (claimed, processed int, err error) {
-	// The drain's titles share one lookup of the catalog's search provider.
-	return drainMatchJobs(w.withSearchIndexProvider(ctx), w.workerCount(), limit, claim, w.releaseMovieLeases,
+	return drainMatchJobs(ctx, w, limit, claim, w.releaseMovieLeases,
 		func(ctx context.Context, job models.MovieMatchJob, folders *sync.Map) (int, error) {
 			if w.processQueuedMovieFile(ctx, job, folders) {
 				return 1, nil
@@ -767,7 +769,7 @@ func (w *MatchWorker) drainMovies(ctx context.Context, limit int, claim func(con
 
 // drainSeries matches up to limit queued shows. See drainMatchJobs.
 func (w *MatchWorker) drainSeries(ctx context.Context, limit int, claim func(context.Context, int) ([]models.SeriesRootMatchJob, error)) (claimed, processed int, err error) {
-	return drainMatchJobs(w.withSearchIndexProvider(ctx), w.workerCount(), limit, claim, w.releaseSeriesLeases, w.processSeriesRoot)
+	return drainMatchJobs(ctx, w, limit, claim, w.releaseSeriesLeases, w.processSeriesRoot)
 }
 
 func (w *MatchWorker) releaseMovieLeases(ctx context.Context, jobs []models.MovieMatchJob) {
