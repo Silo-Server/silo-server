@@ -130,22 +130,18 @@ var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
 // succeeded.
 var _ imageCacheJobDiscarder = (*ImageCacheJobRepository)(nil)
 
-// ImageCacheBacklog is a point-in-time count of the non-terminal image cache
-// queue: due queued jobs (next_attempt_at <= NOW()), future-scheduled queued
-// jobs such as discovery holds and delayed retries (next_attempt_at > NOW()),
-// and running jobs. It deliberately carries no succeeded/failed/total
-// breakdown — those need an unindexed full-table aggregate, while every count
-// here is served by the queue's partial status indexes.
+// ImageCacheBacklog is a point-in-time count of the jobs a run can work on now:
+// queued jobs that are due, and running ones. Queued jobs waiting for a later
+// next_attempt_at are left out, because a run does not claim them. It
+// deliberately carries no succeeded/failed/total breakdown — those need an
+// unindexed full-table aggregate, while both counts here are served by the
+// queue's partial status indexes.
 type ImageCacheBacklog struct {
-	Known    bool
-	Queued   int64
-	Deferred int64
-	Running  int64
+	Known   bool
+	Queued  int64
+	Running int64
 }
 
-// Outstanding returns the due queued and running work this run can drain now.
-// Future-scheduled jobs (discovery holds and delayed retries) sit in Deferred
-// and are excluded so they do not inflate a run's progress denominator.
 func (b ImageCacheBacklog) Outstanding() int64 {
 	return b.Queued + b.Running
 }
@@ -154,11 +150,10 @@ func NewImageCacheJobRepository(pool *pgxpool.Pool) *ImageCacheJobRepository {
 	return &ImageCacheJobRepository{pool: pool}
 }
 
-// GetBacklog counts the non-terminal queue, splitting due queued rows from
-// future-scheduled jobs (discovery holds and delayed retries) so a run can
-// report progress against the work it set out to do. Keeping this query on the
-// repository ensures callers do not duplicate queue status semantics or reach
-// around the data layer. Callers should sample it once per run, not per batch.
+// GetBacklog counts the due and running jobs so a run can report progress
+// against the work it set out to do. Keeping this query on the repository
+// ensures callers do not duplicate queue status semantics or reach around the
+// data layer. Callers should sample it once per run, not per batch.
 func (r *ImageCacheJobRepository) GetBacklog(ctx context.Context) (ImageCacheBacklog, error) {
 	var backlog ImageCacheBacklog
 	if r == nil || r.pool == nil {
@@ -167,9 +162,8 @@ func (r *ImageCacheJobRepository) GetBacklog(ctx context.Context) (ImageCacheBac
 	err := r.pool.QueryRow(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW()),
-			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at > NOW()),
 			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'running')
-	`).Scan(&backlog.Queued, &backlog.Deferred, &backlog.Running)
+	`).Scan(&backlog.Queued, &backlog.Running)
 	if err != nil {
 		return ImageCacheBacklog{}, fmt.Errorf("counting outstanding metadata image cache jobs: %w", err)
 	}
