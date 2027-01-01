@@ -31,7 +31,8 @@ const Watchdog = 10 * time.Second
 //   - MaxShortLived streams in a row that each end before StableAfter end
 //     the feed for good, as does RedialBudget spent;
 //   - an open that ran out of its time, or a channel that answered a page or
-//     something else that is not a channel, waits slowDownMin;
+//     something else that is not a channel, waits slowDownMin,
+//     unless the feed ends because its video stays scrambled;
 //   - a channel that has not run yet and whose source gives a definite
 //     answer (it is not there, something else is, or its video is
 //     scrambled) is tried twice more,
@@ -39,8 +40,8 @@ const Watchdog = 10 * time.Second
 //     sources answer so for a few seconds while they start a channel. A
 //     retry the source has no redial left for is left out, as when a viewer
 //     looks through many dead channels;
-//   - a channel that has run and ends because its video is scrambled is dialed
-//     once more, and the feed ends when that one is scrambled too;
+//   - a channel that has run ends the feed once two dials in a row are
+//     scrambled, and is not marked;
 //   - every dial keeps to its source's pacing (pacing.go): the source's few
 //     redials, its pauses, and the settle after its last close.
 //
@@ -325,7 +326,8 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 		r.outage.gaveUp(ctx, reasonUnsupported)
 		return true, livetv.ErrUnsupportedSource
 	}
-	if isPermanent(err) {
+	// A channel that has played is not judged by one scrambled dial.
+	if isPermanent(err) && !(r.ran && errors.Is(err, errScrambled)) {
 		f.slowDown(ctx, r.pacing, r.outage, r.target, err, false)
 		if errors.Is(err, livetv.ErrUnsupportedSource) {
 			f.markUnplayable(ctx, r.target.ChannelID, version, err)
@@ -362,15 +364,17 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 }
 
 // staysScrambled reports a channel to refuse for now because its video is
-// scrambled: at two dials in a row once it has played, or for all the time an
-// open had. It is not marked, whatever the second dial read: a tuner can need
-// longer to be authorized again.
+// scrambled: at two dials in a row once it has played in this feed, or else at
+// an open that ran out of its time. It is not marked, whatever the dials read:
+// a tuner can need longer to be authorized again.
 func (r *feedRun) staysScrambled(err error) bool {
-	if errors.Is(err, errOpenBudget) && errors.Is(err, errScrambled) {
-		return true
+	if !errors.Is(err, errScrambled) {
+		return false
 	}
-	return r.ran && errors.Is(r.last, errScrambled) &&
-		(errors.Is(err, errScrambled) || errors.Is(err, livetv.ErrUnsupportedSource))
+	if r.ran {
+		return errors.Is(r.last, errScrambled)
+	}
+	return errors.Is(err, errOpenBudget)
 }
 
 // await logs what the last dial did and waits until the next, within the
@@ -593,10 +597,14 @@ func (f *Feeder) copy(ctx context.Context, stream livetv.Stream, w livetv.BlockW
 			if ctx.Err() != nil {
 				return nil
 			}
+			if errors.Is(err, errScrambled) {
+				// Also when it then went silent: why it cannot be played.
+				return fmt.Errorf("%w: %w", errDropped, err)
+			}
 			if silent.Load() {
 				return errStalled
 			}
-			if _, ok := asStatusError(err); ok || errors.Is(err, errScrambled) {
+			if _, ok := asStatusError(err); ok {
 				return fmt.Errorf("%w: %w", errDropped, err)
 			}
 			return errDropped

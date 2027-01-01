@@ -767,13 +767,15 @@ scrambled. A conditional access descriptor in the program map does not count,
 since a tuner with a CableCARD can descramble the packets and leave it in. The
 server never descrambles anything. A stream that ends before the probe has read
 its megabyte, all of its video scrambled, is dialed twice more, after two and
-five seconds. A playing stream ends when most of two megabytes of video packets
-are scrambled, and is dialed again. When that one is scrambled as well, or the
-two retries were, viewers get `unsupported_source`. None of this marks the
-channel, as a tuner can send it until it is authorized. Nor does an open that
-sent only scrambled video until its time ran out, which is refused at once. Only
-a channel that has not played yet, and whose probe reads the whole scrambled
-megabyte, is marked.
+five seconds. An open that sent no clear video before its time ran out is
+refused at once. A playing stream counts as scrambled when most of two megabytes
+of video packets are, or most of those read since the last two when it ends or
+goes silent. It is then dialed again. Once a feed has played, two scrambled dials
+in a row end it. In each case viewers get `unsupported_source`.
+
+None of this marks the channel, as a tuner can send it until it is authorized.
+Only a feed that has not played yet, and whose probe reads the whole scrambled
+megabyte, marks it.
 
 The feeder keeps one connection per feed, a ten second watchdog and a
 minimum two second dial gap. `RedialWaits` are 1, 2, 4, 8, 16 and 30

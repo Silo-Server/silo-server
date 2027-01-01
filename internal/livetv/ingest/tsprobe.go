@@ -68,11 +68,17 @@ var errOpenBudget = fmt.Errorf("%w: the open ran out of time", livetv.ErrUpstrea
 // UnsupportedStreamError is a channel the server cannot package, with the codecs
 // validation found: livetv.ErrUnsupportedSource, which errors.Is matches.
 // The codecs, empty when unknown, are what the channel is marked with so
-// that no later start spends a connection on it. It carries nothing else.
-type UnsupportedStreamError struct{ Video, Audio string }
+// that no later start spends a connection on it. One refused for its scrambled
+// video is errScrambled as well.
+type UnsupportedStreamError struct {
+	Video, Audio string
+	scrambled    bool
+}
 
-func (e *UnsupportedStreamError) Error() string        { return livetv.ErrUnsupportedSource.Error() }
-func (e *UnsupportedStreamError) Is(target error) bool { return target == livetv.ErrUnsupportedSource }
+func (e *UnsupportedStreamError) Error() string { return livetv.ErrUnsupportedSource.Error() }
+func (e *UnsupportedStreamError) Is(target error) bool {
+	return target == livetv.ErrUnsupportedSource || e.scrambled && target == errScrambled
+}
 
 // probe is what validating a stream found, and the bytes read from its first
 // sync byte on, which the stream gives back before reading more.
@@ -196,7 +202,7 @@ func (p *prober) run() (probe, error) {
 				return probe{}, livetv.ErrStreamUnreadable
 			}
 			if p.scrambled && !p.clear {
-				return probe{}, p.unsupported()
+				return probe{}, &UnsupportedStreamError{Video: p.info.VideoCodec, Audio: p.info.AudioCodec, scrambled: true}
 			}
 			break
 		}

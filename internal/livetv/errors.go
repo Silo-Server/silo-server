@@ -54,7 +54,8 @@ var (
 	// ErrUnsupportedSource is a channel the server has read and cannot
 	// package: AC-4, encryption it cannot read, scrambled video,
 	// fragmented MP4. Permanent: the channel is marked (Playability), unless
-	// its video was scrambled at each dial and none read enough to tell.
+	// its video was scrambled and the channel had played, or no dial read
+	// enough to tell.
 	ErrUnsupportedSource = errors.New("livetv: unsupported source")
 	// ErrUpstreamDenied is a source that refused the request (401, 403) or an
 	// address the outbound guard refuses. Permanent: it is not redialed.

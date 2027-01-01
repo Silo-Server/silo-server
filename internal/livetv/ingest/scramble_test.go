@@ -85,6 +85,27 @@ func stalledScrambled() (livetv.Stream, error) {
 	}, 15*time.Second, func(*http.Response) error { return nil }, nil)
 }
 
+// scrambledThenSilent opens a stream that plays a packet, becomes scrambled and
+// then sends nothing, with the connection left open.
+func scrambledThenSilent() (livetv.Stream, error) {
+	w := &packetWriter{cc: map[uint16]byte{}}
+	w.out = makeTS(tsStreamSpec{videoType: streamH264, sps: spsProgressive720()})
+	for range scrambleWindow / 2 {
+		w.packet(testVideoPID, false, true, bytes.Repeat([]byte{0x5A}, 184))
+	}
+	r := bytes.NewReader(w.out)
+	p, err := probeStream(context.Background(), r, nil)
+	if err != nil {
+		return nil, err
+	}
+	rest, hold := io.Pipe()
+	body := struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(r, rest), hold}
+	return newTSStream(body, func() {}, p), nil
+}
+
 type endsScrambled struct{ livetv.Stream }
 
 func (s *endsScrambled) Read(p []byte) (int, error) {
@@ -96,7 +117,8 @@ func (s *endsScrambled) Read(p []byte) (int, error) {
 }
 
 // A channel that stays scrambled is refused as one that cannot be played within
-// seconds. It is not marked: no dial read enough to say it of a whole day.
+// seconds. It is not marked: it has played, or no dial read enough to say it of
+// a whole day.
 func TestFeederRefusesAChannelThatStaysScrambled(t *testing.T) {
 	for name, c := range map[string]struct {
 		results []func() (livetv.Stream, error)
@@ -106,6 +128,8 @@ func TestFeederRefusesAChannelThatStaysScrambled(t *testing.T) {
 		"clear at the start of each dial": {[]func() (livetv.Stream, error){scrambling(time.Second)}, 2},
 		"clear at first, then cut short":  {[]func() (livetv.Stream, error){scrambling(time.Minute), failing(errScrambled)}, 2},
 		"clear at first":                  {[]func() (livetv.Stream, error){scrambling(time.Minute), scrambledThroughout}, 2},
+		"from a redial on":                {[]func() (livetv.Stream, error){lasting(time.Minute), scrambledThroughout}, 3},
+		"and then goes silent":            {[]func() (livetv.Stream, error){scrambledThenSilent}, 2},
 		"for all of an open's time":       {[]func() (livetv.Stream, error){stalledScrambled}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
