@@ -1,18 +1,123 @@
 {
   "approvals": [
     {
-      "operation_id": "listAdminTVLiveAccessPeople",
-      "change_id": "response-required-property-added",
-      "fingerprint": "61c373ea83b9cdd2b0e60c4eeb04ec8e6a7daa82760159ed58e2c04e9c97e737",
-      "reason": "The operation was added earlier in this stack of pull requests and is in no release. Only the web admin, built from this repository, reads it.",
-      "approved_in": "#7569"
+      "operation_id": "createAdminTVCollection",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "15211d18f1effc182fb867aa983c191e7d8412c71895ba63263b091e09f65661",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
     },
     {
-      "operation_id": "listAdminTVLiveAccessPeople",
-      "change_id": "response-required-property-added",
-      "fingerprint": "b32b45f6c32cddf900003bef329a4a6708daa44b32b4ed31cc29bf7862c92b33",
-      "reason": "The operation was added earlier in this stack of pull requests and is in no release. Only the web admin, built from this repository, reads it.",
-      "approved_in": "#7569"
+      "operation_id": "explainAdminTVAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "8b7b752725732c142b52d08473efd8e624c71592a897419fe7dd5284939c389f",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "getAdminTVAccessReach",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "1a84700d8dd92ac6271da4e359aba34f119612017f21182a9b5b760d7edbe525",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "getAdminTVCollection",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "050c634fac71755849031f6616e7ffd5afe19b7c5aa43cd1378c3a33bf2d1ebf",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "getAdminTVGroupAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "376e36e00de297b288f2fc22c5476728296f57b277edf5d843e5094df3a21b2d",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "getAdminTVProfileAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "dbf7b9668d845cd4e42c30280effb5ea5f0583b0c26dfbfec8fb0b578548d1a8",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "getAdminTVUserAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "26b4b47766a3a30fd8df80999a1adf2709bf277f63a5094e4bee1d295d742436",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "listAdminTVCollectionProfiles",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "37c0a386f9e12273a501116d2f08ecda980c9b73a3eb1b0ead6cd1a56390e9cc",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "listAdminTVCollections",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "7b67486500e88ee7ee6a6264c13b2e25eb739a4040349998fad2952ce4768ca0",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "replaceAdminTVCollectionChannels",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "a99d98c759832a8e08364cb6136369226c608002de7f24f7a2b8450a7ab7c917",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "replaceAdminTVCollectionContents",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "f3d3bf294477ae7fdd1de9ea65895faca62df1327f366a86e5f338dd74424589",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "replaceAdminTVCollectionProfiles",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "37f4752d536c7868161103e564fe2aedbe6fc83efb01b7f7ff9299a458169963",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "replaceAdminTVGroupAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "548cbaffbf5a70a8b709b40d23b3954101be07659e08bb507fa4be183bdbdd50",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "replaceAdminTVProfileAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "0224d4db88ce94406d703bc562deed814d28e487f3777c640e646ef843d3bb68",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "replaceAdminTVUserAccess",
+      "change_id": "api-path-removed-without-deprecation",
+      "fingerprint": "a586b0f16b0d1f9343b8b5aa4ba2aa2424a6510e5ecdf030558f23c22be07036",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "updateAdminTVCollection",
+      "change_id": "response-required-property-removed",
+      "fingerprint": "76959615bd523a9b8162f4f10ed1182e20eac35b097d3826af9faf6089d66b2b",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
+    },
+    {
+      "operation_id": "updateAdminTVSettings",
+      "change_id": "request-property-removed",
+      "fingerprint": "bfe7a235496fa8875e19f2a8bdf3e3021f3c631894b639cbac2cbbf0aa789524",
+      "reason": "Live access settings replace allowances, collection grants and the access mode before 1.0. Only the web admin, built from this repository, used these operations and fields.",
+      "approved_in": "#7585"
     }
   ]
 }
