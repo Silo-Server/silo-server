@@ -54,8 +54,6 @@ export default function GeneralSettings() {
   const [saveInProgress, setSaveInProgress] = useState(false);
   const saveInProgressRef = useRef(false);
   const stagedRedisDb = useRef<StagedRedisDb["current"]>(null);
-  // Each save and discard ends the Use Redis switch's own choice.
-  const [savesAndDiscards, setSavesAndDiscards] = useState(0);
 
   // The Redis URL is a credential: its editors are frozen while a save is in
   // flight so a late keystroke cannot ride along with it.
@@ -83,7 +81,6 @@ export default function GeneralSettings() {
           ? form.dirtyKeys.filter((key) => !REDIS_KEYS.includes(key))
           : undefined,
       );
-      setSavesAndDiscards((count) => count + 1);
     } finally {
       saveInProgressRef.current = false;
       setSaveInProgress(false);
@@ -93,8 +90,6 @@ export default function GeneralSettings() {
   function handleDiscard() {
     if (saveInProgressRef.current) return;
     form.discard();
-    // Discard clears nothing until the settings have loaded.
-    if (form.loaded) setSavesAndDiscards((count) => count + 1);
   }
 
   // Redis reads whether a URL is saved from the protected-credential status,
@@ -239,7 +234,6 @@ export default function GeneralSettings() {
             form={form}
             restartKeys={restartKeys}
             secrets={redisUrlEditors}
-            savesAndDiscards={savesAndDiscards}
             stagedDb={stagedRedisDb}
           />
         )}
