@@ -2,6 +2,7 @@ package historyimport
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -82,6 +83,7 @@ func TestKeptSourceTextIsCut(t *testing.T) {
 		"sample title": {applier.summary.UnmatchedSamples[0].Title, maxKeptTitleBytes},
 		"sample kind":  {applier.summary.UnmatchedSamples[0].Kind, maxKeptTitleBytes},
 		"warning":      {applier.summary.Warnings[0], maxKeptTextBytes},
+		"logged error": {warningLogError("emby", errors.New(long)), maxKeptTextBytes},
 	} {
 		if kept.text == "" || len(kept.text) > kept.limit {
 			t.Errorf("%s keeps %d bytes, want 1 to %d", name, len(kept.text), kept.limit)
@@ -240,10 +242,45 @@ func TestOversizedPageIsAppliedInParts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(seen) != plays || seen["0"] != 1 || seen[strconv.Itoa(plays-1)] != 1 {
-				t.Fatalf("got %d plays, the first %d times and the last %d times; want %d, each once",
-					len(seen), seen["0"], seen[strconv.Itoa(plays-1)], plays)
+			for i := range plays {
+				if id := strconv.Itoa(i); seen[id] != 1 {
+					t.Fatalf("play %s was delivered %d times, want once", id, seen[id])
+				}
 			}
 		})
+	}
+}
+
+// Plex can leave the ids off an item's newest play and keep them on an older one.
+// Applying an oversized page in parts must not separate the two.
+func TestPlexAdminBorrowsIDsAcrossAnOversizedPage(t *testing.T) {
+	t.Parallel()
+	rows := []string{`{"ratingKey":"newest","type":"movie","viewedAt":9}`}
+	for i := range plexPageSize {
+		rows = append(rows, fmt.Sprintf(`{"ratingKey":"%d","type":"movie","viewedAt":8,"Guid":[{"id":"tmdb://1"}]}`, i))
+	}
+	rows = append(rows, `{"ratingKey":"newest","type":"movie","viewedAt":7,"Guid":[{"id":"tmdb://42"}]}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/library/metadata/") {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"MediaContainer":{"totalSize":%d,"Metadata":[%s]}}`, len(rows), strings.Join(rows, ","))
+	}))
+	t.Cleanup(server.Close)
+	var got []Record
+	err := NewPlexAdminProvider(newUnthrottledPlexClient(), server.URL, "t", "1").Stream(trustLoopback(t.Context()), nil, func(batch RecordBatch) error {
+		for _, record := range batch.Records {
+			if record.ExternalID == "newest" {
+				got = append(got, record)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].UpdatedAt.Unix() != 9 || got[0].TMDBID != "42" {
+		t.Fatalf("records = %+v, want the newest play with the older play's id", got)
 	}
 }

@@ -737,7 +737,7 @@ func (c *PlexClient) forEachUserHistoryPage(ctx context.Context, baseURL, token,
 				page[i].GrandparentRatingKey = plexRatingKeyFromMetadataPath(page[i].GrandparentKey)
 			}
 		}
-		if err := visitParts(page, plexPageSize, offset, visit); err != nil {
+		if err := visit(page, offset); err != nil {
 			return err
 		}
 		offset += len(page)
