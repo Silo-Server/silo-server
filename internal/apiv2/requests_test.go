@@ -61,6 +61,10 @@ func (f *fakeRequests) GetDetail(_ context.Context, viewer mediarequests.Viewer,
 	panic("unused")
 }
 
+func (f *fakeRequests) RequesterOptions(_ context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (mediarequests.RequesterOffer, error) {
+	panic("unused")
+}
+
 func (f *fakeRequests) CreateRequest(_ context.Context, viewer mediarequests.Viewer, input mediarequests.CreateRequestInput) (*mediarequests.Request, error) {
 	f.lastCreate = input
 	if err := f.record(viewer, "create"); err != nil {

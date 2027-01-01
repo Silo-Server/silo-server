@@ -609,6 +609,7 @@ func (f *fakeStore) CreateRequest(_ context.Context, input CreateRequestRecord) 
 		IsAnime:              input.IsAnime,
 		RoutingFacts:         input.Facts,
 		Seasons:              input.Input.Seasons,
+		RequesterChoices:     input.Choices,
 		SeasonDetails:        input.SeasonDetails,
 		RequestedByUserID:    input.Requester.UserID,
 		RequestedByProfileID: input.Requester.ProfileID,
@@ -752,6 +753,25 @@ func (f *fakeStore) SetStatus(_ context.Context, id string, from StateGuard, sta
 	}
 	copy := *req
 	return &copy, nil
+}
+
+func (f *fakeStore) ApproveWithRequesterChoices(_ context.Context, id string, choices RequesterChoices, _ Viewer) (*Request, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	req := f.lookupLocked(id)
+	if req == nil {
+		return nil, ErrNotFound
+	}
+	if !f.guardAccepts(guardPending, req) {
+		return nil, ErrInvalidState
+	}
+	req.RequesterChoices = choices
+	req.Status = StatusApproved
+	req.SubmitAttempts = 0
+	req.SubmitLeaseUntil = nil
+	req.NextSubmitAt = nil
+	approved := *req
+	return &approved, nil
 }
 
 func (f *fakeStore) SetOutcome(_ context.Context, id string, from StateGuard, outcome Outcome, _ Viewer, message string) (*Request, error) {
@@ -1389,7 +1409,10 @@ type fakeRouterProvider struct {
 
 	// seasonCapable marks the installations whose router declares
 	// supports_seasons; RouterFeatures answers from it.
-	seasonCapable map[int]bool
+	seasonCapable    map[int]bool
+	requesterOptions map[int][]RouterRequesterOption
+	options          map[string][]RouterOption
+	optionsErr       error
 
 	// CheckStatus behavior.
 	statuses []RouterTargetStatus
@@ -1401,7 +1424,10 @@ type fakeRouterProvider struct {
 func (f *fakeRouterProvider) RouterFeatures(_ context.Context, installationID int, _ string) (RouterFeatures, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return RouterFeatures{SupportsSeasons: f.seasonCapable[installationID]}, nil
+	return RouterFeatures{
+		SupportsSeasons:  f.seasonCapable[installationID],
+		RequesterOptions: f.requesterOptions[installationID],
+	}, nil
 }
 
 func (f *fakeRouterProvider) Fulfill(_ context.Context, installationID int, _ string, req Request, qualities []Quality, conns []ResolvedRouterConnection) ([]RouterTarget, string, error) {
@@ -1440,7 +1466,7 @@ func (f *fakeRouterProvider) ListConfigOptions(_ context.Context, _ int, _ strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.gotOptionsConn = conn
-	return nil, nil
+	return f.options, f.optionsErr
 }
 
 func (f *fakeRouterProvider) Validate(context.Context, int, string, ResolvedRouterConnection, []ResolvedRouterConnection) (map[string]string, string, error) {

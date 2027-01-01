@@ -528,6 +528,7 @@
 # Request cleanup, prepared downloads and user-store transactions.
 ./internal/requests TestReplaceFailedIsScopedToRequesterDatabase
 ./internal/requests TestClaimedTargetWritesNeedTheClaimDatabase
+./internal/requests TestRequesterChoicesDatabase
 ./internal/downloads TestConcurrentArtifactCreatesCannotBypassQuotaDB
 ./internal/downloads TestDownloadStartsFinishOnASmallPoolDB
 ./internal/downloads TestParkedDownloadIsNotServedOrPreparedFromItsOldFileDB

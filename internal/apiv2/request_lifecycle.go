@@ -68,6 +68,9 @@ type FeatureStatus struct {
 	DiscoverRowsSupported bool `json:"discover_rows_supported" doc:"Whether the Discover page follows an admin-defined layout: listDiscoverSections may hold rows beyond the six built-in ones, in any order, and lists every row in row_order; getDiscoverRow pages any title row."`
 	// RemoveFailedSupported advertises DELETE /requests/{id}.
 	RemoveFailedSupported bool `json:"remove_failed_supported" doc:"Whether removeFailedRequest is available: a requester can delete their own failed request that delivered nothing."`
+	// RequestOptionsSupported advertises listRequestOptions, options on
+	// createRequest and options on requests.
+	RequestOptionsSupported bool `json:"request_options_supported" required:"false" doc:"Whether the server has listRequestOptions and takes options on createRequest. Whether a given title offers any depends on its download server and that server's request plugin."`
 }
 type RequestFeatureStatusOutput struct {
 	Status       int
@@ -244,6 +247,7 @@ func registerRequestLifecycle(reg *Registry, requests RequestLifecycleService, p
 			DownloadProgressSupported:  true,
 			DiscoverRowsSupported:      true,
 			RemoveFailedSupported:      reg.memberPermitted(ctx, "getRequestStatus remove_failed_supported"),
+			RequestOptionsSupported:    true,
 			WatchlistTitlesSupported:   status.RequestsEnabled && !status.ProfileRequestsBlocked && reg.deps.WatchlistTitles != nil && reg.deps.WatchlistRequests != nil,
 			WatchlistRequests:          status.WatchlistRequests && allowed && viewer.GrantedAppKeyID == "",
 		}}, nil
