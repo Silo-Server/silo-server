@@ -770,8 +770,10 @@ its megabyte, all of its video scrambled, is dialed twice more, after two and
 five seconds. A playing stream ends when most of two megabytes of video packets
 are scrambled, and is dialed again. When that one is scrambled as well, or the
 two retries were, viewers get `unsupported_source`. None of this marks the
-channel, as a tuner can send it until it is authorized. Only a dial whose probe
-reads the whole scrambled megabyte does.
+channel, as a tuner can send it until it is authorized. Nor does an open that
+sent only scrambled video until its time ran out, which is refused at once. Only
+a channel that has not played yet, and whose probe reads the whole scrambled
+megabyte, is marked.
 
 The feeder keeps one connection per feed, a ten second watchdog and a
 minimum two second dial gap. `RedialWaits` are 1, 2, 4, 8, 16 and 30

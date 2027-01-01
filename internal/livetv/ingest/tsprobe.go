@@ -220,6 +220,9 @@ func (p *prober) run() (probe, error) {
 			continue
 		}
 		if p.ctx.Err() != nil {
+			if p.scrambled && !p.clear {
+				return probe{}, errScrambled
+			}
 			return probe{}, errOpenBudget
 		}
 		if err := p.packet(pkt); err != nil {

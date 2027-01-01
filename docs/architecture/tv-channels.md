@@ -612,7 +612,8 @@ up to 24 hours. A change to the channel's address or declared codecs clears a
 previous playback verdict, and so does an administrator's refresh of the source.
 An answer that may pass, such as a finished clip in the channel's place, is no
 verdict, and neither is scrambled video that ends before the probe is through. During an upgrade, an older server that still holds live TV can give an
-HEVC channel a verdict again; a refresh clears that too. The channel stays
+HEVC channel, or one whose program map names a conditional access system, a
+verdict again; a refresh clears that too. The channel stays
 visible and an unsupported start answers `422 tv_unsupported_source`. So does
 the start of a 4K HEVC channel for a player that needs it converted, on a server too
 small to do that. The channel gets no verdict then: other players may watch it. A

@@ -28,6 +28,9 @@ type scrambleWatch struct {
 	ended            bool
 }
 
+// mostly reports that most of the window so far is scrambled.
+func (w *scrambleWatch) mostly() bool { return w.scrambled > w.clear }
+
 func (w *scrambleWatch) read(packets []byte) {
 	for ; len(packets) >= tsBytes; packets = packets[tsBytes:] {
 		pkt := packets[:tsBytes]
@@ -55,7 +58,7 @@ func (w *scrambleWatch) read(packets []byte) {
 			w.clear++
 		}
 		if w.clear+w.scrambled == scrambleWindow {
-			w.ended = w.ended || w.scrambled > w.clear
+			w.ended = w.ended || w.mostly()
 			w.clear, w.scrambled = 0, 0
 		}
 	}

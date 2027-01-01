@@ -321,6 +321,10 @@ func (r *feedRun) streamed(stream livetv.Stream, version time.Time) (done bool, 
 // otherwise waits by the schedule and the source's pacing.
 func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 	f, ctx := r.f, r.ctx
+	if r.staysScrambled(err) {
+		r.outage.gaveUp(ctx, reasonUnsupported)
+		return true, livetv.ErrUnsupportedSource
+	}
 	if isPermanent(err) {
 		f.slowDown(ctx, r.pacing, r.outage, r.target, err, false)
 		if errors.Is(err, livetv.ErrUnsupportedSource) {
@@ -337,10 +341,6 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 		// Every stream the source serves is taken: the viewer is told, and
 		// the source has not stopped answering.
 		return true, err
-	}
-	if r.staysScrambled(err) {
-		r.outage.gaveUp(ctx, reasonUnsupported)
-		return true, livetv.ErrUnsupportedSource
 	}
 	r.stopped, r.flapped, r.last = err, false, err
 	if !r.ran && isDefinite(err) {
@@ -361,10 +361,16 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 	return false, nil
 }
 
-// staysScrambled reports that a channel that has played was scrambled at two dials
-// in a row. It is refused for now and not marked: neither was read through.
+// staysScrambled reports a channel to refuse for now because its video is
+// scrambled: at two dials in a row once it has played, or for all the time an
+// open had. It is not marked, whatever the second dial read: a tuner can need
+// longer to be authorized again.
 func (r *feedRun) staysScrambled(err error) bool {
-	return r.ran && errors.Is(err, errScrambled) && errors.Is(r.last, errScrambled)
+	if errors.Is(err, errOpenBudget) && errors.Is(err, errScrambled) {
+		return true
+	}
+	return r.ran && errors.Is(r.last, errScrambled) &&
+		(errors.Is(err, errScrambled) || errors.Is(err, livetv.ErrUnsupportedSource))
 }
 
 // await logs what the last dial did and waits until the next, within the

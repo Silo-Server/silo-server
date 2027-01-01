@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,12 +17,13 @@ import (
 // again. One that is scrambled for a moment goes on.
 func TestStreamEndsWhenItsVideoBecomesScrambled(t *testing.T) {
 	for name, c := range map[string]struct {
-		clear, scrambled, rounds int
-		want                     error
+		clear, scrambled, rounds, tail int // tail is clear packets at the end
+		want                           error
 	}{
 		"for good":              {clear: scrambleWindow / 2, scrambled: 3 * scrambleWindow, rounds: 1, want: errScrambled},
 		"but for a few packets": {clear: 1, scrambled: 9, rounds: scrambleWindow / 5, want: errScrambled},
-		"for a moment":          {clear: scrambleWindow, scrambled: scrambleWindow / 4, rounds: 4, want: io.EOF},
+		"until it is cut short": {clear: 1, scrambled: 500, rounds: 1, want: errScrambled},
+		"for a moment":          {clear: scrambleWindow, scrambled: scrambleWindow / 4, rounds: 4, tail: scrambleWindow / 4, want: io.EOF},
 	} {
 		w := &packetWriter{cc: map[uint16]byte{}}
 		w.out = makeTS(tsStreamSpec{videoType: streamH264, programDesc: conditionalAccess, sps: spsProgressive720()})
@@ -29,6 +31,9 @@ func TestStreamEndsWhenItsVideoBecomesScrambled(t *testing.T) {
 			for i := range c.clear + c.scrambled {
 				w.packet(testVideoPID, false, i >= c.clear, bytes.Repeat([]byte{0x5A}, 184))
 			}
+		}
+		for range c.tail {
+			w.packet(testVideoPID, false, false, bytes.Repeat([]byte{0x5A}, 184))
 		}
 		r := bytes.NewReader(w.out)
 		p, err := probeStream(t.Context(), r, nil)
@@ -60,6 +65,26 @@ func scrambling(d time.Duration) func() (livetv.Stream, error) {
 	}
 }
 
+// scrambledThroughout is an open whose probe reads scrambled video to its bound.
+func scrambledThroughout() (livetv.Stream, error) {
+	_, err := probeStream(context.Background(), bytes.NewReader(scrambledStream(2*probeHeaderBytes/tsBytes)), nil)
+	return nil, err
+}
+
+// stalledScrambled opens an address that sends a little scrambled video and then
+// nothing, with the connection left open.
+func stalledScrambled() (livetv.Stream, error) {
+	client := &http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		r, w := io.Pipe()
+		go func() { _, _ = w.Write(scrambledStream(500)[:400*tsBytes]) }()
+		context.AfterFunc(req.Context(), func() { _ = w.CloseWithError(req.Context().Err()) })
+		return &http.Response{StatusCode: http.StatusOK, Body: r, Request: req}, nil
+	})}
+	return openStream(context.Background(), client, func(ctx context.Context) (*http.Request, error) {
+		return http.NewRequestWithContext(ctx, http.MethodGet, "http://tuner.example/auto/v1", nil)
+	}, 15*time.Second, func(*http.Response) error { return nil }, nil)
+}
+
 type endsScrambled struct{ livetv.Stream }
 
 func (s *endsScrambled) Read(p []byte) (int, error) {
@@ -79,7 +104,9 @@ func TestFeederRefusesAChannelThatStaysScrambled(t *testing.T) {
 	}{
 		"cut short at each dial":          {[]func() (livetv.Stream, error){failing(errScrambled)}, 3},
 		"clear at the start of each dial": {[]func() (livetv.Stream, error){scrambling(time.Second)}, 2},
-		"clear at first":                  {[]func() (livetv.Stream, error){scrambling(time.Minute), failing(errScrambled)}, 2},
+		"clear at first, then cut short":  {[]func() (livetv.Stream, error){scrambling(time.Minute), failing(errScrambled)}, 2},
+		"clear at first":                  {[]func() (livetv.Stream, error){scrambling(time.Minute), scrambledThroughout}, 2},
+		"for all of an open's time":       {[]func() (livetv.Stream, error){stalledScrambled}, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
