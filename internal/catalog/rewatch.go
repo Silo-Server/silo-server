@@ -1,6 +1,9 @@
 package catalog
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // rewatchSQL renders the rules a profile with ui.next_up_rewatch on adds to
 // Next Up and to series and season play targets, so both pick the same
@@ -111,4 +114,42 @@ func (r rewatchSQL) next(anchor string) string {
 			  )`,
 		anchor, played("play"), played("earlier"), r.series, r.inScope("ep"), r.hasFile("ep.content_id"),
 		r.finished("ep.content_id"))
+}
+
+// nextUpRewatchSQL is the rewatch rules for a series' regular episodes, as the
+// viewer can play them.
+func nextUpRewatchSQL(series string, access AccessFilter, bind func(any) int) rewatchSQL {
+	file := append([]string{playableFileExists}, mediaFileAccessConditions("mf", access, bind)...)
+	return rewatchSQL{
+		user: "$1", profile: "$2", series: series, file: strings.Join(file, " AND "),
+		inScope: func(alias string) string { return alias + ".season_number > 0" },
+	}
+}
+
+// nextUpWithRewatchSQL is nextUpUnwatchedSQL, or for a series the viewer has
+// nothing new to watch in, the episode after the one the profile replayed
+// last. At most one of the two has a row. An episode with a resume point is a
+// Continue Watching card already, so neither side returns one.
+func nextUpWithRewatchSQL(access AccessFilter, bind func(any) int) string {
+	// OFFSET 0 keeps the lookup by episode. Before a new server's statistics
+	// exist, a plain join reads the profile's whole progress for each series.
+	paused := func(episodeID string) string {
+		return fmt.Sprintf(`EXISTS (
+				SELECT 1 FROM user_watch_progress uwp
+				WHERE uwp.user_id = $1 AND uwp.profile_id = $2
+				  AND uwp.media_item_id = %s AND uwp.position_seconds > 0
+				OFFSET 0
+			)`, episodeID)
+	}
+	return fmt.Sprintf(`SELECT unwatched.* FROM (%s) unwatched WHERE %s
+			UNION ALL
+			SELECT rewatched.* FROM (%s) rewatched WHERE NOT %s`,
+		nextUpUnwatchedSQL, episodePlayableSQL("unwatched.content_id", access, bind),
+		nextUpRewatchSQL("es.series_id", access, bind).next(`(
+				SELECT e.content_id, e.season_number, e.episode_number
+				FROM episodes e
+				WHERE e.series_id = es.series_id AND e.season_number > 0
+				  AND e.season_number = es.season_number AND e.episode_number = es.episode_number
+				  AND NOT `+paused("e.content_id")+`
+			)`), paused("rewatched.content_id"))
 }
