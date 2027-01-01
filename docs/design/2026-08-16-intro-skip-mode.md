@@ -208,9 +208,10 @@ Also:
 - A range is also resolved when it was skipped automatically, and when Skip Credits opened
   the Next Up screen. After the viewer returns from that screen, no pill comes back for that
   range.
-- An automatic recap skip that the player refused, or held back because the viewer asked to
-  hear a line in the recap, leaves the range unresolved, so its pill shows. Watch Parties never
-  skip a recap automatically, so a member who may seek gets the pill there too.
+- When the player refuses an automatic recap skip, or holds it back because the viewer
+  asked Watch Companion to hear a line in the recap, the range stays unresolved and its
+  pill shows. Watch Parties never skip a recap automatically, so a member who may seek
+  gets the pill there too.
 - At most one actionable pill shows, in this order: intro, then recap or credits, then
   buffering. A recap or credits pill that becomes due while the intro pill shows waits, and
   starts its full timer when it first shows.
