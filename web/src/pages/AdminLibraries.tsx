@@ -522,6 +522,11 @@ function LibrariesPage() {
               libraryCapabilities.allowed &&
               libraryCapabilities.unlinked_episode_files === true
             }
+            supportsUnsupportedFiles={
+              libraryCapabilities?.state === "available" &&
+              libraryCapabilities.allowed &&
+              libraryCapabilities.unsupported_files === true
+            }
             unmatchedCount={unmatchedTotal}
             unmatchedError={unmatchedQuery.isError && unmatchedQuery.data === undefined}
             matcherCount={matcherTotal}

@@ -38,6 +38,9 @@
 # A title that its queue's search misses, such as while another provider is down,
 # is left unmatched for a week.
 ./internal/metadata TestQueuedMatchFindsTitleDB
+# An admin can't see why a DVD folder or disc image never became a title, or
+# finds those files mixed into the skipped roots.
+./internal/metadata TestScanListsFilesSkippedForTheirTypeDB
 # The refresh task refreshes a show in DVD or custom order again on every run,
 # for good.
 ./internal/metadata TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB

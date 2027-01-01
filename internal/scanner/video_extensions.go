@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // videoExtensions is the set of file extensions the movie and series scanner
@@ -46,26 +47,33 @@ var containerDemuxers = func() map[string]string {
 }()
 
 // unsupportedVideoExtensions names video formats the scanner recognizes but
-// deliberately does not catalog, with the reason a skipped file is logged
+// deliberately does not catalog, with the reason a skipped file is recorded
 // under.
 var unsupportedVideoExtensions = map[string]string{
 	// A DVD's VIDEO_TS folder splits each title into 1 GB VOB parts next to
 	// menu VOBs. Cataloging VOBs one by one would turn every part and menu
 	// into its own item.
-	".vob": "DVD VOB files are not cataloged; remux the DVD title to a single file",
-	".iso": "disc images are not cataloged; remux the disc title to a single file",
+	".vob": models.SkippedFileDVDVOB,
+	".iso": models.SkippedFileDiscImage,
 	// RealMedia seeks poorly and its codecs need a full transcode for every
 	// client.
-	".rm":   "RealMedia files are not cataloged",
-	".rmvb": "RealMedia files are not cataloged",
+	".rm":   models.SkippedFileRealMedia,
+	".rmvb": models.SkippedFileRealMedia,
 }
 
-// discStructureSkipReason is logged for streams inside a Blu-ray or AVCHD
-// disc folder.
-const discStructureSkipReason = "Blu-ray and AVCHD disc folders (BDMV/STREAM) are not cataloged; remux the disc title to a single file"
+// unsupportedVideoMessages explains each reason in logs and scan errors.
+var unsupportedVideoMessages = map[string]string{
+	models.SkippedFileDVDVOB:    "DVD VOB files are not cataloged; remux the DVD title to a single file",
+	models.SkippedFileDiscImage: "disc images are not cataloged; remux the disc title to a single file",
+	models.SkippedFileRealMedia: "RealMedia files are not cataloged",
+	// Streams inside a Blu-ray or AVCHD disc folder.
+	models.SkippedFileDiscStream: "Blu-ray and AVCHD disc folders (BDMV/STREAM) are not cataloged; remux the disc title to a single file",
+	hiddenFileSkipReason:         "hidden files, such as macOS ._ files, are not cataloged",
+}
 
-// hiddenFileSkipReason is logged for a hidden video file (SkippedFileName).
-const hiddenFileSkipReason = "hidden files, such as macOS ._ files, are not cataloged"
+// hiddenFileSkipReason marks a hidden video file (SkippedFileName). Scans log
+// it but don't record it.
+const hiddenFileSkipReason = "hidden_file"
 
 // SupportsVideoFile reports whether the given path is a video file the
 // scanner catalogs: it uses a recognized video extension, is not hidden
@@ -74,21 +82,21 @@ func SupportsVideoFile(filePath string) bool {
 	return videoExtensions[strings.ToLower(filepath.Ext(filePath))] && !SkippedFileName(filePath) && !inDiscStreamDir(filePath)
 }
 
-// unsupportedVideoFileReason explains why a file that looks like video is not
-// cataloged. It returns "" for supported video files and for files that do
-// not look like video at all.
+// unsupportedVideoFileReason returns why a file that looks like video is not
+// cataloged, as a key of unsupportedVideoMessages. It returns "" for supported
+// video files and for files that do not look like video at all.
 func unsupportedVideoFileReason(filePath string) string {
 	ext := strings.ToLower(filepath.Ext(filePath))
-	if videoExtensions[ext] {
-		if SkippedFileName(filePath) {
-			return hiddenFileSkipReason
-		}
-		if inDiscStreamDir(filePath) {
-			return discStructureSkipReason
-		}
+	reason := unsupportedVideoExtensions[ext]
+	switch {
+	case reason == "" && !videoExtensions[ext]:
 		return ""
+	case SkippedFileName(filePath):
+		return hiddenFileSkipReason
+	case reason == "" && inDiscStreamDir(filePath):
+		return models.SkippedFileDiscStream
 	}
-	return unsupportedVideoExtensions[ext]
+	return reason
 }
 
 // inDiscStreamDir reports whether filePath sits directly in a BDMV/STREAM

@@ -13510,7 +13510,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Page roots the scanner skipped, across libraries. */
+    /** Page roots the scanner skipped, or the files it left out because of their type, across libraries. */
     get: operations["listSkippedRoots"];
     put?: never;
     post?: never;
@@ -42557,6 +42557,11 @@ export interface components {
        * @example true
        */
       unlinked_episode_files?: boolean;
+      /**
+       * @description This build supports listSkippedRoots' unsupported_files filter
+       * @example true
+       */
+      unsupported_files?: boolean;
     };
     LibraryCollection: {
       /** @description The page's items; empty, never null */
@@ -50123,6 +50128,7 @@ export interface components {
     SkippedRoot: {
       /**
        * Format: int64
+       * @description With unsupported_files, how many files the entry stands for
        * @example 3
        */
       file_count: number;
@@ -50145,9 +50151,15 @@ export interface components {
       library_id: string;
       /** @example Movies */
       library_name: string;
-      /** @example no_media_files */
+      /**
+       * @description Why the root was skipped. With unsupported_files: dvd_vob, disc_image, realmedia or disc_stream (a Blu-ray or AVCHD disc folder). More reasons may be added
+       * @example no_media_files
+       */
       reason: string;
-      /** @example /media/movies/Extras */
+      /**
+       * @description With unsupported_files, the folder holding the files
+       * @example /media/movies/Extras
+       */
       root_path: string;
       /** @example /media/movies/Extras/notes.txt */
       sample_file_path: string;
@@ -175423,8 +175435,10 @@ export interface operations {
         cursor?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
-        /** @description Substring over root path, library name or reason */
+        /** @description Substring over root path (with unsupported_files, the sample file path), library name or reason */
         q?: string;
+        /** @description List the video files scans leave out because of their type instead of the skipped roots. Each is an entry of its own, except that DVD VOB files and Blu-ray or AVCHD streams share one entry per folder */
+        unsupported_files?: boolean;
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */

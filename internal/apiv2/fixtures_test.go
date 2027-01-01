@@ -1870,6 +1870,10 @@ func fixtureCases() []fixtureCase {
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
 	)
 	cases = append(cases, adminPersonConflictFixtureCases()...)
+	cases = append(cases, fixtureCase{name: "list_skipped_roots_unsupported_files", operationID: "listSkippedRoots",
+		scenario: "The files scans leave out because of their type.",
+		method:   http.MethodGet, path: "/api/v2/libraries/skipped-roots?unsupported_files=true", headers: bearer(adminToken),
+		status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/SkippedRootCollection"})
 	return cases
 }
 
