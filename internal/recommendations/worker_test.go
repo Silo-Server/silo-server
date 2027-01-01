@@ -50,6 +50,8 @@ func (l fakeClusterLock) TryAlso(ctx context.Context, key int64) (func(), bool, 
 	return other.Release, true, nil
 }
 
+func (l fakeClusterLock) poolWriter(fallback externalPoolWriter) externalPoolWriter { return fallback }
+
 func (l fakeClusterLock) Check(context.Context) error { return nil }
 
 func (l fakeClusterLock) Release() { l.release() }
@@ -139,7 +141,7 @@ func assertNothingQueued(t *testing.T, w *Worker, stage string) {
 // must return an error: a panic there keeps the server from starting.
 func TestNewWorkerRejectsMalformedSchedule(t *testing.T) {
 	const valid = "0 3 * * *"
-	if _, err := NewWorker(closedPoolEngine(t), valid, valid, valid, "TZ=UTC", 0); err == nil {
+	if _, err := NewWorker(closedPoolEngine(t), valid, valid, valid, "TZ=UTC", valid, 0); err == nil {
 		t.Fatal("NewWorker accepted a time zone prefix with no schedule")
 	}
 }
@@ -232,4 +234,25 @@ func TestRefreshProfileDefersToAnotherServersRefresh(t *testing.T) {
 	if profileRefreshLock(7, "p") == profileRefreshLock(7, "q") || profileRefreshLock(7, "p") == profileRefreshLock(8, "p") {
 		t.Fatal("different profiles share a refresh lock")
 	}
+}
+
+func TestProfileRefreshKeepsRetryRequestedWhileLockWasBusy(t *testing.T) {
+	w, _ := newRefreshTestWorker()
+	ctx := t.Context()
+	if !w.claimProfileRefresh(profileRefreshKey(7, "p")) {
+		t.Fatal("could not claim profile refresh")
+	}
+	calls := 0
+	err := w.runProfileRefresh(ctx, nil, 7, "p", func(ctx context.Context, _ clusterLock, userID int, profileID string) error {
+		calls++
+		if calls == 1 {
+			w.RequestProfileRefresh(ctx, userID, profileID)
+			return errProfileRefreshElsewhere
+		}
+		return nil
+	})
+	if err != nil || calls != 2 {
+		t.Fatalf("refresh ran %d times, err=%v", calls, err)
+	}
+	assertNothingQueued(t, w, "retry completed")
 }

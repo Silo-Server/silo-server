@@ -7,3 +7,27 @@
 ./internal/recommendations TestRelevanceRubricNewProfileGetsRowsPostgres
 # A short model's padded embedding stays exact without storing its zero tail in full.
 ./internal/recommendations TestPaddedEmbeddingStoragePostgres
+# Titles the library lacks: bounded fetching, owned and refused titles, profile
+# isolation, locks lost mid-build, resets, retention, and reads under access rules.
+./internal/recommendations TestBuildExternalPoolBudgetDB
+./internal/recommendations TestBuildExternalPoolDB
+./internal/recommendations TestBuildExternalPoolDropsTitlesOwnedByOtherIDsDB
+./internal/recommendations TestBuildExternalPoolForgetsTitlesTMDBLacksDB
+./internal/recommendations TestBuildExternalPoolReembedsChangedTextAfterFailureDB
+./internal/recommendations TestBuildExternalPoolRemembersRefusedTitlesDB
+./internal/recommendations TestBuildExternalPoolSkipKeepsPoolReferencedDB
+./internal/recommendations TestExternalJobQueuesStaleProfileAfterRebuildDB
+./internal/recommendations TestExternalJobStopsDuringFetchDB
+./internal/recommendations TestExternalJobWithFeatureOffOnlyPrunesDB
+./internal/recommendations TestExternalPoolContinuesPastUnreadableProfileDB
+./internal/recommendations TestExternalPoolDB
+./internal/recommendations TestExternalRecommendationsReadDB
+./internal/recommendations TestExternalRetentionDB
+./internal/recommendations TestExternalRowRefusalsDB
+./internal/recommendations TestExternalRowsStopWhenProfileLockSessionClosesDB
+./internal/recommendations TestExternalSimilaritiesDB
+./internal/recommendations TestExternalSourceLinksReplacedDB
+./internal/recommendations TestExternalSourcesToFetchDB
+./internal/recommendations TestRebuildExternalRowsDB
+./internal/recommendations TestResetEmbeddingsClearsOutsideVectorsAndRowsDB
+./internal/recommendations TestRunExternalRetentionPrunesWithoutAWorkerDB

@@ -128,7 +128,7 @@ func maxContentRatingOfPositives(signals map[string]*canonicalWeightComponents, 
 		if s.Rating == nil && !completed && !s.Favorited {
 			continue
 		}
-		if s.NotInterested || combineCanonicalWeight(s.Rating, s.ExplicitWeight, s.ImplicitWeight, s.IntentWeight) <= 0 {
+		if _, ok := s.positiveWeight(); !ok {
 			continue
 		}
 		cr := itemContentRatings[id]
@@ -162,11 +162,11 @@ func (e *Engine) refreshTasteProfile(ctx context.Context, userID int, profileID 
 	if err != nil {
 		return false, err
 	}
-	stored, err := e.rebuildTasteProfile(ctx, userID, profileID, started)
+	signals, err := e.rebuildTasteProfile(ctx, userID, profileID, started)
 	if err != nil {
-		return stored, err
+		return false, err
 	}
-	return stored, e.purgeIfProfileDeleted(ctx, userID, profileID)
+	return signals != nil, e.purgeIfProfileDeleted(ctx, userID, profileID)
 }
 
 // purgeIfProfileDeleted deletes the recommendation state of a profile deleted
@@ -194,44 +194,161 @@ func (e *Engine) purgeIfProfileDeleted(ctx context.Context, userID int, profileI
 // rebuildTasteProfile is refreshTasteProfile for a refresh that started at
 // started, database time, before any of its signal reads. The profile is
 // stored as updated at started, so a stale mark set while it reads stays newer
-// than the profile and the stale sweep refreshes it again.
-func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID string, started time.Time) (bool, error) {
+// than the profile and the stale sweep refreshes it again. It returns the
+// signals used for a stored vector, so the same refresh can build outside
+// rows, and nil when it stored none.
+func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID string, started time.Time) (*tasteSignals, error) {
 	store, err := e.storeProvider.ForUser(ctx, userID)
 	if err != nil {
-		return false, fmt.Errorf("get user store for user %d: %w", userID, err)
+		return nil, fmt.Errorf("get user store for user %d: %w", userID, err)
 	}
 
+	read, err := e.readTasteSignals(ctx, store, userID, profileID)
+	if err != nil {
+		return nil, err
+	}
+	signals, signalCounts := read.titles, read.counts
+
+	// A refresh queued before its profile was deleted must not bring back the
+	// taste row the deletion purged, even from signals that outlive a profile
+	// such as watch history; it only clears a row left behind. Profiles may
+	// live outside Postgres, so the user store says whether it still exists.
+	userProfile, err := store.GetProfile(ctx, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("get profile %s: %w", profileID, err)
+	}
+	if userProfile == nil {
+		return nil, e.clearTasteProfile(ctx, userID, profileID, signalCounts, "", started, false)
+	}
+
+	if len(signals) == 0 {
+		return nil, e.clearTasteProfile(ctx, userID, profileID, signalCounts, "", started, true)
+	}
+
+	allIDs := make([]string, 0, len(signals))
+	for id := range signals {
+		allIDs = append(allIDs, id)
+	}
+
+	items, err := e.itemRepo.GetByIDs(ctx, allIDs)
+	if err != nil {
+		slog.ErrorContext(ctx, "taste: failed to fetch items for genre enrichment, cluster labels will be degraded", "component", "recommendations",
+			"user_id", userID, "profile_id", profileID,
+			"id_count", len(allIDs), "error", err)
+	} else {
+		itemMap := make(map[string]*models.MediaItem, len(items))
+		for _, item := range items {
+			itemMap[item.ContentID] = item
+		}
+		for id, s := range signals {
+			if item, ok := itemMap[id]; ok {
+				s.Genres = item.Genres
+			}
+		}
+	}
+
+	// At most tasteMaxTitles positive titles shape the vector and its
+	// clusters, so a long history costs a bounded number of embeddings in
+	// memory and in k-means; time decay leaves the rest of it little weight.
+	embMap, err := firstEmbeddedTitles(rankedPositiveTitles(signals), tasteMaxTitles, func(ids []string) (map[string][]float32, error) {
+		return e.repo.GetBatchEmbeddings(ctx, ids)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get batch embeddings: %w", err)
+	}
+
+	maxContentRating := ""
+	if len(allIDs) > 0 && items != nil {
+		crMap := make(map[string]string, len(items))
+		for _, item := range items {
+			crMap[item.ContentID] = item.ContentRating
+		}
+		maxContentRating = maxContentRatingOfPositives(signals, read.completed, crMap)
+	}
+
+	positiveItems, levelTitles := positiveTasteItems(signals, embMap)
+	profile := tasteVector(positiveItems)
+	if profile == nil {
+		return nil, e.clearTasteProfile(ctx, userID, profileID, signalCounts, maxContentRating, started, true)
+	}
+	signalCounts[signalCountPositiveTitles] = levelTitles
+
+	positiveIDs := make([]string, len(positiveItems))
+	for i, item := range positiveItems {
+		positiveIDs[i] = item.itemID
+	}
+	titles, err := e.repo.readTitleTerms(ctx, positiveIDs)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := e.repo.countTitleTerms(ctx, titles)
+	if err != nil {
+		return nil, err
+	}
+	terms := buildTasteTerms(positiveItems, titles, counts)
+
+	if err := e.repo.UpsertTasteProfile(ctx, userID, profileID, profile, terms, signalCounts, maxContentRating, started); err != nil {
+		return nil, fmt.Errorf("upsert taste profile: %w", err)
+	}
+
+	clusters := buildTasteClusters(positiveItems)
+	for i := range clusters {
+		clusters[i].UserID = userID
+		clusters[i].ProfileID = profileID
+	}
+	if err := e.repo.UpsertTasteClusters(ctx, userID, profileID, clusters); err != nil {
+		return nil, fmt.Errorf("upsert taste clusters: %w", err)
+	}
+
+	return &read, nil
+}
+
+// tasteSignals are a profile's signals combined per canonical title.
+type tasteSignals struct {
+	// titles holds each canonical title's weight components; episodes are
+	// rolled up to their series.
+	titles map[string]*canonicalWeightComponents
+	// counts are the signal_counts the taste row stores.
+	counts map[string]int
+	// completed are the canonical titles the profile completed.
+	completed map[string]struct{}
+}
+
+// readTasteSignals reads a profile's ratings, favorites, watchlist, watches
+// and Not interested marks and combines them per canonical title with time
+// decay: the weights the taste vector is built from.
+func (e *Engine) readTasteSignals(ctx context.Context, store userstore.UserStore, userID int, profileID string) (tasteSignals, error) {
 	// Every signal is read, as the exclusions and aversion read every
 	// rating: a heavy user's older ratings and favorites still shape the
 	// profile, at their decayed weight.
 	ratings, err := e.ratingsRepo.ListAll(ctx, userID, profileID)
 	if err != nil {
-		return false, fmt.Errorf("list ratings: %w", err)
+		return tasteSignals{}, fmt.Errorf("list ratings: %w", err)
 	}
 
 	favorites, err := allFavorites(ctx, store, profileID)
 	if err != nil {
-		return false, fmt.Errorf("list favorites: %w", err)
+		return tasteSignals{}, fmt.Errorf("list favorites: %w", err)
 	}
 
 	watchlist, err := allWatchlist(ctx, store, profileID)
 	if err != nil {
-		return false, fmt.Errorf("list watchlist: %w", err)
+		return tasteSignals{}, fmt.Errorf("list watchlist: %w", err)
 	}
 
 	ebookProgress, err := e.signalReader().EbookProgress(ctx, userID, profileID)
 	if err != nil {
-		return false, fmt.Errorf("get ebook progress: %w", err)
+		return tasteSignals{}, fmt.Errorf("get ebook progress: %w", err)
 	}
 
 	rewatchCounts, err := e.signalReader().RewatchCounts(ctx, userID, profileID)
 	if err != nil {
-		return false, fmt.Errorf("get rewatch counts: %w", err)
+		return tasteSignals{}, fmt.Errorf("get rewatch counts: %w", err)
 	}
 
 	marks, err := e.signalReader().NotInterestedMarks(ctx, userID, profileID)
 	if err != nil {
-		return false, fmt.Errorf("get not interested marks: %w", err)
+		return tasteSignals{}, fmt.Errorf("get not interested marks: %w", err)
 	}
 
 	now := time.Now()
@@ -295,11 +412,11 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		}
 		return nil
 	}); err != nil {
-		return false, fmt.Errorf("get watch progress: %w", err)
+		return tasteSignals{}, fmt.Errorf("get watch progress: %w", err)
 	}
 	if implicit == nil { // no watch progress
 		if _, err := resolve(nil); err != nil {
-			return false, err
+			return tasteSignals{}, err
 		}
 	}
 
@@ -370,98 +487,7 @@ func (e *Engine) rebuildTasteProfile(ctx context.Context, userID int, profileID 
 		signalCounts["watchlist"] = len(watchlistSet)
 	}
 
-	// A refresh queued before its profile was deleted must not bring back the
-	// taste row the deletion purged, even from signals that outlive a profile
-	// such as watch history; it only clears a row left behind. Profiles may
-	// live outside Postgres, so the user store says whether it still exists.
-	userProfile, err := store.GetProfile(ctx, profileID)
-	if err != nil {
-		return false, fmt.Errorf("get profile %s: %w", profileID, err)
-	}
-	if userProfile == nil {
-		return false, e.clearTasteProfile(ctx, userID, profileID, signalCounts, "", started, false)
-	}
-
-	if len(signals) == 0 {
-		return false, e.clearTasteProfile(ctx, userID, profileID, signalCounts, "", started, true)
-	}
-
-	allIDs := make([]string, 0, len(signals))
-	for id := range signals {
-		allIDs = append(allIDs, id)
-	}
-
-	items, err := e.itemRepo.GetByIDs(ctx, allIDs)
-	if err != nil {
-		slog.ErrorContext(ctx, "taste: failed to fetch items for genre enrichment, cluster labels will be degraded", "component", "recommendations",
-			"user_id", userID, "profile_id", profileID,
-			"id_count", len(allIDs), "error", err)
-	} else {
-		itemMap := make(map[string]*models.MediaItem, len(items))
-		for _, item := range items {
-			itemMap[item.ContentID] = item
-		}
-		for id, s := range signals {
-			if item, ok := itemMap[id]; ok {
-				s.Genres = item.Genres
-			}
-		}
-	}
-
-	// At most tasteMaxTitles positive titles shape the vector and its
-	// clusters, so a long history costs a bounded number of embeddings in
-	// memory and in k-means; time decay leaves the rest of it little weight.
-	embMap, err := firstEmbeddedTitles(rankedPositiveTitles(signals), tasteMaxTitles, func(ids []string) (map[string][]float32, error) {
-		return e.repo.GetBatchEmbeddings(ctx, ids)
-	})
-	if err != nil {
-		return false, fmt.Errorf("get batch embeddings: %w", err)
-	}
-
-	maxContentRating := ""
-	if len(allIDs) > 0 && items != nil {
-		crMap := make(map[string]string, len(items))
-		for _, item := range items {
-			crMap[item.ContentID] = item.ContentRating
-		}
-		maxContentRating = maxContentRatingOfPositives(signals, completedSet, crMap)
-	}
-
-	positiveItems, levelTitles := positiveTasteItems(signals, embMap)
-	profile := tasteVector(positiveItems)
-	if profile == nil {
-		return false, e.clearTasteProfile(ctx, userID, profileID, signalCounts, maxContentRating, started, true)
-	}
-	signalCounts[signalCountPositiveTitles] = levelTitles
-
-	positiveIDs := make([]string, len(positiveItems))
-	for i, item := range positiveItems {
-		positiveIDs[i] = item.itemID
-	}
-	titles, err := e.repo.readTitleTerms(ctx, positiveIDs)
-	if err != nil {
-		return false, err
-	}
-	counts, err := e.repo.countTitleTerms(ctx, titles)
-	if err != nil {
-		return false, err
-	}
-	terms := buildTasteTerms(positiveItems, titles, counts)
-
-	if err := e.repo.UpsertTasteProfile(ctx, userID, profileID, profile, terms, signalCounts, maxContentRating, started); err != nil {
-		return false, fmt.Errorf("upsert taste profile: %w", err)
-	}
-
-	clusters := buildTasteClusters(positiveItems)
-	for i := range clusters {
-		clusters[i].UserID = userID
-		clusters[i].ProfileID = profileID
-	}
-	if err := e.repo.UpsertTasteClusters(ctx, userID, profileID, clusters); err != nil {
-		return false, fmt.Errorf("upsert taste clusters: %w", err)
-	}
-
-	return true, nil
+	return tasteSignals{titles: signals, counts: signalCounts, completed: completedSet}, nil
 }
 
 // ratingSignal returns a star rating's explicit weight and its signal_counts
@@ -497,10 +523,7 @@ func rankedPositiveTitles(signals map[string]*canonicalWeightComponents) []strin
 	}
 	var titles []ranked
 	for id, s := range signals {
-		if s.NotInterested {
-			continue
-		}
-		if w := combineCanonicalWeight(s.Rating, s.ExplicitWeight, s.ImplicitWeight, s.IntentWeight); w > 0 {
+		if w, ok := s.positiveWeight(); ok {
 			titles = append(titles, ranked{id, s.countsTowardLevel(), w})
 		}
 	}
@@ -561,11 +584,8 @@ func positiveTasteItems(signals map[string]*canonicalWeightComponents, embedding
 		if emb == nil {
 			continue
 		}
-		if s.NotInterested {
-			continue
-		}
-		weight := combineCanonicalWeight(s.Rating, s.ExplicitWeight, s.ImplicitWeight, s.IntentWeight)
-		if weight <= 0 {
+		weight, ok := s.positiveWeight()
+		if !ok {
 			continue
 		}
 		items = append(items, clusterItem{itemID: id, embedding: emb, weight: weight, genres: s.Genres})

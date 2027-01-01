@@ -635,6 +635,18 @@ func (f *fakeStore) GetRequest(_ context.Context, id string) (*Request, error) {
 	return &copy, nil
 }
 
+func (f *fakeStore) ListDeclinedByViewerTMDB(_ context.Context, viewer Viewer, mediaType MediaType, ids []int) (map[int]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[int]bool{}
+	for _, req := range f.requests {
+		if req.MediaType == mediaType && slices.Contains(ids, req.TMDBID) && req.requestedBy(viewer) && req.Outcome == OutcomeDeclined {
+			out[req.TMDBID] = true
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeStore) ListReconciliationCandidates(context.Context, int) ([]*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

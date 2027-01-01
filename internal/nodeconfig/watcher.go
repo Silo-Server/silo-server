@@ -130,6 +130,10 @@ func (w *Watcher) Start(ctx context.Context) error {
 	return nil
 }
 
+// Reload reloads the config from the database and returns once it is in
+// effect, for a caller whose next read must see a setting it just saved.
+func (w *Watcher) Reload(ctx context.Context) error { return w.reload(ctx) }
+
 // RequestReload asks the poll goroutine to reload soon. Non-blocking and
 // coalescing — safe to call from request handlers. It does not wait for the
 // reload, and does not report whether it succeeded.

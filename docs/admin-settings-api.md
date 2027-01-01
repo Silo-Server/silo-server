@@ -10,10 +10,12 @@ no-store responses:
 - `GET /api/v2/admin/settings/{key}`: one visible stored value and its
   `restart_required` flag. It applies bootstrap precedence. Sensitive and
   machine-managed keys answer 404, and so do missing and empty values.
-- `GET /api/v2/admin/settings/restart-keys`: the compiled `keys` and `prefixes`
-  whose changes need a server restart (`internal/config/restart_keys.go`).
-  `GET /api/v2/admin/server/status` reports whether such a change is pending
-  (see [server status and restarts](admin-api.md#server-status-and-restarts)).
+- `GET /api/v2/admin/settings/restart-keys`: the compiled restart registry
+  (`internal/config/restart_keys.go`). An exact match in `keys` requires a
+  restart. A match in `prefixes` also requires a restart unless `live_keys`
+  lists the key. `GET /api/v2/admin/server/status` reports whether such a
+  change is pending (see
+  [server status and restarts](admin-api.md#server-status-and-restarts)).
 - `GET /api/v2/admin/settings/profile-metadata-languages`: `languages`, a sorted
   list of metadata languages set on the server's profiles, to suggest a value
   for `metadata.saved_languages`. Profiles that follow the library or each
@@ -245,7 +247,7 @@ An administrator connects each AI provider once, and each AI job selects a
 provider from that list: `ai.text_provider_id` for text translation (used while
 `ai.auth_mode` is `api_key`), `ai.speech_provider_id` for speech-to-text, and
 `recommendations.embedding_provider_id` for recommendation embeddings (applied
-at restart, like every `recommendations.*` setting). The model settings
+at restart). The model settings
 (`ai.chat_model`, `ai.asr_model`, `recommendations.embedding_model`) are
 unchanged, except that `recommendations.embedding_model` no longer has a
 default. A binding must

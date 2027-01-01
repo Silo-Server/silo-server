@@ -1,0 +1,2 @@
+# Recommended Discover rows keep to the viewer's rating limit and leave out owned titles.
+./internal/requests TestRecommendedDiscoverRowDatabase

@@ -202,6 +202,8 @@ export function useCancelStorageTransition() {
 export interface RestartKeysResponse {
   keys: string[];
   prefixes: string[];
+  /** Keys a prefix covers that apply without a restart; absent on older servers. */
+  live_keys?: string[];
 }
 
 /**
@@ -290,6 +292,13 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       ];
       if (keys.includes("auth.local_password_login") || keys.includes("server.public_url")) {
         invalidations.push(refreshAuthProviders(queryClient));
+      }
+      if (keys.includes("recommendations.external.enabled")) {
+        invalidations.push(
+          queryClient.invalidateQueries({ queryKey: adminKeys.recommendationsStatus() }),
+          queryClient.invalidateQueries({ queryKey: requestKeys.status() }),
+          queryClient.invalidateQueries({ queryKey: requestKeys.discovery() }),
+        );
       }
       if (keys.includes("auth.app_key_sign_in")) {
         invalidations.push(
