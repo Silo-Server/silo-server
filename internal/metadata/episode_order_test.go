@@ -191,6 +191,8 @@ func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	episodes := []*models.Episode{
 		ep("a", 1, 1, 1, 1), ep("b", 1, 2, 1, 2), ep("c", 1, 3, 2, 1), ep("d", 1, 4, 2, 2), ep("sp", 0, 1),
 	}
+	// A title of punctuation alone is no title: files without one aren't its.
+	episodes[1].Title = "…"
 	counted := newUnseasonedEpisodeIndex(episodes, true)
 	for number, want := range map[int]string{1: "a", 3: "c", 4: "d"} {
 		got, ok := counted.resolve(number, "", showNameSeries)

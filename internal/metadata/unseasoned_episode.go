@@ -41,8 +41,8 @@ func newUnseasonedEpisodeIndex(episodes []*models.Episode, absolute bool) unseas
 			continue
 		}
 		index.byNumber[episode.EpisodeNumber] = append(index.byNumber[episode.EpisodeNumber], episode)
-		if !isGenericEpisodeMatchTitle(episode.Title) {
-			title := normalizeTitleForScoring(episode.Title)
+		// A title of punctuation alone normalizes to nothing, as no title does.
+		if title := normalizeTitleForScoring(episode.Title); title != "" && !isGenericEpisodeMatchTitle(episode.Title) {
 			index.byTitle[title] = append(index.byTitle[title], episode)
 		}
 	}
