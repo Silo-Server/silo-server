@@ -64,6 +64,16 @@ func TestParseFilename(t *testing.T) {
 			wantEp:      20160313,
 		},
 		{
+			name:        "air date beats an episode number built from a date",
+			path:        "/tv/Channel/Season 2016/Channel - S2016E031399 - 2016-03-13 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  2016,
+			wantEp:      0,
+			wantAirDate: "2016-03-13",
+		},
+		{
 			name:        "checksum is not a long episode number",
 			path:        "/tv/Channel/Season 1/Trailer [E1234567].mkv",
 			libraryType: "series",

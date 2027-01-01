@@ -23,6 +23,7 @@ func TestEpisodeRangeReadsDateBuiltNumbers(t *testing.T) {
 		"s2016e031398-e031399 - Trailer.mp4":      {31398, 31399},
 		"s2016e031398-s2016e031399 - Trailer.mp4": {31398, 31399},
 		"Show S01E05-20160313.mp4":                {0, 0},
+		"Show S01E05 E1234567.mp4":                {0, 0},
 	} {
 		got := ParseVariantHints("/tv/Show/Season 2016/"+name, "series", "/tv")
 		if got.MultiEpisodeStart != want[0] || got.MultiEpisodeEnd != want[1] {
