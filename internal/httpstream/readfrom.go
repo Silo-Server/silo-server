@@ -12,7 +12,6 @@ const ReadFromChunkDefault int64 = 4 << 20
 
 const fallbackCopyBufSize = 32 << 10
 
-type writerOnly struct{ io.Writer }
 type readerOnly struct{ io.Reader }
 
 // fallbackCopyBufPool pools the 32 KiB scratch buffers used by ForwardReadFrom
@@ -112,4 +111,4 @@ func CopyChunked(rf io.ReaderFrom, src io.Reader, chunk int64, record func(n int
 
 // WriterOnly hides every method except Write, so io.Copy cannot rediscover the
 // caller's own ReadFrom and recurse into it.
-func WriterOnly(w io.Writer) io.Writer { return writerOnly{w} }
+func WriterOnly(w io.Writer) io.Writer { return struct{ io.Writer }{w} }

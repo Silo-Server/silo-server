@@ -55,9 +55,8 @@ func TestCopyChunkedAccounting(t *testing.T) {
 }
 
 type plainResponseWriter struct {
-	header     http.Header
-	buf        bytes.Buffer
-	writeCalls int
+	header http.Header
+	buf    bytes.Buffer
 }
 
 func (w *plainResponseWriter) Header() http.Header {
@@ -70,7 +69,6 @@ func (w *plainResponseWriter) Header() http.Header {
 func (w *plainResponseWriter) WriteHeader(int) {}
 
 func (w *plainResponseWriter) Write(p []byte) (int, error) {
-	w.writeCalls++
 	return w.buf.Write(p)
 }
 
@@ -124,12 +122,10 @@ type writerToReader struct {
 	data          []byte
 	pos           int
 	writeToCalled bool
-	readCalls     int
 	readBufLens   []int
 }
 
 func (r *writerToReader) Read(p []byte) (int, error) {
-	r.readCalls++
 	r.readBufLens = append(r.readBufLens, len(p))
 	if r.pos >= len(r.data) {
 		return 0, io.EOF
@@ -227,8 +223,8 @@ func TestForwardReadFromFallbackMasksWriterTo(t *testing.T) {
 	if src.writeToCalled {
 		t.Fatal("src.WriteTo was called; fallback must mask io.WriterTo so pooled buffer and chunked Write semantics apply")
 	}
-	if src.readCalls < 3 {
-		t.Fatalf("src.readCalls = %d, want >= 3", src.readCalls)
+	if len(src.readBufLens) < 3 {
+		t.Fatalf("len(src.readBufLens) = %d, want >= 3", len(src.readBufLens))
 	}
 	for i, l := range src.readBufLens {
 		if l != fallbackCopyBufSize {
