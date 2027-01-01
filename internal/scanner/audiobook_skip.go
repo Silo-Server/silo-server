@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -76,12 +77,9 @@ func skipFileFromMediaFile(mf *models.MediaFile) audiobookSkipFile {
 }
 
 // audiobookSkipState maps each observed_root_path in a successfully loaded
-// batch to its present media_files skip rows.
+// batch to its present media_files skip rows. It is nil when the batch could not
+// be read; each book then reads its own rows.
 type audiobookSkipState map[string][]audiobookSkipFile
-
-// Matches Go's unicode.IsSpace set (with \x0b for vertical tab; PostgreSQL
-// E'...' does not recognize \v and would treat it as literal 'v').
-const pgUnicodeSpaces = `E' \t\n\r\f\x0b\u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000'`
 
 const audiobookSkipStateSQL = `
 	SELECT mf.observed_root_path,
@@ -101,7 +99,7 @@ const audiobookSkipStateSQL = `
 	       CASE WHEN jsonb_typeof(mf.video_tracks) = 'array' THEN EXISTS (
 	           SELECT 1
 	           FROM jsonb_array_elements(mf.video_tracks) AS video_track(track)
-	           WHERE lower(btrim(COALESCE(track->>'codec', ''), ` + pgUnicodeSpaces + `))
+	           WHERE lower(btrim(COALESCE(track->>'codec', ''), ` + catalog.SQLTrimSpaceChars + `))
 	                 NOT IN ('mjpeg', 'jpeg', 'png', 'webp', 'gif', 'bmp')
 	       ) ELSE FALSE END,
 	       CASE WHEN jsonb_typeof(mf.chapters) = 'array' THEN jsonb_array_length(mf.chapters) > 0 ELSE FALSE END,

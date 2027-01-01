@@ -8,9 +8,9 @@
 # book_info_files recovery paths.
 ./internal/scanner TestAudiobookSkipBatchParityDB
 
-# A failed audiobook skip batch read never treats folders as empty or runs
-# missing-file cleanup.
-./internal/scanner TestAudiobookSkipBatchReadFailureKeepsCatalogDB
+# A failed audiobook skip batch read neither stops the scan nor re-probes its
+# books.
+./internal/scanner TestAudiobookSkipBatchReadFailureDB
 
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB

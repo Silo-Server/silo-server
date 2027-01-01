@@ -597,15 +597,9 @@ func (tr audiobookSkipBatchFailTracer) TraceQueryStart(ctx context.Context, _ *p
 func (audiobookSkipBatchFailTracer) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {
 }
 
-// TestAudiobookSkipBatchReadFailureKeepsCatalogDB proves that a failed skip
-// batch query mid-scan (after an earlier batch succeeded) never treats folders
-// as empty/new and never triggers missing-file cleanup, even when
-// emptyTrashAfterScan is enabled with zero grace period.
-func TestAudiobookSkipBatchReadFailureKeepsCatalogDB(t *testing.T) {
-	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("SILO_TEST_DATABASE_URL is not set")
-	}
+// A batch read that fails once must not stop the scan or send its books to
+// ffprobe: each book's rows are read on their own instead.
+func TestAudiobookSkipBatchReadFailureDB(t *testing.T) {
 	basePool := newBookScanTestPool(t)
 	ctx := t.Context()
 
@@ -613,29 +607,24 @@ func TestAudiobookSkipBatchReadFailureKeepsCatalogDB(t *testing.T) {
 	folder := newBookScanTestFolder(t, basePool, "audiobooks")
 	roots := seedUnchangedBooks(t, basePool, folder, totalBooks)
 	folder.Paths = []string{filepath.Dir(roots[0])}
-	// Remove one book from disk so missing-file cleanup would delete it if the
-	// scan ran cleanup after batch 2 failed.
+	// The scan must still get to cleanup, and remove only this book.
 	if err := os.RemoveAll(roots[0]); err != nil {
 		t.Fatal(err)
 	}
 
-	var skipBatches atomic.Int32
-	cfg, err := pgxpool.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var skipReads atomic.Int32
+	cfg := basePool.Config().Copy()
 	cfg.MaxConns = 1
-	cfg.ConnConfig.Tracer = audiobookSkipBatchFailTracer{skipBatches: &skipBatches}
-	// Shadow book_info_files only in this session's pg_temp schema once batch 1
-	// has run, so batch 2 fails with a real Postgres error without locking any
-	// shared table.
+	cfg.ConnConfig.Tracer = audiobookSkipBatchFailTracer{skipBatches: &skipReads}
+	// Shadow book_info_files in this session's pg_temp schema for the second
+	// skip read only, so that read fails with a real PostgreSQL error.
 	cfg.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
-		if skipBatches.Load() >= 1 {
-			if _, err := conn.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS book_info_files (broken int)`); err != nil {
-				return false, err
-			}
+		sql := `DROP TABLE IF EXISTS pg_temp.book_info_files`
+		if skipReads.Load() == 1 {
+			sql = `CREATE TEMP TABLE IF NOT EXISTS book_info_files (broken int)`
 		}
-		return true, nil
+		_, err := conn.Exec(ctx, sql)
+		return err == nil, err
 	}
 	failPool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -645,20 +634,21 @@ func TestAudiobookSkipBatchReadFailureKeepsCatalogDB(t *testing.T) {
 
 	ffprobe, probeCount := countingAudiobookFFprobe(t)
 	s := NewScanner(NewFileRepository(failPool), ffprobe, nil, 1, true, 0)
-	if _, err := s.ScanAudiobookFolder(ctx, folder, true); err == nil {
-		t.Fatal("ScanAudiobookFolder succeeded, want second-batch read error")
+	result, err := s.ScanAudiobookFolder(ctx, folder, true)
+	if err != nil {
+		t.Fatalf("ScanAudiobookFolder after one failed batch read: %v", err)
 	}
-	if got := skipBatches.Load(); got != 2 {
-		t.Fatalf("skip batch queries attempted = %d, want 2", got)
+	if got := skipReads.Load(); got <= 2 {
+		t.Fatalf("skip reads = %d, want per-book reads after the failed batch", got)
 	}
-	if got := probeCount(); got != 0 {
-		t.Fatalf("mid-scan batch read failure invoked ffprobe %d times; want 0", got)
+	if result.Unchanged != totalBooks-1 || result.Errors != 0 || probeCount() != 0 {
+		t.Fatalf("result = %+v with %d probes, want %d unchanged and no errors or probes", result, probeCount(), totalBooks-1)
 	}
 	var present int
 	if err := basePool.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE media_folder_id = $1 AND missing_since IS NULL`, folder.ID).Scan(&present); err != nil {
 		t.Fatal(err)
 	}
-	if present != totalBooks {
-		t.Fatalf("present files after mid-scan batch failure = %d, want %d (cleanup must not run)", present, totalBooks)
+	if present != totalBooks-1 {
+		t.Fatalf("present files = %d, want %d", present, totalBooks-1)
 	}
 }

@@ -139,6 +139,12 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 		return nil, nil
 	}
 
+	if skipState == nil {
+		var err error
+		if skipState, err = s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, []string{folderPath}); err != nil {
+			return nil, err
+		}
+	}
 	// A book with no rows cannot be unchanged, so its files are not read.
 	existing := skipState[folderPath]
 	if len(existing) == 0 {
@@ -877,11 +883,10 @@ type audiobookScanJob struct {
 // reconcileAudiobookCandidates rebuilds or skips each discovered book in
 // parallel. ffprobe dominates per-book wall time (hundreds of ms each), so
 // single-threaded scans of a large library take days; the worker pool brings
-// this to hours. Skip-check rows are prefetched in bounded chunks of
-// observed_root_path values; a failed batch read stops the scan without
-// treating folders as empty or authorizing missing-file cleanup. It also fails
-// when the scan is canceled, or when every attempted book failed: a scan in
-// which nothing could be read (a broken ffprobe, say) proves nothing about the
+// this to hours. The rows the skip check needs are read in batches; the books
+// of a batch that could not be read are checked one by one. It fails when the
+// scan is canceled, or when every attempted book failed: a scan in which
+// nothing could be read (a broken ffprobe, say) proves nothing about the
 // library, so it cleans nothing up. It adds the files of the books it wrote
 // and skipped, and the books it could not read, to result.
 func (s *Scanner) reconcileAudiobookCandidates(ctx context.Context, folder *models.MediaFolder, candidates []audiobookCandidate, inventory audiobookInventory, inventoryAt time.Time, result *ScanResult) (audiobookScanCleanup, error) {
@@ -960,36 +965,32 @@ func (s *Scanner) reconcileAudiobookCandidates(ctx context.Context, folder *mode
 		reportProgress(ctx, progress())
 	}()
 
-	loadErr := func() error {
-		for start := 0; start < len(candidates); start += audiobookSkipBatchSize {
-			if err := ctx.Err(); err != nil {
-				return err
+dispatch:
+	for start := 0; start < len(candidates) && ctx.Err() == nil; start += audiobookSkipBatchSize {
+		batch := candidates[start:min(start+audiobookSkipBatchSize, len(candidates))]
+		var skipState audiobookSkipState
+		if s.fileRepo != nil && s.itemRepo != nil {
+			roots := make([]string, 0, len(batch))
+			for _, book := range batch {
+				roots = append(roots, book.aliases...)
 			}
-			batch := candidates[start:min(start+audiobookSkipBatchSize, len(candidates))]
-			var skipState audiobookSkipState
-			if s.fileRepo != nil && s.itemRepo != nil {
-				batchRoots := make([]string, 0, len(batch))
-				for _, book := range batch {
-					batchRoots = append(batchRoots, book.aliases...)
-				}
-				var err error
-				if skipState, err = s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, batchRoots); err != nil {
-					return err
-				}
-			}
-			for _, p := range batch {
-				select {
-				case ch <- audiobookScanJob{book: p, skipState: skipState}:
-				case <-ctx.Done():
-					return ctx.Err()
-				}
+			var err error
+			if skipState, err = s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, roots); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "audiobook scan: skip preload failed, using per-book checks", "component", "scanner",
+					"folder_id", folder.ID, "error", err)
 			}
 		}
-		return nil
-	}()
+		for _, book := range batch {
+			select {
+			case ch <- audiobookScanJob{book: book, skipState: skipState}:
+			case <-ctx.Done():
+				break dispatch
+			}
+		}
+	}
 	close(ch)
 	wg.Wait()
-	if err := cmp.Or(ctx.Err(), cancelErr, loadErr); err != nil {
+	if err := cmp.Or(ctx.Err(), cancelErr); err != nil {
 		return audiobookScanCleanup{}, err
 	}
 
