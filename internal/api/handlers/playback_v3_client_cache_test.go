@@ -159,6 +159,13 @@ func TestRefusedHLSCopyWithoutARemuxRouteIsNotEncoded(t *testing.T) {
 		func() (playback.PlannerInputV3, bool) { return input, true }, copied, refusal); ok {
 		t.Fatalf("fallback = %s, want the refusal to stand", playback.ExplainPlannerResultV3(fallback))
 	}
+	// A node from before keyframe playlists refused only the playlist, so the
+	// copy is prepared again as the one route there is, which drops it.
+	refusal.cause = transcodenode.ErrKeyframePlaylistAttestationMismatch
+	if only, ok := handler.replanWithoutOptionalRouteV3(t.Context(), mediaAuthModeV3{},
+		func() (playback.PlannerInputV3, bool) { return input, true }, copied, refusal); !ok || only.Plan.Delivery != playback.DeliveryRemuxHLSV3 || only.OptionalRoute() {
+		t.Fatalf("fallback = %s, %v; want the HLS copy as the sole route", playback.ExplainPlannerResultV3(only), ok)
+	}
 }
 
 // A route that needs HLS anyway still plays on nodes from before keyframe

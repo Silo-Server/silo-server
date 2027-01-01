@@ -2,10 +2,12 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/transcodenode"
 )
 
 const (
@@ -48,7 +50,8 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 	// capability snapshot, which can offer the other codec. Exclude every
 	// conversion it proposes; there are only two.
 	outputContextID := next.Request.ClientPlaybackContext.Output.OutputContextID
-	next.AttemptedKeys = append([]string(nil), next.AttemptedKeys...)
+	attempted := next.AttemptedKeys
+	next.AttemptedKeys = append([]string(nil), attempted...)
 	refused := result
 	var fallback playback.PlannerResultV3
 	for range 3 {
@@ -71,7 +74,19 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 	// copy route, and the escalation below would encode the video instead.
 	if result.PreferredHLSCopy && fallback.Plan.Delivery == playback.DeliveryRemuxProgressiveV3 &&
 		!h.progressiveRemuxRouteAvailableV3(ctx, mode) {
-		return result, false
+		if !errors.Is(refusal.cause, transcodenode.ErrKeyframePlaylistAttestationMismatch) {
+			return result, false
+		}
+		// Nodes too old for a keyframe playlist refused only the playlist. A
+		// copy planned as the sole route runs there without one
+		// (prepareTransportWithPolicyV3).
+		next.AttemptedKeys = append(attempted[:len(attempted):len(attempted)], playback.PlanAttemptKeyV3(*fallback.Plan, outputContextID, nil))
+		only, capabilityErr := h.planPlaybackWithCapabilitiesV3(ctx, next)
+		if capabilityErr != nil || only.Plan == nil || only.Plan.Delivery != playback.DeliveryRemuxHLSV3 {
+			return result, false
+		}
+		only.Plan.BandwidthLimit = result.Plan.BandwidthLimit
+		return only, true
 	}
 	fallback, escalateErr := h.escalateRefusedProgressiveRemuxV3(ctx, mode, func() playback.PlannerInputV3 { return next }, fallback)
 	if escalateErr != nil {

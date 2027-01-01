@@ -57,8 +57,9 @@ func TestPlanPlaybackV3ClientCachePrefersUnconvertedHLSCopy(t *testing.T) {
 	want(plan(req, "flac"), DeliveryOriginalHTTPV3)
 	want(plan(request(), "aac"), DeliveryOriginalHTTPV3)
 
-	// Every route converts this track to AAC, so the copy costs nothing. It keeps
-	// 5.1 where the remux mixes down to stereo, which is no reason to refuse it.
+	// Every route converts this track to AAC, so the copy adds no conversion. It
+	// keeps 5.1 where the remux mixes down to stereo, which is no reason to
+	// refuse it.
 	// A client whose loader reopens a progressive remux mid-stream prefers the
 	// copy too, and gets the remux back once the copy has failed.
 	remux := func(progressiveFeatures []string, hlsFeatures ...string) StartRequestV3 {
