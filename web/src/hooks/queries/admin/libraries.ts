@@ -36,6 +36,7 @@ import {
   skippedRootFromV2,
   staleMediaIDFromV2,
   unmatchedItemFromV2,
+  unsupportedFileFromV2,
 } from "@/api/v2/libraries";
 import {
   v2,
@@ -174,17 +175,25 @@ export function useSkippedLibraryRoots({
   return useInfiniteQuery({
     queryKey: [...adminKeys.librarySkippedRoots(), unsupportedFiles, query],
     queryFn: async ({ pageParam, signal }) => {
-      const page = await v2("GET /api/v2/libraries/skipped-roots", {
+      const request = {
         query: {
           limit: 50,
-          ...(unsupportedFiles ? { unsupported_files: true } : {}),
           ...(query ? { q: query } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         },
         signal,
-      });
+      };
+      const page = unsupportedFiles
+        ? await v2("GET /api/v2/libraries/unsupported-files", request).then((files) => ({
+            ...files,
+            items: files.items.map(unsupportedFileFromV2),
+          }))
+        : await v2("GET /api/v2/libraries/skipped-roots", request).then((roots) => ({
+            ...roots,
+            items: roots.items.map(skippedRootFromV2),
+          }));
       return {
-        roots: page.items.map(skippedRootFromV2),
+        roots: page.items,
         nextCursor: page.page?.has_more ? page.page.next_cursor : undefined,
         total: page.total,
       };

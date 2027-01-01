@@ -26,6 +26,7 @@ import type { components } from "@/api/v2/schema";
 type LibraryV2 = components["schemas"]["Library"];
 type LibraryRootV2 = components["schemas"]["LibraryRoot"];
 type SkippedRootV2 = components["schemas"]["SkippedRoot"];
+type UnsupportedFileV2 = components["schemas"]["UnsupportedFile"];
 type StaleMediaIDV2 = components["schemas"]["StaleMediaID"];
 type UnmatchedItemV2 = components["schemas"]["UnmatchedItem"];
 type LibraryMountCheckV2 = components["schemas"]["LibraryMountCheck"];
@@ -148,6 +149,20 @@ export function libraryRootFromV2(root: LibraryRootV2): LibraryRoot {
 
 export function skippedRootFromV2(root: SkippedRootV2): LibrarySkippedRoot {
   return { ...root, library_id: Number(root.library_id) };
+}
+
+/** The Catalog Health sections share one row shape: the folder is the root, the file its sample. */
+export function unsupportedFileFromV2({
+  folder_path,
+  file_path,
+  ...file
+}: UnsupportedFileV2): LibrarySkippedRoot {
+  return {
+    ...file,
+    library_id: Number(file.library_id),
+    root_path: folder_path,
+    sample_file_path: file_path,
+  };
 }
 
 export function staleMediaIDFromV2(row: StaleMediaIDV2): StaleMediaID {

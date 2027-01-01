@@ -80,7 +80,7 @@ type LibraryCapabilities struct {
 	IgnoreUnmatched      bool `json:"ignore_unmatched" doc:"This build supports marking unmatched items as intentionally unmatched with ignoreUnmatchedItem, and listing them with listUnmatchedItems' ignored filter" example:"true"`
 	BatchIgnoreUnmatched bool `json:"batch_ignore_unmatched,omitempty" required:"false" doc:"This build supports patchUnmatchedItemsIgnore (PATCH /api/v2/libraries/unmatched-items/ignore) for atomic batch ignore/unignore updates" example:"true"`
 	BoxSets              bool `json:"box_sets" doc:"This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads" example:"true"`
-	UnsupportedFiles     bool `json:"unsupported_files,omitempty" required:"false" doc:"This build supports listSkippedRoots' unsupported_files filter" example:"true"`
+	UnsupportedFiles     bool `json:"unsupported_files,omitempty" required:"false" doc:"This build supports listUnsupportedFiles (GET /api/v2/libraries/unsupported-files)" example:"true"`
 	UnlinkedEpisodeFiles bool `json:"unlinked_episode_files,omitempty" required:"false" doc:"This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)" example:"true"`
 	EpisodeOrdering      bool `json:"episode_ordering" doc:"This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)" example:"true"`
 }

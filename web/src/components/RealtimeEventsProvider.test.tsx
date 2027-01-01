@@ -573,13 +573,17 @@ describe("RealtimeEventsProvider", () => {
     expect(reads).toHaveLength(4);
   });
 
-  // A scan can finish during the first read of the unlinked files list. That
+  // A scan can finish during the first read of a Catalog Health file list. That
   // answer predates the scan and must not become the count on the page.
-  it.each(["before", "after"])(
-    "reads the unlinked files again when a scan finishes %s the first answer",
-    async (order) => {
+  it.each([
+    ["unlinked files", "before", [...adminKeys.unlinkedEpisodeFiles(), ""]],
+    ["unlinked files", "after", [...adminKeys.unlinkedEpisodeFiles(), ""]],
+    ["files not cataloged", "before", [...adminKeys.librarySkippedRoots(), true, ""]],
+    ["files not cataloged", "after", [...adminKeys.librarySkippedRoots(), true, ""]],
+  ])(
+    "reads the %s again when a scan finishes %s the first answer",
+    async (_list, order, queryKey) => {
       const queryClient = new QueryClient();
-      const queryKey = [...adminKeys.unlinkedEpisodeFiles(), ""];
       let finishFirstRead!: (total: number) => void;
       const firstRead = new Promise<number>((resolve) => (finishFirstRead = resolve));
       const read = vi.fn(async () => 1).mockImplementationOnce(() => firstRead);

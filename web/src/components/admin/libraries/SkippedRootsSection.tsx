@@ -101,10 +101,6 @@ export function SkippedRootsSection({
       ? "web.admin.libraries.unsupportedFiles.description"
       : "web.admin.libraries.skippedRoots.description",
   );
-  const reasonText = (reason: string) => {
-    const key = UNSUPPORTED_FILE_REASONS[reason];
-    return key ? t(key) : reason;
-  };
   // A disc folder's own name, such as VIDEO_TS, doesn't say which title it is.
   const rootName = (root: LibrarySkippedRoot) =>
     unsupportedFiles ? (
@@ -131,7 +127,7 @@ export function SkippedRootsSection({
         case "library":
           return cmp * a.library_name.localeCompare(b.library_name);
         case "reason":
-          return cmp * a.reason.localeCompare(b.reason);
+          return cmp * reasonText(t, a.reason).localeCompare(reasonText(t, b.reason));
         case "first_seen":
           return cmp * a.first_seen_at.localeCompare(b.first_seen_at);
         case "last_seen":
@@ -140,7 +136,7 @@ export function SkippedRootsSection({
           return 0;
       }
     });
-  }, [filtered, sortField, sortDir, unsupportedFiles]);
+  }, [filtered, sortField, sortDir, unsupportedFiles, t]);
 
   const pag = usePagination(sorted);
 
@@ -240,7 +236,7 @@ export function SkippedRootsSection({
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className={REASON_BADGE_CLASS}>
-                          {reasonText(root.reason)}
+                          {reasonText(t, root.reason)}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-end text-xs tabular-nums">
@@ -289,7 +285,7 @@ export function SkippedRootsSection({
                     variant="outline"
                     className={cn(REASON_BADGE_CLASS, "max-w-full whitespace-normal")}
                   >
-                    {reasonText(root.reason)}
+                    {reasonText(t, root.reason)}
                   </Badge>
                 </div>
                 <CardFields>
@@ -352,6 +348,12 @@ export function SkippedRootsSection({
       {body}
     </CollapsibleDiagnosticsSection>
   );
+}
+
+/** The reason as the page shows it. Skipped roots have no label, only the code. */
+function reasonText(t: ReturnType<typeof useT>, reason: string): string {
+  const key = UNSUPPORTED_FILE_REASONS[reason];
+  return key ? t(key) : reason;
 }
 
 /** The file an entry stands for, or the folder when it stands for several. */

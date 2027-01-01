@@ -815,41 +815,17 @@ func (h *LibraryHandler) DeleteRootOverride(ctx context.Context, req RootOverrid
 
 // ListSkippedRoots pages skipped roots with their library names and searches
 // before pagination, plus the total matching the search across every page.
-// unsupportedFiles lists the files scans skip because of their type instead,
-// each entry under the folder that holds them.
-func (h *LibraryHandler) ListSkippedRoots(ctx context.Context, search string, unsupportedFiles bool, limit, offset int) ([]SkippedRootView, int, error) {
-	if h.SkippedRootRepo == nil {
-		return []SkippedRootView{}, 0, nil
-	}
-	folders, err := h.folderRepo.List(ctx)
+func (h *LibraryHandler) ListSkippedRoots(ctx context.Context, search string, limit, offset int) ([]SkippedRootView, int, error) {
+	roots, folderNames, total, err := h.skippedRootPage(ctx, search, false, limit, offset)
 	if err != nil {
-		slog.ErrorContext(ctx, "listing libraries for skipped roots", "component", "api", "error", err)
-		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to list libraries")
-	}
-	folderNames := make(map[int]string, len(folders))
-	for _, folder := range folders {
-		folderNames[folder.ID] = folder.Name
-	}
-	roots, err := h.SkippedRootRepo.ListPage(ctx, search, unsupportedFiles, limit, offset)
-	if err != nil {
-		slog.ErrorContext(ctx, "listing skipped roots", "component", "api", "error", err)
-		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to list skipped roots")
-	}
-	total, err := h.SkippedRootRepo.Count(ctx, search, unsupportedFiles)
-	if err != nil {
-		slog.ErrorContext(ctx, "counting skipped roots", "component", "api", "error", err)
-		return nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to count skipped roots")
+		return nil, 0, err
 	}
 	resp := make([]SkippedRootView, 0, len(roots))
 	for _, root := range roots {
-		rootPath := root.RootPath
-		if unsupportedFiles {
-			rootPath = filepath.Dir(rootPath)
-		}
 		resp = append(resp, SkippedRootView{
 			LibraryID:      root.MediaFolderID,
 			LibraryName:    folderNames[root.MediaFolderID],
-			RootPath:       rootPath,
+			RootPath:       root.RootPath,
 			Reason:         root.Reason,
 			SampleFilePath: root.SampleFilePath,
 			FileCount:      root.FileCount,
@@ -858,6 +834,70 @@ func (h *LibraryHandler) ListSkippedRoots(ctx context.Context, search string, un
 		})
 	}
 	return resp, total, nil
+}
+
+// UnsupportedFileView is a file library scans leave out because of its type, or
+// the parts of one disc in a folder.
+type UnsupportedFileView struct {
+	LibraryID   int
+	LibraryName string
+	FilePath    string // the file, or the disc's first file
+	FolderPath  string
+	Reason      string
+	FileCount   int
+	FirstSeenAt time.Time
+	LastSeenAt  time.Time
+}
+
+// ListUnsupportedFiles pages the files library scans leave out because of their
+// type like ListSkippedRoots.
+func (h *LibraryHandler) ListUnsupportedFiles(ctx context.Context, search string, limit, offset int) ([]UnsupportedFileView, int, error) {
+	files, folderNames, total, err := h.skippedRootPage(ctx, search, true, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	resp := make([]UnsupportedFileView, 0, len(files))
+	for _, file := range files {
+		resp = append(resp, UnsupportedFileView{
+			LibraryID:   file.MediaFolderID,
+			LibraryName: folderNames[file.MediaFolderID],
+			FilePath:    file.RootPath,
+			FolderPath:  filepath.Dir(file.RootPath),
+			Reason:      file.Reason,
+			FileCount:   file.FileCount,
+			FirstSeenAt: file.FirstSeenAt,
+			LastSeenAt:  file.LastSeenAt,
+		})
+	}
+	return resp, total, nil
+}
+
+// skippedRootPage loads a page of skipped roots, or of the unsupported files
+// kept in the same table, with every library's name and the total matching.
+func (h *LibraryHandler) skippedRootPage(ctx context.Context, search string, unsupportedFiles bool, limit, offset int) ([]*models.SkippedMediaRoot, map[int]string, int, error) {
+	if h.SkippedRootRepo == nil {
+		return nil, nil, 0, nil
+	}
+	folders, err := h.folderRepo.List(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "listing libraries for skipped roots", "component", "api", "error", err)
+		return nil, nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to list libraries")
+	}
+	folderNames := make(map[int]string, len(folders))
+	for _, folder := range folders {
+		folderNames[folder.ID] = folder.Name
+	}
+	roots, err := h.SkippedRootRepo.ListPage(ctx, search, unsupportedFiles, limit, offset)
+	if err != nil {
+		slog.ErrorContext(ctx, "listing skipped roots", "component", "api", "unsupported_files", unsupportedFiles, "error", err)
+		return nil, nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to list skipped roots")
+	}
+	total, err := h.SkippedRootRepo.Count(ctx, search, unsupportedFiles)
+	if err != nil {
+		slog.ErrorContext(ctx, "counting skipped roots", "component", "api", "unsupported_files", unsupportedFiles, "error", err)
+		return nil, nil, 0, apiError(http.StatusInternalServerError, "internal_error", "Failed to count skipped roots")
+	}
+	return roots, folderNames, total, nil
 }
 
 // ListStaleIDs answers actionable stale provider identifiers with the item

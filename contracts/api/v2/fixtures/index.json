@@ -14966,26 +14966,6 @@
       "body_file": "list_skipped_roots_ok.json"
     },
     {
-      "name": "list_skipped_roots_unsupported_files",
-      "operation_id": "listSkippedRoots",
-      "scenario": "The files scans leave out because of their type.",
-      "request": {
-        "method": "GET",
-        "path": "/api/v2/libraries/skipped-roots?unsupported_files=true",
-        "headers": {
-          "Authorization": "Bearer tok-admin"
-        }
-      },
-      "expected_status": 200,
-      "response_headers": {
-        "Cache-Control": "no-store",
-        "Content-Type": "application/json"
-      },
-      "response_media_type": "application/json",
-      "schema": "#/components/schemas/SkippedRootCollection",
-      "body_file": "list_skipped_roots_unsupported_files.json"
-    },
-    {
       "name": "list_stale_ids_ok",
       "operation_id": "listStaleIds",
       "scenario": "The first page of provider identifiers that no longer resolve, with the items carrying them.",
@@ -15106,6 +15086,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/UnmatchedItemCollection",
       "body_file": "list_unmatched_items_ok.json"
+    },
+    {
+      "name": "list_unsupported_files_ok",
+      "operation_id": "listUnsupportedFiles",
+      "scenario": "The files scans leave out because of their type.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/libraries/unsupported-files",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/UnsupportedFileCollection",
+      "body_file": "list_unsupported_files_ok.json"
     },
     {
       "name": "list_watch_tonight_cards_ok",

@@ -13510,7 +13510,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Page roots the scanner skipped, or the files it left out because of their type, across libraries. */
+    /** Page roots the scanner skipped, across libraries. */
     get: operations["listSkippedRoots"];
     put?: never;
     post?: never;
@@ -13621,6 +13621,23 @@ export interface paths {
     head?: never;
     /** Atomically mark up to 100 unmatched, pending or ambiguous movies/series as intentionally unmatched and/or clear existing ignore marks in one transaction. Missing items fail atomically with 404; non-ignorable items in ignore fail atomically with 409 before any write. Matcher queues update only for items whose state changed. */
     patch: operations["patchUnmatchedItemsIgnore"];
+    trace?: never;
+  };
+  "/api/v2/libraries/unsupported-files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Page the video files library scans leave out because of their type, such as disc images and DVD folders, newest sighting first. */
+    get: operations["listUnsupportedFiles"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v2/library-jobs/{job_id}": {
@@ -42558,7 +42575,7 @@ export interface components {
        */
       unlinked_episode_files?: boolean;
       /**
-       * @description This build supports listSkippedRoots' unsupported_files filter
+       * @description This build supports listUnsupportedFiles (GET /api/v2/libraries/unsupported-files)
        * @example true
        */
       unsupported_files?: boolean;
@@ -50128,7 +50145,6 @@ export interface components {
     SkippedRoot: {
       /**
        * Format: int64
-       * @description With unsupported_files, how many files the entry stands for
        * @example 3
        */
       file_count: number;
@@ -50151,15 +50167,9 @@ export interface components {
       library_id: string;
       /** @example Movies */
       library_name: string;
-      /**
-       * @description Why the root was skipped. With unsupported_files: dvd_vob, disc_image, realmedia or disc_stream (a Blu-ray or AVCHD disc folder). More reasons may be added
-       * @example no_media_files
-       */
+      /** @example no_media_files */
       reason: string;
-      /**
-       * @description With unsupported_files, the folder holding the files
-       * @example /media/movies/Extras
-       */
+      /** @example /media/movies/Extras */
       root_path: string;
       /** @example /media/movies/Extras/notes.txt */
       sample_file_path: string;
@@ -52486,6 +52496,60 @@ export interface components {
       /**
        * Format: int64
        * @description Items matching the filter across every page
+       * @example 1
+       */
+      total: number;
+    };
+    UnsupportedFile: {
+      /**
+       * Format: int64
+       * @description How many files the entry stands for. DVD VOB files and Blu-ray or AVCHD streams share one entry per folder; any other file has its own
+       * @example 5
+       */
+      file_count: number;
+      /**
+       * @description The file, or the first file of a disc folder. Unique within the library
+       * @example /media/movies/Copper Lantern (1998)/VIDEO_TS/VIDEO_TS.VOB
+       */
+      file_path: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      first_seen_at: string;
+      /**
+       * @description The folder that holds the file. Several entries can share it
+       * @example /media/movies/Copper Lantern (1998)/VIDEO_TS
+       */
+      folder_path: string;
+      /**
+       * Format: date-time
+       * @description RFC 3339 instant in UTC with millisecond precision
+       * @example 2026-01-02T03:04:05.678Z
+       */
+      last_seen_at: string;
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      library_id: string;
+      /** @example Movies */
+      library_name: string;
+      /**
+       * @description Why scans leave it out: dvd_vob, disc_image, realmedia or disc_stream (a Blu-ray or AVCHD disc folder). More reasons may be added
+       * @example dvd_vob
+       */
+      reason: string;
+    };
+    UnsupportedFileCollection: {
+      /** @description The page's items; empty, never null */
+      items: components["schemas"]["UnsupportedFile"][];
+      /** @description Cursor state; absent for bounded unpaginated collections */
+      page?: components["schemas"]["PageInfo"];
+      /**
+       * Format: int64
+       * @description Entries matching the filter across every page
        * @example 1
        */
       total: number;
@@ -175435,10 +175499,8 @@ export interface operations {
         cursor?: string;
         /** @description Page size; default 50, maximum 200 */
         limit?: number;
-        /** @description Substring over root path (with unsupported_files, the sample file path), library name or reason */
+        /** @description Substring over root path, library name or reason */
         q?: string;
-        /** @description List the video files scans leave out because of their type instead of the skipped roots. Each is an entry of its own, except that DVD VOB files and Blu-ray or AVCHD streams share one entry per folder */
-        unsupported_files?: boolean;
       };
       header?: {
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
@@ -176315,6 +176377,119 @@ export interface operations {
       };
       /** @description Unsupported Media Type */
       415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listUnsupportedFiles: {
+    parameters: {
+      query?: {
+        /** @description Opaque cursor from page.next_cursor */
+        cursor?: string;
+        /** @description Page size; default 50, maximum 200 */
+        limit?: number;
+        /** @description Substring over file path, library name or reason */
+        q?: string;
+      };
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["UnsupportedFileCollection"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
         headers: {
           [name: string]: unknown;
         };

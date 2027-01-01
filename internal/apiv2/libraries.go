@@ -313,10 +313,10 @@ type RootOverrideDeleteInput struct {
 type SkippedRoot struct {
 	LibraryID      ID      `json:"library_id" example:"1"`
 	LibraryName    string  `json:"library_name" example:"Movies"`
-	RootPath       string  `json:"root_path" doc:"With unsupported_files, the folder holding the files" example:"/media/movies/Extras"`
-	Reason         string  `json:"reason" doc:"Why the root was skipped. With unsupported_files: dvd_vob, disc_image, realmedia or disc_stream (a Blu-ray or AVCHD disc folder). More reasons may be added" example:"no_media_files"`
+	RootPath       string  `json:"root_path" example:"/media/movies/Extras"`
+	Reason         string  `json:"reason" example:"no_media_files"`
 	SampleFilePath string  `json:"sample_file_path" example:"/media/movies/Extras/notes.txt"`
-	FileCount      int     `json:"file_count" doc:"With unsupported_files, how many files the entry stands for" example:"3"`
+	FileCount      int     `json:"file_count" example:"3"`
 	FirstSeenAt    Instant `json:"first_seen_at" example:"2026-01-02T03:04:05.678Z"`
 	LastSeenAt     Instant `json:"last_seen_at" example:"2026-01-02T03:04:05.678Z"`
 }
@@ -324,9 +324,8 @@ type SkippedRoot struct {
 // SkippedRootCollectionOutput is the listSkippedRoots response.
 type SkippedRootListInput struct {
 	LimitParam
-	Query            string `query:"q" doc:"Substring over root path (with unsupported_files, the sample file path), library name or reason"`
-	UnsupportedFiles bool   `query:"unsupported_files" default:"false" doc:"List the video files scans leave out because of their type instead of the skipped roots. Each is an entry of its own, except that DVD VOB files and Blu-ray or AVCHD streams share one entry per folder"`
-	Cursor           string `query:"cursor" doc:"Opaque cursor from page.next_cursor"`
+	Query  string `query:"q" doc:"Substring over root path, library name or reason"`
+	Cursor string `query:"cursor" doc:"Opaque cursor from page.next_cursor"`
 }
 
 type SkippedRootCollectionOutput struct {
@@ -625,6 +624,7 @@ const (
 	opListStaleIDs              = "listStaleIds"
 	opListSkippedRoots          = "listSkippedRoots"
 	opListUnlinkedEpisodeFiles  = "listUnlinkedEpisodeFiles"
+	opListUnsupportedFiles      = "listUnsupportedFiles"
 	tiebreakerContentID         = "content_id"
 	locationBodyLibraryID       = locationBody + ".library_id"
 	locationQueryLibraryID      = "query.library_id"
@@ -697,13 +697,18 @@ func registerLibraries(reg *Registry) {
 	Register(reg, admin(deleteOverride), reg.deleteRootOverride)
 
 	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/skipped-roots", opListSkippedRoots, "libraries",
-		"Page roots the scanner skipped, or the files it left out because of their type, across libraries.")), func(ctx context.Context, in *SkippedRootListInput) (*SkippedRootCollectionOutput, error) {
+		"Page roots the scanner skipped, across libraries.")), func(ctx context.Context, in *SkippedRootListInput) (*SkippedRootCollectionOutput, error) {
 		return reg.listSkippedRoots(ctx, cursors, in)
 	})
 
 	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/unlinked-episode-files", opListUnlinkedEpisodeFiles, "libraries",
 		"Page the files that belong to a series but could not be linked to an episode, so no season lists them, by series title and then path.")), func(ctx context.Context, in *UnlinkedEpisodeFileListInput) (*UnlinkedEpisodeFileCollectionOutput, error) {
 		return reg.listUnlinkedEpisodeFiles(ctx, cursors, in)
+	})
+
+	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/unsupported-files", opListUnsupportedFiles, "libraries",
+		"Page the video files library scans leave out because of their type, such as disc images and DVD folders, newest sighting first.")), func(ctx context.Context, in *UnsupportedFileListInput) (*UnsupportedFileCollectionOutput, error) {
+		return reg.listUnsupportedFiles(ctx, cursors, in)
 	})
 
 	Register(reg, admin(humaOp(http.MethodGet, Prefix+"/libraries/stale-ids", opListStaleIDs, "libraries",
@@ -1419,17 +1424,12 @@ func (reg *Registry) listSkippedRoots(ctx context.Context, cursors *Cursors, in 
 	if p != nil {
 		return nil, p
 	}
-	search := strings.TrimSpace(in.Query)
-	filter := search
-	if in.UnsupportedFiles {
-		filter = url.Values{"q": {search}, "unsupported_files": {"true"}}.Encode()
-	}
-	scope := CursorScope{OperationID: opListSkippedRoots, Security: strconv.Itoa(userID), Filter: filter, Sort: "last_seen_at", Tiebreaker: "library_id,root_path"}
+	scope := CursorScope{OperationID: opListSkippedRoots, Security: strconv.Itoa(userID), Filter: strings.TrimSpace(in.Query), Sort: "last_seen_at", Tiebreaker: "library_id,root_path"}
 	offset, p := decodeOffset(cursors, scope, in.Cursor)
 	if p != nil {
 		return nil, p
 	}
-	views, total, err := svc.ListSkippedRoots(ctx, search, in.UnsupportedFiles, in.Limit+1, offset)
+	views, total, err := svc.ListSkippedRoots(ctx, strings.TrimSpace(in.Query), in.Limit+1, offset)
 	if err != nil {
 		return nil, libraryProblem(err)
 	}
