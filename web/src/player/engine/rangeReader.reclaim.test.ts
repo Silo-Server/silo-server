@@ -103,9 +103,9 @@ describe("RangeReader after a seek, with every slot held by old ranges that send
     expect(old.map((r) => r.signal.aborted)).toEqual([false, true, false, false]);
   });
 
-  // A range from byte 0 starts a play in the activity log, so the open stretch would ask for
-  // byte 0 again if its silent range from there were aborted. The other old ranges hold bytes that
-  // waiting reads need, so that range is the only one left to abort.
+  // A range from byte 0 starts a play in the activity log, so going back to the start would ask for
+  // byte 0 again if the open's silent range from there were aborted. The other old ranges hold
+  // bytes that waiting reads need, so that range is the only one left to abort.
   it("aborts no range from byte 0", async () => {
     const server = new FakeServer(pattern(SIZE));
     const silent = new Set([0, 1, 3, 5].map((mib) => mib * MIB));
@@ -119,6 +119,8 @@ describe("RangeReader after a seek, with every slot held by old ranges that send
     for (const start of [...old.slice(1), 30 * MIB]) {
       void readBytes(reader, start, start + KIB).catch(() => undefined);
     }
+    for (let i = 0; i < 10; i++) await tick();
+    void readBytes(reader, 0, KIB).catch(() => undefined);
     for (let i = 0; i < 10; i++) await tick();
     expect(media(server).filter((r) => r.start === 0).length, "requests from byte 0").toBe(1);
   });

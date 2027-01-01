@@ -34,13 +34,21 @@ function inactivitySignal(
  * `h2`, `h3`), or an empty string when it reports none: a cross-origin response says only when
  * its server sent `Timing-Allow-Origin`.
  */
-function responseProtocol(url: string | URL | Request): string {
-  const href = url instanceof Request ? url.url : String(url);
-  const name = typeof location === "undefined" ? href : new URL(href, location.href).href;
+function responseProtocol(url: string): string {
+  const name = typeof location === "undefined" ? url : new URL(url, location.href).href;
   const entries = performance.getEntriesByName?.(name, "resource") as
     | PerformanceResourceTiming[]
     | undefined;
   return entries?.[entries.length - 1]?.nextHopProtocol ?? "";
+}
+
+/**
+ * True when the latest completed response from `url` came over HTTP/2 or HTTP/3, where one
+ * connection carries every request; false when the browser does not say.
+ */
+export function sharesConnection(url: string): boolean {
+  const protocol = responseProtocol(url);
+  return protocol === "h2" || protocol === "h3";
 }
 
 /**
@@ -309,8 +317,7 @@ export async function probeStripeUrl(
     }
     // A matching 206 whose body ends before its byte did not answer the probe.
     if (received !== 1) return false;
-    const protocol = responseProtocol(url);
-    return protocol !== "h2" && protocol !== "h3";
+    return !sharesConnection(url);
   } catch {
     // The probe's failure is the stripe URL failing.
     return false;

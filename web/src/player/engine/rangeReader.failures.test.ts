@@ -218,6 +218,22 @@ describe("RangeReader open", () => {
     },
   );
 
+  // Where one connection carries every range, more of them at once gain nothing and slow a seek.
+  it.each([
+    ["2 ranges in flight on one HTTP/2 URL", HEAD_URL, 2],
+    ["4 ranges in flight when an HTTP/2 page stripes over HTTP/1.1", STRIPE_URL, 4],
+  ])("keeps %s", async (_name, stripeUrl, most) => {
+    timing.getEntriesByName = (name: string) => [
+      { nextHopProtocol: name === STRIPE_URL ? "http/1.1" : "h2" },
+    ];
+    const server = new FakeServer(pattern(SIZE));
+    const { reader } = await opened(server, {}, stripeUrl);
+    await vi.waitFor(() => expect(server.inFlight).toBe(0));
+    server.maxInFlight = 0;
+    await readBytes(reader, 0, 40 * MIB);
+    expect(server.maxInFlight).toBe(most);
+  });
+
   // A media origin that drops the probe holds nothing up: the open settles on the head, every
   // range goes to the plan URL, and the stripes start when the probe answers.
   it("opens on the head while the probe is silent and starts the stripes when it answers", async () => {
