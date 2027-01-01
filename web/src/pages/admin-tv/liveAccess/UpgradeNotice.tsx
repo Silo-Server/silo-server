@@ -32,7 +32,7 @@ export function UpgradeNotice() {
   return (
     <section
       aria-labelledby={headingId}
-      className="surface-panel space-y-3 rounded-2xl p-4 text-sm sm:p-5"
+      className="surface-panel space-y-3 rounded-2xl p-4 text-sm wrap-anywhere sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={headingId} className="text-base font-semibold">
@@ -54,7 +54,7 @@ export function UpgradeNotice() {
         </Button>
       </div>
       {upgrade.collections.length > 0 ? (
-        <p className="flex flex-wrap gap-x-2 wrap-anywhere">
+        <p className="flex flex-wrap gap-x-2">
           {t("web.admin.tv.liveAccess.update.collections")}
           {upgrade.collections.map(({ id, name }) => (
             <Link
@@ -119,7 +119,7 @@ function ProfileChange({ profile }: { profile: LiveAccessUpgradeProfile }) {
       : first;
   };
   return (
-    <li className="space-y-1 py-2.5 wrap-anywhere">
+    <li className="space-y-1 py-2.5">
       <p className="flex flex-wrap gap-x-1.5">
         <SubjectLink subject={subject} className="font-semibold" />
         <span className="text-muted-foreground">{kindOf(subject)}</span>
