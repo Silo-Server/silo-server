@@ -304,7 +304,7 @@ export default function LiveTvSettings() {
                     channels: (chunks) => (
                       <Link
                         className={cn("text-foreground underline", TOUCH_HIT_AREA)}
-                        to="/admin/tv/channels"
+                        to="/admin/live/channels"
                       >
                         {chunks}
                       </Link>
@@ -312,7 +312,7 @@ export default function LiveTvSettings() {
                     collections: (chunks) => (
                       <Link
                         className={cn("text-foreground underline", TOUCH_HIT_AREA)}
-                        to="/admin/tv/collections"
+                        to="/admin/live/collections"
                       >
                         {chunks}
                       </Link>
@@ -442,7 +442,7 @@ export default function LiveTvSettings() {
                   link: (chunks) => (
                     <Link
                       className={cn("text-foreground underline", TOUCH_HIT_AREA)}
-                      to="/admin/tv/channels"
+                      to="/admin/live/channels"
                     >
                       {chunks}
                     </Link>

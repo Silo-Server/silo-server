@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -1241,47 +1242,88 @@ func TestHLSHeadersNeverFollowASchemeChange(t *testing.T) {
 	}
 }
 
+// A playlist that came by a redirect from https to http cannot lead the server
+// into its private networks, though the source allows them: each address it
+// lists is a request of its own, which no redirect led to. Being on the
+// channel's own host makes no difference.
+func TestAPlaylistReachedInClearListsNoPrivateAddress(t *testing.T) {
+	first := httptest.NewRequest(http.MethodGet, "https://10.255.255.1/live.m3u8", nil)
+	redirected := httptest.NewRequest(http.MethodGet, "http://edge.test/live.m3u8", nil)
+	redirected.Response = &http.Response{Request: first}
+	src := &hlsSource{origin: first.URL, timeout: time.Second}
+	client := makeClients(livetv.AddressPolicy{AllowPrivate: true}, time.Second).stream
+	for _, segment := range []string{"http://10.255.255.2/1.ts", "https://10.255.255.1/1.ts"} {
+		playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n" + segment + "\n"
+		r, err := src.openHLS(t.Context(), client, &http.Response{Request: redirected, Body: http.NoBody}, bufio.NewReader(strings.NewReader(playlist)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, r)
+		if err := r.failure(); !errors.Is(err, livetv.ErrBlockedAddress) {
+			t.Errorf("a segment at %s: %v, want it refused", segment, err)
+		}
+		_ = r.Close()
+	}
+}
+
+// The same holds when the redirect to http is a later one: that of the variant
+// a master playlist, itself read over https, leads to.
+func TestAVariantReachedInClearListsNoPrivateAddress(t *testing.T) {
+	origin, _ := url.Parse("https://provider.test/live.m3u8")
+	client := makeClients(livetv.AddressPolicy{AllowPrivate: true}, time.Second).stream
+	guarded := client.Transport
+	client.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		answer := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: req}
+		switch req.URL.String() {
+		case "https://provider.test/variant.m3u8":
+			answer.StatusCode, answer.Body = http.StatusFound, http.NoBody
+			answer.Header.Set("Location", "http://edge.test/variant.m3u8")
+		case "http://edge.test/variant.m3u8":
+			answer.Body = io.NopCloser(strings.NewReader("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://10.255.255.2/1.ts\n"))
+		default:
+			return guarded.RoundTrip(req)
+		}
+		return answer, nil
+	})
+	src := &hlsSource{origin: origin, timeout: time.Second}
+	master := "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvariant.m3u8\n"
+	r, err := src.openHLS(t.Context(), client, &http.Response{Request: &http.Request{URL: origin}, Body: http.NoBody}, bufio.NewReader(strings.NewReader(master)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	_, _ = io.Copy(io.Discard, r)
+	if err := r.failure(); !errors.Is(err, livetv.ErrBlockedAddress) {
+		t.Errorf("a private segment of a variant reached over http: %v, want it refused", err)
+	}
+}
+
+// A renewed session starts over at the administrator's own address: when that
+// answers without a redirect to http, the session before it does not hold the
+// new one to public addresses.
+func TestARenewedSessionStartsWithItsOwnReach(t *testing.T) {
+	origin, _ := url.Parse("https://10.255.255.1/live.m3u8")
+	in := &hlsInput{src: &hlsSource{origin: origin}, client: &http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Request: req,
+			Body: io.NopCloser(strings.NewReader("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\n1.ts\n"))}, nil
+	})}}
+	in.downgraded.Store(true)
+	if _, err := in.renew(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if in.downgraded.Load() {
+		t.Error("the renewed session is still held to public addresses")
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
 func livetvtestClient(t *testing.T, srv *httptest.Server) *http.Client {
 	t.Helper()
 	allow(t, srv)
 	return makeClients(livetv.AddressPolicy{}, time.Second).stream
-}
-
-// A healthy channel whose target duration is far longer than its segments
-// plays on the real clock through the real feeder: the reader never leaves
-// the stream silent for the feeder's watchdog.
-func TestFeederKeepsALongTargetChannel(t *testing.T) {
-	t.Parallel()
-	clock := &fakeClock{start: time.Now(), began: time.Now(), scale: 1}
-	l := newLiveHLS(t, clock)
-	l.set(func(l *liveHLS) { l.target, l.period, l.window = 18*time.Second, time.Second, 30 })
-	store := livetvfake.NewSourceStore()
-	ctx := t.Context()
-	config := livetv.SourceConfig{Playlist: &livetv.PlaylistConfig{Location: livetv.Location{File: "x"}}}
-	source, err := store.CreateSource(ctx, tv.SourceKindPlaylist, livetv.SourceEdit{Config: &config})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.ApplyLineup(ctx, source.ID, source.ConfigGeneration, livetv.Lineup{Channels: []livetv.LineupChannel{
-		{Key: "a", Name: "One", Locator: livetv.NewSecret(l.url("/live/media.m3u8"))}}}); err != nil {
-		t.Fatal(err)
-	}
-	channels, _ := store.ListSourceChannels(ctx, source.ID)
-	adapter := NewPlaylist("")
-	f := NewFeeder(func() livetv.SourceStore { return store }, func() livetv.Adapters { return Adapters{tv.SourceKindPlaylist: adapter} })
-	feedCtx, cancel := context.WithTimeout(ctx, Watchdog+5*time.Second)
-	defer cancel()
-	log := &stateLog{}
-	sink := &blockSink{}
-	_ = f.Feed(feedCtx, livetv.FeedTarget{Source: livetv.SourceRef{ID: source.ID, ConfigGeneration: source.ConfigGeneration},
-		Kind: tv.SourceKindPlaylist, ChannelID: channels[0].ID}, sink, log.notify)
-	if states := log.get(); slices.Contains(states, livetv.FeedReconnecting) || !slices.Contains(states, livetv.FeedReady) {
-		t.Errorf("feed states %v: a healthy channel was dropped", states)
-	}
-	// About one segment a second for the whole run.
-	if per := len(testSegment(0)) / tsBytes; sink.packets < 12*per {
-		t.Errorf("%d packets, %d segments' worth", sink.packets, sink.packets/per)
-	}
 }
 
 // One oversized segment costs its read and is let go: the reader keeps no
@@ -1582,35 +1624,47 @@ func TestHLSCancelledContextStopsTheReader(t *testing.T) {
 	}
 }
 
-// A stream of long segments with little in them (a slate, a still frame)
-// is passed on a little at a time, not a segment at a time, so the feeder's
-// watchdog never sees it silent.
+// The feeder's watchdog never sees a healthy stream silent. Long segments with
+// little in them (a slate, a still frame) are passed on a little at a time, not
+// a segment at a time. A playlist that declares a target well above its
+// segments' length is reloaded and paced by their length, not by its target.
 func TestHLSSparseSegmentsKeepFlowing(t *testing.T) {
-	clock := newFakeClock()
-	l := newLiveHLS(t, clock)
-	l.set(func(l *liveHLS) { l.target = 15 * time.Second })
-	s, err := openHLSChannel(t, hlsAdapter(clock), l.url("/live/media.m3u8"))
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	buf := make([]byte, 64*tsBytes)
-	var last time.Time
-	var longest time.Duration
-	var got []byte
-	for len(markers(got)) < 5 {
-		n, err := s.Read(buf)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got = append(got, buf[:n]...)
-		now := clock.now()
-		if !last.IsZero() {
-			longest = max(longest, now.Sub(last))
-		}
-		last = now
-	}
-	if longest > Watchdog/4 {
-		t.Errorf("the stream was silent for %v between reads", longest)
+	for name, tc := range map[string]struct {
+		target, period time.Duration
+		segments       int // at least so many come in four targets
+	}{
+		"long segments":                 {target: 15 * time.Second, segments: 4},
+		"a long target, short segments": {target: 18 * time.Second, period: time.Second, segments: 48},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock := newFakeClock()
+			l := newLiveHLS(t, clock)
+			l.set(func(l *liveHLS) { l.target, l.period, l.window = tc.target, tc.period, 30 })
+			s, err := openHLSChannel(t, hlsAdapter(clock), l.url("/live/media.m3u8"))
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			defer time.AfterFunc(20*time.Second, func() { _ = s.Close() }).Stop() // a read that never returns
+			buf := make([]byte, 64*tsBytes)
+			var last time.Time
+			var longest time.Duration
+			var got []byte
+			for began := clock.now(); clock.now().Sub(began) < 4*tc.target; {
+				n, err := s.Read(buf)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, buf[:n]...)
+				now := clock.now()
+				if !last.IsZero() {
+					longest = max(longest, now.Sub(last))
+				}
+				last = now
+			}
+			if len(markers(got)) < tc.segments || longest >= Watchdog {
+				t.Errorf("%d segments, and the stream was silent for %v between reads", len(markers(got)), longest)
+			}
+		})
 	}
 }
 

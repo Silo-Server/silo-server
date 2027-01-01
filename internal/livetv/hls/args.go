@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
+	"github.com/Silo-Server/silo-server/internal/livetv/internal/mpegts"
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
@@ -42,9 +43,13 @@ const (
 	ffmpegPlaylist = "ffmpeg.m3u8"
 	segmentPattern = "seg_%06d"
 	ffmpegInit     = "init.mp4"
-	// ffmpegListSize is how many segments FFmpeg's playlist keeps: enough
-	// that the packager, which reads it several times a second, sees each.
-	ffmpegListSize = 10
+	// ffmpegOutput is where FFmpeg writes a transport stream: standard output,
+	// which the packager cuts into segments itself (cutter).
+	ffmpegOutput = "pipe:1"
+	// ffmpegListSize is how many segments FFmpeg's playlist keeps: more than enough
+	// that the packager, which reads it several times a second, sees each. It is
+	// also how many of a run's first segments are cut by openingCut.
+	ffmpegListSize = 30
 	// x264 is library playback's software H.264 recipe for the least work.
 	x264Preset = "superfast"
 	x264CRF    = "23"
@@ -81,8 +86,8 @@ const (
 // and the five seconds declared before fifteen.
 const transcodeTarget = livetv.MinSegmentSeconds
 
-// copyCut is a copy's -hls_time: FFmpeg cuts a copy at the first keyframe
-// at or after each multiple of it, so with keyframes at least this far
+// copyCut is how long a copy's segments are at least: a copy is cut at the
+// first keyframe at or after each multiple of it, so with keyframes at least this far
 // apart every segment is one gap between keyframes, and otherwise shorter
 // than this plus the widest gap. Two seconds: a stream whose keyframes are
 // up to copyTargetMax apart stays a copy, and one with closer keyframes is
@@ -90,14 +95,34 @@ const transcodeTarget = livetv.MinSegmentSeconds
 // and keep no other stream a copy).
 const copyCut = livetv.MinSegmentSeconds
 
+// openingCut is copyCut for the first segments of a run of an H.265 copy.
+const openingCut = 1
+
 // dtsDeltaThreshold is FFmpeg's -dts_delta_threshold, in seconds.
 const dtsDeltaThreshold = 10
 
+// An input's start is read until FFmpeg knows its streams. What the server has
+// read of a stream already need not be found out again: FFmpeg then looks at
+// quickAnalysis of it, in microseconds, and does not count pictures to learn how
+// many come in a second. On a channel sent at the pace it is watched that is the
+// time it takes, a second otherwise.
+const (
+	quickAnalysis = "200000"
+	fullAnalysis  = "1000000"
+)
+
+// unnamedSound reports a source whose program map does not tell FFmpeg what its sound
+// is, so that it has to read some to know. It looks for itself what is in the LATM type,
+// and does not know DVB's descriptor of AAC on a private stream.
+func unnamedSound(info livetv.StreamInfo) bool {
+	return info.AudioCodec == codecLATM || info.AudioCodec == codecAAC && info.AudioType != 0 && info.AudioType != mpegts.ADTS
+}
+
 // ffmpegArgs is the command line of one epoch. Its only input is standard
-// input. The numeric stream IDs come from the program map. A source
-// supplies no path or address. toneMap is the filter an HDR plan is tone
+// input, which info describes. The numeric stream IDs come from the program map.
+// A source supplies no path or address. toneMap is the filter an HDR plan is tone
 // mapped with, "" for none, and run the epoch's number.
-func ffmpegArgs(plan livetv.RenditionPlan, enc Encoder, toneMap string, run int64, dir string) []string {
+func ffmpegArgs(plan livetv.RenditionPlan, info livetv.StreamInfo, enc Encoder, toneMap string, run int64, dir string) []string {
 	args := []string{"-hide_banner", "-nostats", "-loglevel", "error"}
 	transcode := !plan.VideoCopy
 	if transcode {
@@ -114,9 +139,19 @@ func ffmpegArgs(plan livetv.RenditionPlan, enc Encoder, toneMap string, run int6
 		// what this rebases (ridesThrough's rebasedAhead), so it is said
 		// here rather than left to FFmpeg's default.
 		"-dts_delta_threshold", strconv.Itoa(dtsDeltaThreshold),
-		// Enough to find the audio and video of a broadcast; subtitle and
-		// data streams, which are dropped, are not waited for.
-		"-analyzeduration", "1000000",
+	)
+	// Enough to find the audio and video of a broadcast; subtitle and
+	// data streams, which are dropped, are not waited for.
+	if run == 1 && !plan.AudioCopy && !unnamedSound(info) && (plan.VideoCopy || plan.FrameRate > 0) {
+		args = append(args, "-analyzeduration", quickAnalysis, "-fpsprobesize", "0")
+	} else {
+		// A conversion is made at the rate of the stream, which may have to be
+		// counted. A copy of the sound fails unless some of it was seen, and so does
+		// a sound that FFmpeg has to see to know its kind. And a later run can begin
+		// anywhere, before any keyframe.
+		args = append(args, "-analyzeduration", fullAnalysis)
+	}
+	args = append(args,
 		"-probesize", "2000000",
 		"-f", "mpegts",
 		"-i", "pipe:0",
@@ -135,22 +170,26 @@ func ffmpegArgs(plan livetv.RenditionPlan, enc Encoder, toneMap string, run int6
 		args = append(args, "-c:v", copyCodec)
 	}
 	args = appendAudio(args, plan)
-	segment := copyCut
-	if transcode {
-		segment = transcodeTarget
-	}
-	args = append(args,
-		"-max_muxing_queue_size", "2048",
-		"-f", "hls",
-		"-hls_time", strconv.Itoa(segment),
-		"-hls_list_size", strconv.Itoa(ffmpegListSize),
-	)
-	if plan.Output() == livetv.OutputHEVC {
-		args = append(args, "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", ffmpegInit, "-hls_segment_options", mp4Options)
-	} else {
-		args = append(args, "-hls_segment_type", "mpegts")
+	args = append(args, "-max_muxing_queue_size", "2048")
+	if plan.Output() != livetv.OutputHEVC {
+		if transcode {
+			// As FFmpeg's HLS writer has it: a picture is repeated over a hole.
+			args = append(args, "-fps_mode", "cfr")
+		}
+		// Each packet as it comes, and sound a frame at a time. Frames of silence
+		// are so small that FFmpeg still gathers them, for half the -muxdelay: a part
+		// of a segment would be without sound, and hls.js then loads nothing more.
+		return append(args, "-f", "mpegts", "-flush_packets", "1", "-pes_payload_size", "0", "-muxdelay", "0.1", ffmpegOutput)
 	}
 	return append(args,
+		"-f", "hls",
+		// The first ffmpegListSize segments may be shorter, for a channel to be
+		// on screen sooner. A player that began on one of a second needs one more
+		// second in hand when they get longer, and plays that much slower until then.
+		"-hls_init_time", strconv.Itoa(openingCut),
+		"-hls_time", strconv.Itoa(copyCut),
+		"-hls_list_size", strconv.Itoa(ffmpegListSize),
+		"-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", ffmpegInit, "-hls_segment_options", mp4Options,
 		"-start_number", "1",
 		"-hls_flags", "temp_file+omit_endlist",
 		"-hls_segment_filename", filepath.Join(dir, segmentPattern+segmentExt(plan)),

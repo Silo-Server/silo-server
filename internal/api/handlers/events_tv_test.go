@@ -26,8 +26,9 @@ import (
 // the two TV channels. Any signed-in account is offered tv, and gets it only
 // on a connection bound to a profile, because every event on it is decided
 // against one profile's lineup. tv_admin is offered to an administrator and
-// refused to everyone else as forbidden, not as unknown. A remote-playback
-// handoff and an API key, monitoring or user, are offered neither.
+// refused to everyone else as forbidden, not as unknown. A monitoring key is
+// offered tv_admin alone, to know when to read the live viewers again. A
+// remote-playback handoff and a user key are offered neither.
 func TestTVChannelsAreForProfilesAndAdministrators(t *testing.T) {
 	both := []evt.EventChannel{evt.ChannelTV, evt.ChannelTVAdmin}
 	for _, channel := range both {
@@ -46,7 +47,7 @@ func TestTVChannelsAreForProfilesAndAdministrators(t *testing.T) {
 		"an administrator's profile":  {&auth.Claims{UserID: 7, Role: models.RoleAdmin}, "p", both, "", ""},
 		"an administrator, unbound":   {&auth.Claims{UserID: 7, Role: models.RoleAdmin}, "", []evt.EventChannel{evt.ChannelTVAdmin}, "profile_required", ""},
 		"a remote-playback handoff":   {&auth.Claims{UserID: 7, Role: models.RoleUser, ProfileID: "p", SessionPurpose: models.SessionPurposeRemotePlayback}, "p", nil, "forbidden", "forbidden"},
-		"an admin monitoring key":     {&auth.Claims{UserID: 7, Role: models.RoleAdmin, APIKeyScopes: []string{auth.ScopeAdminMonitorRead}}, "", nil, "forbidden", "forbidden"},
+		"an admin monitoring key":     {&auth.Claims{UserID: 7, Role: models.RoleAdmin, APIKeyScopes: []string{auth.ScopeAdminMonitorRead}}, "", []evt.EventChannel{evt.ChannelTVAdmin}, "forbidden", ""},
 		"a user key with every scope": {&auth.Claims{UserID: 7, Role: models.RoleUser, APIKeyScopes: []string{auth.ScopeCatalogRead, auth.ScopeWatchRead, auth.ScopeNotifications}}, "p", nil, "forbidden", "forbidden"},
 	} {
 		_, accepted, rejected := resolveChannelSelection(both, allowedChannelsForClaims(c.claims), c.bound)

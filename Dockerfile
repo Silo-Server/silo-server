@@ -44,7 +44,7 @@ COPY migrations/ migrations/
 # manifest, so the binary carries the exact bytes it was built from. It lives
 # outside internal/ because clients vendor these files.
 COPY contracts/ contracts/
-RUN --network=none go build ./internal/... ./migrations/... ./contracts/...
+RUN --network=none go build -trimpath ./internal/... ./migrations/... ./contracts/...
 COPY cmd/ cmd/
 COPY web/embed.go web/embed.go
 COPY --from=frontend_dist / web/dist
@@ -53,8 +53,8 @@ ARG BUILD_REVISION
 ARG BUILD_DIRTY=false
 ARG BUILD_NUMBER
 ARG BUILD_DATE
-RUN --network=none go build \
-    -ldflags "-X github.com/Silo-Server/silo-server/internal/buildinfo.revisionOverride=${BUILD_REVISION} -X github.com/Silo-Server/silo-server/internal/buildinfo.dirtyOverride=${BUILD_DIRTY} -X github.com/Silo-Server/silo-server/internal/buildinfo.buildNumberOverride=${BUILD_NUMBER} -X github.com/Silo-Server/silo-server/internal/buildinfo.builtAtOverride=${BUILD_DATE}" \
+RUN --network=none go build -trimpath \
+    -ldflags "-s -w -X github.com/Silo-Server/silo-server/internal/buildinfo.revisionOverride=${BUILD_REVISION} -X github.com/Silo-Server/silo-server/internal/buildinfo.dirtyOverride=${BUILD_DIRTY} -X github.com/Silo-Server/silo-server/internal/buildinfo.buildNumberOverride=${BUILD_NUMBER} -X github.com/Silo-Server/silo-server/internal/buildinfo.builtAtOverride=${BUILD_DATE}" \
     -o /silo ./cmd/silo/
 
 # Allow CI to inject a binary built with a persistent Go cache via a named
@@ -122,9 +122,9 @@ ARG INTEL_IGC_LEGACY_VERSION=1.0.17537.24
 ARG INTEL_NEO_LEGACY_VERSION=24.35.30872.36
 # internal/playback/subtitle_plain_webvtt.go writes the bytes this FFmpeg does.
 # Before a bump, run TestPlainSubRipConvertsWithoutFFmpeg with the new ffmpeg on PATH.
-ARG SILO_FFMPEG_VERSION=8.1.3-silo8
-ARG SILO_FFMPEG_SHA256_AMD64=94006c913565b6f87836387e0344d86fafdd1eac85d9cf74a84d057ff0121ea1
-ARG SILO_FFMPEG_SHA256_ARM64=bb49450970dbd0fb478d955cf240e0c568033694ee16c1cb502b4bc1e1f60149
+ARG SILO_FFMPEG_VERSION=8.1.3-silo9
+ARG SILO_FFMPEG_SHA256_AMD64=6590aa95cbd860920f7003fb738e6f6783bad16a0090eae2c8bc5892d70aff99
+ARG SILO_FFMPEG_SHA256_ARM64=ecf7831ef1146e8ad209ec42390be77ad9207c20cf37ebd6dc880ff15ad1587e
 # SHA-256 of the PGDG signing key file (primary key B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8).
 # The key comes from the same host as the packages, so pin it here.
 ARG PGDG_KEY_SHA256=0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
@@ -153,7 +153,8 @@ RUN echo "Packages as of ${DEPS_DATE:-this build}" && \
       libopus0 libshaderc1 libsvtav1enc2 libtheora0 libva2 libva-drm2 \
       libvorbis0a libvorbisenc2 libvpx9 libvulkan1 libwebp7 libwebpmux3 \
       libx264-164 libx265-215 libxml2 libzimg2 libzvbi0t64 \
-      ocl-icd-libopencl1 mesa-va-drivers mesa-vulkan-drivers && \
+      ocl-icd-libopencl1 mesa-va-drivers mesa-vulkan-drivers \
+      tesseract-ocr tesseract-ocr-eng && \
     if [ "${TARGETARCH}" = "amd64" ]; then \
       apt-get install -y --no-install-recommends libvpl2; \
     fi && \

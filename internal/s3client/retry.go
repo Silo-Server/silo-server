@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/smithy-go"
 	"github.com/aws/smithy-go/middleware"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // retryMaxAttempts keeps the SDK default so a dead endpoint still fails fast.
@@ -57,6 +58,32 @@ func isThrottle(err error) bool {
 // ErrThrottled wraps a provider rate limit that outlasted every SDK retry, so
 // long-running callers can pause and try again instead of failing.
 var ErrThrottled = errors.New("s3: storage provider is rate limiting requests")
+
+// Unavailable reports whether err means the storage provider is not serving
+// requests now: it could not be reached, answered with a server error, or is
+// rate limiting. The same request may succeed later. A request the provider
+// refused, such as one without access, is not, nor one whose context ended.
+func Unavailable(err error) bool {
+	if errors.Is(err, ErrThrottled) {
+		return true
+	}
+	if isOversizedResponse(err) {
+		return false
+	}
+	switch status := httpStatusCode(err); status {
+	case 0:
+	case http.StatusRequestTimeout, http.StatusTooEarly:
+		return true
+	default:
+		return status >= http.StatusInternalServerError && status != http.StatusNotImplemented
+	}
+	_, unreachable := errors.AsType[*smithyhttp.RequestSendError](err)
+	return unreachable
+}
+
+// ErrAccessDenied is in the chain of a failed DeleteObjects that AccessDenied
+// counts as refused.
+var ErrAccessDenied = errors.New("s3: storage provider refused access")
 
 // markThrottled runs outside the retry middleware and tags a throttle that
 // survived every attempt. The SDK error stays in the chain for callers that

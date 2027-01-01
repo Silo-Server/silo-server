@@ -26,7 +26,7 @@ type AdminTVChannelPerformance struct {
 	ChannelID             ID       `json:"channel_id"`
 	ChannelName           string   `json:"channel_name"`
 	ChannelNumber         string   `json:"channel_number,omitempty"`
-	SourceName            string   `json:"source_name"`
+	SourceName            string   `json:"source_name" doc:"What an administrator called the channel's source; empty for a scoped API key"`
 	Sessions              int      `json:"sessions" minimum:"0" doc:"Sessions that played, in the period"`
 	WatchedSeconds        float64  `json:"watched_seconds" minimum:"0"`
 	CountedSessions       int      `json:"counted_sessions" minimum:"0" doc:"Of sessions, those whose app counts stalls. stall_count and stalled_ms are theirs alone: with 0 nothing is known of stalls"`
@@ -90,6 +90,9 @@ func registerAdminTVPerformance(reg *Registry) {
 			}
 			body := AdminTVPerformance{Since: NewInstant(since), Channels: make([]AdminTVChannelPerformance, 0, len(channels))}
 			for _, c := range channels {
+				if scopedAPIKey(ctx) {
+					c.SourceName = ""
+				}
 				body.Channels = append(body.Channels, adminTVChannelPerformanceOf(c))
 			}
 			return &AdminTVPerformanceOutput{Body: body}, nil

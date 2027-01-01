@@ -68,6 +68,13 @@ type TVAdminHandler struct {
 	// switchBudget is how long one switch by filter may run in all.
 	switchBudget time.Duration
 
+	// endPlay, when set, ends one playback session for an administrator, on
+	// whichever server holds it (SetPlaybackEnder).
+	endPlay func(ctx context.Context, sessionID string, actorID int) error
+	// lateViewersAfter is how long after a program is replaced its plays are
+	// looked for once more.
+	lateViewersAfter time.Duration
+
 	// artwork holds channel logos and logoURLs signs their URLs; see
 	// tv_logo.go. Without the store a logo cannot be uploaded.
 	artwork  blobstore.Store
@@ -82,7 +89,8 @@ func NewTVAdminHandler(pool *pgxpool.Pool, materializer *tv.Materializer) *TVAdm
 	repo := tv.NewRepository(pool)
 	return &TVAdminHandler{pool: pool, repo: repo, channels: tv.NewAdminChannels(repo), materializer: materializer, now: time.Now,
 		rebuildBudget: tvRebuildBudget, bulkRebuildBudget: tvBulkRebuildBudget, rebuilds: make(chan struct{}, tvConcurrentRebuilds),
-		counts: make(chan struct{}, tvConcurrentCounts), countBudget: tvCountBudget, switchBudget: tvSwitchBudget}
+		counts: make(chan struct{}, tvConcurrentCounts), countBudget: tvCountBudget, switchBudget: tvSwitchBudget,
+		lateViewersAfter: tvLateViewersAfter}
 }
 
 // SetEvents installs where the handler tells of what it changed, once the
@@ -344,6 +352,9 @@ func (h *TVAdminHandler) DeleteAdminTVChannel(ctx context.Context, id string, re
 // not exist is refused. One that matches no file is stored, and answers
 // tv.WarningSelectorMatchesNothing. A channel deleted before its timeline was
 // rebuilt answers tv.ErrNotFound.
+//
+// When edit.ReplaceProgramID is on air it ends for the new rule's first one,
+// and so do the plays of it; tv.WarningOnAirKept says when it stayed on.
 func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID string, revision int64, edit tv.RuleEdit) (tv.AdminChannel, []tv.ScheduleWarning, error) {
 	current, err := h.repo.GetAdminChannel(ctx, channelID)
 	if err != nil {
@@ -357,11 +368,16 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 		return tv.AdminChannel{}, nil, err
 	}
 
+	var replacement tv.OnAirReplacement
+	if current.Enabled { // one that is off has nothing on air: its timeline starts over
+		replacement.ProgramID = edit.ReplaceProgramID
+	}
 	err = h.write(ctx, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
 		_, stored, err := repo.PutRule(ctx, revision, rule)
 		if err != nil {
 			return nil, err
 		}
+		replacement.RuleRevision = stored.Revision
 		return recordTVRule(ctx, tx, channelID, current.Rule, &stored)
 	})
 	if err != nil {
@@ -369,9 +385,18 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 	}
 	slog.InfoContext(ctx, "TV channel schedule rule saved", "component", "tv", "tv_channel_id", channelID)
 
-	rebuilt := h.rebuildAll(ctx, []string{channelID}, h.rebuildBudget)
+	rebuilt := h.rebuildReplacing(ctx, []string{channelID}, h.rebuildBudget, replacement)
 	outcome := rebuilt[channelID]
 	h.events.ScheduleChanged(ctx, changedTVSchedules([]string{channelID}, rebuilt))
+	warnings := outcome.warnings()
+	if replacement.ProgramID != "" && slices.Contains(warnings, tv.WarningScheduleNotBuilt) {
+		if _, err := h.repo.ProgramOnAir(ctx, channelID, h.now()); err == nil {
+			warnings = append(warnings, tv.WarningOnAirKept)
+		}
+	}
+	if outcome.result.Replaced != nil {
+		h.endViewers(ctx, *outcome.result.Replaced, edit.ActorID)
+	}
 	// Read after the build, whose facts the representation reports. A
 	// channel deleted since the rule was stored is not found here: the write
 	// does not answer for a channel that is gone, least of all that its rule
@@ -380,7 +405,7 @@ func (h *TVAdminHandler) PutAdminTVScheduleRule(ctx context.Context, channelID s
 	if err != nil {
 		return tv.AdminChannel{}, nil, err
 	}
-	return h.withAdminLogo(ctx, out), outcome.warnings(), nil
+	return h.withAdminLogo(ctx, out), warnings, nil
 }
 
 // ruleContentOf is the stored form of what edit plays, validated. An edit

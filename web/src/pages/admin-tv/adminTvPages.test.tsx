@@ -44,10 +44,10 @@ vi.mock("@/components/ui/facet-value-picker", () => ({ FacetValuePicker: () => n
 function open(entry: string) {
   const router = createMemoryRouter(
     [
-      { path: "/admin/tv/channels", element: <AdminTvChannels /> },
-      { path: "/admin/tv/channels/:id", element: <AdminTvChannelEditor /> },
-      { path: "/admin/tv/collections", element: <AdminTvCollections /> },
-      { path: "/admin/tv/collections/:id", element: <AdminTvCollectionDetail /> },
+      { path: "/admin/live/channels", element: <AdminTvChannels /> },
+      { path: "/admin/live/channels/:id", element: <AdminTvChannelEditor /> },
+      { path: "/admin/live/collections", element: <AdminTvCollections /> },
+      { path: "/admin/live/collections/:id", element: <AdminTvCollectionDetail /> },
     ],
     { initialEntries: [entry] },
   );
@@ -86,7 +86,7 @@ it("leaves a deleted channel without asking about the edits that went with it", 
     deleted = true;
     return reply(options, undefined);
   }) as never);
-  const router = open("/admin/tv/channels/7");
+  const router = open("/admin/live/channels/7");
 
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Unsaved name" } });
   fireEvent.click(screen.getByRole("button", { name: "Delete channel" }));
@@ -95,7 +95,7 @@ it("leaves a deleted channel without asking about the edits that went with it", 
   )!;
   fireEvent.click(confirm);
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/channels"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/channels"));
   expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
   expect(calls(remove)).toHaveLength(1);
   expect(await screen.findByText("Add your first channel")).toBeVisible();
@@ -116,7 +116,7 @@ it("offers the reload when a delete finds the channel changed, and deletes after
       ? Promise.reject(v2Problem(412, "precondition_failed", "stale"))
       : reply(options, undefined);
   }) as never);
-  const router = open("/admin/tv/channels/7");
+  const router = open("/admin/live/channels/7");
   const confirmDelete = async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Delete channel" }));
     fireEvent.click(
@@ -132,7 +132,7 @@ it("offers the reload when a delete finds the channel changed, and deletes after
   expect(screen.queryByRole("alertdialog")).toBeNull();
 
   await confirmDelete();
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/channels"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/channels"));
   const sent = calls(remove) as { headers?: Record<string, string> }[];
   expect(sent.map((options) => options.headers?.["If-Match"])).toEqual(['"c1"', '"c2"']);
 });
@@ -146,7 +146,7 @@ it("leaves a deleted collection without asking about the edits that went with it
     if (op !== remove) throw new Error(op);
     return reply(options, undefined);
   }) as never);
-  const router = open("/admin/tv/collections/3");
+  const router = open("/admin/live/collections/3");
 
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Unsaved name" } });
   fireEvent.click(screen.getByRole("button", { name: "Delete collection" }));
@@ -155,7 +155,7 @@ it("leaves a deleted collection without asking about the edits that went with it
   )!;
   fireEvent.click(confirm);
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/collections"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/collections"));
   expect(screen.queryByText("Discard unsaved changes?")).toBeNull();
   expect(await screen.findByText("No collections yet")).toBeVisible();
 });
@@ -197,7 +197,7 @@ it("says how far a bulk delete got when it stops, and keeps the rest selected", 
   const remove = serveList((id) =>
     id === "2" ? Promise.reject(v2Problem(412, "precondition_failed", "stale")) : Promise.resolve(),
   );
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
   fireEvent.click(await confirmBulkDelete());
 
   const stopped = await screen.findByText(/Deleted 1 of 3 channels before stopping/);
@@ -217,7 +217,7 @@ it("sends each channel of a bulk delete once however often Delete is pressed", a
     release = resolve;
   });
   const remove = serveList(() => held);
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
   const confirm = await confirmBulkDelete();
   fireEvent.click(confirm);
   fireEvent.click(confirm);
@@ -237,7 +237,7 @@ it("sends each channel of a bulk delete once however often Delete is pressed", a
 it("counts selected channels a search no longer lists, and says when Turn on has nothing to do", async () => {
   const bulk = "PATCH /api/v2/admin/tv/channels/bulk";
   serveList(() => Promise.resolve());
-  open("/admin/tv/channels");
+  open("/admin/live/channels");
   fireEvent.click(await screen.findByRole("checkbox", { name: "Select all shown" }));
   fireEvent.change(screen.getByLabelText("Search channels"), { target: { value: "alp" } });
 
@@ -265,7 +265,7 @@ it("asks who sees a new collection, and hands focus back when the dialog is dism
     if (op !== create) throw new Error(op);
     return reply(options, tvCollection({ id: "9" }));
   }) as never);
-  const router = open("/admin/tv/collections");
+  const router = open("/admin/live/collections");
 
   const opener = await screen.findByRole("button", { name: "New collection" });
   fireEvent.click(opener);
@@ -280,7 +280,7 @@ it("asks who sees a new collection, and hands focus back when the dialog is dism
   fireEvent.click(screen.getByRole("radio", { name: "Granted profiles only" }));
   fireEvent.click(screen.getByRole("button", { name: "Create collection" }));
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/collections/9"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/collections/9"));
   expect(calls(create)).toHaveLength(1);
   expect(calls(create)[0]!.body).toEqual({ name: "Late", default_visible: false });
 });

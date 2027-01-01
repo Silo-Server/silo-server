@@ -35,9 +35,10 @@ func fixturePrompts(t testing.TB) (digest, soFar, combine Prompt) {
 		t.Fatalf("DigestPrompt: %v", err)
 	}
 	soPlan, err := BuildPlan(PlanInput{
-		Kind:    KindSoFar,
-		Playing: catalog.DialogueFile{File: &models.MediaFile{ID: 21, Duration: 3000}, EpisodeID: "e1", Season: 1, Episode: 1},
-		At:      600 * time.Second,
+		Kind:      KindSoFar,
+		Playing:   catalog.DialogueFile{File: &models.MediaFile{ID: 21, Duration: 3000}, EpisodeID: "e1", Season: 1, Episode: 1},
+		At:        600 * time.Second,
+		Languages: map[int][]string{21: {"en"}},
 	})
 	if err != nil {
 		t.Fatalf("BuildPlan: %v", err)

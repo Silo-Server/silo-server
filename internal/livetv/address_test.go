@@ -129,6 +129,36 @@ func TestAddressPolicy(t *testing.T) {
 	}
 }
 
+// A server using host networking shares the playlist service's interface.
+// Only an administrator's explicit endpoint can admit a local connection.
+func TestSameHostSourceValidation(t *testing.T) {
+	for _, addr := range OwnAddresses() {
+		if !addr.IsGlobalUnicast() || !(AddressPolicy{AllowPrivate: true}).Allows(addr, nil) {
+			continue
+		}
+		for _, tc := range []struct {
+			port             string
+			private, allowed bool
+		}{
+			{"9191", true, true}, {"9191", false, false}, {"", true, false},
+			{"8080", true, false}, {"08080", true, false}, {"8096", true, false}, {"13378", true, false},
+			{"5432", true, false}, {"6379", true, false},
+		} {
+			host := net.JoinHostPort(addr.String(), tc.port)
+			if tc.port == "" {
+				host = strings.TrimSuffix(host, ":")
+			}
+			location := Location{URL: NewSecret("http://" + host + "/output/m3u")}
+			err := ValidateLocation("playlist.", location, nil, tc.private)
+			if (err == nil) != tc.allowed {
+				t.Errorf("port %q, private %t: %v, want allowed %t", tc.port, tc.private, err, tc.allowed)
+			}
+		}
+		return
+	}
+	t.Skip("requires a non-loopback network interface")
+}
+
 // TestGuardedClient pins the client: it refuses a loopback address even for
 // a source that allows private ones, reaches what the policy allows, checks
 // the address of every redirect again, and its errors carry no address.
@@ -362,6 +392,90 @@ func TestRedirectsToAnotherHostCarryNoSourceHeaders(t *testing.T) {
 	}
 	if away.Get("User-Agent") != "silo-test" || away.Get("Accept") != "application/xml" || away.Get("If-None-Match") != `"v1"` {
 		t.Errorf("the other host was not sent the headers that describe the request: %v", away)
+	}
+}
+
+// TestStreamClientFollowsARedirectToHTTP pins what a playlist's channel may do
+// that no other request may: go on from https to http. It still reaches no
+// private address from there, even for a source that allows them.
+func TestStreamClientFollowsARedirectToHTTP(t *testing.T) {
+	var from string // the client's end of the last connection to plain
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		from = r.RemoteAddr
+		if to := r.URL.Query().Get("to"); to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "stream")
+	}))
+	defer plain.Close()
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
+	}))
+	defer secure.Close()
+	trust := secure.Client().Transport.(*http.Transport).TLSClientConfig
+	to := func(server *httptest.Server, address string) string {
+		return server.URL + "/?to=" + url.QueryEscape(address)
+	}
+
+	policy := AddressPolicy{AllowPrivate: true, allowLoopback: true}
+	stream := StreamClient(policy)
+	defer stream.CloseIdleConnections()
+	stream.Timeout = 5 * time.Second
+	transports := stream.Transport.(namedTransport).next.(downgradeTransport)
+	transports.guarded.TLSClientConfig, transports.public.TLSClientConfig = trust.Clone(), trust.Clone()
+	var conns []string
+	for _, address := range []string{plain.URL, to(secure, plain.URL)} {
+		res, err := stream.Get(address)
+		if err != nil {
+			t.Fatalf("a channel at http, or redirected there from https: %v", err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if string(body) != "stream" {
+			t.Errorf("read %q", body)
+		}
+		conns = append(conns, from)
+	}
+	// The first connection may be to a private host the source allows.
+	if conns[0] == conns[1] {
+		t.Error("the redirect to http reused a connection opened before it")
+	}
+	const private = "http://10.255.255.1/"
+	for name, address := range map[string]string{"at once": to(secure, private), "a redirect later": to(secure, to(plain, private))} {
+		if err := fetch(stream, address); !errors.Is(err, ErrBlockedAddress) {
+			t.Errorf("a private address after the redirect to http, %s: %v, want it refused", name, err)
+		}
+	}
+
+	document := GuardedClient(policy, 5*time.Second)
+	defer document.CloseIdleConnections()
+	document.Transport.(namedTransport).next.(*http.Transport).TLSClientConfig = trust.Clone()
+	if err := fetch(document, to(secure, plain.URL)); !errors.Is(err, ErrBlockedAddress) {
+		t.Errorf("a document redirected from https to http: %v, want it refused", err)
+	}
+}
+
+// TestARedirectBackInClearCarriesNoSourceHeaders pins the chain that comes
+// back to the source's own host and port over http: the client copies the
+// first request's headers onto every redirect, whatever the hop before was.
+func TestARedirectBackInClearCarriesNoSourceHeaders(t *testing.T) {
+	request := func(address string) *http.Request {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer s3cret")
+		req.Header.Set("User-Agent", "silo-test")
+		return req
+	}
+	last := request("http://provider.test:8443/live")
+	via := []*http.Request{request("https://provider.test:8443/live"), request("http://elsewhere.test/live")}
+	if err := StreamClient(AddressPolicy{}).CheckRedirect(last, via); err != nil {
+		t.Fatal(err)
+	}
+	if last.Header.Get("Authorization") != "" || last.Header.Get("User-Agent") != "silo-test" {
+		t.Errorf("sent in clear: %v, want the User-Agent alone", last.Header)
 	}
 }
 

@@ -1030,6 +1030,53 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 }
 
+// Both profile transfers and account restores must accept the text the
+// collection editor stored, even when its UTF-8 encoding is much longer.
+func TestProfileExportCollectionRoundTripDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	user := testAccount(t, pool, "collections-"+sfx, "h", nil, nil)
+	src, dst := "src-"+sfx, "dst-"+sfx
+	testProfile(t, pool, user, src, "Source", true, "")
+	testProfile(t, pool, user, dst, "Destination", false, "")
+	name, description := strings.Repeat("影", 350), strings.Repeat("画", 2800)
+	dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, description, native)
+		VALUES ($1, $2, $3, $3, $4, $5, true)`, "pc-"+sfx, user, src, name, description)
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "pt-server-" + sfx, nil })
+	scope := ProfileImportScope{UserID: user, ProfileID: src}
+	t.Run("import the original text", func(t *testing.T) {
+		data, err := transfer.Export(ctx, scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data); err != nil {
+			t.Fatal(err)
+		}
+		if n := countRows(t, pool, `SELECT count(*) FROM user_personal_collections
+			WHERE user_id = $1 AND creator_profile_id = $2 AND name = $3 AND description = $4`, user, dst, name, description); n != 1 {
+			t.Fatalf("imported %d collections with the original name and description, want 1", n)
+		}
+		// Restore reports store these notes, so they must not repeat a long name.
+		dbExec(t, pool, `INSERT INTO user_personal_collections (id, user_id, profile_id, creator_profile_id, name, native)
+			VALUES ($1, $2, $3, $3, $4, true)`, "again-"+sfx, user, dst, name)
+		res, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range res.Data {
+			if d.Type == userdata.Collections && (len(d.Notes) != 1 || strings.Contains(d.Notes[0], name)) {
+				t.Fatalf("notes for an ambiguous name = %q, want one with the name shortened", d.Notes)
+			}
+		}
+	})
+	// A stale sort that the importer refuses must not produce an unusable file.
+	dbExec(t, pool, `UPDATE user_personal_collections SET name = 'Short', description = '', sort_config = '{"field":"title","order":"asc","unknown":true}' WHERE id = $1`, "pc-"+sfx)
+	if data, err := transfer.Export(ctx, scope); err == nil || len(data) != 0 {
+		t.Fatalf("export with an unsupported collection sort returned %d bytes, %v", len(data), err)
+	}
+}
+
 // TestEpisodeRefsUseProviderNumbersDB: a restore set numbers an episode in
 // its provider's default order, and restore matches it by those numbers, so
 // state follows the episode whichever order each server shows the series in.
@@ -1057,11 +1104,108 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 
 	source := "episode-elsewhere-" + suffix
 	r, err := newItemResolver(ctx, pool, []ItemRef{{ContentID: source, Kind: "episode", Season: 2, Episode: 2,
-		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil)
+		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil, includeRetainedItems)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, ok, err := r.find(ctx, source); err != nil || !ok || got != second {
 		t.Fatalf("matching 2x2 = %q, %v, %v; want %q", got, ok, err, second)
+	}
+}
+
+// A saved profile export may outlive a library. Neither a direct ID nor
+// a provider match may bring the removed title into another profile.
+func TestProfileImportRequiresLibraryDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	lib := testLibrary(t, pool, "transfer-"+sfx)
+	user := testAccount(t, pool, "transfer-"+sfx, "h", nil, nil)
+	src, dst := "src-"+sfx, "dst-"+sfx
+	testProfile(t, pool, user, src, "Source", true, "")
+	testProfile(t, pool, user, dst, "Destination", false, "")
+	direct, original, retained := "direct-"+sfx, "original-"+sfx, "retained-"+sfx
+	provider := "provider-" + sfx
+	testMovie(t, pool, direct, "Direct", "", lib)
+	testMovie(t, pool, original, "Original", provider, lib)
+	for _, id := range []string{direct, original} {
+		dbExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,watched_at,completed,source)
+			VALUES(gen_random_uuid()::text,$1,$2,$3,now(),true,'playback')`, user, src, id)
+	}
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "transfer-" + sfx, nil })
+	data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dbExec(t, pool, `DELETE FROM media_item_libraries WHERE content_id=$1`, direct)
+	dbExec(t, pool, `DELETE FROM media_items WHERE content_id=$1`, original)
+	testMovie(t, pool, retained, "Retained", provider, 0)
+	dbExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,$2,$3,40)`, user, src, retained)
+	scope := ProfileImportScope{UserID: user, ProfileID: dst}
+	result, err := transfer.Import(ctx, scope, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_watch_history WHERE user_id=$1 AND profile_id=$2`, user, dst); n != 0 || len(result.Unmatched) != 2 || len(result.Hidden) != 0 {
+		t.Errorf("removed titles: imported %d plays, unmatched %v, hidden %v", n, result.Unmatched, result.Hidden)
+	}
+
+	// Only the in-library match should count when two movies share a provider ID.
+	listed := "listed-" + sfx
+	testMovie(t, pool, listed, "Listed", provider, lib)
+	result, err = transfer.Import(ctx, scope, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM user_watch_history WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`, user, dst, listed); n != 1 || len(result.Unmatched) != 1 {
+		t.Fatalf("listed match: imported %d plays, unmatched %v", n, result.Unmatched)
+	}
+}
+
+// A retained video can have progress in one profile and a visible play in
+// another. Both own their data, but only the latter may see catalog details.
+func TestProfileExportRetainedVideoDetailsDB(t *testing.T) {
+	pool, _ := testDB(t)
+	ctx := t.Context()
+	sfx := randomHex(t, 4)
+	user := testAccount(t, pool, "export-"+sfx, "h", nil, nil)
+	watched, progress := "watched-"+sfx, "progress-"+sfx
+	testProfile(t, pool, user, watched, "Watched", true, "")
+	testProfile(t, pool, user, progress, "Progress", false, "")
+	movie, series, episode := "movie-"+sfx, "series-"+sfx, "episode-"+sfx
+	testMovie(t, pool, movie, "Removed movie", "provider-"+sfx, 0)
+	dbExec(t, pool, `INSERT INTO media_items(content_id,type,title,status,tvdb_id) VALUES ($1,'series','Removed show','matched',$2)`, series, "tv-"+sfx)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id=$1`, series) })
+	dbExec(t, pool, `INSERT INTO episodes(content_id,series_id,season_number,episode_number,title) VALUES($1,$2,1,1,'Pilot')`, episode, series)
+	for _, id := range []string{movie, episode} {
+		dbExec(t, pool, `INSERT INTO user_watch_progress(user_id,profile_id,media_item_id,position_seconds) VALUES ($1,$2,$3,40)`, user, progress, id)
+		dbExec(t, pool, `INSERT INTO user_watch_history(id,user_id,profile_id,media_item_id,completed) VALUES(gen_random_uuid()::text,$1,$2,$3,true)`, user, watched, id)
+	}
+	transfer := NewProfileTransfer(pool, func(context.Context) (string, error) { return "export-" + sfx, nil })
+	for _, profile := range []string{progress, watched} {
+		data, err := transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: profile})
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := ParseProfileExport(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Items) != 2 {
+			t.Fatalf("%s: expected two item references, got %v", profile, doc.Items)
+		}
+		for _, ref := range doc.Items {
+			if !strings.Contains(string(doc.Data[userdata.WatchHistory]), ref.ContentID) {
+				t.Errorf("%s: lost watch data for %s", profile, ref.ContentID)
+			}
+			if profile == progress {
+				if ref != (ItemRef{ContentID: ref.ContentID}) {
+					t.Errorf("progress alone included catalog details: %+v", ref)
+				}
+			} else if ref.Title == "" || ref.ContentID == episode && (ref.Series == nil || ref.Series.ContentID != series) {
+				t.Errorf("visible history lost catalog details: %+v", ref)
+			}
+		}
 	}
 }

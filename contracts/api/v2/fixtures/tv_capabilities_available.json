@@ -1,7 +1,7 @@
 {
   "channel_visibility": true,
   "show_server_channels": true,
-  "revision": "6190dd2ab546327de6b298a39f32dbaebe75faa6fe6084cb34af0b67d3700fa5",
+  "revision": "7caed100a7e4e648001cafc3b4a85787e223f0c6af219398870f5c03c55f187b",
   "state": "available",
   "allowed": true,
   "supported_modes": [
@@ -10,5 +10,6 @@
   "timeshift_window_seconds": 1800,
   "home_rows": false,
   "live_stall_reports": false,
+  "live_quick_start": false,
   "live_hevc": false
 }

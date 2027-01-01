@@ -21,6 +21,8 @@ pre-submission gate are in [CONTRIBUTING.md](CONTRIBUTING.md).
   bundled Silo FFmpeg first. It also checks Homebrew's `ffmpeg-full` on
   Apple Silicon and Intel Macs after the Silo installs. Use
   `brew install ffmpeg-full` for subtitle and VideoToolbox support.
+- Optional: `tesseract` on PATH with its English model. Without it, Watch
+  Companion reads text subtitles only.
 - A C compiler and build toolchain (CGO dependencies)
 - pkg-config and the libvips development headers (image processing through bimg)
 

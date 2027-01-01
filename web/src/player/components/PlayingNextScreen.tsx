@@ -4,6 +4,8 @@ import {
   AIR_DATE_TITLE_SEPARATOR,
   airDateWithTitle,
   episodeAirDateLabel,
+  episodeName,
+  episodeOwnTitle,
 } from "@/lib/episodeCardLabels";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Play, Shuffle, X } from "lucide-react";
@@ -177,6 +179,8 @@ export function PlayingNextScreen({
   const hideStill =
     spoilerPrefs.hideImages && nextUnwatched && isEpisodeStill(nextEpisode?.stillIsEpisodeStill);
   const hideOverview = spoilerPrefs.hideOverviews && nextUnwatched;
+  const nextEpisodeTitle = episodeOwnTitle(nextEpisode?.episodeNumber, nextEpisode?.title);
+  const nextEpisodeName = episodeName(t, nextEpisode?.episodeNumber, nextEpisode?.title);
   const endOfSeriesHeading = seriesTitle
     ? t("web.player.upNext.finishedSeries", { series: seriesTitle })
     : t("upNext.endOfPlayback");
@@ -249,7 +253,7 @@ export function PlayingNextScreen({
                 {episodeStillUrl ? (
                   <img
                     src={episodeStillUrl}
-                    alt={nextEpisode.title}
+                    alt={nextEpisodeName}
                     className={cn("h-full w-full object-cover", hideStill && SPOILER_IMAGE_CLASS)}
                     style={
                       blurPlaceholder
@@ -275,7 +279,7 @@ export function PlayingNextScreen({
                 {(seriesTitle || nextEpisode.episodeNumber <= 0) && (
                   <div className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
                     {/* A movie has no series line; its own title heads the card. */}
-                    {seriesTitle || nextEpisode.title}
+                    {seriesTitle || nextEpisodeName}
                   </div>
                 )}
                 {/* A shuffled movie has no season or episode number. */}
@@ -288,11 +292,15 @@ export function PlayingNextScreen({
                           episode: codeNumber(nextEpisode.episodeNumber),
                         })}
                     </span>
-                    <span
-                      aria-hidden="true"
-                      className="hud-dot hidden text-[var(--hud-ash)] sm:inline-block"
-                    />
-                    <span className="text-base font-semibold">{nextEpisode.title}</span>
+                    {nextEpisodeTitle && (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="hud-dot hidden text-[var(--hud-ash)] sm:inline-block"
+                        />
+                        <span className="text-base font-semibold">{nextEpisodeTitle}</span>
+                      </>
+                    )}
                   </div>
                 )}
                 <div className="flex items-center gap-2 text-sm text-[var(--hud-ash)]">
@@ -508,13 +516,15 @@ function OnDeckCarousel({
             if (!detail) return null;
 
             const contentId = detail.content_id;
-            const title = detail.series_title ?? detail.title;
+            const ownTitle = episodeOwnTitle(detail.episode_number, detail.title);
+            const title =
+              detail.series_title ?? episodeName(t, detail.episode_number, detail.title);
             const hasEpisodeNumber = detail.season_number != null && detail.episode_number != null;
             const episodeCode = {
               season: String(detail.season_number),
               episode: String(detail.episode_number),
             };
-            const titledEpisode = detail.series_title && detail.title ? detail.title : null;
+            const titledEpisode = detail.series_title ? ownTitle : undefined;
             const airDateLabel = episodeAirDateLabel(detail.episode_labels, detail.air_date);
             const episodeMeta = !hasEpisodeNumber
               ? null

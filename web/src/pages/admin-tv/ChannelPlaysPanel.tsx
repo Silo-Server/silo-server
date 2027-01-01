@@ -17,9 +17,11 @@ import {
   sourceCollections,
   TV_MEDIA_SCOPES,
   unfinishedRuleCount,
+  withoutGoneLibraries,
   type RuleDraft,
 } from "./channelRule";
 import { ChannelSourcesField, type SourceCollectionsRead } from "./ChannelSourcesField";
+import { ChannelVersionsField } from "./ChannelVersionsField";
 import { TvFieldError } from "./tvPresentation";
 
 /** The ids of the controls a preset or the save bar sends focus to. */
@@ -58,6 +60,8 @@ export function ChannelPlaysPanel({
   guideMinSeconds,
   channel,
   libraries,
+  goneLibraries,
+  allLibrariesGone,
   collections,
   listsFirst,
   refusals,
@@ -76,6 +80,10 @@ export function ChannelPlaysPanel({
   channel: PreviewChannel;
   /** The libraries that hold video, and any the rule already names. */
   libraries: Array<{ id: number; name: string; type: string }>;
+  /** Libraries the rule names that were deleted. The picker counts them but has no names for them. */
+  goneLibraries: readonly number[];
+  /** They are all it names: it plays nothing until another is chosen. */
+  allLibrariesGone: boolean;
   collections: SourceCollectionsRead;
   listsFirst: boolean;
   /** The server's refusals of the last save, and the page's own, keyed by the member they name. */
@@ -89,7 +97,8 @@ export function ChannelPlaysPanel({
     <ChannelPlayFields
       preview={
         <ChannelPreviewPane
-          draft={draft}
+          draft={withoutGoneLibraries(draft, goneLibraries)}
+          librariesGone={allLibrariesGone}
           channelId={channelId}
           stored={stored}
           firstSeed={firstSeed}
@@ -101,6 +110,7 @@ export function ChannelPlaysPanel({
       draft={draft}
       onChange={onChange}
       libraries={libraries}
+      goneLibraries={goneLibraries}
       collectionOrder={known && collectionOrderAllowed(draft, known)}
       airedShows={airing ? (stored?.sources.series_ids ?? []) : []}
       oneFixedOrder={repeatsOneOrder(stored) && !ruleChanged(draft, stored) && !resaving}
@@ -108,6 +118,11 @@ export function ChannelPlaysPanel({
       ids={ids}
       disabled={disabled}
     >
+      <ChannelVersionsField
+        value={draft.versions}
+        onChange={(versions) => onChange({ ...draft, versions })}
+        refusal={refusalOf(refusals, "versions")}
+      />
       <ChannelSourcesField
         draft={draft}
         onChange={onChange}
@@ -120,12 +135,18 @@ export function ChannelPlaysPanel({
   );
 }
 
+/** The refusal of a member, or of anything inside it. */
+function refusalOf(refusals: Record<string, string>, member: string) {
+  return Object.entries(refusals).find(([key]) => key.startsWith(member))?.[1];
+}
+
 /** Shared schedule controls. The caller supplies source discovery and the preview. */
 export function ChannelPlayFields({
   preview,
   draft,
   onChange,
   libraries,
+  goneLibraries = [],
   collectionOrder,
   airedShows,
   oneFixedOrder,
@@ -138,6 +159,8 @@ export function ChannelPlayFields({
   draft: RuleDraft;
   onChange: (next: RuleDraft) => void;
   libraries: Array<{ id: number; name: string; type?: string }>;
+  /** Libraries the rule names that the picker no longer lists. */
+  goneLibraries?: readonly number[];
   collectionOrder: boolean | undefined;
   airedShows?: readonly string[];
   oneFixedOrder?: boolean;
@@ -152,8 +175,9 @@ export function ChannelPlayFields({
   const headingId = useId();
   const refusalId = useId();
   const unfinished = unfinishedRuleCount(draft.filter);
-  const refusalOf = (member: string) =>
-    Object.entries(refusals).find(([key]) => key.startsWith(member))?.[1];
+  const allLibrariesGone =
+    goneLibraries.length > 0 && goneLibraries.length === draft.filter.library_ids.length;
+  const episodesRefusal = refusalOf(refusals, "episodes");
   // Movies by the rule's own words, or because the libraries it names hold nothing else.
   const named = libraries.filter((library) => draft.filter.library_ids.includes(library.id));
   const moviesOnly =
@@ -195,6 +219,18 @@ export function ChannelPlayFields({
                     : t("web.admin.tv.builder.what.filtersAll")}
               </p>
             </div>
+            {goneLibraries.length > 0 ? (
+              <p
+                role="status"
+                className="border-warning/40 bg-warning/10 rounded-xl border p-3 text-sm"
+              >
+                {t(
+                  allLibrariesGone
+                    ? "web.admin.tv.builder.plays.librariesGone"
+                    : "web.admin.tv.builder.plays.someLibrariesGone",
+                )}
+              </p>
+            ) : null}
             <RuleBuilder
               words={CHANNEL_WORDS}
               renderValue={renderValue}
@@ -202,7 +238,15 @@ export function ChannelPlayFields({
               libraries={libraries}
               librariesId={ids.libraries}
               allLibrariesLabel={t("web.admin.tv.builder.plays.allLibraries")}
-              onChange={(filter) => onChange({ ...draft, filter })}
+              onChange={(filter) =>
+                // A library picked replaces the deleted ones. With none left picked they stay
+                // until one is, or "all" is: an empty list plays from every library.
+                onChange(
+                  filter.library_ids.join() === draft.filter.library_ids.join()
+                    ? { ...draft, filter }
+                    : withoutGoneLibraries({ ...draft, filter }, goneLibraries),
+                )
+              }
             />
             {unfinished > 0 ? (
               <p role="status" className="text-muted-foreground text-xs">
@@ -212,14 +256,10 @@ export function ChannelPlayFields({
                 })}
               </p>
             ) : null}
-            <TvFieldError id={refusalId}>{refusalOf("filter")}</TvFieldError>
+            <TvFieldError id={refusalId}>{refusalOf(refusals, "filter")}</TvFieldError>
           </div>
-          {!moviesOnly || refusalOf("episodes") ? (
-            <ChannelEpisodesField
-              draft={draft}
-              onChange={onChange}
-              refusal={refusalOf("episodes")}
-            />
+          {!moviesOnly || episodesRefusal ? (
+            <ChannelEpisodesField draft={draft} onChange={onChange} refusal={episodesRefusal} />
           ) : null}
         </section>
         <ChannelOrderField

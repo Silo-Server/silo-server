@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { AdminTvSchedulePreview } from "@/api/v2/adminTv";
+import type { AdminTvChannelOnAir, AdminTvSchedulePreview } from "@/api/v2/adminTv";
 import { v2 } from "@/api/v2/request";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -30,7 +30,12 @@ vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 const zone = vi.hoisted(() => ({ name: "UTC" }));
 vi.mock("@/hooks/useTVTimeZone", () => ({ useTVTimeZone: () => ({ timeZone: zone.name }) }));
 vi.mock("@/hooks/queries/admin/libraries", () => ({
-  useAdminLibraries: () => ({ data: [{ id: 3, name: "Films", type: "movies" }], isError: false }),
+  useAdminLibraries: () => videoLibraries,
+}));
+const videoLibraries = vi.hoisted(() => ({
+  data: [{ id: 3, name: "Films", type: "movies" }],
+  isError: false,
+  refetch: () => Promise.resolve({ isSuccess: true }),
 }));
 const library = vi.hoisted(() => ({ failed: false, refetch: vi.fn() }));
 vi.mock("@/hooks/queries/admin/collections", () => ({
@@ -55,6 +60,7 @@ const MEMBERSHIPS = "PUT /api/v2/admin/tv/channels/{channel_id}/collections";
 const TV_COLLECTIONS = "GET /api/v2/admin/tv/collections";
 const CREATE = "POST /api/v2/admin/tv/channels";
 const PATCH = "PATCH /api/v2/admin/tv/channels/{channel_id}";
+const ON_AIR = "GET /api/v2/admin/tv/channels/{channel_id}/on-air";
 const RULE = "PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule";
 const LOGO = "PUT /api/v2/admin/tv/channels/{channel_id}/logo";
 const REMOVE_LOGO = "DELETE /api/v2/admin/tv/channels/{channel_id}/logo";
@@ -68,6 +74,8 @@ interface Served {
   /** What the preview answers; a function sees the body. */
   preview?: AdminTvSchedulePreview | ((body: Record<string, unknown>) => unknown);
   refuse?: Record<string, unknown>;
+  /** What the channel has on, and how many watch it. */
+  onAir?: AdminTvChannelOnAir;
   /** The channel as another admin has left it since: what a later read answers. */
   elsewhere?: () => ReturnType<typeof tvChannel> | undefined;
 }
@@ -78,6 +86,7 @@ function serve({
   tvCollections = [],
   preview: answer = preview(),
   refuse = {},
+  onAir = { viewer_count: 0 },
   elsewhere,
 }: Served = {}) {
   let version = 1;
@@ -89,6 +98,7 @@ function serve({
     const etag = `"c${++version}"`;
     if (op === CHANNEL)
       return reply(options, elsewhere?.() ?? channel ?? tvChannel(), { ETag: '"c1"' });
+    if (op === ON_AIR) return reply(options, onAir);
     if (op === CHANNELS) return reply(options, { items: channels, page: { has_more: false } });
     if (op === NUMBERS) {
       // As the server answers: one past the highest whole number, and who has the one asked.
@@ -185,10 +195,10 @@ function open(entry: string, state?: NewChannelState) {
       {
         element: <Shell />,
         children: [
-          { path: "/admin/tv/channels", element: <p>The channel list</p> },
+          { path: "/admin/live/channels", element: <p>The channel list</p> },
           {
             element: <AdminTvChannelEditor />,
-            children: [{ path: "/admin/tv/channels/new" }, { path: "/admin/tv/channels/:id" }],
+            children: [{ path: "/admin/live/channels/new" }, { path: "/admin/live/channels/:id" }],
           },
         ],
       },
@@ -217,7 +227,7 @@ afterEach(cleanup);
 
 it("starts a new channel at the next free number, and says what is missing before it creates", async () => {
   serve({ channels: [tvChannel({ id: "1", number: "4" }), tvChannel({ id: "2", number: "10" })] });
-  open("/admin/tv/channels/new");
+  open("/admin/live/channels/new");
 
   await waitFor(() => expect(screen.getByLabelText("Channel number")).toHaveValue("11"));
   expect(saveBar()).toHaveTextContent("Not created yet");
@@ -234,7 +244,7 @@ it("starts a new channel at the next free number, and says what is missing befor
 
 it("creates a channel from the series preset with one save, then moves to its address", async () => {
   serve({ tvCollections: [tvCollection()] });
-  const router = open("/admin/tv/channels/new", { preset: "series" });
+  const router = open("/admin/live/channels/new", { preset: "series" });
 
   // The preset leaves the series to choose: focus starts in its search.
   const search = await screen.findByLabelText("Add shows or library collections");
@@ -254,7 +264,7 @@ it("creates a channel from the series preset with one save, then moves to its ad
 
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Create channel" }));
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/channels/9"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/channels/9"));
   // One request: the channel, its rule and its collections, stored together or not at all.
   const [created] = bodies(CREATE);
   expect(created).toMatchObject({
@@ -278,7 +288,7 @@ it("creates a channel from the series preset with one save, then moves to its ad
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sci-Fi Horizon");
   // The tab keeps the channel's name through the move.
   await waitFor(() =>
-    expect(screen.getByTestId("address")).toHaveTextContent("/admin/tv/channels/9"),
+    expect(screen.getByTestId("address")).toHaveTextContent("/admin/live/channels/9"),
   );
   expect(document.title).toBe("Sci-Fi Horizon · Silo");
   expect(screen.queryByRole("region", { name: "Save channel" })).toBeNull();
@@ -294,7 +304,7 @@ it("shows what a rule would play: the figures, the next 24 hours, and the select
         airtime: [{ share: 0.625 }, { title: "Cold Meridian", share: 0.375 }],
       }),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   const pane = within(await screen.findByRole("region", { name: "Preview" }));
   await waitFor(
@@ -344,7 +354,7 @@ it("says when nothing matches, when too much does, and when the preview fails", 
     channel: tvChannel({ schedule_rule: storedRule }),
     preview: preview({ title_count: 0, candidate_count: 0, slots: [] }),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   expect(await screen.findByTestId("preview-nothing", {}, SLOW)).toHaveTextContent(
     "Nothing matches",
   );
@@ -354,7 +364,7 @@ it("says when nothing matches, when too much does, and when the preview fails", 
     channel: tvChannel({ schedule_rule: storedRule }),
     preview: preview({ truncated: true, candidate_count: 50_000, title_count: 4812 }),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   const over = await screen.findByTestId("preview-over-limit", {}, SLOW);
   expect(over).toHaveTextContent("More than 50,000 files match");
   // What plays is still shown under the warning.
@@ -367,7 +377,7 @@ it("says when nothing matches, when too much does, and when the preview fails", 
     preview: (body) =>
       fail && !body.count_only ? v2Problem(500, "internal_error", "The preview broke.") : preview(),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   const pane = within(await screen.findByRole("region", { name: "Preview" }));
   expect(await pane.findByText("The preview broke.", {}, SLOW)).toBeVisible();
   fail = false;
@@ -377,7 +387,7 @@ it("says when nothing matches, when too much does, and when the preview fails", 
 
 it("saves identity and what it plays with one Save, details first, each under the next validator", async () => {
   serve({ channel: tvChannel({ schedule_rule: storedRule }) });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Late Movies" } });
   fireEvent.click(screen.getByRole("radio", { name: /Recently added first/ }));
@@ -417,7 +427,7 @@ it("keeps what was saved when a later write is refused, and says the refusal at 
       [RULE]: refusedOrdering,
     },
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Late Movies" } });
   fireEvent.click(screen.getByRole("radio", { name: /Recently added first/ }));
@@ -428,6 +438,75 @@ it("keeps what was saved when a later write is refused, and says the refusal at 
   await waitFor(() => expect(saveBar()).toHaveTextContent("Unsaved: schedule"));
   expect(saveBar()).not.toHaveTextContent("channel details");
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Late Movies");
+});
+
+it("replaces a deleted library with the one picked, and saves nothing until one is", async () => {
+  const rule = {
+    ...storedRule,
+    sources: { library_collection_ids: [], series_ids: [], match: "any" as const },
+    filter: { ...storedRule.filter, library_ids: ["5"] },
+  };
+  serve({ channel: tvChannel({ schedule_rule: rule }) });
+  open("/admin/live/channels/7");
+  expect(await screen.findByText(/libraries this channel plays from were deleted/)).toBeVisible();
+  // Another change is not saved over a rule that would then name no library, or a deleted one.
+  fireEvent.click(screen.getByRole("radio", { name: /Recently added first/ }));
+  fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
+  expect(saveBar()).toHaveTextContent("choose a library");
+  expect(bodies(RULE)).toEqual([]);
+
+  fireEvent.pointerDown(screen.getByRole("button", { name: /Libraries/ }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Films" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByText(/were deleted/)).toBeNull());
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Save channel", hidden: true })).getByRole("button", {
+      name: "Save",
+      hidden: true,
+    }),
+  );
+  await waitFor(() => expect(bodies(RULE)).toHaveLength(1));
+  expect(bodies(RULE)[0]).toMatchObject({ filter: { library_ids: ["3"] } });
+});
+
+it("asks for a library when the last one left beside a deleted one is unticked", async () => {
+  const rule = { ...storedRule, filter: { ...storedRule.filter, library_ids: ["5", "3"] } };
+  serve({ channel: tvChannel({ schedule_rule: rule }) });
+  open("/admin/live/channels/7");
+  expect(await screen.findByText(/A library this channel played from was deleted/)).toBeVisible();
+  fireEvent.pointerDown(screen.getByRole("button", { name: /Libraries/ }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Films" }));
+  // Not every library, which is what an empty list plays from.
+  expect(screen.getByText(/libraries this channel plays from were deleted/)).toBeInTheDocument();
+});
+
+it.each([
+  ["Let it finish", undefined],
+  ["Replace it now", "p1"],
+])("asks about the program on air before it saves a schedule: %s", async (choice, replaces) => {
+  serve({
+    channel: tvChannel({ schedule_rule: storedRule, enabled: true }),
+    onAir: {
+      viewer_count: 3,
+      program: {
+        id: "p1",
+        title: "Night Harbor",
+        start_at: "2026-01-02T19:00:00Z",
+        end_at: "2026-01-02T20:00:00Z",
+      },
+    },
+  });
+  open("/admin/live/channels/7");
+  fireEvent.click(await screen.findByRole("radio", { name: /Recently added first/ }));
+  fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Night Harbor");
+  expect(dialog).toHaveTextContent("all 3 current viewers");
+  expect(bodies(RULE)).toEqual([]);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: choice }));
+  await waitFor(() => expect(bodies(RULE)).toHaveLength(1));
+  expect(bodies(RULE)[0]!.replace_program_id).toBe(replaces);
 });
 
 it("keeps a warning of the write that landed when the logo after it is refused, and after the retry", async () => {
@@ -446,7 +525,7 @@ it("keeps a warning of the write that landed when the logo after it is refused, 
       { ETag: '"c2"' },
     );
   }) as never);
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   fireEvent.click(await screen.findByRole("radio", { name: /Recently added first/ }));
   fireEvent.change(screen.getByLabelText("Logo image file"), {
     target: { files: [new File(["x"], "logo.png", { type: "image/png" })] },
@@ -470,7 +549,7 @@ it("says that a logo changed by another admin would be replaced by the one stage
     refuse: { [REMOVE_LOGO]: v2Problem(412, "precondition_failed", "stale") },
     elsewhere: () => (changed ? tvChannel({ logo_url: "/logos/second?sig=2" }) : undefined),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   fireEvent.click(await screen.findByRole("button", { name: "Remove logo" }));
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
   changed = true;
@@ -490,7 +569,7 @@ it("does not offer to discard a channel whose creation is on its way", async () 
           create = () => resolve(answer(op as never, options as never));
         })
       : answer(op as never, options as never)) as never);
-  const router = open("/admin/tv/channels/new");
+  const router = open("/admin/live/channels/new");
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Sci-Fi Horizon" } });
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Create channel" }));
   await waitFor(() => expect(bodies(CREATE)).toHaveLength(1));
@@ -498,9 +577,9 @@ it("does not offer to discard a channel whose creation is on its way", async () 
   fireEvent.click(screen.getByRole("link", { name: "All channels" }));
   await act(async () => {});
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(router.state.location.pathname).toBe("/admin/tv/channels/new");
+  expect(router.state.location.pathname).toBe("/admin/live/channels/new");
   await act(async () => create());
-  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/tv/channels/9"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/admin/live/channels/9"));
 });
 
 it("drops a failed save's error once the edit is taken back", async () => {
@@ -508,7 +587,7 @@ it("drops a failed save's error once the edit is taken back", async () => {
     channel: tvChannel(),
     refuse: { [PATCH]: v2Problem(500, "internal_error", "The save broke.") },
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   const name = await screen.findByLabelText("Name");
   fireEvent.change(name, { target: { value: "Late Movies" } });
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
@@ -526,7 +605,7 @@ it("warns when another channel has the number, and offers the next free one", as
       tvChannel({ id: "8", name: "Noir", number: "5" }),
     ],
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   const number = await screen.findByLabelText("Channel number");
   // Its own number is no clash, though the server lists the channel among its users.
@@ -547,7 +626,7 @@ it("saves the TV collections a channel is in from the channel's own page", async
     channel: tvChannel({ collection_ids: ["3"] }),
     tvCollections: [tvCollection(), tvCollection({ id: "4", name: "Late Night" })],
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   expect(await screen.findByRole("checkbox", { name: /Kids/ })).toBeChecked();
   fireEvent.click(screen.getByRole("checkbox", { name: /Late Night/ }));
@@ -564,7 +643,7 @@ it("saves the TV collections a channel is in from the channel's own page", async
 
 it("offers the collection's own order only for one manual or list-synced collection", async () => {
   serve({ channel: tvChannel({ schedule_rule: storedRule }) });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   // One manual collection is the only source.
   const own = await screen.findByRole("radio", { name: /Collection order/ });
@@ -593,7 +672,7 @@ it("keeps the choice of any or all while shows alone are set to all, which plays
       schedule_rule: { ...storedRule, sources: { ...sources, match: "all" as const } },
     }),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   expect(await screen.findByRole("combobox", { name: "Include titles in" })).toHaveTextContent(
     "all of these",
   );
@@ -601,7 +680,7 @@ it("keeps the choice of any or all while shows alone are set to all, which plays
 
 it("reads the preview again after a save, which changes what the channel goes on from", async () => {
   serve({ channel: tvChannel({ schedule_rule: storedRule }) });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   const previews = () => bodies(PREVIEW).filter((body) => !body.count_only).length;
   await waitFor(() => expect(previews()).toBe(1), SLOW);
   fireEvent.click(screen.getByRole("switch", { name: "Enabled" }));
@@ -617,7 +696,7 @@ it("saves a new name while the order's library collection is gone", async () => 
       schedule_rule: { ...storedRule, ordering: "collection_order", sources: gone },
     }),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Renamed" } });
   fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
   await waitFor(() => expect(bodies(PATCH)).toEqual([{ name: "Renamed" }]));
@@ -627,7 +706,7 @@ it("saves a new name while the order's library collection is gone", async () => 
 it("does not call a collection's own order unavailable when the collections could not be read", async () => {
   library.failed = true;
   serve({ channel: tvChannel({ schedule_rule: { ...storedRule, ordering: "collection_order" } }) });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   expect(await screen.findByRole("radio", { name: /Collection order/ })).toBeChecked();
   expect(screen.queryByText(/needs one manual or synced collection/)).toBeNull();
@@ -639,7 +718,7 @@ it("does not call a collection's own order unavailable when the collections coul
 it("puts the lane's hour marks on the viewer's own hours, also in a half-hour zone", async () => {
   zone.name = "Asia/Kolkata";
   serve({ channel: tvChannel({ schedule_rule: storedRule }) });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   const pane = within(await screen.findByRole("region", { name: "Preview" }));
   await pane.findByRole("listbox", {}, SLOW);
@@ -654,7 +733,7 @@ it("puts the lane's hour marks on the viewer's own hours, also in a half-hour zo
 
 it("starts the synced-list picker with lists first, and still offers every kind of collection", async () => {
   serve();
-  open("/admin/tv/channels/new", { preset: "list" });
+  open("/admin/live/channels/new", { preset: "list" });
 
   const search = await screen.findByLabelText("Add shows or library collections");
   await waitFor(() => expect(search).toHaveFocus());
@@ -668,7 +747,7 @@ it("starts the synced-list picker with lists first, and still offers every kind 
 
 it("opens an older channel as it is, and says what a change does to its order", async () => {
   serve({ channel: tvChannel({ schedule_rule: storedRule }) });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   expect(await screen.findByLabelText("How often shows play")).toHaveTextContent(
     "More episodes, more often",
@@ -683,7 +762,7 @@ it("opens an older channel as it is, and says what a change does to its order", 
 
 it("sends focus to the logo's own control when the chosen image is too large", async () => {
   serve({ channel: tvChannel() });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
 
   const file = new File([new Uint8Array(1)], "big.png", { type: "image/png" });
   Object.defineProperty(file, "size", { value: 11 * 1024 * 1024 });
@@ -705,7 +784,7 @@ it("keeps a membership another admin added while the page was open, and adds onl
     tvCollections: [tvCollection(), tvCollection({ id: "4", name: "Late Night" })],
     elsewhere: () => (other.ids ? tvChannel({ collection_ids: other.ids }) : undefined),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   const lateNight = await screen.findByRole("checkbox", { name: /Late Night/ });
   other.ids = ["3"];
 
@@ -727,7 +806,7 @@ it("takes the channel out of only the collections this admin unticked", async ()
     tvCollections: [tvCollection(), tvCollection({ id: "4", name: "Late Night" })],
     elsewhere: () => (other.ids ? tvChannel({ collection_ids: other.ids }) : undefined),
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   const kids = await screen.findByRole("checkbox", { name: /Kids/ });
   other.ids = ["3", "4"];
 
@@ -743,7 +822,7 @@ it("does not take a membership change made elsewhere for its own after saving so
     channel: tvChannel({ collection_ids: [] }),
     tvCollections: [tvCollection(), tvCollection({ id: "4", name: "Late Night" })],
   });
-  open("/admin/tv/channels/7");
+  open("/admin/live/channels/7");
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Late Movies" } });
   // The save's answer carries the channel's collections as they now are.
   const answer = vi.mocked(v2).getMockImplementation()!;

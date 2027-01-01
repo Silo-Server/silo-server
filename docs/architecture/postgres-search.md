@@ -3,8 +3,18 @@
 The PostgreSQL provider in `internal/catalog` combines media items, provider
 aliases, and episode catalog entries. Title words use normalized `simple`
 vectors; overview fallback uses English stemming. Completed title words are
-ANDed and the final word uses a prefix. Short inputs retain the exact-title or
-leading-title admission rules in `search_query.go`.
+ANDed and the final word uses a prefix. Short inputs follow the admission rules
+in `search_query.go`. Lengths are counted after normalization, so "six" counts
+as "6":
+
+- One or two letters match whole titles only.
+- Three letters match as a complete word of a title or alias, without a prefix
+  or overview fallback, so "bts" finds "BTS Break the Silence".
+- Common three-letter articles (`commonShortWords`: "the", "der", "les", ...)
+  match whole titles only. "The" can match a quarter of a catalog, and ranking
+  those rows came close to the three-second search deadline.
+- Several words with a final word under four letters match titles that start
+  with the query.
 
 ## Documents and maintenance
 
@@ -66,12 +76,16 @@ each repeat of a query word, so it ranked "From Star Wars to Star Wars" above
 the films and an alias "The Godfather & the Lady" above "The Godfather 2". The
 episode exact tier computes the same rank for its constant prefix score. A
 media title also counts as exact when it is the query followed by the item's
-own year, as providers title remakes and reboots ("Castle (2009)"); short
+own year, as providers title remakes and reboots ("Castle (2009)");
 whole-title admission accepts that form too. Episode titles have no year of
 their own and do not use this rule. Access filtering precedes results, and any
 accessible title or alias match suppresses the entire overview family.
 Overview matches must meet the existing rank floor. This gate applies to the
 complete family, including on later cursor pages.
+
+When a query matches a complete three-letter word, position and length count
+only variants that contain that word. If "BTSX" has the alias "Another Road
+to BTS", only the alias earns a score for "BTS".
 
 Ranks are `float8`. A cursor carries each key as text and seeks with it cast
 to `numeric`; PostgreSQL compares that with a `real` rank as `float8`, so a
@@ -161,6 +175,38 @@ whole-title similarity of at least 0.45, and none is kept unless it matches
 every word. At most 50 typo rows follow the FTS hits; the total is inexact when
 candidates or kept rows were capped. The offset and cursor paths share this
 scoring and admission.
+
+## People search
+
+People search always reads PostgreSQL, whichever title search provider is
+active (including Meilisearch). Matching rules are in `docs/catalog-api.md`.
+
+`public.normalize_person_name` folds accents (`public.fold_search_diacritics`),
+lowercases, collapses runs of other characters to one space, and pads both ends
+with a space. `idx_people_name_normalized_trgm` indexes that expression with
+GIN trigrams, avoiding a stored column and table rewrite. Padding turns
+word-start matching into `LIKE '% cruz%'`, which the index serves even for a
+two-letter word. Lookups disable sequential scans because PostgreSQL
+overestimates rare short words and would scan the whole table expecting to hit
+`LIMIT` early.
+
+Queries matching more than 1,000 names skip credit ranking. When the query has
+a word of four or more letters, or at least two words that each narrow the
+search, it sorts matches by name and checks visible credits until the page is
+full. A word that is only the start of another word in the query does not count
+("a al" matches the same names as "al"), nor does punctuation. Other queries,
+such as one short word, match too much of the table to sort, so they walk names
+in index order instead.
+
+For typos, PostgreSQL normalizes both query and names, because which characters
+count as letters depends on the database locale; Go only compares the resulting
+words. One edit leaves parts of a word untouched, so `LIKE` patterns over those
+parts pull up to 50,000 candidates from the index, and Go computes the exact
+edit distance and applies the rules. A query that hits the cap can miss typo
+matches. Above 1,000 typo matches, the same sort-and-check query lists them by
+typos, then name. Trigram similarity was not used because short words share too
+few trigrams: "hakns" and "hanks" share only two. Two typos hitting both the
+first and last third of a long word are missed.
 
 ## Card enrichment
 

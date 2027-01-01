@@ -78,9 +78,10 @@ const TIMER_TICK_MS = 30_000;
 // Schedule events that arrive within this long are answered by one tune.
 const EVENT_SETTLE_MS = 1_500;
 // A file that ends this close to the end of its slot is the ordinary case of
-// a slot as long as its file: the picture holds its last frame until the next
-// program, instead of a "nothing playing" card for a moment.
-const BETWEEN_GRACE_MS = 3_000;
+// a slot as long as its file, or of a version up to 5 seconds shorter: the
+// picture holds its last frame until the next program, instead of a "nothing
+// playing" card for a moment.
+const BETWEEN_GRACE_MS = 5_000 + SLOT_END_SLACK_MS;
 
 /** Seconds into the file where the channel is at `nowMs` on this device's clock. */
 export function livePositionSeconds(tune: OnAirTune, nowMs: number): number {
@@ -192,9 +193,13 @@ export class ChannelTuner {
    * The schedule may have changed. Events that arrive close together are
    * answered by one tune, and none of them cuts a tune in flight short.
    *
-   * A server channel keeps the slot on air. A personal channel can replace a
-   * missing file mid-slot, so recheck it even when the lineup stays the same.
-   * A lineup change can take a channel away or bring one back.
+   * A schedule rebuild keeps the slot on air of a server channel, so while a
+   * program plays nothing is asked: the tune at the end of the slot finds what
+   * follows. An administrator who replaces the program on air ends its plays,
+   * which closes the player. A personal channel can replace a missing file
+   * mid-slot, so it is rechecked even when the lineup stays the same. A lineup
+   * change can take a channel away or bring one back, so it is always asked
+   * about.
    */
   scheduleMayHaveChanged({ lineupChanged }: { lineupChanged: boolean }) {
     if (!this.state) return;

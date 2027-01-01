@@ -11,24 +11,28 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Silo-Server/silo-server/internal/buildinfo"
+	"github.com/Silo-Server/silo-server/internal/netguard"
 )
 
 // AddressPolicy says which addresses a source, a guide source or one of
 // their artwork fetches may connect to. It is the whole rule, and
-// GuardedClient is the one way to make a request under it: the source and
-// guide parts call it and write no address check of their own.
+// GuardedClient, or StreamClient for a playlist's channels, is the one way to
+// make a request under it: the source and guide parts call it and write no
+// address check of their own.
 //
 // Refused always, whatever the flag: loopback, link-local, unspecified,
 // multicast and broadcast addresses; the cloud metadata addresses, which are
 // link-local at most providers and listed by name where they are not
-// (metadataRanges); and every address of the server's own interfaces. A
-// source is never the server itself.
+// (metadataRanges). On the server's own interfaces only the source's
+// explicitly configured host and port can qualify (ForSource).
 //
 // Refused unless AllowPrivate: private-network addresses (10/8, 172.16/12,
 // 192.168/16, fc00::/7, fec0::/10) and the carrier and benchmark ranges
@@ -36,7 +40,8 @@ import (
 // with it on, a redirect or a later answer of the name may lead to any host
 // of the server's private networks, its own database or cache on a container
 // network included, since those are not the server's own addresses. That is
-// what an administrator turns on, and the admin text says so.
+// what an administrator turns on, and the admin text says so. It ends where a
+// StreamClient follows a redirect from https to http.
 //
 // Who sets it: a playlist or guide source's administrator, with
 // allow_private. A tuner source always has it, since a tuner is a device on
@@ -48,8 +53,8 @@ import (
 // so that every connection it opens, for the first request or after a
 // redirect, during a refresh or a tune, goes to an address of the device
 // and nowhere else. The rest of the rule applies as to any source: a device
-// "at" a loopback address, a metadata address or one of the server's own is
-// refused.
+// "at" a loopback or metadata address is refused. A device on this
+// server is held to the configured port too.
 //
 // An IPv6 address that carries an IPv4 address is judged by the address it
 // carries: IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d),
@@ -62,13 +67,53 @@ import (
 // Everything else, a public address, is allowed.
 type AddressPolicy struct {
 	AllowPrivate bool
+	// Only ForSource sets these. A playlist entry, redirect, or discovery
+	// reply cannot grant itself access to another service on this server.
+	localHost, localPort string
 	// DeviceHost, when set, holds a client to one device: it connects only
 	// to the addresses this host name or address literal resolves to, on
-	// any port. A tuner source sets it to its base address's host.
+	// any otherwise permitted port. A tuner sets it to its base host.
 	DeviceHost string
 	// allowLoopback lets this package's tests reach an httptest server. It is
 	// unexported, so nothing else can set it.
 	allowLoopback bool
+}
+
+// ForSource binds the same-host exception to the address an administrator
+// supplied. Call only with the configured URL, never a downstream URL.
+func (p AddressPolicy) ForSource(base *url.URL) AddressPolicy {
+	p.localHost, p.localPort = "", ""
+	if p.AllowPrivate && base != nil && base.Port() != "" {
+		p.localHost, p.localPort = base.Hostname(), base.Port()
+	}
+	return p
+}
+
+// PermitsLocal reports whether the destination qualifies for the source's
+// local port exception. The address itself still has to pass the policy.
+func (p AddressPolicy) PermitsLocal(host, port string) bool {
+	if !p.AllowPrivate || p.localHost == "" || !strings.EqualFold(host, p.localHost) || port != p.localPort {
+		return false
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return false
+	}
+	switch number {
+	case 0, 8080, 8096, 13378, 5432, 6379, 26379, 7700: // standard listeners, PostgreSQL, Redis, Sentinel, Meilisearch
+		return false
+	}
+	return !netguard.LocalPortReserved(uint16(number))
+}
+
+// A deployment with dynamically assigned backing services must refresh
+// their port reservations before admitting a new same-host connection.
+// The application installs this once, before it starts serving requests.
+var localPortRefresh atomic.Pointer[func(context.Context) bool]
+
+func RegisterLocalPortRefresh(ctx context.Context, refresh func(context.Context) bool) {
+	localPortRefresh.Store(&refresh)
+	context.AfterFunc(ctx, func() { localPortRefresh.CompareAndSwap(&refresh, nil) })
 }
 
 // MaxRedirects is how many redirects a guarded request follows.
@@ -143,24 +188,32 @@ func SameDevice(base, candidate *url.URL, deviceAddrs ...netip.Addr) bool {
 	return false
 }
 
+// SameOrigin reports whether candidate has base's scheme, host and port. It
+// decides which requests carry a source's own headers: the same host and port
+// over another scheme does not, since that may be the same request in clear.
+func SameOrigin(base, candidate *url.URL) bool {
+	return SameHost(base, candidate) && strings.EqualFold(base.Scheme, candidate.Scheme)
+}
+
 // SameHost reports whether candidate is on base's host and port, compared
-// without case and with each scheme's default port filled in. It decides
-// whether a redirect keeps a request's own headers. A tuner is held to its
-// device by SameDevice, which ignores the port.
+// without case and with each scheme's default port filled in. A tuner is held
+// to its device by SameDevice, which ignores the port.
 func SameHost(base, candidate *url.URL) bool {
 	if base == nil || candidate == nil {
 		return false
 	}
-	port := func(u *url.URL) string {
-		if p := u.Port(); p != "" {
-			return p
-		}
-		if u.Scheme == schemeHTTPS {
-			return "443"
-		}
-		return "80"
+	return base.Hostname() != "" && strings.EqualFold(base.Hostname(), candidate.Hostname()) && HTTPPort(base) == HTTPPort(candidate)
+}
+
+// HTTPPort returns the explicit port or the HTTP scheme default.
+func HTTPPort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
 	}
-	return base.Hostname() != "" && strings.EqualFold(base.Hostname(), candidate.Hostname()) && port(base) == port(candidate)
+	if u.Scheme == schemeHTTPS {
+		return "443"
+	}
+	return "80"
 }
 
 func mustPrefixes(cidrs ...string) []netip.Prefix {
@@ -180,9 +233,13 @@ func inAny(addr netip.Addr, ranges []netip.Prefix) bool {
 	return false
 }
 
-// Allows reports whether the policy lets the server connect to addr. own are
-// the server's own addresses (OwnAddresses).
+// Allows checks an IP without a destination port. An address on this server
+// requires a full endpoint check and is always refused here.
 func (p AddressPolicy) Allows(addr netip.Addr, own []netip.Addr) bool {
+	return p.allowsEndpoint(addr, own, "", "")
+}
+
+func (p AddressPolicy) allowsEndpoint(addr netip.Addr, own []netip.Addr, host, port string) bool {
 	addr = addr.Unmap().WithZone("")
 	if !addr.IsValid() {
 		return false
@@ -200,7 +257,7 @@ func (p AddressPolicy) Allows(addr netip.Addr, own []netip.Addr) bool {
 	}
 	for _, mine := range own {
 		if mine.Unmap().WithZone("") == addr {
-			return false
+			return p.PermitsLocal(host, port)
 		}
 	}
 	if addr.IsPrivate() || inAny(addr, privateRanges) || siteLocal.Contains(addr) {
@@ -267,8 +324,14 @@ func (p AddressPolicy) admitted(ctx context.Context, lookup lookupFunc, host, po
 		return nil, ErrUpstreamUnavailable
 	}
 	own := OwnAddresses()
+	if refresh := localPortRefresh.Load(); refresh != nil && p.PermitsLocal(host, port) {
+		local := slices.ContainsFunc(addrs, func(addr netip.Addr) bool { return slices.Contains(own, addr.Unmap().WithZone("")) })
+		if local && !(*refresh)(ctx) {
+			return nil, ErrUpstreamUnavailable
+		}
+	}
 	for _, addr := range addrs {
-		if !p.Allows(addr, own) && !testServerAllowed(addr, port) {
+		if !p.allowsEndpoint(addr, own, host, port) && !testServerAllowed(addr, port) {
 			return nil, ErrBlockedAddress
 		}
 	}
@@ -312,10 +375,8 @@ func (p AddressPolicy) admitted(ctx context.Context, lookup lookupFunc, host, po
 // It is for a caller that must say "the rule refuses this" before, or
 // without, fetching: a source test that reads a lineup and wants to tell the
 // administrator that its stream addresses are out of reach. It sends nothing
-// to the address and opens no connection, so its answer and its timing say
-// nothing of whether a host is up or a port open; the only traffic is the
-// name query, bounded by CheckAddressTimeout for each call, so one slow name
-// costs the next call nothing.
+// to the destination. The host lookup and any same-host reservation check
+// against Redis Sentinel are bounded by CheckAddressTimeout.
 //
 // It is a check at one moment. What a name resolves to can change, so the
 // fetch itself still goes through GuardedClient, which checks again and
@@ -329,13 +390,7 @@ func checkAddress(ctx context.Context, lookup lookupFunc, timeout time.Duration,
 	if err := CheckURL(u); err != nil {
 		return err
 	}
-	port := u.Port()
-	if port == "" {
-		port = "80"
-		if u.Scheme == schemeHTTPS {
-			port = "443"
-		}
-	}
+	port := HTTPPort(u)
 	resolving, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// A name resolved while the caller's context ended gets no verdict,
@@ -368,10 +423,12 @@ func checkAddress(ctx context.Context, lookup lookupFunc, timeout time.Duration,
 // name of which any address is refused is refused whole. Each redirect is
 // checked by CheckURL and counted against MaxRedirects, past which the source
 // is one that cannot be reached (ErrUpstreamUnavailable), and a redirect from
-// https to http is refused. A redirect to another host or port than the
-// first request's carries none of the request's own headers, only those of
-// redirectHeaders: a source's custom headers stay with the host they were
-// entered for. A redirect back to that host and port carries them again.
+// https to http is refused (StreamClient follows one). A redirect to another
+// scheme, host or port than the first request's carries none of the request's
+// own headers, only those of redirectHeaders: a source's custom headers stay
+// with the origin they were entered for. A redirect back to that origin
+// carries them again, but for Authorization and Cookie, which net/http leaves
+// out once a redirect has led to another domain.
 //
 // A request that names no client names the server (buildinfo.UserAgent), as
 // its other outbound requests do, a redirect's included: some providers
@@ -382,8 +439,76 @@ func checkAddress(ctx context.Context, lookup lookupFunc, timeout time.Duration,
 // The timeout bounds a request that reads a document. A caller that reads a
 // stream passes 0 and bounds the read itself.
 func GuardedClient(policy AddressPolicy, timeout time.Duration) *http.Client {
+	return &http.Client{
+		Transport:     namedTransport{next: guardedTransport(policy)},
+		Timeout:       timeout,
+		CheckRedirect: checkRedirect(false),
+	}
+}
+
+// StreamClient is a GuardedClient without a timeout, for the channels of a
+// playlist source, that also follows a redirect from https to http: providers
+// send an https address on to an http one, and a playlist may list http
+// addresses anyway. From that redirect on, the request reaches public
+// addresses only, whatever AllowPrivate says: whoever can answer in clear on
+// the way must not lead the server into its private networks. A caller that
+// reads further addresses from such an answer (Downgraded) sends their
+// requests with PublicOnly.
+func StreamClient(policy AddressPolicy) *http.Client {
+	public := policy
+	public.AllowPrivate = false
+	return &http.Client{
+		Transport:     namedTransport{next: downgradeTransport{guarded: guardedTransport(policy), public: guardedTransport(public)}},
+		CheckRedirect: checkRedirect(true),
+	}
+}
+
+// downgradeTransport sends a request that a redirect took from https to http,
+// and what it is redirected to after, through a transport of its own. A
+// connection the other one keeps open to a private address is not reused.
+type downgradeTransport struct{ guarded, public *http.Transport }
+
+func (t downgradeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Context().Value(publicOnlyKey{}) != nil || Downgraded(req) {
+		return t.public.RoundTrip(req)
+	}
+	return t.guarded.RoundTrip(req)
+}
+
+type publicOnlyKey struct{}
+
+// PublicOnly makes a StreamClient's request reach public addresses only.
+func PublicOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, publicOnlyKey{}, true)
+}
+
+// Downgraded reports whether a redirect took req, or a request that led to
+// it, from https to http.
+func Downgraded(req *http.Request) bool {
+	// A redirected request holds the answer that led to it, and that answer
+	// its own request.
+	for r := req; r.Response != nil && r.Response.Request != nil; r = r.Response.Request {
+		if downgrades(r.Response.Request.URL, r.URL) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t downgradeTransport) CloseIdleConnections() {
+	t.guarded.CloseIdleConnections()
+	t.public.CloseIdleConnections()
+}
+
+func downgrades(from, to *url.URL) bool {
+	return from.Scheme == schemeHTTPS && to.Scheme != schemeHTTPS
+}
+
+// guardedTransport is GuardedClient's transport: it dials only what the
+// policy allows.
+func guardedTransport(policy AddressPolicy) *http.Transport {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	transport := &http.Transport{
+	return &http.Transport{
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
@@ -411,37 +536,43 @@ func GuardedClient(policy AddressPolicy, timeout time.Duration) *http.Client {
 		MaxIdleConnsPerHost:   2,
 		IdleConnTimeout:       60 * time.Second,
 	}
-	return &http.Client{
-		Transport: namedTransport{next: transport},
-		Timeout:   timeout,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) > MaxRedirects {
-				return errRedirectLoop
-			}
-			if err := CheckURL(req.URL); err != nil {
-				return err
-			}
-			if via[len(via)-1].URL.Scheme == schemeHTTPS && req.URL.Scheme != schemeHTTPS {
-				return ErrBlockedAddress
-			}
-			// The client copies the first request's headers onto every
-			// redirect. A source's own headers are commonly its credentials,
-			// and are for the host its administrator named: off that host
-			// and port, only the headers that describe the request go along.
-			if !SameHost(via[0].URL, req.URL) {
-				for name := range req.Header {
-					if !redirectHeaders[http.CanonicalHeaderKey(name)] {
-						req.Header.Del(name)
-					}
+}
+
+// checkRedirect is the redirect rule of GuardedClient, and of StreamClient
+// with allowDowngrade.
+func checkRedirect(allowDowngrade bool) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) > MaxRedirects {
+			return errRedirectLoop
+		}
+		if err := CheckURL(req.URL); err != nil {
+			return err
+		}
+		if !allowDowngrade && downgrades(via[len(via)-1].URL, req.URL) {
+			return ErrBlockedAddress
+		}
+		// The client copies the first request's headers onto every redirect.
+		// A source's own headers are commonly its credentials, and are for
+		// the origin its administrator named: off it, only the headers that
+		// describe the request go along.
+		if !SameOrigin(via[0].URL, req.URL) {
+			for name := range req.Header {
+				if !redirectHeaders[http.CanonicalHeaderKey(name)] {
+					req.Header.Del(name)
 				}
 			}
-			return nil
-		},
+		}
+		return nil
 	}
 }
 
 // namedTransport names the server on a request that names no client.
-type namedTransport struct{ next *http.Transport }
+type namedTransport struct {
+	next interface {
+		http.RoundTripper
+		CloseIdleConnections()
+	}
+}
 
 func (t namedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if _, ok := req.Header["User-Agent"]; !ok {
@@ -652,9 +783,8 @@ func ValidateAddress(field string, address Secret, policy AddressPolicy) error {
 	if err != nil || CheckURL(u) != nil {
 		return &FieldError{Field: field, Detail: "must be an http or https address with a host and no user information"}
 	}
-	if literal, err := netip.ParseAddr(u.Hostname()); err == nil && !policy.Allows(literal, OwnAddresses()) {
-		return &FieldError{Field: field, Detail: "is an address this server may not reach: loopback, link-local, metadata and the server's own " +
-			"are refused, and a private network address needs allow_private"}
+	if literal, err := netip.ParseAddr(u.Hostname()); err == nil && !policy.ForSource(u).allowsEndpoint(literal, OwnAddresses(), u.Hostname(), u.Port()) {
+		return &FieldError{Field: field, Detail: "is an address or port this server may not reach, such as loopback, a blocked port, or a private network without allow_private"}
 	}
 	return nil
 }

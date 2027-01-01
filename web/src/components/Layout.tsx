@@ -39,6 +39,7 @@ import type { ReactNode, TransitionEvent as ReactTransitionEvent } from "react";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
 import { useAudiobookPlaybackController } from "@/pages/audiobooks/player/audiobookPlaybackContext";
 import { useImmediateSidebarCollapse } from "@/hooks/useImmediateSidebarCollapse";
+import { useLiveSnapshotRatio } from "@/hooks/useLiveSnapshotRatio";
 import { useSidebarImmersionAsked } from "@/lib/sidebarImmersion";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import SidebarItemNavigationProvider from "@/components/SidebarItemNavigationProvider";
@@ -101,6 +102,8 @@ export default function Layout({ children }: LayoutProps) {
   const t = useT();
   const shellRef = useRef<HTMLDivElement>(null);
   const mobileHeaderRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useLiveSnapshotRatio(mainRef);
   useLayoutEffect(() => {
     const shell = shellRef.current;
     const header = mobileHeaderRef.current;
@@ -129,9 +132,8 @@ export default function Layout({ children }: LayoutProps) {
   const [mobileHeaderHidden, setMobileHeaderHidden] = useState(false);
   const { user } = useAuth();
   const { profile } = useCurrentProfile();
-  const criticalContentLoaded = useCriticalContentLoaded();
-  // The indicator's four requests wait for Home's first rows (see startupPriority).
-  const showAdminActivity = useIsActingAdmin() && criticalContentLoaded;
+  const rowsSettled = useCriticalContentLoaded("rows-settled");
+  const showAdminActivity = useIsActingAdmin() && rowsSettled;
   const { isBackgroundBarVisible } = useWatchPlaybackController();
   const audiobookPlayback = useAudiobookPlaybackController();
   const hasBackgroundBar = isBackgroundBarVisible || audiobookPlayback?.isBackgroundBarVisible;
@@ -142,7 +144,7 @@ export default function Layout({ children }: LayoutProps) {
   // Only Home marks its own first content; every other page releases the
   // deferred widgets as soon as it mounts.
   useEffect(() => {
-    if (!isHomePath) markCriticalContentLoaded();
+    if (!isHomePath) markCriticalContentLoaded("rows-settled");
   }, [isHomePath]);
   const isLibraryRoute = location.pathname.startsWith("/library/");
   const isItemRoute = location.pathname.startsWith("/item/");
@@ -601,6 +603,7 @@ export default function Layout({ children }: LayoutProps) {
         {/* Main content — offset by sidebar width on desktop. `scroll-mt-24`
           keeps Skip to content's jump clear of the pinned phone header. */}
         <main
+          ref={mainRef}
           id="main-content"
           tabIndex={-1}
           data-sidebar-target-collapsed={targetDetailImmersion ? "true" : undefined}

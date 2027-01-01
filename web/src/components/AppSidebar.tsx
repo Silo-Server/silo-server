@@ -277,8 +277,11 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const { pins } = useSidebarPins();
   const { togglePin, canToggle } = useToggleSidebarPin();
   const { primaryMenu } = useUICustomization();
-  const { data: pluginSettings } = usePluginSettingsList();
-  const requestStatus = useRequestFeatureStatus();
+  // Keep optional navigation reads behind Home's first cards. The route
+  // itself can still request its capabilities immediately.
+  const criticalContentLoaded = useCriticalContentLoaded();
+  const { data: pluginSettings } = usePluginSettingsList(criticalContentLoaded);
+  const requestStatus = useRequestFeatureStatus({ enabled: criticalContentLoaded });
   const requestsEnabled = requestStatus.data?.requests_enabled === true;
   // A profile blocked from requests keeps the hub only to see and cancel the
   // requests it made itself, so the link shows only when it has some. For
@@ -286,23 +289,24 @@ export default function AppSidebar({ onNavigate, collapsed = false, swap }: AppS
   const profileRequestsBlocked = profile?.requests_allowed === false;
   const ownRequests = useMyMediaRequests(
     { limit: 1 },
-    { enabled: requestsEnabled && profileRequestsBlocked, pollDownloads: false },
+    {
+      enabled: criticalContentLoaded && requestsEnabled && profileRequestsBlocked,
+      pollDownloads: false,
+    },
   );
   const showRequestsNav =
     requestsEnabled && (!profileRequestsBlocked || (ownRequests.data?.length ?? 0) > 0);
-  const showIssuesNav = canReportIssues(useIssueStatus().data);
+  const showIssuesNav = canReportIssues(useIssueStatus({ enabled: criticalContentLoaded }).data);
   // Hidden until the capability says TV channels are on and this profile may
   // use them, so the entry never shows and then goes.
   const { available: showLiveTVNav } = useLiveTVAvailable({ enabled: Boolean(profile) });
   // Optimistic while loading (the setting defaults to on, so hiding until the
   // capability resolves would flash); hidden when the admin kill switch is off
   // or the server has no notifications API (worker modes → query errors).
-  const notificationCapability = useNotificationCapability();
+  const notificationCapability = useNotificationCapability(criticalContentLoaded);
   const showNotificationsNav = notificationCapability.isError
     ? false
     : (notificationCapability.data?.in_app.enabled ?? true);
-  // The badge waits for the page's first content (see startupPriority).
-  const criticalContentLoaded = useCriticalContentLoaded();
   const { data: unreadNotifications } = useUnreadNotificationCount(
     Boolean(profile) && showNotificationsNav && criticalContentLoaded,
   );

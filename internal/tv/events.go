@@ -117,14 +117,15 @@ type Cue struct {
 
 // LineupMark is what a connection keeps of its profile's lineup between
 // cues: the lineup revision the client was last told, the channels the
-// profile sees and the collections it is offered.
+// profile sees and the collections whose edits it is told of.
 type LineupMark struct {
 	ScheduleRevision string
 	Revision         string
+	Allowed          bool // ProfileCapability.Allowed
 	// HasChannel checks a visible id without exposing the shared index.
 	HasChannel func(string) bool
-	// Collections are the ids of the collections the profile is offered:
-	// those it is shown and those it hid itself.
+	// Collections are the ids of the collections whose edits the profile is
+	// told of: those it is offered or allowed and sees a channel of.
 	Collections map[string]struct{}
 	// Sources are the sources of the channels the profile sees.
 	Sources map[string]struct{}
@@ -152,7 +153,7 @@ func (p *Projector) LineupMark(ctx context.Context, scope access.Scope) (LineupM
 		// cache entry and must not retain the channels or search indexes.
 		index, seen := l.base.index, l.seenBits
 		personal := l.viewer.personal
-		mark = LineupMark{Revision: l.revision, ScheduleRevision: l.viewer.scheduleRevision, Collections: l.hideable, Sources: l.sources,
+		mark = LineupMark{Revision: l.revision, ScheduleRevision: l.viewer.scheduleRevision, Allowed: l.allowed(), Collections: l.told, Sources: l.sources,
 			HasChannel: func(id string) bool {
 				if slices.ContainsFunc(personal, func(c personalListing) bool { return c.ID == id }) {
 					return true
@@ -260,7 +261,8 @@ func (f *CueFold) Decide(before, now LineupMark) (event string, send, unexplaine
 			intersects(f.collections, before.Collections) || intersects(f.collections, now.Collections)
 	}
 	switch {
-	case guide || (scheduleMoved && (f.own || collections)):
+	// Clients read the capability again on tv.guide_changed alone.
+	case guide, collections && before.Allowed != now.Allowed, scheduleMoved && (f.own || collections):
 		// Told of the guide, the client reloads its lists too when the
 		// revision differs, so this covers a collection change folded in.
 		return EventGuideChanged, true, false
@@ -416,7 +418,8 @@ func (e *Events) ProfilesAccessChanged(ctx context.Context, profiles []ProfileRe
 	}
 }
 
-// AvailabilityChanged says TV channels were turned on or off.
+// AvailabilityChanged says TV channels were turned on or off, or live
+// channels came back after an outage.
 func (e *Events) AvailabilityChanged(ctx context.Context) {
 	e.publish(ctx, EventGuideChanged, Cue{Everyone: true}, evt.PublishOptions{}, true)
 }

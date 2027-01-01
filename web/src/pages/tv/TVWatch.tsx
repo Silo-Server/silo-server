@@ -16,7 +16,7 @@ import "@/styles/player-hud.css";
 import "@/styles/live-tv.css";
 import type { WatchDetail } from "@/api/types";
 import { isNotFoundProblem, v2ErrorText } from "@/api/v2/request";
-import { explicitlyHidden, type TVChannel } from "@/api/v2/tv";
+import { explicitlyHidden, type TVChannel, type TVOnNowItem } from "@/api/v2/tv";
 import { ChannelBar } from "@/components/tv/ChannelBar";
 import { ChannelHud, type ChannelHudNext } from "@/components/tv/ChannelHud";
 import { LiveButton } from "@/components/tv/LiveButton";
@@ -27,8 +27,11 @@ import { liveRefusalText } from "@/components/tv/liveRefusalText";
 import { CaptionWishContext, useCaptionWish } from "@/components/tv/useLiveCaptions";
 import { ChannelScreenLogo, type TuneShowing } from "@/components/tv/ChannelScreenLogo";
 import { LiveTuneCover } from "@/components/tv/LiveTuneCover";
+import { upcomingTime } from "@/components/tv/programText";
 import { browseOf, type WatchEntryState } from "@/components/tv/watchEntry";
-import { useWatchDetail } from "@/hooks/queries/items";
+import { useQueryClient } from "@tanstack/react-query";
+import { itemKeys } from "@/hooks/queries/keys";
+import { fetchWatchDetail, useWatchDetail } from "@/hooks/queries/items";
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { useSeekPreferences } from "@/hooks/queries/seekPreferences";
 import {
@@ -71,6 +74,10 @@ import { guideTargetParams, type GuideTarget } from "@/lib/tv/upcomingMatch";
 import { ChannelMessage } from "@/pages/tv/ChannelMessage";
 import { LiveChannel } from "@/pages/tv/LiveChannel";
 import { useDockedGuideKeys } from "@/pages/tv/useDockedGuideKeys";
+import {
+  resolutionScore,
+  selectChannelVersion,
+} from "@/pages/ItemDetail/components/versionRankingUtils";
 import { buildWatchPageProps, createWatchRouteRequest } from "@/pages/watchRouteHelpers";
 import { playbackQualitySettings } from "@/playback/playbackQualitySettings";
 import { PlaybackConfigProvider } from "@/playback/PlaybackConfigProvider";
@@ -128,7 +135,11 @@ interface StartFailure {
   /** The same start may work in a moment; otherwise only the next program can. */
   transient: boolean;
   notBeforeMs: number;
+  /** Why, for the viewer; only a refusal that stands says it. */
+  message?: string;
 }
+
+const FOUR_K = resolutionScore("2160p");
 
 const LIMIT_REACHED_TOAST = "tv-live-limit-reached";
 // Longer than most: the viewer was watching, not waiting for a message.
@@ -137,6 +148,16 @@ const LIMIT_REACHED_TOAST_MS = 10_000;
 const HALF_HOUR_MS = 30 * 60 * 1000;
 
 /** Without an id in the address: opens the channel this device tuned last, else the first one listed. */
+function slotNext(slot: TVOnNowItem["next"]): ChannelHudNext | null {
+  return slot
+    ? {
+        program: slot.program,
+        year: slot.summary?.year,
+        startMs: Date.parse(slot.program.start_at),
+      }
+    : null;
+}
+
 export default function TVWatch() {
   const t = useT();
   const { channelId } = useParams<{ channelId: string }>();
@@ -552,6 +573,54 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
 
   const onAir = state?.status === "on_air" ? state : null;
   const mediaItemId = onAir?.tune.mediaItemId;
+  const queryClient = useQueryClient();
+  const end = onAir?.tune.slotEndAtMs;
+  const offset = onAir?.tune.clockOffsetMs;
+  const nextId = channelPlaying.listed.find(
+    ({ program }) => program.channel_id === channelId && Date.parse(program.start_at) === end,
+  )?.program.media_item_id;
+  useEffect(() => {
+    if (!nextId || nextId === mediaItemId || end === undefined || offset === undefined) return;
+    const boundary = end - offset;
+    const queryKey = [...itemKeys.watchDetail(nextId), "channel", channelId, boundary];
+    const timer = setTimeout(
+      async () => {
+        if (document.hidden || Date.now() >= boundary) return;
+        try {
+          // On Now names the title, but only tune pins the file. With several
+          // versions the chosen library, markers and edition can differ.
+          const detail = await queryClient.fetchQuery({
+            queryKey,
+            queryFn: ({ signal }) => fetchWatchDetail(nextId, undefined, undefined, { signal }),
+            retry: false,
+            networkMode: "always",
+          });
+          const read = queryClient.getQueryState(queryKey);
+          if (
+            !read ||
+            read.isInvalidated ||
+            read.data !== detail ||
+            detail.content_id !== nextId ||
+            detail.versions.length !== 1
+          )
+            return;
+          const fileId = detail.versions[0]!.file_id;
+          const pinned = itemKeys.watchDetail(nextId, fileId);
+          if (fileId > 0 && !queryClient.getQueryState(pinned)) {
+            queryClient.setQueryData(pinned, detail);
+          }
+        } catch {
+          // The ordinary lookup at the boundary handles errors and retries.
+        }
+      },
+      Math.max(0, boundary - Date.now() - 8_000),
+    );
+    return () => {
+      clearTimeout(timer);
+      queryClient.removeQueries({ queryKey, exact: true });
+    };
+  }, [channelId, currentProfile?.id, end, mediaItemId, nextId, offset, queryClient]);
+
   const item = useWatchDetail(mediaItemId, onAir?.tune.fileId);
   // The play cannot be prepared: its catalog item did not load.
   const lookupError = mediaItemId !== undefined && item.isError ? item.error : null;
@@ -565,10 +634,14 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const [playing, setPlaying] = useState<{
     channelId: string;
     playKey: string;
+    /** The file the schedule names, which the item was read for. */
+    scheduledFileId: number;
+    /** The version asked for. The server may play another. */
     fileId: number;
     programTitle: string;
     item: WatchDetail;
   } | null>(null);
+  const preferredQuality = quality.qualityPreference ?? currentProfile?.quality_preference;
   const readyItem = item.data && item.data.content_id === mediaItemId ? item.data : null;
   const playKey = onAir?.playKey;
   const onAirFileId = onAir?.tune.fileId;
@@ -579,18 +652,26 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       return;
     }
     if (!readyItem) return;
-    setPlaying((current) =>
-      current?.playKey === playKey && current.item === readyItem
-        ? current
-        : {
-            channelId,
-            playKey,
-            fileId: onAirFileId,
-            programTitle: onAirTitle,
-            item: readyItem,
-          },
-    );
-  }, [channelId, onAirFileId, onAirTitle, playKey, readyItem]);
+    setPlaying((current) => {
+      if (current?.playKey === playKey) {
+        // A play keeps the version it started with.
+        return current.item === readyItem ? current : { ...current, item: readyItem };
+      }
+      return {
+        channelId,
+        playKey,
+        scheduledFileId: onAirFileId,
+        fileId: selectChannelVersion(
+          onAirFileId,
+          readyItem.versions,
+          readyItem.playback_variants,
+          preferredQuality,
+        ),
+        programTitle: onAirTitle,
+        item: readyItem,
+      };
+    });
+  }, [channelId, onAirFileId, onAirTitle, playKey, preferredQuality, readyItem]);
 
   // -- A play that did not start --
   const tuneRef = useRef<OnAirTune | null>(null);
@@ -599,8 +680,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   // Bumped for each new try of the same play, so the player starts over.
   const [startAttempt, setStartAttempt] = useState(0);
   const startFailuresRef = useRef(0);
-  const playingKeyRef = useRef<string | null>(null);
-  playingKeyRef.current = playing?.playKey ?? null;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   useEffect(() => {
     startFailuresRef.current = 0;
     setStartFailure(null);
@@ -614,18 +695,34 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   }, []);
   const handleStartFailed = useCallback(
     (failure: PlayerStartFailure) => {
-      const failedKey = playingKeyRef.current;
-      if (failedKey === null) return;
+      const failed = playingRef.current;
+      if (!failed) return;
+      const failedKey = failed.playKey;
+      // The server looks for another version only after it refuses a plan. A
+      // chosen file that is gone gets no plan, and the scheduled one may be there.
+      if (
+        !failure.transient &&
+        failure.reason === undefined &&
+        failed.fileId !== failed.scheduledFileId
+      ) {
+        setPlaying({ ...failed, fileId: failed.scheduledFileId });
+        setStartAttempt((attempt) => attempt + 1);
+        return;
+      }
+      const only4K =
+        failure.reason === "no_alternate_version" &&
+        failed.item.versions.every((v) => resolutionScore(v.resolution) >= FOUR_K);
       setStartFailure({
         playKey: failedKey,
         transient: failure.transient,
         notBeforeMs: Date.now() + nextRetryDelayMs(failure.retryAfterSeconds),
+        message: only4K ? t("web.tv.player.startFailed.only4K") : failure.message,
       });
       // A refusal can mean the schedule no longer holds this program (its file
       // is gone): the channel is asked again, and shows what it answers.
       if (!failure.transient) recheck();
     },
-    [nextRetryDelayMs, recheck],
+    [nextRetryDelayMs, recheck, t],
   );
   // A start the server refused fails the same way until the schedule moves
   // on, so it waits for the next program; one that failed in passing is tried
@@ -657,11 +754,32 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     // `lookupError` changes with each failed read, which arms the next try.
   }, [lookupError, lookupFailed, nextRetryDelayMs, refetchItem]);
 
+  // The version on screen, which can be another than the one asked for.
+  const play = `${playing?.playKey}:${startAttempt}`;
+  const [onScreen, setOnScreen] = useState<{ play: string; fileId: number }>();
+  const versionOf = (fileId?: number) => playing?.item.versions?.find((v) => v.file_id === fileId);
+  const playedVersion =
+    (onScreen?.play === play ? versionOf(onScreen.fileId) : undefined) ??
+    versionOf(playing?.fileId);
+  // Every version ends with the slot, as the server starts them, so one of
+  // another length than the scheduled file is at another position.
+  const scheduledLength = versionOf(playing?.scheduledFileId)?.duration;
+  const shift =
+    playedVersion?.duration && scheduledLength ? playedVersion.duration - scheduledLength : 0;
+  // A shorter version joined before its beginning is due starts at once, and
+  // stays that far ahead (`lead`) for as long as it plays.
+  const clockRef = useRef({ play, shift, lead: 0 });
+  if (clockRef.current.play !== play) clockRef.current = { play, shift, lead: 0 };
+  clockRef.current.shift = shift;
+
   // -- The channel's position, for the player's seek limit and "behind live" --
-  const livePosition = useCallback(
-    () => (tuneRef.current ? livePositionSeconds(tuneRef.current, Date.now()) : 0),
-    [],
-  );
+  const livePosition = useCallback(() => {
+    if (!tuneRef.current) return 0;
+    const clock = clockRef.current;
+    const position = livePositionSeconds(tuneRef.current, Date.now()) + clock.shift;
+    clock.lead = Math.max(clock.lead, -position);
+    return position + clock.lead;
+  }, []);
   const transportRef = useRef<PlayerPlaybackTransport | null>(null);
   // What the player last reported; null until this player reports.
   const playbackRef = useRef<{ position: number; duration: number; playing: boolean } | null>(null);
@@ -683,6 +801,11 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const playingSinceRef = useRef<number | null>(null);
   const handlePlaybackState = useCallback(
     (snapshot: PlayerPlaybackStateChange) => {
+      const { fileId } = snapshot;
+      if (fileId !== undefined)
+        setOnScreen((current) =>
+          current?.play === play && current.fileId === fileId ? current : { play, fileId },
+        );
       const joined = joinedRef.current;
       const before = playbackRef.current;
       const step = snapshot.currentTime - (before?.position ?? Infinity);
@@ -710,7 +833,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       }
       refreshBehindLive();
     },
-    [channelId, livePosition, refreshBehindLive],
+    [channelId, livePosition, play, refreshBehindLive],
   );
   // The file's end reaches the tuner only when the stream got there. A stream
   // that stopped short is a play that failed: it starts again from where the
@@ -784,15 +907,20 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     // the next read, nothing is shown rather than a title that is not next.
     if (!playingEndAt) return null;
     const endMs = Date.parse(playingEndAt);
-    const after = channelPlaying.listed.find((slot) => Date.parse(slot.program.start_at) >= endMs);
-    return after
-      ? {
-          program: after.program,
-          year: after.summary?.year,
-          startMs: Date.parse(after.program.start_at),
-        }
-      : null;
+    return slotNext(
+      channelPlaying.listed.find((slot) => Date.parse(slot.program.start_at) >= endMs),
+    );
   }, [channelPlaying.listed, playingEndAt]);
+  // What a channel without a picture waits for: what follows the program that
+  // can't play, or by the clock when none is on.
+  const following: ChannelHudNext | null = onAir ? next : slotNext(channelPlaying.upcoming[0]);
+  const upNext =
+    following && !isUnlisted(following.program)
+      ? {
+          time: upcomingTime(t, following.startMs, nowMs, timeZone),
+          title: titleWithYear(following.program.title, following.year),
+        }
+      : undefined;
   const { hasLineup } = lineup;
   const numberEntry = useTVNumberEntry();
 
@@ -842,7 +970,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const logoChannel = channelPlaying.channel?.on_screen_logo_url ? channelPlaying.channel : channel;
   const screenLogo = logosShown ? logoChannel?.on_screen_logo : undefined;
   const screenLogoUrl = logoChannel?.on_screen_logo_url;
-  const playedVersion = playing?.item.versions?.find((v) => v.file_id === playing.fileId);
   const logoQuiet = useMemo(
     () =>
       screenLogo && playedVersion
@@ -992,10 +1119,14 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       <ChannelMessage
         title={t("web.tv.player.nothingPlaying.title")}
         detail={
-          state.reason === "between"
-            ? t("web.tv.player.nothingPlaying.between")
-            : t("web.tv.player.nothingPlaying.body")
+          state.reason !== "between"
+            ? t("web.tv.player.nothingPlaying.body")
+            : // The time says more than "soon".
+              upNext
+              ? undefined
+              : t("web.tv.player.nothingPlaying.between")
         }
+        upNext={upNext}
         channel={channel}
       >
         {barControls}
@@ -1030,7 +1161,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     body = (
       <ChannelMessage
         title={t("web.tv.player.nothingPlaying.title")}
-        detail={t("web.tv.player.nothingPlaying.between")}
+        detail={upNext ? undefined : t("web.tv.player.nothingPlaying.between")}
+        upNext={upNext}
         channel={channel}
       >
         {barControls}
@@ -1044,10 +1176,18 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
         busy={startFailure.transient}
         title={t("web.tv.player.startFailed.title")}
         detail={
-          startFailure.transient
-            ? t("web.tv.player.startFailed.retrying")
-            : t("web.tv.player.startFailed.nextProgram")
+          startFailure.transient ? (
+            t("web.tv.player.startFailed.retrying")
+          ) : (
+            <>
+              {startFailure.message ? (
+                <span className="mb-2 block">{startFailure.message}</span>
+              ) : null}
+              <span className="block">{t("web.tv.player.startFailed.nextProgram")}</span>
+            </>
+          )
         }
+        upNext={startFailure.transient ? undefined : upNext}
         channel={channel}
       >
         {barControls}
@@ -1070,7 +1210,6 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
         contentId: playing.item.content_id,
         fileId: playing.fileId,
         restart: true,
-        versionPicked: true,
       }),
       item: playing.item,
       currentProfile,
@@ -1084,7 +1223,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           // session, and the one before is unmounted and stopped: no event or
           // answer of the old play can reach the new one.
           {...watchPageProps}
-          key={`${playedKey}:${startAttempt}`}
+          detailFileId={playing.scheduledFileId}
+          key={play}
           title={t("web.tv.player.title", {
             channel: channelName(channel),
             program: playing.programTitle,

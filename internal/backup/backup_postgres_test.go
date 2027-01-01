@@ -191,24 +191,29 @@ func seedRoundTrip(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, userID, profileID, seed.collections[1])
 	exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`)
 	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM user_profiles WHERE id = $1`, profileID) })
-	// An uploaded subtitle, which the backup keeps with
-	// backup.include_subtitles off, and a provider's, which it leaves out.
+	// Only subtitle sites can supply their tracks again. The backup keeps
+	// uploads and both tracks of a transcription and translation job.
 	setSetting(t, pool, settings, config.BackupIncludeSubtitlesSettingKey, "false")
 	uploadedSub, providerSub := "subtitles/"+suffix+"-upload.srt", "subtitles/"+suffix+"-provider.srt"
+	transcribed, translated := "subtitles/"+suffix+"-transcribed.srt", "subtitles/"+suffix+"-translated.srt"
 	exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'movie', 'Backup subtitles')`, "backup-test-"+suffix)
 	exec(`INSERT INTO media_files (id, media_folder_id, file_path, content_id) VALUES ($1, $2, $3, $4)`,
 		folderID, folderID, "/backup-test/"+suffix+".mkv", "backup-test-"+suffix)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, "backup-test-"+suffix)
 	})
-	exec(`INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key) VALUES ($1, 'upload', 'en', 'srt', $2), ($1, 'opensubtitles', 'en', 'srt', $3)`,
-		folderID, uploadedSub, providerSub)
+	exec(`INSERT INTO downloaded_subtitles (media_file_id, provider, language, format, s3_key) VALUES
+		($1, 'upload', 'en', 'srt', $2), ($1, 'opensubtitles', 'en', 'srt', $3),
+		($1, 'transcribed', 'en', 'srt', $4), ($1, 'translated', 'fr', 'srt', $5)`,
+		folderID, uploadedSub, providerSub, transcribed, translated)
 	if err := store.Put(ctx, providerSub, []byte("provider "+suffix)); err != nil {
 		t.Fatal(err)
 	}
 	seed.leftOut = providerSub
 	seed.blobs = map[string][]byte{
 		uploadedSub: []byte("uploaded subtitle " + suffix),
+		transcribed: []byte("transcript " + suffix),
+		translated:  []byte("translation " + suffix),
 		posterKey:   []byte("poster " + suffix),
 		"branding/mark-light/" + suffix + ".webp": []byte("mark " + suffix),
 		avatarKey: []byte("avatar " + suffix),
@@ -259,6 +264,10 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		VALUES ($1, $2, gen_random_uuid(), 'request', 'pc_mine')`, seed.userID, seed.profileID)
 	dbExec(t, pool, `INSERT INTO tv_personal_programs (id, channel_id, start_at, end_at, origin, file_id)
 		VALUES ('pp_mine', 'pc_mine', now(), now() + interval '1 hour', 'scheduled', (SELECT min(id) FROM media_files))`)
+	// A backup taken mid-pass must not carry progress for omitted data.
+	dbExec(t, pool, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_scanned, rows_packed, payload_bytes_saved, requires_space_check)
+		VALUES (100, 64, 50, 4096, true)`)
 
 	serverID := "round-trip-" + randomHex(t, 4)
 	svc := New(Options{
@@ -287,6 +296,9 @@ func TestBackupRestoreRoundTripDB(t *testing.T) {
 		t.Parallel()
 		ctx := t.Context()
 		src := openTestSource(t, folder)
+		if !slices.Contains(src.Manifest.ExcludedTableData, tableMarkerPackingCursor) {
+			t.Fatal("default backup includes progress for omitted fingerprints")
+		}
 		into := createDatabase(t, pool, dsn)
 		blobsInto := t.TempDir()
 		if _, err := RestoreSeparate(ctx, src, loader, SeparateOptions{
@@ -367,6 +379,9 @@ func checkRestoredFiles(t *testing.T, seed roundTripSeed, blobsInto string, rest
 		got, err := os.ReadFile(filepath.Join(blobsInto, filepath.FromSlash(key)))
 		if err != nil || !bytes.Equal(got, want) {
 			t.Fatalf("restored blob %s = %q, %v; want %q", key, got, err, want)
+		}
+		if strings.HasPrefix(key, "subtitles/") && countRows(t, restored, `SELECT count(*) FROM downloaded_subtitles WHERE s3_key = $1`, key) != 1 {
+			t.Errorf("restored subtitle %s is missing from the track list", key)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(blobsInto, filepath.FromSlash(seed.leftOut))); !errors.Is(err, fs.ErrNotExist) {
@@ -837,6 +852,11 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 		VALUES ('meilisearch', 'silo_catalog_then', 1, now()) ON CONFLICT (provider) DO UPDATE SET active_index_uid = EXCLUDED.active_index_uid`); err != nil {
 		t.Fatal(err)
 	}
+	// During a rolling upgrade an older writer can save the current
+	// schema and its checkpoint, but leave out the fingerprint data.
+	dbExec(t, restored, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_scanned, rows_packed, payload_bytes_saved)
+		VALUES (100, 64, 50, 4096)`)
 	changed, err := loader.InterruptWork(ctx, into, dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -847,6 +867,27 @@ func checkInterruptedWork(t *testing.T, loader PGLoader, pool *pgxpool.Pool, dsn
 			t.Fatal(err)
 		}
 		return s
+	}
+	var pending bool
+	if err := restored.QueryRow(ctx, `SELECT EXISTS(SELECT FROM marker_packing_cursor)`).Scan(&pending); err != nil || pending {
+		t.Fatalf("kept an older writer's orphaned packing checkpoint: pending=%v err=%v", pending, err)
+	}
+	// A restored pass with data keeps its place, but the source
+	// server's disk measurement cannot describe the destination.
+	dbExec(t, restored, `INSERT INTO media_intro_fingerprints
+		(media_file_id, algorithm_version, config_hash, file_hash, duration_seconds,
+		 window_end_seconds, sample_duration_seconds, point_count, fingerprint_format, points)
+		SELECT id, 1, 'packing', 'hash', 60, 60, 60, 1, 'chromaprint:raw:uint32le', decode('abcdef01','hex')
+		FROM media_files LIMIT 1`)
+	dbExec(t, restored, `INSERT INTO marker_packing_cursor
+		(through_file_id, rows_packed, requires_space_check, space_retry_at)
+		VALUES (100, 50, true, now() + interval '1 minute')`)
+	if _, err := loader.InterruptWork(ctx, into, dsn); err != nil {
+		t.Fatal(err)
+	}
+	if err := restored.QueryRow(ctx, `SELECT rows_packed = 50 AND NOT requires_space_check AND space_retry_at IS NULL
+		FROM marker_packing_cursor`).Scan(&pending); err != nil || !pending {
+		t.Fatalf("restored packing checkpoint must retain progress and discard source disk state: %v", err)
 	}
 	var staged, indexes int
 	if err := restored.QueryRow(ctx, `SELECT count(*) FROM server_settings WHERE key = $1`, config.StorageTransitionTargetKey).Scan(&staged); err != nil {

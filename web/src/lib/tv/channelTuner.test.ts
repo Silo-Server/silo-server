@@ -135,17 +135,17 @@ describe("ChannelTuner at a program boundary", () => {
     tuner.stop();
   });
 
-  it("the file's end just before the slot end: the picture holds, then one tune", async () => {
+  it("the file's end up to 5 seconds before the slot end: the picture holds, then one tune", async () => {
     const { tuner, tune, states, last, firstKey } = await tunedToFirst(second);
 
-    await vi.advanceTimersByTimeAsync(MINUTE - 300);
+    await vi.advanceTimersByTimeAsync(MINUTE - 5_000);
     tuner.programEnded(firstKey);
     await flush();
     // No "nothing playing" card for the moment before the next program.
     expect(last()).toMatchObject({ status: "on_air", playKey: firstKey });
     expect(tune).toHaveBeenCalledTimes(1);
 
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(6_000);
 
     expect(last()).toMatchObject({ status: "on_air", tune: { fileId: 4218 } });
     expect(tune).toHaveBeenCalledTimes(2);

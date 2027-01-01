@@ -228,7 +228,8 @@ func (d *Discovery) readDevice(ctx context.Context, addr netip.Addr, reply disco
 	defer cancel()
 	base := &url.URL{Scheme: "http", Host: net.JoinHostPort(addr.String(), strconv.Itoa(d.httpPort))}
 	tuner := livetv.DiscoveredTuner{DeviceID: reply.deviceID, TunerCount: reply.tuners, BaseURL: livetv.NewSecret(base.String())}
-	c := makeClients(tunerPolicy(base), d.deviceTimeout)
+	// A broadcast response is not an administrator-configured endpoint.
+	c := makeClients(livetv.AddressPolicy{AllowPrivate: true, DeviceHost: base.Hostname()}, d.deviceTimeout)
 	defer c.closeIdle()
 	device, err := d.Tuner.discover(ctx, c.document, base)
 	if err != nil {

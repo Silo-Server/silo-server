@@ -43,6 +43,15 @@ func IsSubtitleSidecar(path string) bool {
 	return (subtitleExtensions[ext] || ext == ".idx") && !SkippedFileName(path)
 }
 
+// isSubtitleEntry reports whether Detect would look at entry in a video's
+// folder; a folder without one holds no subtitles for its videos.
+func isSubtitleEntry(entry os.DirEntry) bool {
+	if entry.IsDir() {
+		return !SkippedDirName(entry.Name()) && subtitleDirLabels[normalizeScannerDirLabel(entry.Name())]
+	}
+	return IsSubtitleSidecar(entry.Name())
+}
+
 // SubtitleFolderOwner returns the directory whose videos read the subtitles
 // in dir: the one holding dir when dir is a Subs/ or Subtitles/ folder, or
 // the one holding that folder when dir is inside it (Subs/<video>/). ok is
@@ -232,19 +241,29 @@ func (c *externalSubtitleDirCache) Detect(mediaFilePath string) ([]ExternalSubti
 			if err != nil {
 				return results, err
 			}
-			addNamed(videoDir, own.candidates)
 			for _, candidate := range own.candidates {
-				if named(candidate) {
-					continue
+				// Every file here is the video's, even one that another
+				// video's name also matches. A name that isn't a descriptor
+				// just leaves the language unknown.
+				tags, ok := naming.SidecarSubtitleTags(mediaFilePath, candidate.name)
+				if !ok {
+					tags, _ = naming.SubtitleDescriptorTags(candidate.base)
 				}
-				// Every file here is the video's; a name that isn't a
-				// descriptor just leaves the language unknown.
-				tags, _ := naming.SubtitleDescriptorTags(candidate.base)
 				add(videoDir, candidate, tags)
 			}
 		}
 	}
 	return results, nil
+}
+
+// DetectUnchanged is Detect for an unchanged video without stored subtitles. It
+// takes the walk's word that the video's folder holds none instead of listing it
+// again. Anything the scan writes needs Detect: the walk may be hours old.
+func (c *externalSubtitleDirCache) DetectUnchanged(mediaFilePath string) ([]ExternalSubtitleInfo, error) {
+	if c.walk.listedWithout(filepath.Dir(mediaFilePath), lacksSubtitles) {
+		return nil, nil
+	}
+	return c.Detect(mediaFilePath)
 }
 
 func newExternalSubtitleDirListing(dir string, entries []os.DirEntry, movies bool) externalSubtitleDirListing {
@@ -297,21 +316,20 @@ func isMovieFeature(path string) bool {
 	return !extra
 }
 
-// sidecarSuffix is naming.SubtitleSuffix with one more rule for a name that
-// matches only when case is ignored: it does not belong to the video when
-// another video in the folder, from the videos list, has exactly that name or
-// differs from this video's name only in case ("Movie" and "movie").
+// Prefer the longest matching video name (Film.CD2 over Film). When
+// names differ only in case, require an exact match to break the tie.
 func sidecarSuffix(mediaBase, base string, videos []string) (string, bool) {
 	suffix, ok := naming.SubtitleSuffix(mediaBase, base)
-	if !ok || base[:len(base)-len(suffix)] == mediaBase {
+	if !ok || base == mediaBase {
 		return suffix, ok
 	}
+	exact := base[:len(base)-len(suffix)] == mediaBase
 	for _, video := range videos {
 		if video == mediaBase {
 			continue
 		}
-		if strings.EqualFold(video, mediaBase) ||
-			strings.HasPrefix(base, video) && (len(base) == len(video) || base[len(video)] == '.') {
+		other, matches := naming.SubtitleSuffix(video, base)
+		if matches && (len(other) < len(suffix) || len(other) == len(suffix) && !exact) {
 			return "", false
 		}
 	}

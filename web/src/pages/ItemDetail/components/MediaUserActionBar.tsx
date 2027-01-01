@@ -12,6 +12,7 @@ import {
   useTitleAllowanceProfiles,
 } from "@/hooks/queries/titleAllowances";
 import { useT } from "@/i18n";
+import { episodeName } from "@/lib/episodeCardLabels";
 
 import ActionBar, { type ActionBarProps } from "./ActionBar";
 import { issueTargetOfItem } from "@/lib/issueText";
@@ -94,7 +95,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
       <ActionBar
         {...props}
         {...watchedActions}
-        itemTitle={item.title}
+        itemTitle={episodeName(t, item.episode_number, item.title)}
         reportSubject={props.reportKind ? issueTargetOfItem(item, props.reportKind) : undefined}
         onToggleFavorite={handleToggleFavorite}
         isFavorite={isFavorite}
@@ -120,7 +121,7 @@ export default function MediaUserActionBar({ item, ...props }: MediaUserActionBa
           open={allowDialogOpen}
           onOpenChange={setAllowDialogOpen}
           itemId={item.content_id}
-          itemTitle={item.title}
+          itemTitle={episodeName(t, item.episode_number, item.title)}
           profiles={allowanceProfiles ?? []}
         />
       )}

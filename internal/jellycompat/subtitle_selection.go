@@ -280,6 +280,17 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 		preferred = []string{language}
 	}
 	candidates := compatSubtitleCandidates(version, downloaded)
+	visible := candidates
+	if !detail.ShowForcedSubtitles {
+		visible = compatWithoutForcedSubtitles(candidates)
+	}
+	audioLanguage := compatAudioTrack(version, audioIndex).Language
+	// A track Silo can't deliver doesn't hold back the fallback.
+	deliverable := slices.DeleteFunc(slices.Clone(visible), func(c compatSubtitleCandidate) bool {
+		return strings.TrimSpace(c.Codec) != "" && !playback.SubtitleFormatDeliverableV3(c.Codec)
+	})
+	language, fullOnly := compatFallbackSubtitleLanguage(deliverable, detail.SubtitleLanguage, detail.SubtitleFallbackLanguage, mode, audioLanguage)
+	useFallback := language != "" && compatLanguageMatchRank(language, detail.SubtitleLanguage) < 0
 	// Silo clients remember the exact track picked for a series and start
 	// Always-mode playback on it, e.g. a Forced English track over the full
 	// English one, even when forced tracks are otherwise hidden; Jellyfin
@@ -293,17 +304,93 @@ func compatDetailSubtitleStreamIndex(detail *upstreamItemDetail, version catalog
 		// region to its language. Rank the preferred language's tracks
 		// against the signature as the web player does, before forced tracks
 		// are hidden, so the forced track still wins. Other signatures keep
-		// Jellyfin's selection.
-		if !sig.IsZero() && sig.Forced && len(preferred) > 0 {
+		// Jellyfin's selection. Only an exact match, above, beats the fallback.
+		if !sig.IsZero() && sig.Forced && len(preferred) > 0 && !useFallback {
 			if index := compatSignatureFallbackSubtitleIndex(candidates, preferred[0], sig); index != nil {
 				return index
 			}
 		}
 	}
-	if !detail.ShowForcedSubtitles {
-		candidates = compatWithoutForcedSubtitles(candidates)
+	if language != "" {
+		visible = deliverable
+		// The viewer's own pick for the series beats the fallback. Always mode
+		// settled it above, and Default mode ignores picks, as in Jellyfin.
+		if mode == compatSubtitleSmart {
+			if index := compatSignatureSubtitleIndex(visible, detail.SubtitleTrackSignature); index != nil {
+				return index
+			}
+		}
+		preferred = []string{language}
 	}
-	return compatDefaultSubtitleStreamIndex(candidates, preferred, mode, compatAudioTrack(version, audioIndex).Language)
+	if fullOnly {
+		// Default mode would otherwise start any language's default track.
+		visible = slices.DeleteFunc(slices.Clone(visible), func(c compatSubtitleCandidate) bool {
+			return c.Forced || !compatContainsLanguage(preferred, c.Language)
+		})
+	}
+	return compatDefaultSubtitleStreamIndex(visible, preferred, mode, audioLanguage)
+}
+
+// compatFallbackSubtitleLanguage returns the language to select by instead of
+// preferred when the viewer set a fallback and preferred has no candidate, or
+// "" to keep preferred. Jellyfin has one subtitle language and treats a list as
+// equals, so the order is settled here: the preferred language, its other
+// regional variants, then the fallback and its variants, as Silo clients do.
+//
+// When preferred has only forced candidates, a full fallback track replaces
+// them and fullOnly is true. Without one, the forced track stays.
+//
+// In Smart, audio already in the fallback language rules the fallback out, and
+// audio in the preferred language or a variant of it leaves the choice to
+// Jellyfin's rules. A forced track hidden by the viewer's settings is not a
+// candidate, so it doesn't hold back the fallback.
+func compatFallbackSubtitleLanguage(candidates []compatSubtitleCandidate, preferred, fallback, mode, audioLanguage string) (language string, fullOnly bool) {
+	if mode == compatSubtitleNone || mode == compatSubtitleOnlyForced ||
+		compatLanguageUndefined(preferred) || compatLanguageUndefined(fallback) ||
+		compatLanguageMatchRank(fallback, preferred) >= 0 {
+		return "", false
+	}
+	if mode == compatSubtitleSmart && compatLanguageMatchRank(audioLanguage, preferred) >= 0 {
+		return "", false
+	}
+	available := func(language string, keep func(compatSubtitleCandidate) bool) bool {
+		return slices.ContainsFunc(candidates, func(c compatSubtitleCandidate) bool {
+			return compatContainsLanguage([]string{language}, c.Language) && keep(c)
+		})
+	}
+	anyTrack := func(compatSubtitleCandidate) bool { return true }
+	full := func(c compatSubtitleCandidate) bool { return !c.Forced }
+	// Jellyfin's Default mode starts a full track only if it is external or
+	// flagged default.
+	startable := func(c compatSubtitleCandidate) bool {
+		return full(c) && (mode != compatSubtitleDefault || c.External || c.Default)
+	}
+	fallbacks := []string{fallback, lang.PrimaryLanguage(fallback)}
+	fallbackAudio := mode == compatSubtitleSmart && compatLanguageMatchRank(audioLanguage, fallback) >= 0
+
+	if variant := lang.PrimaryLanguage(preferred); available(variant, anyTrack) {
+		if !fallbackAudio && !available(variant, full) {
+			for _, language := range fallbacks {
+				if available(language, startable) {
+					return language, true
+				}
+			}
+		}
+		if available(preferred, anyTrack) {
+			return "", false
+		}
+		return variant, false
+	}
+	if fallbackAudio {
+		// Selecting by the audio's language makes Smart show only forced tracks.
+		return lang.PrimaryLanguage(fallback), false
+	}
+	for _, language := range fallbacks {
+		if available(language, anyTrack) {
+			return language, false
+		}
+	}
+	return "", false
 }
 
 // compatSignatureSubtitleIndex returns the first candidate matching every

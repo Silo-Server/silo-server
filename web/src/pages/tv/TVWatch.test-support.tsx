@@ -82,6 +82,10 @@ export const server = {
   onNowNextAt: new Map<string, { startMs: number; endMs: number }>(),
   /** What the next catalog item reads reject with, in order. */
   itemFailures: [] as unknown[],
+  /** The versions every catalog item has. */
+  versions: [] as unknown[],
+  preload: vi.fn(),
+  queryClient: undefined as QueryClient | undefined,
   lastChannel: null as string | null,
   rememberChannel: vi.fn(),
   /** The playback settings as far as they are read: undefined until they are. */
@@ -206,6 +210,7 @@ export const tvApiMock = async (importOriginal: () => Promise<unknown>) => ({
               summary: { media_item_id: `item-${title}`, type: "movie", title, genres: [], year },
             }),
         program: {
+          media_item_id: `item-${title}`,
           id: programId ?? `${title}@${startMs}`,
           channel_id: id,
           title,
@@ -313,8 +318,9 @@ export const tvApiMock = async (importOriginal: () => Promise<unknown>) => ({
 });
 export const itemsMock = () => {
   // One object per item, as a query's data is.
-  const details = new Map<string, { content_id: string }>();
+  const details = new Map<string, { content_id: string; versions: unknown[] }>();
   return {
+    fetchWatchDetail: server.preload,
     useWatchDetail: function useWatchDetail(id: string | undefined) {
       const [, setReads] = useState(0);
       const refetch = useCallback(() => {
@@ -324,7 +330,8 @@ export const itemsMock = () => {
       const error = id && server.itemFailures[0];
       if (error) return { data: undefined, isError: true, error, refetch };
       if (id && server.itemsLoading.has(id)) return { data: undefined, isError: false, refetch };
-      if (id && !details.has(id)) details.set(id, { content_id: id });
+      if (id && details.get(id)?.versions !== server.versions)
+        details.set(id, { content_id: id, versions: server.versions });
       return { data: id ? details.get(id) : undefined, isError: false, refetch };
     },
   };
@@ -526,6 +533,7 @@ export function renderWatch(
   state?: object,
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
+  server.queryClient = queryClient;
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[state ? { pathname: path, state } : path]}>
@@ -600,6 +608,8 @@ export function resetWatchHarness() {
   server.guideSummaries = {};
   server.onNowYears = new Map();
   server.itemFailures = [];
+  server.versions = [];
+  server.preload.mockReset();
   players.playBlocked = false;
   players.onPlay = () => {};
   players.controlsVisible = true;

@@ -22,3 +22,10 @@
 
 # The restore page of a server with thousands of uploaded images in a bucket loads, and lists the same missing files as checking each one.
 ./internal/backup TestPreviewComparesManyImagesDB
+
+# Profile imports require a current library for direct and provider matches.
+./internal/backup TestProfileImportRequiresLibraryDB
+./internal/backup TestProfileExportRetainedVideoDetailsDB
+
+# Collection text survives profile transfer and unreadable data stops export.
+./internal/backup TestProfileExportCollectionRoundTripDB
