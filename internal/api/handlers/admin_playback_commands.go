@@ -377,11 +377,15 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 			h.dropCommandLedger(in.SessionID)
 		}
 	}
-	// Before the player can act on the stop: it may send its own stop as it
-	// leaves, and that stop must record the administrator's end. Without a
-	// lane here nothing reaches a player, so there is nothing to mark.
-	marked := in.Name == playback.CommandStop && h.playback.RealtimeHub.HasLane(in.SessionID)
-	if marked {
+	if in.Name == playback.CommandStop {
+		if !h.playback.RealtimeHub.HasLane(in.SessionID) {
+			// No player here to carry it out. Don't try to send it either: a
+			// player that connects meanwhile would get a stop with no mark.
+			time.AfterFunc(deadline, fallback)
+			return AdminPlaybackDeliveryFallbackScheduled, nil
+		}
+		// Before the player can act on the stop: it may send its own stop as
+		// it leaves, and that stop must record the administrator's end.
 		h.playback.markAdminStop(in.SessionID, in.CommandID, true)
 	}
 	h.playback.rememberRealtimeCommand(in.CommandID, in.SessionID, in.Name)
@@ -390,7 +394,7 @@ func (h *AdminPlaybackControlHandler) dispatchSequenced(_ context.Context, in Ad
 		return AdminPlaybackDeliveryDispatched, nil
 	}
 	h.playback.forgetRealtimeCommand(in.CommandID)
-	if marked {
+	if in.Name == playback.CommandStop {
 		// Never sent, so no player is carrying it out: a stop the viewer makes
 		// now is their own, and a fallback below records its own end.
 		h.playback.markAdminStop(in.SessionID, in.CommandID, false)
