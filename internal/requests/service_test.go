@@ -978,7 +978,11 @@ func (f *fakeStore) seedFollowForLocked(mediaType MediaType, tmdbID int, viewer 
 func (f *fakeStore) UnfollowTitle(_ context.Context, target FollowTarget, tmdbIDs []int, viewer Viewer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	titleIDs := slices.Clone(tmdbIDs)
 	for _, tmdbID := range tmdbIDs {
+		titleIDs = append(titleIDs, f.aliases[tmdbID]...)
+	}
+	for _, tmdbID := range titleIDs {
 		prefix := fmt.Sprintf("%s/%d/%d/%s/", target.MediaType, tmdbID, viewer.UserID, viewer.ProfileID)
 		for key := range f.follows {
 			if strings.HasPrefix(key, prefix) {

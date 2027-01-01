@@ -1,6 +1,7 @@
-// Package titlelock holds the advisory locks that order request creation with
-// changes to the TMDB IDs a title is known under. The requests and watchlist
-// packages both take them and neither imports the other.
+// Package titlelock holds the advisory locks that order request creation and
+// unfollows with each other and with changes to the TMDB IDs a title is known
+// under. The requests and watchlist packages both take them and neither
+// imports the other.
 //
 // Lock order: a transaction takes the title locks before any row lock and
 // before the request quota lock, in one Lock call. A transaction waiting here
