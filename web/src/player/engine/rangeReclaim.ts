@@ -32,7 +32,8 @@ export function ownRanges(entries: readonly Entry[], stretch: Stretch): number {
   return own;
 }
 
-const owed = (entry: Entry) => entry.end - entry.start - entry.received;
+/** The bytes a range has still to receive. */
+export const owed = (entry: Entry) => entry.end - entry.start - entry.received;
 
 /**
  * The first uncharged read that waits on a byte no request covers, in the order the reads were

@@ -12,10 +12,11 @@
  * A stretch is a run of bytes the reader fetches forward from one start, the unit the rules
  * apply to. A read no stretch covers starts one; a read inside a stretch raises its target to
  * `floorEnd`. The open's range is 1 MiB. Each later stretch's first range is the warm head, 4 MiB
- * from the plan's own URL; every other range is 2 MiB. A stretch plans a range
- * only when 2 MiB are missing below its target, when held bytes or the file's end close the gap
- * below it, or when a waiting read needs the gap; so its read-ahead can stop up to 2 MiB short of
- * the target until the reads move it on. At most 3 ranges use the stripe URL at once; a fourth goes
+ * from the plan's own URL; every other range is 2 MiB, or 8 MiB and alone where one connection
+ * carries them all and the stretch is 16 MiB past its reads. A stretch plans a range only when one
+ * that size is missing below its target, when held bytes or the file's end close the gap below it,
+ * or when a waiting read needs the gap; so its read-ahead can stop up to one range short of the
+ * target until the reads move it on. At most 3 ranges use the stripe URL at once; a fourth goes
  * to the plan's own URL, whose connection is already open. A stretch holds at most 4 of its own
  * ranges that are in flight or landed ahead of both a byte it still misses and its furthest read;
  * bytes another stretch fetched never count. Stretches waiting for a slot are served in arrival
@@ -53,14 +54,15 @@
  * At a seek (`seek()`), every stream handed out before it errors with `READ_CANCELLED`, which
  * rejects the reads Mediabunny holds; until `seek()` resolves, one macrotask later, every
  * `read()` throws it, so the reads Mediabunny restarts from its queue fail too. Old stretches stop
- * planning and serve no later read; their ranges run to their end and their bytes stay. A read made
- * after the seek that waits on bytes no request covers, with every slot held, aborts one range
- * planned before it, once per read, one at a time; a read that overlaps one already charged shares
- * its abort. The range owes the most bytes of those no waiting read needs, and is no range from
- * byte 0 that has sent nothing. Each slot that frees goes first to the read's stretch, for a range
- * that reaches the read, until it waits on no unrequested byte; no other read is charged until then.
+ * planning and serve no later read; their ranges run to their end, but for an 8 MiB one that owes
+ * more than 2 MiB, which the seek aborts, and their bytes stay. A read made after the seek that
+ * waits on bytes no request covers, with every slot held, aborts one range planned before it, once
+ * per read, one at a time; a read that overlaps one already charged shares its abort. The range
+ * owes the most bytes of those no waiting read needs, and is no range from byte 0 that has sent
+ * nothing. Each slot that frees goes first to the read's stretch, for a range that reaches the
+ * read, until it waits on no unrequested byte; no other read is charged until then.
  */
-import { ahead, chooseVictim, ownRanges } from "./rangeReclaim";
+import { ahead, chooseVictim, owed, ownRanges } from "./rangeReclaim";
 import {
   probeStripeUrl,
   readRange,
@@ -73,9 +75,17 @@ import {
 
 /**
  * The size of one range, and the least a stretch waits to have missing below its target before it
- * plans one. A range is cut at its stretch's target, the file's end and held bytes.
+ * plans one; `rangeBytes()` may pick the larger size below. A range is cut at its stretch's target,
+ * the file's end and held bytes.
  */
 const RANGE_BYTES = 2 * 2 ** 20;
+/**
+ * The size of a range where one connection carries them all and its stretch is already
+ * `STEADY_AHEAD_BYTES` past its reads: small ranges gain nothing there, and each one costs the
+ * server a request. A stretch has only one in flight at a time, and a seek aborts it (`start()`).
+ */
+const STEADY_RANGE_BYTES = 8 * 2 ** 20;
+const STEADY_AHEAD_BYTES = 16 * 2 ** 20;
 /** The most ranges in flight across the reader, the warm head included. */
 const MAX_RANGES_IN_FLIGHT = 4;
 /** The same where one HTTP/2 or HTTP/3 connection carries them all: one arrives, one is asked for. */
@@ -304,11 +314,16 @@ export class RangeReader {
 
   /**
    * The first start, and the part of a seek it shares: the stretches so far stop planning and serve
-   * no later read, so a resume reads nothing more of the file's start. Their bytes stay.
+   * no later read, so a resume reads nothing more of the file's start. Their bytes stay. Their
+   * ranges keep running, but for one that owes more than `RANGE_BYTES`, a steady one: a read late
+   * in it would wait for everything before, and any other would share the link with it.
    */
   start(): void {
     this.seeks++;
     this.positions = [];
+    for (const entry of this.entries) {
+      if (entry.inFlight && !entry.head && owed(entry) > RANGE_BYTES) entry.controller.abort();
+    }
     for (const stretch of [...this.stretches]) this.retireIfDone(stretch);
   }
 
@@ -326,10 +341,9 @@ export class RangeReader {
 
   /**
    * Starts the hold again, errors every stream handed out so far with `READ_CANCELLED`, and leaves
-   * the stretches behind as `start()` does; their ranges keep running. Until the promise resolves,
-   * one macrotask later, every `read()` throws `READ_CANCELLED`: those are the old playback's
-   * reads, which Mediabunny restarts from its queue once the held ones reject. A second seek before
-   * then starts a new barrier.
+   * the stretches behind as `start()` does. Until the promise resolves, one macrotask later, every
+   * `read()` throws `READ_CANCELLED`: those are the old playback's reads, which Mediabunny restarts
+   * from its queue once the held ones reject. A second seek before then starts a new barrier.
    */
   seek(): Promise<void> {
     this.holdAhead = true;
@@ -550,20 +564,28 @@ export class RangeReader {
     if (!hole && ownRanges(this.entries, stretch) >= MAX_RANGES_PER_STRETCH) return false;
     // A whole range, a gap that held bytes or the file's end close below the target, or a byte a
     // waiting read needs. Otherwise each read that moves the target would plan a range its size.
-    if (gap.end <= stretch.target || stretch.target - gap.start >= RANGE_BYTES) return true;
+    const bytes = this.rangeBytes(stretch, gap.start);
+    if (bytes > RANGE_BYTES && stretch.inFlight > 0) return false;
+    if (gap.end <= stretch.target || stretch.target - gap.start >= bytes) return true;
     return this.needed(stretch);
+  }
+
+  /** The size of the stretch's next range, from `start`, when it is not its warm head. */
+  private rangeBytes(stretch: Stretch, start: number): number {
+    const steady =
+      this.slots() === MAX_RANGES_IN_FLIGHT_SHARED && start - stretch.read >= STEADY_AHEAD_BYTES;
+    return steady ? STEADY_RANGE_BYTES : RANGE_BYTES;
   }
 
   /** Starts the stretch's next range at its first missing byte, or `read`'s if that falls short. */
   private startNext(stretch: Stretch, read?: number): void {
     const head = !stretch.headed;
     stretch.headed = true;
-    const bytes = head ? WARM_HEAD_BYTES : RANGE_BYTES;
     // Before the first start, more of the file's start than a read asks for may never be played.
     const opening = this.holds(stretch) && this.seeks === 0 && !head;
     const end = (gap: { start: number; end: number }) =>
       Math.min(
-        gap.start + bytes,
+        gap.start + (head ? WARM_HEAD_BYTES : this.rangeBytes(stretch, gap.start)),
         gap.end,
         stretch.target,
         opening ? this.neededEnd(stretch, gap.start) : Infinity,
@@ -595,6 +617,7 @@ export class RangeReader {
       stripe,
       // A range a seek has moved on from serves only a read that waits on its bytes.
       serving: () => stretch.seek === this.seeks || this.waitedOn(entry),
+      waitedOn: () => this.waitedOn(entry),
       stretch,
       head,
       chunks: [],
@@ -751,7 +774,7 @@ export class RangeReader {
    *
    * The first two protections let the store hold more than `storeBytes`. The first adds the
    * read-ahead the current stretches have fetched and not yet delivered, at most 4 ranges each
-   * (2 MiB each, 4 MiB for a warm head). The second adds the read-ahead past the two positions,
+   * (2 MiB each, 4 MiB for a warm head, 8 MiB for a steady one). The second adds the read-ahead past the two positions,
    * at most 32 MiB and 128 KiB each, and the entries that straddle its ends; it overlaps the first
    * where a position's stretch has not delivered its read-ahead yet. Evicting either instead would
    * drop bytes a reader is about to read, which would then be fetched again. An entry at or past a

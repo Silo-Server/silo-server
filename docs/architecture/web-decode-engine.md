@@ -161,29 +161,43 @@ VideoPlayer (page)
   and slow the bytes a seek waits for. The reader then keeps 2 in flight, one
   arriving and one asked for, instead of 4. It checks the protocol each time a
   range on the plan's URL ends, because resource timing may appear only after a
-  response finishes; a browser that reports none stays at 4. The stock
-  `UrlSource` cancels a request whenever it has read far enough, which can
-  freeze Firefox over HTTP/2; the reader's ranges run to their end except where
-  a seek takes a slot, as below, or playback stops.
+  response finishes; a browser that reports none stays at 4. On that
+  connection, once a stretch has asked for bytes 16 MiB past its furthest read,
+  it uses 8 MiB ranges instead of 2 MiB, with one of its own in flight at a
+  time. Small ranges only help a start or a seek, and each request costs the
+  server an access check and a log line. A start or a seek aborts an 8 MiB
+  range if it still owes more than 2 MiB, so a read late in it does not wait
+  for the rest. The stock `UrlSource` cancels a request whenever it has read
+  far enough, which can freeze Firefox over HTTP/2; the reader's ranges run to
+  their end except where a start or a seek aborts a large one or takes a slot,
+  as below, or playback stops.
+- **Refused ranges.** On a `429` or `503` from the plan's URL (such as a
+  proxy's request limit or the server's answer while it cannot check access),
+  the reader retries after 1, 2 and 4 seconds, or after `Retry-After` if that
+  is longer, at most 10 seconds, because the page gives up on a read after 20.
+  After those retries, the read fails; other refusals fail at once. The reader
+  reports an outage to the page only when a read is waiting on the refused
+  range.
 - **Ranges after a seek.** The range reader keeps at most 4 ranges in flight, or
-  2 on one connection. A seek aborts none: the ranges planned before it run to
-  their end and their bytes stay. A read made after the seek that waits on bytes
-  no request covers, while every slot is held, aborts one of them and takes its
-  slot. Each such read aborts at most one range however many ranges it needs, a
-  read that overlaps one already charged adds none, and aborts come one at a
-  time. The range owes the most bytes among those no waiting read needs. Until
-  every byte the read waits on is requested, each slot that frees goes first to
-  the read's stretch, for a range that reaches the read. A range from byte 0
-  that has sent nothing is never aborted: asking for byte 0 again starts a play
-  in the activity log. The abort is no failure: it causes no retry and no outage
-  report, and no read fails. Old ranges that no waiting read needs keep running.
-  The abort can close a warm HTTP/1.1 connection, so the next range on that slot
-  starts cold. A range from before the seek that fails for good fails a waiting
-  read only when no current stretch will fetch the bytes again. No stretch from
-  before the seek serves a read after it, though the bytes it fetched do.
-  Otherwise, after a short skip forward, the old stretch would fetch everything
-  in between first and stall playback behind it. The first start treats the
-  open's stretches and ranges the same way.
+  2 on one connection. A seek aborts only a large steady range: the other ranges
+  planned before it run to their end, and received bytes stay. A read made after
+  the seek that waits on bytes no request covers, while every slot is held,
+  aborts one of them and takes its slot. Each such read aborts at most one range
+  however many ranges it needs, a read that overlaps one already charged adds
+  none, and aborts come one at a time. The range owes the most bytes among those
+  no waiting read needs. Until every byte the read waits on is requested, each
+  slot that frees goes first to the read's stretch, for a range that reaches the
+  read. A range from byte 0 that has sent nothing is never aborted: asking for
+  byte 0 again starts a play in the activity log. The abort is no failure: it
+  causes no retry and no outage report, and no read fails. Old ranges that no
+  waiting read needs keep running. The abort can close a warm HTTP/1.1
+  connection, so the next range on that slot starts cold. A range from before
+  the seek that fails for good fails a waiting read only when no current stretch
+  will fetch the bytes again. No stretch from before the seek serves a read
+  after it, though the bytes it fetched do. Otherwise, after a short skip
+  forward, the old stretch would fetch everything in between first and stall
+  playback behind it. The first start treats the open's stretches and ranges the
+  same way.
 - **Audio.** The AudioContext opens at the track's sample rate. Surround
   PCM uses six or eight channels when `destination.maxChannelCount` allows it. Otherwise the
   worker downmixes with ATSC A/52 Lo/Ro coefficients and soft-limits

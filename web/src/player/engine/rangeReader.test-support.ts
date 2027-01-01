@@ -54,7 +54,7 @@ export interface Served {
 }
 
 export type Fault =
-  | { kind: "status"; status: number }
+  | { kind: "status"; status: number; retryAfter?: string }
   | { kind: "contentRange"; value: string }
   /** The request's own first and last byte, with `*` where the file's size goes. */
   | { kind: "unknownSize" }
@@ -191,6 +191,9 @@ export class FakeServer {
     const responseHeaders = new Map([["last-modified", modified]]);
     if (fault?.kind === "ignoreRange") responseHeaders.set("content-length", String(size));
     else responseHeaders.set("content-range", contentRange);
+    if (fault?.kind === "status" && fault.retryAfter) {
+      responseHeaders.set("retry-after", fault.retryAfter);
+    }
     let sent = 0;
     const body = new ReadableStream<Uint8Array>({
       pull: async (controller) => {

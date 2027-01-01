@@ -23,6 +23,7 @@ import {
   tick,
   type Fault,
 } from "./rangeReader.test-support";
+import type { RangeReader } from "./rangeReader";
 import { openReaderSource } from "./readerSource";
 
 beforeEach(() => {
@@ -82,6 +83,51 @@ describe("RangeReader failures", () => {
     const { reader } = await opened(server, { getRetryDelay });
     await expect(readBytes(reader, 0, 20 * MIB)).rejects.toThrow();
     expect(getRetryDelay.mock.calls.map(([attempts]) => attempts)).toEqual([1, 2, 3, 4]);
+  });
+
+  // A proxy with a request limit refuses a range now and then, and the server answers 503 while it
+  // cannot check access. Both pass, so neither may end playback.
+  it.each([
+    ["a 429", { kind: "status", status: 429 }, 1_000],
+    ["a 503 with Retry-After", { kind: "status", status: 503, retryAfter: "3" }, 3_000],
+    // The page gives up after 20 s, so a longer wait than 10 s would end playback.
+    ["a long Retry-After", { kind: "status", status: 429, retryAfter: "60" }, 10_000],
+  ] satisfies Array<[string, Fault, number]>)(
+    "asks again for a range the plan URL refused with %s, after a wait",
+    async (_name, refusal, waits) => {
+      vi.useFakeTimers();
+      const server = new FakeServer(pattern(SIZE));
+      let refused = 0;
+      server.fault = (request) =>
+        request.start === 30 * MIB && refused++ < 1 ? refusal : undefined;
+      const getRetryDelay = vi.fn((..._args: unknown[]) => 1);
+      const { reader } = makeReader(server, { getRetryDelay }, HEAD_URL);
+      const opening = reader.open();
+      await vi.advanceTimersByTimeAsync(50);
+      await opening;
+      let bytes: Uint8Array | undefined;
+      const reading = readBytes(reader, 30 * MIB, 31 * MIB).then((read) => (bytes = read));
+      await vi.advanceTimersByTimeAsync(waits - 50);
+      expect(refused).toBe(1);
+      await vi.advanceTimersByTimeAsync(100);
+      await reading;
+      expect(same(bytes!, server.bytes.subarray(30 * MIB, 31 * MIB))).toBe(true);
+      // A read waits on it, so the page hears of an outage and keeps the quality.
+      expect(getRetryDelay.mock.calls.map((args) => args[3])).toEqual([false]);
+    },
+  );
+
+  // The page takes a reported failure for an outage, and a watch party for buffering.
+  it("keeps a refused range that no read waits on to itself", async () => {
+    const server = new FakeServer(pattern(SIZE));
+    let refused = 0;
+    server.fault = (request) =>
+      request.start > 8 * MIB && refused++ < 1 ? { kind: "status", status: 429 } : undefined;
+    const getRetryDelay = vi.fn((..._args: unknown[]) => 0);
+    const { reader } = await opened(server, { getRetryDelay }, HEAD_URL);
+    await readBytes(reader, 0, 4 * MIB);
+    await vi.waitFor(() => expect(getRetryDelay).toHaveBeenCalled(), { interval: 1 });
+    expect(getRetryDelay.mock.calls.map((args) => args[3])).toEqual([true]);
   });
 
   // A lossy link drops a body again and again; each drop that delivered bytes is progress.
@@ -232,6 +278,55 @@ describe("RangeReader open", () => {
     server.maxInFlight = 0;
     await readBytes(reader, 0, 40 * MIB);
     expect(server.maxInFlight).toBe(most);
+  });
+
+  // Small ranges keep a start and a seek quick. Far ahead of playback they only cost the server
+  // requests, so steady playback over one connection asks for 8 MiB, one at a time.
+  it("reads on in single large ranges once one HTTP/2 connection is far ahead", async () => {
+    timing.getEntriesByName = () => [{ nextHopProtocol: "h2" }];
+    const server = new FakeServer(pattern(SIZE));
+    const steady: { start: number; bytes: number; inFlight: number }[] = [];
+    server.fault = ({ start, last }) => {
+      const bytes = last + 1 - start;
+      // From the first large range to the end of the file.
+      if (bytes === 8 * MIB || steady.length > 0) {
+        steady.push({ start, bytes, inFlight: server.inFlight });
+      }
+      return undefined;
+    };
+    const { reader } = await opened(server, {}, HEAD_URL);
+    for (let at = 0; at < 48 * MIB; at += 4 * MIB) {
+      await readBytes(reader, at, at + 4 * MIB);
+      await vi.waitFor(() => expect(server.inFlight).toBe(0), { interval: 1 });
+    }
+    expect(steady[0]!.start).toBeGreaterThanOrEqual(16 * MIB);
+    expect(steady.slice(0, -1).every(({ bytes }) => bytes === 8 * MIB)).toBe(true);
+    expect(steady.every(({ inFlight }) => inFlight === 1)).toBe(true);
+    // 2 MiB ranges throughout would be more than 32 requests.
+    expect(media(server).length).toBeLessThan(18);
+  });
+
+  // A short skip forward can land late in the large range on its way.
+  it.each([
+    ["a seek", (reader: RangeReader) => reader.seek()],
+    ["the first start", (reader: RangeReader) => reader.start()],
+  ])("does not wait for a large range from before %s", async (_name, move) => {
+    timing.getEntriesByName = () => [{ nextHopProtocol: "h2" }];
+    const server = new FakeServer(pattern(SIZE));
+    let large: number | undefined;
+    server.fault = ({ start, last }) => {
+      if (large !== undefined || last + 1 - start !== 8 * MIB) return undefined;
+      large = start;
+      return { kind: "holdBodyUntilAbort" };
+    };
+    const { reader } = await opened(server, {}, HEAD_URL);
+    await readBytes(reader, 0, 4 * MIB);
+    await vi.waitFor(() => expect(large).toBeDefined(), { interval: 1 });
+    await move(reader);
+    const at = large! + 6 * MIB;
+    expect(same(await readBytes(reader, at, at + MIB), server.bytes.subarray(at, at + MIB))).toBe(
+      true,
+    );
   });
 
   // A media origin that drops the probe holds nothing up: the open settles on the head, every

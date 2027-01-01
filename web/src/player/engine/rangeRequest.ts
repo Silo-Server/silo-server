@@ -59,6 +59,12 @@ export function sharesConnection(url: string): boolean {
  */
 const STRIPE_INACTIVITY_MS = 8_000;
 
+/**
+ * The most of a `Retry-After` to wait, in seconds: the page gives up on a read after 20 s
+ * (`STALL_TIMEOUT_MS` in `EnginePlayer.ts`).
+ */
+const MAX_RETRY_AFTER_SECONDS = 10;
+
 /** A `Content-Range` that names the range and the file's size. */
 const CONTENT_RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/;
 
@@ -111,6 +117,8 @@ export interface TransportRange {
   stripe: boolean;
   /** False once a seek has moved on from the range's stretch: its failures are then quiet. */
   serving: () => boolean;
+  /** True while a read waits on bytes the range still owes. */
+  waitedOn: () => boolean;
 }
 
 /** Resolves after `ms`, or at once when `signal` aborts. */
@@ -127,16 +135,30 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
+ * The seconds to wait after a refusal that passes, 0 when it names none: a 429, as a proxy with a
+ * request limit sends, or a 503, as the server sends while it cannot check access. Null for any
+ * other answer.
+ */
+function busySeconds(response: Response): number | null {
+  if (response.status !== 429 && response.status !== 503) return null;
+  const seconds = Number(response.headers.get("Retry-After") ?? 0);
+  // `Retry-After` can also be a date, which is no number: it gets the usual delay.
+  return seconds > 0 ? Math.min(seconds, MAX_RETRY_AFTER_SECONDS) : 0;
+}
+
+/**
  * Reads `[range.start, range.end)`, handing each chunk to `onChunk` in order. A transport failure
  * (a fetch error, a body-read error, a body that ends early) retries the rest of the range
  * through `getRetryDelay`, counted from 1 since the range last received bytes, and fails the
  * range when the delay is null. A body from the plan's URL that ends early after sending bytes is
- * asked for again with no retry counted. A body-read error after the response's last expected
- * byte ends the response as complete, with no retry. An answer that is not a readable 206
- * matching the request, a transport failure, a body longer than its range, or a stripe request
- * silent for `STRIPE_INACTIVITY_MS`, from the stripe URL is no retry: it switches the reader to
- * the plan's URL, which then serves the rest of the range. A response from the plan's URL that
- * breaks the byte checks fails the range at once. Any failure, and an abort of `signal`, rejects.
+ * asked for again with no retry counted. A 429 or a 503 from the plan's URL is retried as a
+ * transport failure is, after at least its `Retry-After`. A body-read error after the response's
+ * last expected byte ends the response as complete, with no retry. An answer that is not a
+ * readable 206 matching the request, a transport failure, a body longer than its range, or a
+ * stripe request silent for `STRIPE_INACTIVITY_MS`, from the stripe URL is no retry: it switches
+ * the reader to the plan's URL, which then serves the rest of the range. Any other response from
+ * the plan's URL that breaks the checks fails the range at once. Any failure, and an abort of
+ * `signal`, rejects.
  *
  * `onResponse` runs once a response passes the byte checks, before its body. Resolves false,
  * having cancelled the body, when the plan's URL answers a reader's first response with a
@@ -179,6 +201,13 @@ export async function readRange(
       if (!onStripe && response.status === 200 && transport.identity === null) {
         void response.body?.cancel().catch(() => {});
         return false;
+      }
+      const busy = onStripe ? null : busySeconds(response);
+      if (busy !== null) {
+        void response.body?.cancel().catch(() => {});
+        const error = new Error(`Error fetching the stream: got ${response.status}`);
+        failures = await failed(transport, range, failures, error, url, signal, onStripe, busy);
+        continue;
       }
       let responseEnd: number;
       try {
@@ -331,7 +360,8 @@ export async function probeStripeUrl(
  * Rethrows `error` when the retry delay is null or the read was aborted.
  * A failure on the stripe URL (`onStripe`) is no retry: it switches the
  * reader to the plan's URL and returns `failures` as it was. A range that no longer serves the
- * current position retries on the same delays, quietly.
+ * current position retries on the same delays, quietly. So does a refusal no read waits
+ * on yet; `busy` is the least seconds to wait after one.
  */
 async function failed(
   transport: RangeTransport,
@@ -341,6 +371,7 @@ async function failed(
   url: string,
   signal: AbortSignal,
   onStripe: boolean,
+  busy: number | null = null,
 ): Promise<number> {
   if (signal.aborted) throw error;
   if (onStripe) {
@@ -348,12 +379,14 @@ async function failed(
     return failures;
   }
   const count = failures + 1;
-  const delay = transport.getRetryDelay(count, error, url, !range.serving());
+  const quiet = busy === null ? !range.serving() : !range.waitedOn();
+  const delay = transport.getRetryDelay(count, error, url, quiet);
   if (delay === null) throw error;
   if (!Number.isFinite(delay) || delay < 0) {
     throw new TypeError("Retry delay must be a non-negative finite number.");
   }
-  if (delay > 0) await wait(1000 * delay, signal);
+  const seconds = Math.max(delay, busy ?? 0);
+  if (seconds > 0) await wait(1000 * seconds, signal);
   if (signal.aborted) throw error;
   return count;
 }
