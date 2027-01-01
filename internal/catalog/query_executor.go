@@ -69,6 +69,9 @@ type QueryExecutor struct {
 	cursorPage bool
 	// listedTitles is set on withListedMatches' copy.
 	listedTitles bool
+	// sortWindow, when set, limits a cursor page's rows, but not its count (see
+	// sort_window.go).
+	sortWindow *sortWindow
 }
 
 func (e *QueryExecutor) Preview(ctx context.Context, def QueryDefinition, access AccessFilter, limit int) ([]*models.MediaItem, int, error) {
@@ -658,6 +661,13 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		conditions = append(conditions, condition)
 		args = append(args, arg)
 		argIdx++
+	}
+
+	if e.cursorPage && e.sortWindow != nil {
+		condition, windowArgs := e.sortWindow.condition(argIdx)
+		conditions = append(conditions, condition)
+		args = append(args, windowArgs...)
+		argIdx += len(windowArgs)
 	}
 
 	whereClause := ""
