@@ -39,6 +39,12 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# The slower of two scans that reach the same new files reports no error, unless they identified them differently.
+./internal/scanner TestOverlappingScansOfNewFilesDB
+
+# A scan that met such a file still checks that the library is there before it marks others missing.
+./internal/scanner TestOverlappingScanChecksLibraryAgainDB
+
 # An unchanged podcast show starts no FFprobe, also while the row of a deleted episode remains.
 ./internal/scanner TestPodcastRescanProbesOnlyChangedShowsDB
 # A show written from an outdated listing can keep wrong episode numbers for good.
@@ -46,6 +52,12 @@
 
 # A failed probe does not let an older full scan hide a file that is there.
 ./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
+
+# The slower of two such scans says so when the stored file lacks a subtitle it found.
+./internal/scanner TestOverlappingScanReportsMissedSubtitleDB
+
+# A single-file scan that can't read the file's row says so instead of reporting success.
+./internal/scanner TestScanFileReportsFailedLookupDB
 
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
