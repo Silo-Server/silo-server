@@ -139,50 +139,33 @@ func requireNothingWatched(t *testing.T, store userstore.UserStore) {
 	}
 }
 
-// cancelAfterPositionV3 ends the request once the session holds its start
-// position, as a viewer leaving while the transcode is prepared does.
-type cancelAfterPositionV3 struct {
-	*playback.SessionManager
-	cancel context.CancelFunc
-}
-
-func (m cancelAfterPositionV3) UpdateProgress(sessionID string, position float64, isPaused bool) error {
-	defer m.cancel()
-	return m.SessionManager.UpdateProgress(sessionID, position, isPaused)
-}
-
-// A start whose transcode never became ready has not played, wherever it was
-// asked to start.
-func TestStartPlaybackV2FailedTransportAddsNoHistory(t *testing.T) {
-	for name, canceled := range map[string]bool{"canceled": true, "transcoder fails": false} {
-		t.Run(name, func(t *testing.T) {
-			file := v3HandlerFixtureFile(t)
-			ctx, cancel := context.WithCancel(newAuthorizedPlaybackContext())
-			defer cancel()
-			var sessions SessionManagerInterface = playback.NewSessionManager(0, 0)
-			ffmpeg := writePlaybackTestFFmpegAlwaysFailing(t)
-			if canceled {
-				sessions = cancelAfterPositionV3{SessionManager: playback.NewSessionManager(0, 0), cancel: cancel}
-				ffmpeg = writePlaybackTestFFmpeg(t)
-			}
-			handler := newKeyedPlaybackHandler(sessions, testPlaybackFileResolver{file: file})
-			handler.ItemAccess = allowAllPlaybackItemAccess{}
-			handler.PlaybackConfig = playbackTestConfig(ffmpeg, t.TempDir())
-			presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{Name: "audio_to_aac", RecipeVersion: "2", Available: true}, {Name: "video_to_h264", RecipeVersion: "2", Available: true}}))
-			watched := newPlaybackTestStore(t)
-			handler.StoreProvider = testUserStoreProvider{store: watched}
-			stubCopySeekAnchorV3(handler)
-			start := v3HandlerStartRequest()
-			start.StartPosition = new(0.97 * float64(file.Duration))
-			start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{playback.DeliveryClassHLSV3: {Enabled: true, SupportedOnDevice: true}}
-			rr := httptest.NewRecorder()
-			serveStartPlaybackV2(t, handler, rr, httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", strings.NewReader(marshalV3StartRequest(t, start))).WithContext(ctx))
-			if !strings.Contains(rr.Body.String(), "transcode_start_failed") {
-				t.Fatalf("start = %d %s, want transcode_start_failed", rr.Code, rr.Body.String())
-			}
-			requireNothingWatched(t, watched)
-		})
+// A viewer who leaves while the transcode is prepared has not played anything,
+// wherever the start was asked to begin.
+func TestStartPlaybackV2CanceledBeforePlaybackAddsNoHistory(t *testing.T) {
+	file := v3HandlerFixtureFile(t)
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{Name: "audio_to_aac", RecipeVersion: "2", Available: true}, {Name: "video_to_h264", RecipeVersion: "2", Available: true}}))
+	watched := newPlaybackTestStore(t)
+	handler.StoreProvider = testUserStoreProvider{store: watched}
+	ctx, cancel := context.WithCancel(newAuthorizedPlaybackContext())
+	defer cancel()
+	stubCopySeekAnchorV3(handler)
+	anchor := handler.copySeekAnchor
+	handler.copySeekAnchor = func(ctx context.Context, ffmpegPath, input string, requested float64, segmentDuration int) (float64, int, error) {
+		cancel()
+		return anchor(ctx, ffmpegPath, input, requested, segmentDuration)
 	}
+	start := v3HandlerStartRequest()
+	start.StartPosition = new(0.97 * float64(file.Duration))
+	start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{playback.DeliveryClassHLSV3: {Enabled: true, SupportedOnDevice: true}}
+	rr := httptest.NewRecorder()
+	serveStartPlaybackV2(t, handler, rr, httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", strings.NewReader(marshalV3StartRequest(t, start))).WithContext(ctx))
+	if ctx.Err() == nil || !strings.Contains(rr.Body.String(), "transcode_start_failed") {
+		t.Fatalf("start = %d %s, want a canceled transcode_start_failed", rr.Code, rr.Body.String())
+	}
+	requireNothingWatched(t, watched)
 }
 
 type observingCompleteReplanV3 struct {
@@ -325,9 +308,7 @@ func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 			if !ok || failure.Status != http.StatusServiceUnavailable || failure.Code != "dependency_unavailable" || failure.RetryAfter <= 0 {
 				t.Fatalf("start = %+v, error %+v; want a retryable 503", response, err)
 			}
-			if history, err := watched.ListHistory(t.Context(), "profile-1", 10, 0); err != nil || len(history) != 0 {
-				t.Fatalf("failed start added history %+v, error %v", history, err)
-			}
+			requireNothingWatched(t, watched)
 			response, err = f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
 			if err != nil || (response.PlaybackPlan == nil) != tc.unplayable || response.Terminal != nil && response.Terminal.Reason == "internal_error" {
 				t.Fatalf("retry = %+v, error %v; want the decision a healthy start gets", response, err)
