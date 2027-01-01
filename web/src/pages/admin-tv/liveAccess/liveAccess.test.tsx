@@ -138,7 +138,7 @@ it("saves a user's own setting only as it was reviewed, and reviews again when t
   fireEvent.click(await screen.findByRole("button", { name: "Edit channels for parent" }));
   const dialog = await screen.findByRole("dialog");
   // It starts as a copy of what the group gives.
-  fireEvent.click(within(dialog).getByRole("radio", { name: "Only chosen channels" }));
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Choose what to include" }));
   expect(await within(dialog).findByRole("checkbox", { name: "Rooftop antenna" })).toHaveAttribute(
     "data-state",
     "checked",
@@ -324,7 +324,7 @@ it("saves against what was read when the draft began, and keeps what is ticked w
   fireEvent.click(
     await within(dialog).findByRole("button", { name: "Add its channels one by one" }),
   );
-  fireEvent.click(within(dialog).getByRole("checkbox", { name: "Virtual channels" }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: "All virtual channels" }));
   split(
     draft({
       single: { count: 1, channel_ids: ["h2"] },

@@ -116018,13 +116018,19 @@
   "web.admin.tv.liveAccess.mode.chosen": [
     {
       "type": 0,
-      "value": "\u200F\u202EOnly chosen channels\u202C"
+      "value": "\u200F\u202EChoose what to include\u202C"
     }
   ],
   "web.admin.tv.liveAccess.mode.none": [
     {
       "type": 0,
       "value": "\u200F\u202ENo channels\u202C"
+    }
+  ],
+  "web.admin.tv.liveAccess.names.allVirtual": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAll virtual channels\u202C"
     }
   ],
   "web.admin.tv.liveAccess.names.gone": [
