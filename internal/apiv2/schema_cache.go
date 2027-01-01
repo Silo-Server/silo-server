@@ -113,8 +113,8 @@ func eachOperation(oapi *huma.OpenAPI, fn func(*huma.Operation)) {
 // releaseDocs drops the documentation Huma keeps with every registered
 // operation and no request reads. A listener serves the committed document. A
 // request reads its operation's query parameters (queryParams; Huma validates
-// parameters from its own copy) and whether the success is a gzip export
-// (normalizeAccept), so only those stay.
+// parameters from its own copy), whether the success is a gzip export
+// (normalizeAccept) and the metadata that is set, so only those stay.
 func releaseDocs(oapi *huma.OpenAPI) {
 	eachOperation(oapi, func(op *huma.Operation) {
 		var query []*huma.Param
@@ -129,7 +129,22 @@ func releaseDocs(oapi *huma.OpenAPI) {
 		} else {
 			op.Responses = nil
 		}
+		op.Errors, op.Extensions, op.Security = nil, nil, nil
+		op.Metadata = setMetadata(op.Metadata)
 	})
+	oapi.Paths = nil
+}
+
+// setMetadata copies the entries of an operation's metadata that hold a value.
+// Most are false or empty, which a reader sees for a missing key too.
+func setMetadata(metadata map[string]any) map[string]any {
+	set := map[string]any{}
+	for key, value := range metadata {
+		if !reflect.ValueOf(value).IsZero() {
+			set[key] = value
+		}
+	}
+	return set
 }
 
 // runtimeSchemaRegistry is a read-only huma.Registry backed by

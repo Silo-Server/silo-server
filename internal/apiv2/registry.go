@@ -60,10 +60,6 @@ const (
 	metaHouseholdGate   = "silo.household_profile_gate"
 	metaMaxBodyBytes    = "silo.max_body_bytes"
 	metaRateLimitBucket = "silo.rate_limit_bucket"
-	metaGuarded         = "silo.guarded"
-	metaConditional     = "silo.conditional"
-	metaCreateOnly      = "silo.create_only"
-	metaRetrySafety     = "silo.retry_safety"
 	metaDeprecation     = "silo.deprecation"
 	metaBlankBodyAbsent = "silo.blank_body_absent"
 	metaBodyNoMediaType = "silo.body_no_media_type"
@@ -378,10 +374,6 @@ func (reg *Registry) prepareOperation(op *Operation, inType, outType reflect.Typ
 	op.Metadata[metaProfileOptional] = op.ProfileOptional
 	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
 	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket
-	op.Metadata[metaGuarded] = op.Guarded
-	op.Metadata[metaConditional] = op.Conditional
-	op.Metadata[metaCreateOnly] = op.CreateOnly
-	op.Metadata[metaRetrySafety] = string(op.RetrySafety)
 	op.Metadata[metaBlankBodyAbsent] = op.BlankBodyIsAbsent
 	op.Metadata[metaBodyNoMediaType] = op.BodyMayLackMediaType
 	op.Metadata[metaUntimed] = op.Untimed
