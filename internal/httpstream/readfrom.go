@@ -3,11 +3,30 @@ package httpstream
 import (
 	"io"
 	"net/http"
+	"sync"
 )
 
 // ReadFromChunkDefault bounds one zero-copy slice so a wrapper's byte counters
 // and write deadlines stay current during a multi-gigabyte transfer.
 const ReadFromChunkDefault int64 = 4 << 20
+
+const fallbackCopyBufSize = 32 * 1024
+
+type writerOnly struct{ io.Writer }
+type readerOnly struct{ io.Reader }
+
+// fallbackCopyBuf pools the 32 KiB scratch buffer used by ForwardReadFrom when
+// the wrapped ResponseWriter does not implement io.ReaderFrom. Storing the
+// interface-masking wrappers in the pooled struct (cleared before Put) avoids
+// per-call heap allocations when passing them to io.CopyBuffer while keeping
+// GC pointer scanning limited to the leading wrapper fields.
+type fallbackCopyBuf struct {
+	w   writerOnly
+	r   readerOnly
+	buf [fallbackCopyBufSize]byte
+}
+
+var fallbackCopyBufPool sync.Pool
 
 // ReaderFromOf reports w's own io.ReaderFrom, by direct assertion only. It
 // deliberately does not traverse Unwrap: skipping an intermediate wrapper
@@ -33,8 +52,22 @@ func ReaderFromOf(w http.ResponseWriter) (io.ReaderFrom, bool) {
 func ForwardReadFrom(inner http.ResponseWriter, self io.Writer, src io.Reader, chunk int64, record func(n int64, err error)) (int64, error) {
 	rf, ok := ReaderFromOf(inner)
 	if !ok {
-		// WriterOnly hides ReadFrom so io.Copy cannot recurse into the caller.
-		return io.Copy(WriterOnly(self), src)
+		cb, ok := fallbackCopyBufPool.Get().(*fallbackCopyBuf)
+		if !ok {
+			cb = new(fallbackCopyBuf)
+		}
+		cb.w.Writer = self
+		cb.r.Reader = src
+		defer func() {
+			cb.w.Writer = nil
+			cb.r.Reader = nil
+			fallbackCopyBufPool.Put(cb)
+		}()
+		// Mask both io.ReaderFrom on self and io.WriterTo on src so
+		// io.CopyBuffer neither recurses into self nor lets a WriterTo
+		// (such as *os.File) bypass the pooled buffer or alter chunked
+		// Write semantics.
+		return io.CopyBuffer(&cb.w, &cb.r, cb.buf[:])
 	}
 	return CopyChunked(rf, src, chunk, record)
 }
@@ -94,4 +127,4 @@ func CopyChunked(rf io.ReaderFrom, src io.Reader, chunk int64, record func(n int
 
 // WriterOnly hides every method except Write, so io.Copy cannot rediscover the
 // caller's own ReadFrom and recurse into it.
-func WriterOnly(w io.Writer) io.Writer { return struct{ io.Writer }{w} }
+func WriterOnly(w io.Writer) io.Writer { return writerOnly{w} }
