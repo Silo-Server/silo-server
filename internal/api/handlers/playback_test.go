@@ -82,6 +82,12 @@ type recordingPlaybackWatchScrobbler struct {
 	starts []watchsync.ScrobbleEvent
 	pauses []watchsync.ScrobbleEvent
 	stops  []watchsync.ScrobbleEvent
+	saved  []watchsync.ScrobbleEvent
+}
+
+func (s *recordingPlaybackWatchScrobbler) SaveSpannedStop(_ context.Context, event watchsync.ScrobbleEvent) error {
+	s.saved = append(s.saved, event)
+	return nil
 }
 
 func (s *recordingPlaybackWatchScrobbler) ScrobbleStart(_ context.Context, event watchsync.ScrobbleEvent) error {
@@ -932,6 +938,10 @@ func TestFinishedMultiEpisodeFileScrobblesEveryEpisode(t *testing.T) {
 			}
 			played := &playback.PlayedItem{MediaItemID: "episode-3"}
 			h.handleFinishedSession(playback.WithPlayedItem(context.Background(), played), s)
+			// Its own report comes first, so the other must survive a crash until then.
+			if scrobbler := h.WatchScrobbler.(*recordingPlaybackWatchScrobbler); len(scrobbler.saved) != 1 || len(scrobbler.stops) != 0 {
+				t.Errorf("before the frontend's report: %d stops saved and %d sent, want 1 and 0", len(scrobbler.saved), len(scrobbler.stops))
+			}
 			played.AfterReport()
 		}, []string{"episode-1"}},
 	} {

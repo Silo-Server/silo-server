@@ -64,6 +64,10 @@ func (s *actionScrobbler) ScrobbleStop(context.Context, watchsync.ScrobbleEvent)
 	return s.record("stop")
 }
 
+func (s *actionScrobbler) SaveSpannedStop(context.Context, watchsync.ScrobbleEvent) error {
+	return s.record("save")
+}
+
 // stalledSyncer holds the first session sync until released, like a database
 // that does not answer.
 type stalledSyncer struct {

@@ -423,6 +423,57 @@ func TestSpannedEpisodeStopDB(t *testing.T) {
 	}
 }
 
+// A play's other episodes reach the provider later when they could not be sent as
+// it finished: the play's own stop met the rate limit, or the server died before
+// it sent them. Without watched export nothing else reports them.
+func TestUnsentSpannedEpisodeIsSweptDB(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		throttled bool
+		submit    func(*Service, context.Context, ScrobbleEvent) error
+	}{
+		{"connection is rate limited", true, (*Service).ScrobbleStop},
+		{"server died after saving it", false, (*Service).SaveSpannedStop},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newSweepDBFixture(t)
+			f.exec(t, `UPDATE watch_provider_connections SET export_watched_enabled=false,
+				rate_limited_until=CASE WHEN $2 THEN now()+interval '1 hour' END WHERE id=$1`, f.conn.ID, tt.throttled)
+			play := f.addPlay(t, "first-episode", "stop", "stopped", 5*time.Hour)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=now() WHERE playback_session_id=$1`, play)
+			sent := make(chan ScrobbleEvent, 2)
+			service := NewService(f.repo, registryWith(t, f.keeper(func(event ScrobbleEvent) error {
+				sent <- event
+				return nil
+			})))
+			event := ScrobbleEvent{
+				PlaybackSessionID: play, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, PositionSeconds: 6900, DurationSeconds: 7200, OccurredAt: time.Now(),
+			}.SpannedEpisode(testMovieMediaID, "history-2")
+			if err := tt.submit(service, ctx, event); err != nil {
+				t.Fatal(err)
+			}
+			waitForScrobbleQueues(t, service)
+			if len(sent) != 0 {
+				t.Fatal("the stop was sent at once")
+			}
+			f.exec(t, `UPDATE watch_provider_connections SET rate_limited_until=NULL WHERE id=$1`, f.conn.ID)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=now()-interval '5 hours' WHERE playback_session_id=$1`, event.PlaybackSessionID)
+			for range 2 { // the second finds it delivered
+				if err := service.SweepOpenScrobbles(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(sent) != 1 {
+				t.Fatalf("the sweep sent %d stops, want 1", len(sent))
+			}
+			if got := <-sent; got.MediaItemID != testMovieMediaID || !got.Completed {
+				t.Fatalf("sent %+v, want the finished episode", got)
+			}
+		})
+	}
+}
+
 // Slow providers can keep a sweep busy long enough for the viewer to play one
 // of its later titles again. The old position must not follow the new one.
 func TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB(t *testing.T) {

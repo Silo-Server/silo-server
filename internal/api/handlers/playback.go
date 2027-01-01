@@ -405,6 +405,9 @@ type PlaybackWatchScrobbler interface {
 	ScrobbleStart(ctx context.Context, event watchsync.ScrobbleEvent) error
 	ScrobblePause(ctx context.Context, event watchsync.ScrobbleEvent) error
 	ScrobbleStop(ctx context.Context, event watchsync.ScrobbleEvent) error
+	// SaveSpannedStop stores the stop of another episode of a multi-episode
+	// file that ScrobbleStop sends later.
+	SaveSpannedStop(ctx context.Context, event watchsync.ScrobbleEvent) error
 }
 
 type sessionExpirationHookAdder interface {
@@ -1680,7 +1683,7 @@ func (h *PlaybackHandler) notifyStoppedSession(ctx context.Context, session *pla
 			if err := h.WatchScrobbler.ScrobbleStop(ctx, event); err != nil {
 				slog.WarnContext(ctx, "failed to queue watch provider stop scrobble", "component", "api", "session", session.ID, "error", err)
 			}
-			h.scrobbleSpannedEpisodes(ctx, event, stopResult.Spanned)
+			h.scrobbleStops(ctx, h.spannedEpisodeEvents(ctx, event, stopResult.Spanned))
 		} else if ok {
 			event.SessionEnded = reason == PlaybackEndAborted || (reason == PlaybackEndExpired && !session.IsJellyfinCompat)
 			if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
@@ -1695,15 +1698,19 @@ func (h *PlaybackHandler) notifyStoppedSession(ctx context.Context, session *pla
 	}
 }
 
-// scrobbleSpannedEpisodes tells watch providers about the episodes a finished
-// multi-episode file also played. The play's own event names one episode, and a
-// provider cannot know that the file holds more.
-func (h *PlaybackHandler) scrobbleSpannedEpisodes(ctx context.Context, play watchsync.ScrobbleEvent, spanned []userstore.WatchHistoryEntry) {
-	if h.WatchScrobbler == nil {
-		return
-	}
+// spannedEpisodeEvents are the stops of the episodes a finished multi-episode
+// file also played. The play's own event names one episode, and a provider
+// cannot know that the file holds more.
+func (h *PlaybackHandler) spannedEpisodeEvents(ctx context.Context, play watchsync.ScrobbleEvent, spanned []userstore.WatchHistoryEntry) []watchsync.ScrobbleEvent {
+	events := make([]watchsync.ScrobbleEvent, 0, len(spanned))
 	for _, entry := range spanned {
-		event := watchsync.ResolveScrobbleIdentity(ctx, h.StableIdentityResolver, play.SpannedEpisode(entry.MediaItemID, entry.ID))
+		events = append(events, watchsync.ResolveScrobbleIdentity(ctx, h.StableIdentityResolver, play.SpannedEpisode(entry.MediaItemID, entry.ID)))
+	}
+	return events
+}
+
+func (h *PlaybackHandler) scrobbleStops(ctx context.Context, events []watchsync.ScrobbleEvent) {
+	for _, event := range events {
 		if err := h.WatchScrobbler.ScrobbleStop(ctx, event); err != nil {
 			slog.WarnContext(ctx, "failed to queue watch provider stop scrobble", "component", "api", "session", event.PlaybackSessionID, "error", err)
 		}
@@ -2053,19 +2060,25 @@ func (h *PlaybackHandler) handleFinishedSession(ctx context.Context, session *pl
 		}
 	}
 	result := h.recordStopHistory(ctx, session, reason)
-	if len(result.Spanned) == 0 {
+	if len(result.Spanned) == 0 || h.WatchScrobbler == nil {
 		return
 	}
 	event, ok := h.scrobbleEventForStoppedSession(ctx, session, result)
 	if !ok {
 		return
 	}
-	report := func() { h.scrobbleSpannedEpisodes(ctx, event, result.Spanned) }
-	if played := playback.PlayedItemFromContext(ctx); played != nil {
-		played.AfterReport = report
+	events := h.spannedEpisodeEvents(ctx, event, result.Spanned)
+	played := playback.PlayedItemFromContext(ctx)
+	if played == nil {
+		h.scrobbleStops(ctx, events)
 		return
 	}
-	report()
+	for _, event := range events {
+		if err := h.WatchScrobbler.SaveSpannedStop(ctx, event); err != nil {
+			slog.WarnContext(ctx, "failed to save watch provider stop scrobble", "component", "api", "session", event.PlaybackSessionID, "error", err)
+		}
+	}
+	played.AfterReport = func() { h.scrobbleStops(ctx, events) }
 }
 
 // detachedFinisher runs the session manager's finish hooks for a play this

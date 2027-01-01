@@ -2402,17 +2402,21 @@ func (h *PlaybackHandler) finishCompatTerminalStage(
 		}
 		return
 	}
+	reportOthers := func() {}
 	if !cleanupDone {
-		reportOthers := h.finishPlaySession(ctx, staged, upstreamSession, transcodeNodeURL)
-		defer reportOthers()
+		reportOthers = h.finishPlaySession(ctx, staged, upstreamSession, transcodeNodeURL)
 	}
 	if authoritative {
 		h.deliverCompatTerminalDetached(ctx, staged.ID, staged.CompatToken, true, staged.ExpiresAt, true)
+		reportOthers()
 		return
 	}
-	h.scheduleCompatTerminalDelivery(
-		staged.ID, staged.CompatToken, false, staged.ExpiresAt, h.compatTerminalFallbackDelay(), 0,
-	)
+	// The play's own stop goes out after the delay, or sooner if the client's
+	// Stopped report arrives meanwhile.
+	time.AfterFunc(h.compatTerminalFallbackDelay(), func() {
+		h.deliverCompatTerminal(context.Background(), staged.ID, staged.CompatToken, false, staged.ExpiresAt, 0, true)
+		reportOthers()
+	})
 }
 
 func (h *PlaybackHandler) scheduleCompatTerminalHide(

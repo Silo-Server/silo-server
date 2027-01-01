@@ -11,3 +11,4 @@
 ./internal/watchsync TestScrobbleSweepSkipsAPlayRepeatedMeanwhileDB
 ./internal/watchsync TestScrobbleSweepWaitsForAnotherPlayDB
 ./internal/watchsync TestSpannedEpisodeStopDB
+./internal/watchsync TestUnsentSpannedEpisodeIsSweptDB
