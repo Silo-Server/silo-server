@@ -598,11 +598,14 @@ func scheduleResolvedListRefresh(key string, builtAt, now time.Time, emptyTTL, m
 		// refresh that started just before it may finish after it.
 		if len(items) == 0 {
 			entry, ok := resolvedListGet(key)
-			if ok && now.Before(entry.expiresAt) && resolvedListNow().Before(entry.expiresAt) {
+			// A missing entry was evicted during the load. What evicted it, such
+			// as a library refresh, can also have given the row titles, so the
+			// next read rebuilds it.
+			if !ok || now.Before(entry.expiresAt) && resolvedListNow().Before(entry.expiresAt) {
 				return
 			}
 			// An empty list holds no item an eviction could have changed, so
-			// an eviction during the load doesn't void it; the build-order
+			// one that left this entry alone doesn't void it; the build-order
 			// check still applies.
 			resolvedListSet(key, items, total, now, emptyTTL, maxStale, resolvedListEvictionEpoch.Load(), revision)
 			return
