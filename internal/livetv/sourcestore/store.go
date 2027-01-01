@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -799,6 +800,9 @@ func (s *Store) turnOnGroups(ctx context.Context, tx pgx.Tx, sourceID string, gr
 func (s *Store) DeleteSourceChannels(ctx context.Context, id string, revision int64) ([]string, error) {
 	var removed []string
 	err := s.inTx(ctx, func(tx pgx.Tx) (func(), error) {
+		if err := review.Lock(ctx, tx); err != nil {
+			return nil, err
+		}
 		before, err := getSource(ctx, tx, id, true)
 		if err != nil {
 			return nil, err
@@ -806,39 +810,44 @@ func (s *Store) DeleteSourceChannels(ctx context.Context, id string, revision in
 		if before.Revision != revision {
 			return nil, livetv.ErrStale
 		}
-		// Every collection that lists one of the source's channels gets a
-		// new revision, since its channel list is about to change: the
-		// channels, then the collections in id order, as a channel's own
-		// delete takes them (tv.Repository.DeleteChannel), so the two
-		// cannot deadlock.
-		rows, err := tx.Query(ctx, `SELECT id FROM tv_channels WHERE source_id = $1 ORDER BY id FOR UPDATE`, id)
-		if err != nil {
-			return nil, dbError(err)
-		}
-		if removed, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-			return nil, dbError(err)
-		}
-		if _, err := tx.Exec(ctx, `
-			WITH listing AS (
-				SELECT c.id FROM tv_collections c
-				WHERE c.id IN (SELECT cc.collection_id FROM tv_collection_channels cc
-				               JOIN tv_channels ch ON ch.id = cc.channel_id WHERE ch.source_id = $1
-				               UNION ALL SELECT x.collection_id FROM tv_collection_left_out x
-				               JOIN tv_channels ch ON ch.id = x.channel_id WHERE ch.source_id = $1)
-				ORDER BY c.id FOR UPDATE OF c
-			)
-			UPDATE tv_collections SET revision = revision + 1, updated_at = now()
-			WHERE id IN (SELECT id FROM listing)`, id); err != nil {
-			return nil, dbError(err)
-		}
-		// Uploaded logos go to the collector, as a removal's do.
-		if err := queueUploadedLogos(ctx, tx, removed); err != nil {
+		if err := review.RunSourceDelete(ctx, tx, id, func() error {
+			// Every collection that lists one of the source's channels gets a
+			// new revision, since its channel list is about to change: the
+			// channels, then the collections in id order, as a channel's own
+			// delete takes them (tv.Repository.DeleteChannel), so the two
+			// cannot deadlock.
+			rows, err := tx.Query(ctx, `SELECT id FROM tv_channels WHERE source_id = $1 ORDER BY id FOR UPDATE`, id)
+			if err != nil {
+				return dbError(err)
+			}
+			if removed, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+				return dbError(err)
+			}
+			if _, err := tx.Exec(ctx, `
+				WITH listing AS (
+					SELECT c.id FROM tv_collections c
+					WHERE c.id IN (SELECT cc.collection_id FROM tv_collection_channels cc
+					               JOIN tv_channels ch ON ch.id = cc.channel_id WHERE ch.source_id = $1
+					               UNION ALL SELECT x.collection_id FROM tv_collection_left_out x
+					               JOIN tv_channels ch ON ch.id = x.channel_id WHERE ch.source_id = $1)
+					ORDER BY c.id FOR UPDATE OF c
+				)
+				UPDATE tv_collections SET revision = revision + 1, updated_at = now()
+				WHERE id IN (SELECT id FROM listing)`, id); err != nil {
+				return dbError(err)
+			}
+			// Uploaded logos go to the collector, as a removal's do.
+			if err := queueUploadedLogos(ctx, tx, removed); err != nil {
+				return err
+			}
+			// The channels go by cascade, and with them their addresses,
+			// programs, favorites and places in collections.
+			if _, err := tx.Exec(ctx, `DELETE FROM tv_sources WHERE id = $1 AND kind <> 'scheduled'`, id); err != nil {
+				return dbError(err)
+			}
+			return nil
+		}); err != nil {
 			return nil, err
-		}
-		// The channels go by cascade, and with them their addresses,
-		// programs, favorites and places in collections.
-		if _, err := tx.Exec(ctx, `DELETE FROM tv_sources WHERE id = $1 AND kind <> 'scheduled'`, id); err != nil {
-			return nil, dbError(err)
 		}
 		return s.audit(ctx, tx, Write{Action: auditActionDeleted, Before: &before})
 	})

@@ -122,3 +122,38 @@ func auditAccessSetting(s tv.AccessSetting) map[string]any {
 	}
 	return map[string]any{"mode": mode, "targets": targets}
 }
+
+func (g liveAccessGuard) RunSourceDelete(ctx context.Context, tx pgx.Tx, sourceID string, write func() error) error {
+	return g.repo.WithTx(tx).ReviewedSourceDelete(ctx, g.facts, g.token, g.preview, sourceID, write)
+}
+
+// AdminTVLiveAccess is who has which channels now.
+func (h *TVAdminHandler) AdminTVLiveAccess(ctx context.Context) (*tv.AccessState, error) {
+	if h.accessFacts == nil {
+		return h.repo.AccessSnapshot(ctx, tv.AccessFacts{LiveOffered: true})
+	}
+	return h.repo.AccessSnapshot(ctx, h.accessFacts(ctx))
+}
+
+// AllowAdminTVCollectionChannels answers for channels that wait in a
+// collection, as it was reviewed.
+func (h *TVAdminHandler) AllowAdminTVCollectionChannels(ctx context.Context, collectionID string, channelIDs []string) error {
+	if h.accessFacts == nil {
+		return ErrTVLiveAccessInactive
+	}
+	err := h.write(ctx, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
+		if err := repo.AllowCollectionChannels(ctx, collectionID, channelIDs); err != nil {
+			return nil, err
+		}
+		entry, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVAccessReplaced, auditmutation.TargetTVAccess, "collection/"+collectionID,
+			http.StatusOK, auditmutation.Changes(nil, map[string]any{"allowed_channel_ids": channelIDs}))
+		if err != nil || entry == nil {
+			return nil, err
+		}
+		return []*auditmutation.Entry{entry}, nil
+	})
+	if err == nil {
+		h.events.CollectionsChanged(ctx, collectionID)
+	}
+	return err
+}

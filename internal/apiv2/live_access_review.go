@@ -1,0 +1,204 @@
+package apiv2
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/Silo-Server/silo-server/internal/tv"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
+)
+
+// A write that changes who has which TV channels is saved only as an
+// administrator reviewed it. An operation that can make one sets
+// ReviewsLiveAccess. Its store runs the write, compares everyone's access, and
+// refuses it with the review; Register's wrapper here turns that into the
+// problem, whatever the operation's own error mapping would make of it.
+
+// liveAccessReviewHeader carries the token of the review a write was
+// approved by, or liveAccessPreview.
+const liveAccessReviewHeader = "Silo-Live-Access-Review"
+
+// liveAccessPreview asks for the review of a write and stores nothing.
+const liveAccessPreview = "preview"
+
+// Bounds of a review in an answer. Its token stands for all of it.
+const (
+	liveAccessReviewProfiles = 200
+	liveAccessReviewChannels = 50
+)
+
+// LiveAccessReviewer puts the review of a write on its context
+// (handlers.TVAdminHandler.ReviewLiveAccess).
+type LiveAccessReviewer interface {
+	ReviewLiveAccess(ctx context.Context, token string, preview bool) context.Context
+}
+
+type liveAccessHeaderKey struct{}
+
+// reviewLiveAccess completes the declaration of an operation that can change
+// who has which channels.
+func reviewLiveAccess(op *Operation) {
+	op.Parameters = append(op.Parameters, &huma.Param{Name: liveAccessReviewHeader, In: "header",
+		Description: "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+		Schema:      &huma.Schema{Type: huma.TypeString, MaxLength: ptr(64)}})
+	op.Errors = append(op.Errors, http.StatusConflict)
+	op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
+		next(huma.WithValue(ctx, liveAccessHeaderKey{}, ctx.Header(liveAccessReviewHeader)))
+	})
+}
+
+// withLiveAccessReview runs handler with its writes reviewed.
+func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context, *I) (*O, error)) func(context.Context, *I) (*O, error) {
+	return func(ctx context.Context, in *I) (*O, error) {
+		if reg.deps.LiveAccessReviewer == nil {
+			return handler(ctx, in)
+		}
+		token, _ := ctx.Value(liveAccessHeaderKey{}).(string)
+		refused := new(tv.AccessReviewHolder)
+		ctx = tv.HoldAccessReview(reg.deps.LiveAccessReviewer.ReviewLiveAccess(ctx, token, token == liveAccessPreview), refused)
+		out, err := handler(ctx, in)
+		if review := refused.Review(); err != nil && review != nil {
+			p := NewProblem(TypeLiveAccessReviewRequired, "This changes who has which TV channels. Review the change, then save it with the review's token.")
+			p.LiveAccessReview = liveAccessReviewOf(review)
+			return nil, p
+		}
+		return out, err
+	}
+}
+
+// LiveAccessReview is what a write does to who has which TV channels.
+type LiveAccessReview struct {
+	Token         string                     `json:"token" maxLength:"64" doc:"Send it in Silo-Live-Access-Review to save exactly this. It stands for the whole result, also where the lists here are cut short"`
+	ChangesAccess bool                       `json:"changes_access" doc:"False in a preview of a write that needs no review"`
+	Profiles      []LiveAccessProfileChange  `json:"profiles" doc:"The profiles it changes something for, at most 200. Empty, never null"`
+	ProfileCount  int                        `json:"profile_count" doc:"How many there are in all"`
+	Allowed       []LiveAccessCollectionList `json:"allowed" doc:"Channels from playlist groups that saving allows for kids and limited profiles, by collection. Empty, never null"`
+	Channels      []LiveAccessChannel        `json:"channels" doc:"Every channel the lists here name. Empty, never null"`
+}
+
+// LiveAccessChannel names a channel.
+type LiveAccessChannel struct {
+	ID       ID     `json:"id"`
+	Number   string `json:"number"`
+	Name     string `json:"name"`
+	SourceID ID     `json:"source_id"`
+}
+
+// LiveAccessChannelList is a list of channels, cut short when it is long.
+type LiveAccessChannelList struct {
+	Count      int  `json:"count" doc:"How many there are in all"`
+	ChannelIDs []ID `json:"channel_ids" doc:"At most 50 of them, in lineup order. Empty, never null"`
+}
+
+// LiveAccessCollectionList is a collection's channels.
+type LiveAccessCollectionList struct {
+	CollectionID   ID     `json:"collection_id"`
+	CollectionName string `json:"collection_name"`
+	LiveAccessChannelList
+}
+
+// LiveAccessLimits are the limits that decide which programs play.
+type LiveAccessLimits struct {
+	ContentRating      string `json:"content_rating" doc:"The rating limit Live applies, empty for none. A kids profile without one has PG"`
+	AdvisoryAge        int    `json:"advisory_age" doc:"The advisory age limit, 0 for none"`
+	RequireAdvisoryAge bool   `json:"require_advisory_age"`
+}
+
+// LiveAccessProfileChange is what a write does to one profile.
+type LiveAccessProfileChange struct {
+	UserID      ID     `json:"user_id"`
+	UserName    string `json:"user_name"`
+	ProfileID   ID     `json:"profile_id"`
+	ProfileName string `json:"profile_name"`
+	Before      int    `json:"before" doc:"Channels it can watch now"`
+	After       int    `json:"after" doc:"Channels it can watch once this is saved"`
+
+	Added        LiveAccessChannelList `json:"added"`
+	Removed      LiveAccessChannelList `json:"removed"`
+	AddedLater   LiveAccessChannelList `json:"added_later" doc:"Added, and switched off now"`
+	RemovedLater LiveAccessChannelList `json:"removed_later" doc:"Removed, and switched off now"`
+	Opened       LiveAccessChannelList `json:"unrated_opened" doc:"Live channels it keeps, on which programs without a rating now play"`
+	Closed       LiveAccessChannelList `json:"unrated_closed" doc:"Live channels it keeps, on which programs without a rating no longer play"`
+	Granted      LiveAccessChannelList `json:"unrated_granted" doc:"Live channels it keeps, on which programs without a rating now play whatever rating the channel gets"`
+	Waiting      LiveAccessChannelList `json:"waiting" doc:"Channels that now wait until an administrator allows them"`
+	Stays        []LiveAccessStay      `json:"stays" doc:"Channels it keeps although something that gave them goes, at most 50. Empty, never null"`
+	StayCount    int                   `json:"stay_count" doc:"How many there are in all"`
+
+	LimitsBefore *LiveAccessLimits `json:"limits_before,omitempty" doc:"Present when its limits change: other programs then play on the channels it keeps"`
+	LimitsAfter  *LiveAccessLimits `json:"limits_after,omitempty"`
+}
+
+// LiveAccessStay is a channel that stays, and through what.
+type LiveAccessStay struct {
+	ChannelID ID                 `json:"channel_id"`
+	Automatic bool               `json:"automatic" doc:"A virtual channel within the profile's rating limit"`
+	Via       []LiveAccessTarget `json:"via" doc:"Empty, never null"`
+}
+
+// liveAccessReviewOf renders a review, its lists cut short.
+func liveAccessReviewOf(review *tv.AccessReview) *LiveAccessReview {
+	out := &LiveAccessReview{Token: review.Token, ChangesAccess: review.Needed(), ProfileCount: len(review.Changes),
+		Profiles: []LiveAccessProfileChange{}, Allowed: []LiveAccessCollectionList{}, Channels: []LiveAccessChannel{}}
+	named := map[string]struct{}{}
+	name := func(id string) ID {
+		if _, ok := named[id]; !ok {
+			named[id] = struct{}{}
+			c := review.Names.Channels[id]
+			out.Channels = append(out.Channels, LiveAccessChannel{ID: ID(id), Number: c.Number, Name: c.Name, SourceID: ID(c.SourceID)})
+		}
+		return ID(id)
+	}
+	list := func(ids []string) LiveAccessChannelList {
+		l := LiveAccessChannelList{Count: len(ids), ChannelIDs: []ID{}}
+		for _, id := range ids[:min(len(ids), liveAccessReviewChannels)] {
+			l.ChannelIDs = append(l.ChannelIDs, name(id))
+		}
+		return l
+	}
+	for _, c := range review.Changes[:min(len(review.Changes), liveAccessReviewProfiles)] {
+		p := LiveAccessProfileChange{UserID: IDFromInt(int64(c.Profile.UserID)), UserName: review.Names.Accounts[c.Profile.UserID],
+			ProfileID: ID(c.Profile.ProfileID), ProfileName: review.Names.Profiles[c.Profile], Before: c.Before, After: c.After,
+			Added: list(c.Added), Removed: list(c.Removed), AddedLater: list(c.LaterAdded), RemovedLater: list(c.LaterRemoved),
+			Opened: list(c.Opened), Closed: list(c.Closed), Granted: list(c.Granted), Waiting: list(c.Waiting),
+			Stays: []LiveAccessStay{}, StayCount: len(c.Stays)}
+		for _, s := range c.Stays[:min(len(c.Stays), liveAccessReviewChannels)] {
+			p.Stays = append(p.Stays, LiveAccessStay{ChannelID: name(s.ChannelID), Automatic: s.Automatic, Via: liveAccessTargetsOf(s.Via, review.Names)})
+		}
+		if c.Limits != nil {
+			p.LimitsBefore, p.LimitsAfter = liveAccessLimitsOf(c.Limits.Before), liveAccessLimitsOf(c.Limits.After)
+		}
+		out.Profiles = append(out.Profiles, p)
+	}
+	for _, a := range review.Approvals {
+		out.Allowed = append(out.Allowed, LiveAccessCollectionList{CollectionID: ID(a.CollectionID), CollectionName: review.Names.Collections[a.CollectionID],
+			LiveAccessChannelList: list(a.ChannelIDs)})
+	}
+	return out
+}
+
+func liveAccessLimitsOf(l liveaccess.ProgramLimits) *LiveAccessLimits {
+	return &LiveAccessLimits{ContentRating: l.Ceiling, AdvisoryAge: l.AdvisoryAge, RequireAdvisoryAge: l.RequireAdvisory}
+}
+
+// liveAccessReviewed are the operations under /admin/tv, beside those of live
+// access itself, that are reviewed: what a collection holds, a channel's
+// rating and collections, and deleting a channel, a collection or a source.
+//
+// Not reviewed: creating a channel, which reaches everyone whose access
+// includes it as a playlist's new channel does (a limited profile has a
+// virtual one only within its rating); switching anything on or off, which
+// changes nobody's access; and deleting channels by filter, which only takes
+// away and isn't one write a token could stand for.
+var liveAccessReviewed = map[string]bool{
+	"deleteAdminTVChannel":             true,
+	"deleteAdminTVCollection":          true,
+	"deleteAdminTVSource":              true,
+	"replaceAdminTVChannelCollections": true,
+	"replaceAdminTVCollectionChannels": true,
+	"replaceAdminTVCollectionContents": true,
+	"unfollowAdminTVCollection":        true,
+	"updateAdminTVChannel":             true,
+	"bulkUpdateAdminTVChannels":        true,
+}

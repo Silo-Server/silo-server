@@ -487,6 +487,10 @@ type Dependencies struct {
 	// AdminTVAccess serves Live TV allowances and the access explanation
 	// (*handlers.TVAdminHandler).
 	AdminTVAccess AdminTVAccessService
+	// AdminTVLiveAccess serves live access settings, and LiveAccessReviewer
+	// reviews the writes that change who has which channels.
+	AdminTVLiveAccess  AdminTVLiveAccessService
+	LiveAccessReviewer LiveAccessReviewer
 	// TVViewer serves one profile's projection of the TV channels: its
 	// collections, channels, guide and programs (*handlers.TVViewerHandler).
 	TVViewer TVViewerService

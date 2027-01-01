@@ -405,6 +405,14 @@ export const v2Operations = {
   "GET /api/v2/admin/tv/guide-sources/{guide_source_id}/channels": "listAdminTVGuideChannels",
   "GET /api/v2/admin/tv/home-rows": "listAdminTVHomeRows",
   "GET /api/v2/admin/tv/jobs/{job_id}": "getAdminTVJob",
+  "GET /api/v2/admin/tv/live-access": "getAdminTVLiveAccess",
+  "GET /api/v2/admin/tv/live-access/groups/{group_id}": "getAdminTVLiveAccessGroup",
+  "GET /api/v2/admin/tv/live-access/people": "listAdminTVLiveAccessPeople",
+  "GET /api/v2/admin/tv/live-access/users/{user_id}": "getAdminTVLiveAccessUser",
+  "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}":
+    "getAdminTVLiveAccessProfile",
+  "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}/channels":
+    "listAdminTVLiveAccessProfileChannels",
   "GET /api/v2/admin/tv/live/history": "listAdminTVLiveHistory",
   "GET /api/v2/admin/tv/live/insights": "getAdminTVLiveInsights",
   "GET /api/v2/admin/tv/live/performance": "getAdminTVLivePerformance",
@@ -1049,6 +1057,8 @@ export const v2Operations = {
   "POST /api/v2/admin/tv/channels/switch": "switchAdminTVChannels",
   "POST /api/v2/admin/tv/channels/{channel_id}/duplicate": "duplicateAdminTVChannel",
   "POST /api/v2/admin/tv/collections": "createAdminTVCollection",
+  "POST /api/v2/admin/tv/collections/{collection_id}/allowed-channels":
+    "allowAdminTVCollectionChannels",
   "POST /api/v2/admin/tv/guide-sources": "createAdminTVGuideSource",
   "POST /api/v2/admin/tv/guide-sources/lookup": "lookupAdminTVGuideSourceAddress",
   "POST /api/v2/admin/tv/guide-sources/{guide_source_id}/refresh": "refreshAdminTVGuideSource",
@@ -1318,6 +1328,10 @@ export const v2Operations = {
   "PUT /api/v2/admin/tv/collections/{collection_id}/contents": "replaceAdminTVCollectionContents",
   "PUT /api/v2/admin/tv/collections/{collection_id}/profiles": "replaceAdminTVCollectionProfiles",
   "PUT /api/v2/admin/tv/home-rows": "replaceAdminTVHomeRows",
+  "PUT /api/v2/admin/tv/live-access/groups/{group_id}": "replaceAdminTVLiveAccessGroup",
+  "PUT /api/v2/admin/tv/live-access/users/{user_id}": "replaceAdminTVLiveAccessUser",
+  "PUT /api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}":
+    "replaceAdminTVLiveAccessProfile",
   "PUT /api/v2/admin/users/{id}": "updateAdminUser",
   "PUT /api/v2/admin/users/{id}/access-group-management": "updateAdminUserAccessGroupManagement",
   "PUT /api/v2/admin/users/{id}/profiles/{profile_id}/allowed-collections/{collection_id}":

@@ -2024,6 +2024,13 @@ server, except the preview.
 | `getAdminTVUserAccess`, `replaceAdminTVUserAccess` | GET, PUT `/api/v2/admin/tv/access/users/{user_id}` |
 | `getAdminTVProfileAccess`, `replaceAdminTVProfileAccess` | GET, PUT `/api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}` |
 | `getAdminTVAccessReach` | GET `/api/v2/admin/tv/access/reach` |
+| `getAdminTVLiveAccess` | GET `/api/v2/admin/tv/live-access` |
+| `getAdminTVLiveAccessGroup`, `replaceAdminTVLiveAccessGroup` | GET, PUT `/api/v2/admin/tv/live-access/groups/{group_id}` |
+| `getAdminTVLiveAccessUser`, `replaceAdminTVLiveAccessUser` | GET, PUT `/api/v2/admin/tv/live-access/users/{user_id}` |
+| `getAdminTVLiveAccessProfile`, `replaceAdminTVLiveAccessProfile` | GET, PUT `/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}` |
+| `listAdminTVLiveAccessProfileChannels` | GET `/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}/channels` |
+| `listAdminTVLiveAccessPeople` | GET `/api/v2/admin/tv/live-access/people` |
+| `allowAdminTVCollectionChannels` | POST `/api/v2/admin/tv/collections/{collection_id}/allowed-channels` |
 | `explainAdminTVAccess` | GET `/api/v2/admin/tv/access/explain` |
 | `listAdminTVSources`, `createAdminTVSource` | GET, POST `/api/v2/admin/tv/sources` |
 | `getAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource` | GET, PATCH, DELETE `/api/v2/admin/tv/sources/{source_id}` |
@@ -2416,6 +2423,44 @@ live source, is `422` at `body.follows.source_id` or
 
 A collection that keeps one group in sync and holds nothing else also carries
 `follows: {source_id, group, state}`, for clients made before `groups`.
+
+### Live access settings
+
+One setting for each access group and account, and the channels added to each
+limited profile ([rules](architecture/tv-live-access.md)). `getAdminTVLiveAccess`
+answers `active`. While it is `false`, the allowances under
+[Live access](#live-access) decide, settings can be read, and a write answers
+`capability_disabled`.
+
+**Settings.** `mode` is `group` (an account that follows its access group), `all`,
+`chosen` or `none`. `chosen` goes with `targets`: `virtual`, `source`,
+`source_group`, `collection` or `channel`. A profile is always `chosen`, and takes
+collections and channels only. An administrator, or a profile without a limit,
+has no setting and answers `404`. Writes need `If-Match`. A target with
+`unrated_blocked` was carried over by the update: programs without a rating stay
+blocked on its channels until a save sends `open_unrated: true`.
+
+**Reviews.** A write that changes who has which channels is saved only as an
+administrator reviewed it. Without a review it changes nothing and answers
+`409 live_access_review_required`, with the result in `live_access_review`: for each
+profile the channels added, removed, kept through something else and waiting,
+and changes to which programs play. To save it, repeat the request with the
+review's `token` in `Silo-Live-Access-Review`. If the result is another one by
+then, the answer is `409` with the new review. Send `preview` instead of a token
+for the review of any write without saving it. Lists are cut short at 50
+channels and 200 profiles. The counts and the token cover everything.
+
+This applies to the setting writes and `allowAdminTVCollectionChannels`; to a
+collection's contents, unlinking and deletion; to a channel's rating, collections
+and deletion; to deleting a source or an access group; to moving an account or
+changing its role; and to an administrator's change to a profile's limits. It does
+not apply to creating channels, switching anything on or off, deleting channels by
+filter, or a household's own changes.
+
+**Lists.** `listAdminTVLiveAccessPeople` takes one of `source_id` (`scheduled` for the
+virtual channels), `collection_id` and `channel_id`, and lists every profile with
+how many of the channels it can watch, through what, or why none.
+`listAdminTVLiveAccessProfileChannels` lists every channel for one profile.
 
 ### Live access
 

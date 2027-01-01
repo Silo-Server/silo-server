@@ -310,6 +310,43 @@ func TestDiff(t *testing.T) {
 	want(t, "a deleted profile", fmt.Sprint(change(func(after *State) { delete(after.Profiles, leo) })["leo"].Removed), "[cartoons slow]")
 }
 
+// TestPeopleAndChannels has who has a channel and what a profile has, through
+// what and why not.
+func TestPeopleAndChannels(t *testing.T) {
+	s := server()
+	s.Profiles[leo] = limited(true, "", collection("kids"))
+	describe := func(target Target) string {
+		page, more := s.People(target, nil, 2)
+		rest, _ := s.People(target, &page.People[1].Profile, 2)
+		if !more || len(rest.People) != 1 {
+			t.Fatalf("%+v: pages of %d and %d", target, len(page.People), len(rest.People))
+		}
+		var out []string
+		for _, p := range append(page.People, rest.People...) {
+			out = append(out, fmt.Sprintf("%s %d/%d%s via %d all %t automatic %t waiting %d group %d", p.Profile.ProfileID, p.Channels, page.Channels, p.Reason, len(p.Via), p.All, p.Automatic, p.Waiting, p.GroupID))
+		}
+		return strings.Join(out, "; ")
+	}
+	want(t, "the Sports group's source", describe(Target{Kind: TargetSource, SourceID: "list"}),
+		"leo 0/5waiting via 0 all true automatic false waiting 1 group 1; robin 0/5not_added via 0 all true automatic false waiting 0 group 1; jo 2/5 via 1 all false automatic false waiting 0 group 2")
+	want(t, "a cartoon", describe(channel("cartoons")),
+		"leo 1/1 via 1 all true automatic true waiting 0 group 1; robin 1/1 via 0 all true automatic true waiting 0 group 1; jo 1/1 via 1 all false automatic false waiting 0 group 2")
+	want(t, "a channel that is off", describe(channel("weather")),
+		"leo 0/0off via 0 all true automatic false waiting 0 group 1; robin 0/0off via 0 all true automatic false waiting 0 group 1; jo 0/0off via 0 all false automatic false waiting 0 group 2")
+
+	first, more := s.ProfileChannels(leo, "", 7)
+	second, last := s.ProfileChannels(leo, first.Channels[6].ID, 7)
+	var got []string
+	for _, c := range append(first.Channels, second.Channels...) {
+		got = append(got, c.ID+":"+string(c.Reason))
+	}
+	want(t, "a child's channels", strings.Join(got, " "),
+		"movies:rating cartoons: slow: home:not_added odd:rating news:not_added weather:not_added one:not_added two:not_added fight:rating toons:waiting teen:rating")
+	if !more || last || first.Total != 2 {
+		t.Errorf("pages: more %t then %t, %d channels in all", more, last, first.Total)
+	}
+}
+
 func TestConvertKeepsMoreThanASettingHolds(t *testing.T) {
 	old := Legacy{Restricted: true, Groups: map[int64][]LegacyTarget{}, Accounts: map[int]LegacyAccount{}}
 	group := func(source string, n int) (out []LegacyTarget) {

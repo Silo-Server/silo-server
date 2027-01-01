@@ -199,6 +199,9 @@ type Operation struct {
 	// Capability probes, profile selection and account operations leave it
 	// unset: they must work before a profile is chosen.
 	HouseholdProfileGate bool
+	// ReviewsLiveAccess is for a write that can change who has which TV
+	// channels: it is saved only as it was reviewed (live_access_review.go).
+	ReviewsLiveAccess bool
 	// MaxBodyBytes lowers this operation's structured-body cap; 0 takes
 	// MaxJSONBodyBytes. Set it here rather than on the embedded Huma
 	// operation: Register applies the framework's off-by-one convention and
@@ -352,6 +355,10 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 		handler = func(ctx context.Context, in *I) (*O, error) {
 			return audited(auditmutation.WithDomainAudit(ctx), in)
 		}
+	}
+	if op.ReviewsLiveAccess {
+		reviewLiveAccess(&op)
+		handler = withLiveAccessReview(reg, handler)
 	}
 	inType, outType := reflect.TypeFor[I](), reflect.TypeFor[O]()
 	descriptions := reg.prepareOperation(&op, inType, outType)

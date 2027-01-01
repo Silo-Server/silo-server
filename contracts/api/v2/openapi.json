@@ -34675,6 +34675,30 @@
         ],
         "type": "object"
       },
+      "AdminTVCollectionAllowInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_ids": {
+            "description": "Channels the collection has from a playlist group. One that doesn't wait is no error",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel_ids"
+        ],
+        "type": "object"
+      },
       "AdminTVCollectionBody": {
         "additionalProperties": false,
         "properties": {
@@ -35812,6 +35836,360 @@
           "terminal",
           "created_at",
           "forced"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "Live access settings decide who has which channels, can be written, and changes are reviewed. While false the allowances under /admin/tv/access decide",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessChannels": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "description": "How many it can watch now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Every channel, in lineup order. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessProfileChannel"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "required": [
+          "channels",
+          "items",
+          "page"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessPeople": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "description": "How many channels were asked about, those that are off left out",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Every profile, by account and profile. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessPerson"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageInfo"
+          }
+        },
+        "required": [
+          "channels",
+          "items",
+          "page"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "Its account has every channel",
+            "type": "boolean"
+          },
+          "automatic": {
+            "description": "It has virtual channels among them through its rating limit",
+            "type": "boolean"
+          },
+          "channels": {
+            "description": "How many of the channels asked about it can watch now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "group_id": {
+            "description": "The access group whose setting the account has; absent when it has its own, or is an administrator",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "limited": {
+            "description": "A kids profile, or one with a limit: it has access of its own",
+            "type": "boolean"
+          },
+          "profile_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "profile_name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it has none: they are off, its account or access group has none of them, they are above its rating limit, they wait, or none was added to it",
+            "enum": [
+              "off",
+              "account",
+              "group",
+              "rating",
+              "waiting",
+              "not_added"
+            ],
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "via": {
+            "description": "What gives it any of them. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessTarget"
+            },
+            "type": "array"
+          },
+          "waiting": {
+            "description": "How many wait until an administrator allows them",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "user_name",
+          "profile_id",
+          "profile_name",
+          "limited",
+          "channels",
+          "via",
+          "all",
+          "automatic",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessProfileChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "description": "It can watch the channel now. Each program is still judged by its own rating",
+            "type": "boolean"
+          },
+          "automatic": {
+            "description": "Through its rating limit",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it can't watch it",
+            "enum": [
+              "off",
+              "account",
+              "group",
+              "rating",
+              "waiting",
+              "not_added"
+            ],
+            "type": "string"
+          },
+          "source_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "via": {
+            "description": "What gives it the channel. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "access",
+          "automatic",
+          "via",
+          "id",
+          "number",
+          "name",
+          "source_id"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "description": "How many channels this gives now, those that are off left out. For a profile, what it can watch",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "description": "group: the account has what its access group has. all: every channel, those added later included. chosen: what targets name. none: no channel. A profile is always chosen",
+            "enum": [
+              "group",
+              "all",
+              "chosen",
+              "none"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/AdminTVAccessSubject"
+          },
+          "targets": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessSettingTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject",
+          "mode",
+          "targets",
+          "channels"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSettingBody": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "description": "group only for an account. chosen for a profile. chosen with no targets is saved as none",
+            "enum": [
+              "group",
+              "all",
+              "chosen",
+              "none"
+            ],
+            "type": "string"
+          },
+          "open_unrated": {
+            "description": "For a profile: also let programs without a rating play on channels the update carried over",
+            "type": "boolean"
+          },
+          "targets": {
+            "description": "With chosen: the whole set, each once, at most 200 or as many as it has already. A profile takes collections and single channels only",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSettingTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "description": "For channel",
+            "examples": [
+              "1"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "channels": {
+            "description": "Channels it holds now, those that are off left out. 0 for a playlist group its source no longer lists",
+            "format": "int64",
+            "type": "integer"
+          },
+          "collection_id": {
+            "description": "For collection",
+            "examples": [
+              "1"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "group": {
+            "description": "For source_group: the group's text as the source stores it",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "kind": {
+            "description": "virtual: every channel made from the library. source: a tuner or playlist. source_group: a playlist group. collection: a collection's channels. channel: one channel. All but the last include channels added later",
+            "enum": [
+              "virtual",
+              "source",
+              "source_group",
+              "collection",
+              "channel"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The source's, collection's or channel's name. Ignored in a request",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "For source and source_group",
+            "examples": [
+              "1"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "unrated_blocked": {
+            "description": "Carried over by the update: programs without a rating stay blocked on its channels, as before, until a save says open_unrated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channels",
+          "kind"
         ],
         "type": "object"
       },
@@ -59291,6 +59669,370 @@
         ],
         "type": "object"
       },
+      "LiveAccessChannel": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "source_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "source_id"
+        ],
+        "type": "object"
+      },
+      "LiveAccessChannelList": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_ids": {
+            "description": "At most 50 of them, in lineup order. Empty, never null",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "How many there are in all",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "channel_ids"
+        ],
+        "type": "object"
+      },
+      "LiveAccessCollectionList": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_ids": {
+            "description": "At most 50 of them, in lineup order. Empty, never null",
+            "items": {
+              "description": "Opaque identifier",
+              "examples": [
+                "1"
+              ],
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "collection_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "collection_name": {
+            "type": "string"
+          },
+          "count": {
+            "description": "How many there are in all",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collection_id",
+          "collection_name",
+          "count",
+          "channel_ids"
+        ],
+        "type": "object"
+      },
+      "LiveAccessLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "advisory_age": {
+            "description": "The advisory age limit, 0 for none",
+            "format": "int64",
+            "type": "integer"
+          },
+          "content_rating": {
+            "description": "The rating limit Live applies, empty for none. A kids profile without one has PG",
+            "type": "string"
+          },
+          "require_advisory_age": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "content_rating",
+          "advisory_age",
+          "require_advisory_age"
+        ],
+        "type": "object"
+      },
+      "LiveAccessProfileChange": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "$ref": "#/components/schemas/LiveAccessChannelList"
+          },
+          "added_later": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "Added, and switched off now"
+          },
+          "after": {
+            "description": "Channels it can watch once this is saved",
+            "format": "int64",
+            "type": "integer"
+          },
+          "before": {
+            "description": "Channels it can watch now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "limits_after": {
+            "$ref": "#/components/schemas/LiveAccessLimits"
+          },
+          "limits_before": {
+            "$ref": "#/components/schemas/LiveAccessLimits",
+            "description": "Present when its limits change: other programs then play on the channels it keeps"
+          },
+          "profile_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "profile_name": {
+            "type": "string"
+          },
+          "removed": {
+            "$ref": "#/components/schemas/LiveAccessChannelList"
+          },
+          "removed_later": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "Removed, and switched off now"
+          },
+          "stay_count": {
+            "description": "How many there are in all",
+            "format": "int64",
+            "type": "integer"
+          },
+          "stays": {
+            "description": "Channels it keeps although something that gave them goes, at most 50. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessStay"
+            },
+            "type": "array"
+          },
+          "unrated_closed": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "Live channels it keeps, on which programs without a rating no longer play"
+          },
+          "unrated_granted": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "Live channels it keeps, on which programs without a rating now play whatever rating the channel gets"
+          },
+          "unrated_opened": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "Live channels it keeps, on which programs without a rating now play"
+          },
+          "user_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/LiveAccessChannelList",
+            "description": "Channels that now wait until an administrator allows them"
+          }
+        },
+        "required": [
+          "user_id",
+          "user_name",
+          "profile_id",
+          "profile_name",
+          "before",
+          "after",
+          "added",
+          "removed",
+          "added_later",
+          "removed_later",
+          "unrated_opened",
+          "unrated_closed",
+          "unrated_granted",
+          "waiting",
+          "stays",
+          "stay_count"
+        ],
+        "type": "object"
+      },
+      "LiveAccessReview": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "description": "Channels from playlist groups that saving allows for kids and limited profiles, by collection. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessCollectionList"
+            },
+            "type": "array"
+          },
+          "changes_access": {
+            "description": "False in a preview of a write that needs no review",
+            "type": "boolean"
+          },
+          "channels": {
+            "description": "Every channel the lists here name. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessChannel"
+            },
+            "type": "array"
+          },
+          "profile_count": {
+            "description": "How many there are in all",
+            "format": "int64",
+            "type": "integer"
+          },
+          "profiles": {
+            "description": "The profiles it changes something for, at most 200. Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessProfileChange"
+            },
+            "type": "array"
+          },
+          "token": {
+            "description": "Send it in Silo-Live-Access-Review to save exactly this. It stands for the whole result, also where the lists here are cut short",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "changes_access",
+          "profiles",
+          "profile_count",
+          "allowed",
+          "channels"
+        ],
+        "type": "object"
+      },
+      "LiveAccessStay": {
+        "additionalProperties": false,
+        "properties": {
+          "automatic": {
+            "description": "A virtual channel within the profile's rating limit",
+            "type": "boolean"
+          },
+          "channel_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "via": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/LiveAccessTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "channel_id",
+          "automatic",
+          "via"
+        ],
+        "type": "object"
+      },
+      "LiveAccessTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "description": "For channel",
+            "examples": [
+              "1"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "collection_id": {
+            "description": "For collection",
+            "examples": [
+              "1"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "group": {
+            "description": "For source_group: the group's text as the source stores it",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "kind": {
+            "description": "virtual: every channel made from the library. source: a tuner or playlist. source_group: a playlist group. collection: a collection's channels. channel: one channel. All but the last include channels added later",
+            "enum": [
+              "virtual",
+              "source",
+              "source_group",
+              "collection",
+              "channel"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The source's, collection's or channel's name. Ignored in a request",
+            "type": "string"
+          },
+          "source_id": {
+            "description": "For source and source_group",
+            "examples": [
+              "1"
+            ],
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -68254,6 +68996,10 @@
             ],
             "format": "uri",
             "type": "string"
+          },
+          "live_access_review": {
+            "$ref": "#/components/schemas/LiveAccessReview",
+            "description": "On live_access_review_required: what the write does to who has which TV channels"
           },
           "reason": {
             "description": "Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added.",
@@ -88876,6 +89622,15 @@
       "delete": {
         "operationId": "deleteAdminAccessGroup",
         "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
@@ -181226,6 +181981,15 @@
         "operationId": "bulkUpdateAdminTVChannels",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
             "in": "header",
             "name": "X-Profile-Id",
@@ -181328,6 +182092,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -182196,6 +182970,15 @@
         "operationId": "deleteAdminTVChannel",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
             "name": "If-Match",
@@ -182299,6 +183082,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -182546,6 +183339,15 @@
         "operationId": "updateAdminTVChannel",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
             "name": "If-Match",
@@ -182685,6 +183487,16 @@
             },
             "description": "Request Timeout"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "412": {
             "content": {
               "application/problem+json": {
@@ -182794,6 +183606,15 @@
       "put": {
         "operationId": "replaceAdminTVChannelCollections",
         "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
             "in": "header",
@@ -182915,6 +183736,16 @@
               }
             },
             "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {
@@ -185531,6 +186362,15 @@
         "operationId": "deleteAdminTVCollection",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
             "name": "If-Match",
@@ -185634,6 +186474,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -186125,10 +186975,227 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/tv/collections/{collection_id}/allowed-channels": {
+      "post": {
+        "operationId": "allowAdminTVCollectionChannels",
+        "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The collection",
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "description": "The collection",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTVCollectionAllowInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Allow channels that wait in a collection for kids and limited profiles. One answer counts for every such profile that has the collection.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/tv/collections/{collection_id}/channels": {
       "put": {
         "operationId": "replaceAdminTVCollectionChannels",
         "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
@@ -186269,6 +187336,16 @@
             },
             "description": "Request Timeout"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "412": {
             "content": {
               "application/problem+json": {
@@ -186378,6 +187455,15 @@
       "put": {
         "operationId": "replaceAdminTVCollectionContents",
         "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
@@ -186518,6 +187604,16 @@
             },
             "description": "Request Timeout"
           },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "412": {
             "content": {
               "application/problem+json": {
@@ -186628,6 +187724,15 @@
         "operationId": "unfollowAdminTVCollection",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
             "name": "If-Match",
@@ -186731,6 +187836,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -189387,6 +190502,1887 @@
         "x-silo-service-backed": true
       }
     },
+    "/api/v2/admin/tv/live-access": {
+      "get": {
+        "operationId": "getAdminTVLiveAccess",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether live access settings decide who has which TV channels on this server.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/live-access/groups/{group_id}": {
+      "get": {
+        "operationId": "getAdminTVLiveAccessGroup",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The access group",
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "description": "The access group",
+              "examples": [
+                "3"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSetting"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read which TV channels are set for an access group: every account that follows it. The ETag guards a replacement; names and channel counts change without one, so a read is always answered in full.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "replaceAdminTVLiveAccessGroup",
+        "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The access group",
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "description": "The access group",
+              "examples": [
+                "3"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTVLiveAccessSettingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSetting"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace which TV channels are set for an access group: every account that follows it.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/live-access/people": {
+      "get": {
+        "operationId": "listAdminTVLiveAccessPeople",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from page.next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Opaque cursor from page.next_cursor",
+              "examples": [
+                "eyJpIjo1MH0"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "A tuner or playlist, or scheduled for the virtual channels. Exactly one of source_id, collection_id and channel_id",
+            "explode": false,
+            "in": "query",
+            "name": "source_id",
+            "schema": {
+              "description": "A tuner or playlist, or scheduled for the virtual channels. Exactly one of source_id, collection_id and channel_id",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A collection",
+            "explode": false,
+            "in": "query",
+            "name": "collection_id",
+            "schema": {
+              "description": "A collection",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A channel",
+            "explode": false,
+            "in": "query",
+            "name": "channel_id",
+            "schema": {
+              "description": "A channel",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessPeople"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Who has a source's, a collection's or a channel, every profile with through what or why not.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/live-access/users/{user_id}": {
+      "get": {
+        "operationId": "getAdminTVLiveAccessUser",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSetting"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read which TV channels are set for an account. Its own setting replaces its access group's. An administrator has every channel and no setting: 404. The ETag guards a replacement; names and channel counts change without one, so a read is always answered in full.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "replaceAdminTVLiveAccessUser",
+        "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTVLiveAccessSettingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSetting"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace which TV channels are set for an account. Its own setting replaces its access group's. An administrator has every channel and no setting: 404.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}": {
+      "get": {
+        "operationId": "getAdminTVLiveAccessProfile",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A kids profile, or one with a rating or required advisory age limit",
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "description": "A kids profile, or one with a rating or required advisory age limit",
+              "examples": [
+                "p-owner"
+              ],
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSetting"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read which TV channels are set for a kids profile, or one with a rating or required advisory age limit: the collections and channels added to it. Any other profile has what its account has and no setting: 404. The ETag guards a replacement; names and channel counts change without one, so a read is always answered in full.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      },
+      "put": {
+        "operationId": "replaceAdminTVLiveAccessProfile",
+        "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional second precondition, evaluated after If-Match succeeds: \"*\" or any tag matching the current representation is 412 precondition_failed with the current ETag.",
+            "in": "header",
+            "name": "If-None-Match",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A kids profile, or one with a rating or required advisory age limit",
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "description": "A kids profile, or one with a rating or required advisory age limit",
+              "examples": [
+                "p-owner"
+              ],
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminTVLiveAccessSettingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessSetting"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "408": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Timeout"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "412": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Failed",
+            "headers": {
+              "ETag": {
+                "description": "The strong, opaque validator of the representation; send it back in If-Match on a guarded mutation or If-None-Match on a conditional read.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "428": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Precondition Required"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Replace which TV channels are set for a kids profile, or one with a rating or required advisory age limit: the collections and channels added to it. Any other profile has what its account has and no setting: 404.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-guarded": true,
+        "x-silo-retry-safety": "natural_idempotent",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}/channels": {
+      "get": {
+        "operationId": "listAdminTVLiveAccessProfileChannels",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size; default 50, maximum 200",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Page size; default 50, maximum 200",
+              "examples": [
+                50
+              ],
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from page.next_cursor",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "Opaque cursor from page.next_cursor",
+              "examples": [
+                "eyJpIjo1MH0"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account",
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "description": "The account",
+              "examples": [
+                "7"
+              ],
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A kids profile, or one with a rating or required advisory age limit",
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "description": "A kids profile, or one with a rating or required advisory age limit",
+              "examples": [
+                "p-owner"
+              ],
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVLiveAccessChannels"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Every TV channel and whether a profile, any profile, can watch it, with through what or why not.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
     "/api/v2/admin/tv/live/history": {
       "get": {
         "operationId": "listAdminTVLiveHistory",
@@ -191534,6 +194530,15 @@
         "operationId": "deleteAdminTVSource",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
             "name": "If-Match",
@@ -191635,6 +194640,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "412": {
             "content": {
@@ -195231,6 +198246,15 @@
       "put": {
         "operationId": "updateAdminUser",
         "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "The resource's current ETag, or \"*\" to overwrite deliberately. A missing field is 428 precondition_required; a stale tag is 412 precondition_failed with the current ETag.",
             "in": "header",
@@ -199137,6 +202161,15 @@
         "description": "Takes the updateProfile body. Only the account can change a synced PIN. Supplying pin for a synced profile returns 403 permission_denied. For a local profile, \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access.",
         "operationId": "updateAdminUserProfile",
         "parameters": [
+          {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
           {
             "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
             "in": "header",

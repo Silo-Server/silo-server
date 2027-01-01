@@ -347,6 +347,7 @@ func registerAdminAccounts(reg *Registry) {
 	create.Errors = append(create.Errors, http.StatusConflict, http.StatusNotImplemented)
 	Register(reg, create, reg.createAdminAccount)
 	update := adminAccountOperation(http.MethodPut, "/{id}", "updateAdminUser", true)
+	update.ReviewsLiveAccess = true
 	update.DefaultStatus = 204
 	// A taken username or email is 409 conflict; demoting, disabling or
 	// clearing the last usable break-glass admin while local password

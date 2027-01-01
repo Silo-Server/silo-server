@@ -164,3 +164,57 @@ func TestACarriedTargetStaysStrictDB(t *testing.T) {
 		t.Errorf("opened: %+v, %v, %v", review, err, f.targets(t))
 	}
 }
+
+// TestASourceDeleteIsJudgedAsItIsDoneDB holds what a source's delete is
+// reviewed by, worked out before it runs, to what the delete then leaves; and
+// an answer for a waiting channel to the group it was given for.
+func TestASourceDeleteIsJudgedAsItIsDoneDB(t *testing.T) {
+	f := newLiveAccessFixture(t)
+	ctx, facts := t.Context(), AccessFacts{LiveOffered: true}
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, f.child.UserID, f.child.ProfileID, f.kids)
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, profile_id, target, channel_id) VALUES ($1, $2, 'channel', $3)`, f.child.UserID, f.child.ProfileID, f.late)
+	f.exec(t, `UPDATE users SET live_access = 'chosen' WHERE id = $1`, f.userID)
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, target, source_id) VALUES ($1, 'source', $2)`, f.userID, f.sourceID)
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, target, source_id, source_group) VALUES ($1, 'source_group', $2, 'Kids')`, f.userID, f.sourceID)
+
+	allow := func(tx *Repository) error { return tx.AllowCollectionChannels(ctx, f.kids, []string{f.toons}) }
+	review, err := f.save(t, "", allow)
+	if err != nil || !slices.Equal(f.change(review).Added, []string{f.toons}) {
+		t.Fatalf("allowing: review %+v, %v", review, err)
+	}
+	if review, err := f.save(t, review.Token, allow); review != nil || err != nil {
+		t.Fatalf("allowed: %+v, %v", review, err)
+	}
+
+	before, err := f.repo.AccessSnapshot(ctx, facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := before.withoutSource(f.sourceID)
+	remove := func(token string) error {
+		return f.repo.inTx(ctx, func(tx *Repository) error {
+			return tx.ReviewedSourceDelete(ctx, facts, token, false, f.sourceID, func() error {
+				return exec(ctx, tx.db, `DELETE FROM tv_sources WHERE id = $1`, f.sourceID)
+			})
+		})
+	}
+	refused, ok := errors.AsType[*AccessReviewError](remove(""))
+	if !ok || !slices.Contains(f.change(refused.Review).Removed, f.toons) {
+		t.Fatalf("deleting without a review: %+v", refused)
+	}
+	if err := remove(refused.Review.Token); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.repo.AccessSnapshot(ctx, facts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changes := liveaccess.Diff(&expected.State, &after.State); len(changes) != 0 {
+		t.Errorf("the delete did something else than its review: %+v", changes)
+	}
+	for id, a := range after.Accounts {
+		if a.Own != nil && !slices.Equal(a.Own.Targets, expected.Accounts[id].Own.Targets) {
+			t.Errorf("account %d has %v, expected %v", id, a.Own.Targets, expected.Accounts[id].Own.Targets)
+		}
+	}
+}

@@ -278,3 +278,4 @@
 # conversion carried over stays strict until an administrator opens it.
 ./internal/tv TestALiveAccessChangeIsSavedAsReviewedDB
 ./internal/tv TestACarriedTargetStaysStrictDB
+./internal/tv TestASourceDeleteIsJudgedAsItIsDoneDB

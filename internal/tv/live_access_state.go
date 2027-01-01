@@ -8,6 +8,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sync/atomic"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -70,6 +71,16 @@ func (r *Repository) LoadAccessState(ctx context.Context, facts AccessFacts) (*A
 		}
 	}
 	return s, nil
+}
+
+// AccessSnapshot is LoadAccessState in a snapshot of its own.
+func (r *Repository) AccessSnapshot(ctx context.Context, facts AccessFacts) (*AccessState, error) {
+	var out *AccessState
+	err := r.snapshot(ctx, func(tx *Repository) (err error) {
+		out, err = tx.LoadAccessState(ctx, facts)
+		return err
+	})
+	return out, err
 }
 
 func (r *Repository) loadAccessChannels(ctx context.Context, s *AccessState, facts AccessFacts) error {
@@ -229,8 +240,8 @@ type AccessReview struct {
 	Names     AccessNames `json:"-"`
 }
 
-// needed reports a change that has to be reviewed.
-func (v *AccessReview) needed() bool {
+// Needed reports a change that has to be reviewed.
+func (v *AccessReview) Needed() bool {
 	return len(v.Approvals) > 0 || slices.ContainsFunc(v.Changes, liveaccess.ProfileChange.ChangesAccess)
 }
 
@@ -280,16 +291,103 @@ func (r *Repository) Reviewed(ctx context.Context, facts AccessFacts, token stri
 		return err
 	}
 	stored := after.Collections
+	if err := judgeAccess(ctx, before, after, token, preview); err != nil {
+		return err
+	}
+	return r.storeAllowed(ctx, stored, &after.State)
+}
+
+// ReviewedSourceDelete is Reviewed for a write that deletes a source and does
+// nothing else. What that does is worked out before it runs, because a large
+// playlist takes long to delete and a review would do it only to undo it.
+func (r *Repository) ReviewedSourceDelete(ctx context.Context, facts AccessFacts, token string, preview bool, sourceID string, write func() error) error {
+	if err := r.LockLiveAccess(ctx); err != nil {
+		return err
+	}
+	before, err := r.LoadAccessState(ctx, facts)
+	if err != nil {
+		return err
+	}
+	if err := judgeAccess(ctx, before, before.withoutSource(sourceID), token, preview); err != nil {
+		return err
+	}
+	return write()
+}
+
+// withoutSource is s without a source's channels, and the targets that go
+// with them.
+func (s *AccessState) withoutSource(sourceID string) *AccessState {
+	out := *s
+	gone := map[string]struct{}{}
+	out.Channels = nil
+	for _, c := range s.Channels {
+		if c.SourceID == sourceID {
+			gone[c.ID] = struct{}{}
+		} else {
+			out.Channels = append(out.Channels, c)
+		}
+	}
+	goes := func(t liveaccess.Target) bool {
+		_, channel := gone[t.ChannelID]
+		return channel || t.SourceID == sourceID
+	}
+	setting := func(in liveaccess.Setting) liveaccess.Setting {
+		in.Targets = slices.DeleteFunc(slices.Clone(in.Targets), goes)
+		return in
+	}
+	out.Groups, out.Accounts, out.Profiles = maps.Clone(s.Groups), maps.Clone(s.Accounts), maps.Clone(s.Profiles)
+	for id, g := range out.Groups {
+		out.Groups[id] = setting(g)
+	}
+	for id, a := range out.Accounts {
+		if a.Own != nil {
+			a.Own = new(setting(*a.Own))
+			out.Accounts[id] = a
+		}
+	}
+	for key, p := range out.Profiles {
+		p.Targets = slices.DeleteFunc(slices.Clone(p.Targets), func(t liveaccess.ProfileTarget) bool { return goes(t.Target) })
+		out.Profiles[key] = p
+	}
+	return &out
+}
+
+// judgeAccess completes after (liveaccess.Approve) and refuses the change from
+// before to it unless nobody's access changes or token is its review's.
+func judgeAccess(ctx context.Context, before, after *AccessState, token string, preview bool) error {
 	review := &AccessReview{Approvals: liveaccess.Approve(&before.State, &after.State)}
 	review.Changes = liveaccess.Diff(&before.State, &after.State)
 	// Marshal cannot fail: the review holds strings, numbers and booleans.
 	data, _ := json.Marshal(review)
 	review.Token = reviewToken(data)
-	if preview || review.needed() && token != review.Token {
-		review.Names = mergeNames(before.Names, after.Names)
-		return &AccessReviewError{Review: review}
+	if !preview && (!review.Needed() || token == review.Token) {
+		return nil
 	}
-	return r.storeAllowed(ctx, stored, &after.State)
+	review.Names = mergeNames(before.Names, after.Names)
+	return RefuseAccessReview(ctx, review)
+}
+
+// RefuseAccessReview is the error that refuses a write with its review, which
+// ctx's holder keeps.
+func RefuseAccessReview(ctx context.Context, review *AccessReview) error {
+	if holder, ok := ctx.Value(accessReviewKey{}).(*AccessReviewHolder); ok {
+		holder.review.Store(review)
+	}
+	return &AccessReviewError{Review: review}
+}
+
+type accessReviewKey struct{}
+
+// AccessReviewHolder keeps the review that refused a write, for a caller the
+// error may not reach as it was.
+type AccessReviewHolder struct{ review atomic.Pointer[AccessReview] }
+
+// Review is the review that refused the write, or nil.
+func (h *AccessReviewHolder) Review() *AccessReview { return h.review.Load() }
+
+// HoldAccessReview is ctx for a write whose refusal holder keeps.
+func HoldAccessReview(ctx context.Context, holder *AccessReviewHolder) context.Context {
+	return context.WithValue(ctx, accessReviewKey{}, holder)
 }
 
 // reviewToken is the token of a review's content.

@@ -259,3 +259,30 @@ func (r *Repository) writeAccessTargets(ctx context.Context, subject AccessSubje
 		FROM (SELECT * FROM wanted EXCEPT SELECT target, src, grp, coll, chan FROM held) added`,
 		append(subject.args(), kinds, sources, groups, collections, channels, byUserID, in.OpenUnrated)...)
 }
+
+// AllowCollectionChannels answers for channels that wait in a collection for
+// limited profiles. It is to be called within Reviewed. A channel the
+// collection doesn't have through a playlist group is a *FieldError.
+func (r *Repository) AllowCollectionChannels(ctx context.Context, collectionID string, channelIDs []string) error {
+	// The collection's row, so its contents stay as they are checked.
+	if _, err := queryOne(ctx, r.db, pgx.RowTo[string], `SELECT id FROM tv_collections WHERE id = $1 FOR UPDATE`, collectionID); err != nil {
+		return err
+	}
+	followed, err := queryAll(ctx, r.db, pgx.RowTo[string], `
+		SELECT c.id FROM tv_channels c JOIN tv_collection_groups g ON g.source_id = c.source_id AND g.source_group COLLATE "C" = c.source_group COLLATE "C"
+		WHERE g.collection_id = $1 AND c.id = ANY ($2)
+			AND NOT EXISTS (SELECT FROM tv_collection_left_out x WHERE x.collection_id = g.collection_id AND x.channel_id = c.id)`, collectionID, channelIDs)
+	if err != nil {
+		return err
+	}
+	has := idSet(followed)
+	for i, id := range channelIDs {
+		if _, ok := has[id]; !ok {
+			return &FieldError{Field: fmt.Sprintf("channel_ids[%d]", i), Detail: "is not a channel the collection has from a playlist group"}
+		}
+	}
+	return exec(ctx, r.db, `
+		INSERT INTO tv_collection_allowed (collection_id, channel_id, source_group)
+		SELECT $1, id, source_group FROM tv_channels WHERE id = ANY ($2)
+		ON CONFLICT (collection_id, channel_id) DO UPDATE SET source_group = EXCLUDED.source_group`, collectionID, channelIDs)
+}

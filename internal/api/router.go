@@ -3722,6 +3722,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				// the settings warn with, and the account and group writes
 				// that change who holds which allowances.
 				v2deps.AdminTVAccess = tvAdminHandler
+				v2deps.AdminTVLiveAccess, v2deps.LiveAccessReviewer = tvAdminHandler, tvAdminHandler
 				if viewerResolver != nil {
 					tvAdminHandler.SetAccessExplainer(tvProjector, func(ctx context.Context, userID int, profileID string) (access.Scope, error) {
 						return viewerResolver.Resolve(ctx, access.ResolveInput{UserID: userID, ProfileID: profileID, SkipPINVerification: true})

@@ -3,7 +3,8 @@
 `internal/tv/liveaccess` decides which TV channels a profile has. It is a pure
 package: callers read the database, and it answers from what they read.
 
-**Status.** Nothing uses it yet. Access is still decided by allowances and
+**Status.** Not in use yet. The admin API is there and reports itself inactive:
+`TVAdminHandler.SetLiveAccess` turns it on. Access is still decided by allowances and
 `tv.access_mode`, as [tv-live-contract.md](tv-live-contract.md#live-tv-access-by-group-account-and-profile)
 describes. The release that switches over runs the [conversion](#conversion)
 first.
@@ -57,6 +58,19 @@ the change with what the change answers for waiting channels, and `Diff` lists,
 for each profile, the channels added, removed, kept through something else and
 waiting. Only a change an administrator reviewed is completed by `Approve`. After
 a refresh, or a household's own edit of a profile, channels wait.
+
+`tv.Repository.Reviewed` runs the write itself in its transaction, reads who has
+which channels before and after it, and lets it commit only when nobody's access
+changes or the request carries the token of exactly that result. So a review is
+of the write, not of a model of it, and a channel a playlist adds in between
+makes it another review. A preview is the same with the transaction always rolled
+back. Deleting a source is the exception: it is judged by `withoutSource` before it
+runs, because a large playlist takes long to delete.
+
+A store that isn't about TV (an access group's delete, an account's or a profile's
+update) calls `internal/access/review`, which does nothing unless the
+administrator's request put a guard on the context. Such a transaction takes
+`LockLiveAccess` before any other lock. A household's own edit has no guard.
 
 ## Conversion
 

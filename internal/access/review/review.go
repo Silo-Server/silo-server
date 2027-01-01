@@ -19,6 +19,9 @@ type Guard interface {
 	// Run runs write in tx and fails when its result was not reviewed. The
 	// caller then rolls tx back.
 	Run(ctx context.Context, tx pgx.Tx, write func() error) error
+	// RunSourceDelete is Run for a write that deletes a TV source and nothing
+	// else, which is judged before it runs.
+	RunSourceDelete(ctx context.Context, tx pgx.Tx, sourceID string, write func() error) error
 }
 
 type contextKey struct{}
@@ -34,6 +37,14 @@ func Lock(ctx context.Context, tx pgx.Tx) error {
 		return guard.Lock(ctx, tx)
 	}
 	return nil
+}
+
+// RunSourceDelete is the context's guard's, or write alone.
+func RunSourceDelete(ctx context.Context, tx pgx.Tx, sourceID string, write func() error) error {
+	if guard, ok := ctx.Value(contextKey{}).(Guard); ok {
+		return guard.RunSourceDelete(ctx, tx, sourceID, write)
+	}
+	return write()
 }
 
 // Run is the context's guard's, or write alone.
