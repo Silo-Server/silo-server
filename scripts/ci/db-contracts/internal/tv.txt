@@ -280,3 +280,5 @@
 ./internal/tv TestACarriedTargetStaysStrictDB
 ./internal/tv TestASettingThatFollowsChangesWithItsGroupDB
 ./internal/tv TestASourceDeleteIsJudgedAsItIsDoneDB
+# A new access group does not hand its members the tuners and playlists.
+./internal/tv TestANewAccessGroupStartsWithoutLiveSourcesDB
