@@ -122,9 +122,9 @@ func TestApplyBookToMediaItemKeepsLockedFields(t *testing.T) {
 	}
 }
 
-// Libation and tone write the position in the series to "part". Every tag that
-// gave a position before still wins over it, and text without a number leaves the
-// position to the folder.
+// Libation and tone write the position in the series to "part". The more
+// specific tags win over it, and text without a number leaves the position to the
+// folder.
 func TestAudiobookSeriesPositionFromPartTag(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -153,7 +153,7 @@ func TestAudiobookPartTagAcrossFiles(t *testing.T) {
 	writeFakeTool(t, ffprobe, `#!/bin/sh
 for f; do :; done
 part=6
-case "$f" in */counted/01.mp3) part=1 ;; */counted/02.mp3) part=2 ;; esac
+case "$f" in */counted/02.mp3) part=7 ;; esac
 echo '{"format":{"format_name":"mp3","duration":"60","tags":{"series":"Saga","part":"'$part'"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}]}'
 `)
 	for folder, want := range map[string]string{"counted": "", "repeated": "6"} {

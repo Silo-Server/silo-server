@@ -201,7 +201,8 @@ func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 //   - Parts follow their disc and track tags when audiobookPartOrder trusts
 //     them, a disc folder's number standing in for a missing disc tag;
 //     otherwise the disc-folder then filename order they arrive in.
-//   - Book tags come from the first part. In a multi-file book whose title
+//   - Book tags come from the first part, without a "part" tag that differs
+//     between the files. In a multi-file book whose title
 //     tags name the parts ("Chapter 01"), the album tag is the book title.
 //     The caller adds what the info files and the book's path say (readInfo).
 //   - A part keeps its embedded chapters; a part of a multi-file book without
