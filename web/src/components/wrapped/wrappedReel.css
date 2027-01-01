@@ -1,0 +1,15 @@
+.wr-spool {
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wr-spool {
+    /* Opening the card drops frames while the artwork is first drawn. Hold
+       the reel until that settles, then ease in so it never jumps ahead. */
+    animation: wr-turn var(--duration-cinematic) var(--ease-default) var(--duration-slow) both;
+  }
+}
+@keyframes wr-turn {
+  from {
+    transform: rotate(-85deg);
+  }
+}

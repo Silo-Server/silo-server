@@ -25,9 +25,11 @@ const liveDomain = "live TV channels"
 // deployment without the live core, and every live route then answers 501.
 type TVLiveService interface {
 	StartTVLiveSession(ctx context.Context, scope access.Scope, req livetv.StartRequest) (livetv.Session, error)
-	TVLiveSession(ctx context.Context, scope access.Scope, id string) (livetv.Session, error)
+	// TVLiveSession answers a session as it is, or, while it is starting, once
+	// it no longer is or after wait.
+	TVLiveSession(ctx context.Context, scope access.Scope, id string, wait time.Duration) (livetv.Session, error)
 	HeartbeatTVLiveSession(ctx context.Context, scope access.Scope, id string, beat livetv.Beat) (livetv.Session, error)
-	StopTVLiveSession(ctx context.Context, scope access.Scope, id string) error
+	StopTVLiveSession(ctx context.Context, scope access.Scope, id string, release bool) error
 }
 
 // TVClientCapabilities are what the player can take beyond the common
@@ -36,11 +38,23 @@ type TVLiveService interface {
 // HEVC channel as it came, in fragmented MP4 segments, when it fits the limits
 // here; any other session gets the common denominator.
 type TVClientCapabilities struct {
-	VideoCodecs   []string `json:"video_codecs,omitempty" maxItems:"8" enum:"hevc" doc:"Video the player also decodes. Declare hevc only when this player, on this device, plays HEVC Main and Main 10 in HLS with fragmented MP4 segments (hvc1), and only to a server whose TV capability says live_hevc. dynamic_ranges says whether HDR is among it"`
-	DynamicRanges []string `json:"dynamic_ranges,omitempty" maxItems:"8" maxLength:"32" doc:"HDR video the player shows, or brings down to SDR itself, on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone: an HEVC channel in HDR is then converted to SDR for it. A value the server does not know is ignored, never refused. A server whose TV capability does not say live_hevc refuses this member. Do not declare a range the player cannot open: AVPlayer refuses one its output does not have. When the output changes, start the channel again with what it shows then"`
-	MaxWidth      int      `json:"max_width,omitempty" minimum:"0" maximum:"7680" doc:"Widest video the player takes; 0 or absent for no limit. A wider HEVC channel is converted for it"`
-	MaxHeight     int      `json:"max_height,omitempty" minimum:"0" maximum:"4320"`
-	MaxBitrate    int64    `json:"max_bitrate,omitempty" minimum:"0" maximum:"200000000" doc:"Most bits a second the player or its connection takes; 0 or absent for no limit. An HEVC channel measured above it is converted for it"`
+	VideoCodecs   []string              `json:"video_codecs,omitempty" maxItems:"8" enum:"hevc" doc:"Video the player also decodes. Declare hevc only when this player, on this device, plays HEVC Main and Main 10 in HLS with fragmented MP4 segments (hvc1), and only to a server whose TV capability says live_hevc. dynamic_ranges says whether HDR is among it"`
+	DynamicRanges []string              `json:"dynamic_ranges,omitempty" maxItems:"8" maxLength:"32" doc:"HDR video the player shows, or brings down to SDR itself, on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone: an HEVC channel in HDR is then converted to SDR for it. A value the server does not know is ignored, never refused. A server whose TV capability does not say live_hevc refuses this member. Do not declare a range the player cannot open: AVPlayer refuses one its output does not have. When the output changes, start the channel again with what it shows then"`
+	MaxWidth      int                   `json:"max_width,omitempty" minimum:"0" maximum:"7680" doc:"Widest video the player takes; 0 or absent for no limit. A wider HEVC channel is converted for it"`
+	MaxHeight     int                   `json:"max_height,omitempty" minimum:"0" maximum:"4320"`
+	MaxBitrate    int64                 `json:"max_bitrate,omitempty" minimum:"0" maximum:"200000000" doc:"Most bits a second the player or its connection takes; 0 or absent for no limit. An HEVC channel measured above it is converted for it"`
+	Direct        *TVDirectCapabilities `json:"direct,omitempty" doc:"What the player takes in the source's own transport stream. A channel that fits is given as it came, with delivery direct. Only for a server whose TV capability says live_direct: an older one refuses this member. Leave it out while the player needs what only the playlists give, such as video over AirPlay"`
+	QuickStart    bool                  `json:"quick_start,omitempty" doc:"Declare true when the player supports low-latency HLS parts (EXT-X-PART) and blocking playlist reloads (CAN-BLOCK-RELOAD). The session becomes ready on the first part instead of waiting for whole segments, so the player starts with little buffered and must hold the first picture briefly or play slightly slower until it builds buffer. Passed-on HEVC channels, channels packaged on another node, and sessions with a delay from live or extra buffer serve whole segments only, with quick_start false on the session. direct comes first when both are declared: a session whose delivery is direct has quick_start false too. A server without the live_quick_start capability refuses this field with 422 validation_failed"`
+}
+
+// TVDirectCapabilities are what a player takes in a continuous MPEG transport
+// stream over HTTP. The lists are open: a value the server does not know is
+// ignored.
+type TVDirectCapabilities struct {
+	VideoCodecs   []string `json:"video_codecs,omitempty" maxItems:"16" maxLength:"32" doc:"h264 (8-bit 4:2:0, any profile with those), hevc (Main and Main 10) and mpeg2video. HDR is given only for a range in this object's dynamic_ranges. max_width and max_height apply as well. A player with a max_bitrate is never given a channel as it came"`
+	AudioCodecs   []string `json:"audio_codecs,omitempty" maxItems:"16" maxLength:"32" doc:"aac (ADTS, LC or HE, any number of channels), aac_latm, ac3, eac3, mp2. The player plays the first video and the first audio of the program map"`
+	DynamicRanges []string `json:"dynamic_ranges,omitempty" maxItems:"8" maxLength:"32" doc:"HDR the player shows in this form on the output it plays to now: hdr10, hlg. Absent or empty for SDR alone, whatever it shows in playlists"`
+	Interlaced    bool     `json:"interlaced,omitempty" doc:"Whether it deinterlaces h264 and mpeg2video. Interlaced hevc is never given as it came"`
 }
 
 // TVLiveSessionStart asks for a session on a live channel.
@@ -79,9 +93,12 @@ type TVLiveSession struct {
 	ExpiresAt                Instant                `json:"expires_at" doc:"When the session expires unless a heartbeat or a media fetch extends it"`
 	HeartbeatIntervalSeconds int                    `json:"heartbeat_interval_seconds" doc:"How often to send heartbeatTVLiveSession" example:"15"`
 	MasterURL                string                 `json:"master_url" format:"uri-reference" doc:"The session's HLS master playlist. The path carries the session's grant, so the player needs no header and every address in the playlists is relative to it. Start where the playlist says (EXT-X-START, or the hold-back it gives) and set no distance from live of your own: the server measures how evenly the source sends. It is a bearer address: never log it. Empty once the session has ended"`
+	Delivery                 string                 `json:"delivery,omitempty" enum:"hls,direct" doc:"What the session was given, once it is ready. It never changes: a channel that stops fitting it ends the session as source_changed, and the next start is given another. hls: play master_url. direct: play stream_url, and master_url is empty. Absent from a server without live_direct, which means hls"`
+	StreamURL                string                 `json:"stream_url,omitempty" format:"uri-reference" doc:"With delivery direct, the channel's MPEG transport stream as its source sends it. The path carries the session's grant, as master_url's does. See getTVLiveStream"`
 	TimeshiftWindowSeconds   int                    `json:"timeshift_window_seconds" minimum:"0" doc:"How far behind live this session may seek: the smallest of the server's window, the profile's, and what was asked for. 0 means the live edge only"`
 	WindowStart              *Instant               `json:"window_start,omitempty" doc:"The earliest instant the session can play now. Absent until the first segment exists"`
-	LiveOffsetSeconds        *int                   `json:"live_offset_seconds,omitempty" minimum:"1" doc:"How many seconds behind live to start: the number the playlist gives in EXT-X-START, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent for a source that sends evenly and no extra buffer"`
+	LiveOffsetSeconds        *int                   `json:"live_offset_seconds,omitempty" minimum:"1" doc:"How many seconds behind live to start: the number the playlist gives in EXT-X-START, rounded up to whole seconds, on a source that sends unevenly and for a viewer who asked for extra buffer (the tv.live_buffer_seconds setting, which the server applies when a session starts). Only for a player that sets its own start position and so overrides the playlist; every other player follows the playlist and ignores this. Read it once state is ready, before loading the playlist. Absent when the source sends evenly with no extra buffer, except for a quick_start session joining in a channel's first seconds, which may start back at the channel's first keyframe"`
+	QuickStart               bool                   `json:"quick_start" required:"false" doc:"Whether this session serves low-latency HLS playlists in parts as requested by client_capabilities.quick_start: the first segment is short, subsequent segments are listed in parts as they are written, and playlist requests can be held (RFC 8216bis, 6.2.5.2). False when quick_start was not requested or the session serves whole segments only"`
 	Inventory                TVLiveInventory        `json:"inventory"`
 	Playback                 *TVLiveSessionPlayback `json:"playback,omitempty" doc:"What the server does with the channel's stream and why, and how it has run for this session: for the player's playback information. Absent until the channel has a rendition. For display; a client decides nothing from it"`
 }
@@ -105,6 +122,15 @@ type TVLiveSessionStartInput struct {
 type TVLiveSessionInput struct {
 	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
 }
+type TVLiveSessionReadInput struct {
+	SessionID   string `path:"session_id" maxLength:"128" doc:"A live session's id"`
+	WaitSeconds int    `query:"wait_seconds" minimum:"0" maximum:"10" doc:"While the session is starting, hold the response for at most this many seconds until the session is ready or ended, instead of polling every second. Absent or 0 returns immediately. Send only when TV capabilities report live_quick_start; a server without it refuses this parameter with 422 validation_failed"`
+}
+
+type TVLiveStopInput struct {
+	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
+	Release   bool   `query:"release" doc:"Also give the channel's connection to its source back at once when nobody else watches it, instead of keeping it a few seconds for a viewer who comes back. A player sends it when it goes to another channel, as soon as it knows, and starts that one after. Send it for a session whose delivery is direct, or to a server with live_direct: another refuses it with 422 and leaves the session running"`
+}
 type TVLiveHeartbeatInput struct {
 	RawBody   []byte
 	SessionID string `path:"session_id" maxLength:"128" doc:"A live session's id"`
@@ -118,12 +144,19 @@ type TVLiveSessionCreatedOutput struct {
 	Body     TVLiveSession
 }
 
+func tvDirectOf(c *TVDirectCapabilities) *livetv.DirectCapabilities {
+	if c == nil {
+		return nil
+	}
+	return &livetv.DirectCapabilities{VideoCodecs: c.VideoCodecs, AudioCodecs: c.AudioCodecs, DynamicRanges: c.DynamicRanges, Interlaced: c.Interlaced}
+}
+
 func tvLiveSessionOf(s livetv.Session) TVLiveSession {
 	out := TVLiveSession{
 		ID: ID(s.ID), ChannelID: ID(s.ChannelID), Mode: "live", State: string(s.State), EndReason: string(s.EndReason),
 		ExpiresAt: NewInstant(s.ExpiresAt), HeartbeatIntervalSeconds: int(livetv.HeartbeatInterval / time.Second),
-		TimeshiftWindowSeconds: int(s.Timeshift / time.Second),
-		Inventory:              TVLiveInventory{Captions: NonNil(s.Inventory.Captions)},
+		TimeshiftWindowSeconds: int(s.Timeshift / time.Second), QuickStart: s.InParts,
+		Inventory: TVLiveInventory{Captions: NonNil(s.Inventory.Captions)},
 	}
 	if s.EndReason == livetv.EndRefused {
 		out.EndReason, out.Refusal = string(s.Refusal.EndReason()), tvLiveRefusalOf(s, time.Now())
@@ -131,7 +164,14 @@ func tvLiveSessionOf(s livetv.Session) TVLiveSession {
 	if s.State != livetv.SessionEnded {
 		// The grant is this viewer's own: the one place its text is given.
 		out.MasterURL = s.MasterPath.Reveal()
-		if offset := int(s.StartOffset / time.Second); offset > 0 {
+		switch {
+		case s.Direct:
+			out.Delivery, out.MasterURL, out.StreamURL = "direct", "", livetv.StreamPath(s.MasterPath).Reveal()
+		case s.State != livetv.SessionStarting:
+			out.Delivery = "hls"
+		}
+		// Rounded up: a player that begins later than told can begin where no keyframe is.
+		if offset := int(math.Ceil(s.StartOffset.Seconds())); offset > 0 {
 			out.LiveOffsetSeconds = &offset
 		}
 	}
@@ -370,7 +410,8 @@ func registerTVLive(reg *Registry) {
 			Capabilities: livetv.ClientCapabilities{
 				VideoCodecs: in.Body.ClientCapabilities.VideoCodecs, DynamicRanges: in.Body.ClientCapabilities.DynamicRanges,
 				MaxWidth: in.Body.ClientCapabilities.MaxWidth, MaxHeight: in.Body.ClientCapabilities.MaxHeight,
-				MaxBitrate: in.Body.ClientCapabilities.MaxBitrate,
+				MaxBitrate: in.Body.ClientCapabilities.MaxBitrate, Direct: tvDirectOf(in.Body.ClientCapabilities.Direct),
+				QuickStart: in.Body.ClientCapabilities.QuickStart,
 			},
 		}
 		if window := in.Body.MaxTimeshiftWindowSeconds; window != nil {
@@ -391,12 +432,13 @@ func registerTVLive(reg *Registry) {
 	get := reg.liveOperation(humaOp(http.MethodGet, Prefix+"/tv/sessions/{session_id}", "getTVLiveSession", "tv",
 		"Read a live session of the acting profile: its state, and why it ended once it has. A session of another profile answers 404."))
 	get.Errors = append(get.Errors, http.StatusNotFound)
-	Register(reg, get, func(ctx context.Context, in *TVLiveSessionInput) (*TVLiveSessionOutput, error) {
+	get.Untimed = true // held for wait_seconds
+	Register(reg, get, func(ctx context.Context, in *TVLiveSessionReadInput) (*TVLiveSessionOutput, error) {
 		svc, scope, p := reg.tvLive(ctx)
 		if p != nil {
 			return nil, p
 		}
-		session, err := svc.TVLiveSession(ctx, scope, in.SessionID)
+		session, err := svc.TVLiveSession(ctx, scope, in.SessionID, time.Duration(in.WaitSeconds)*time.Second)
 		if err != nil {
 			return nil, liveProblem(err, tvLiveSessionNoun)
 		}
@@ -425,12 +467,12 @@ func registerTVLive(reg *Registry) {
 	stop := reg.liveOperation(humaOp(http.MethodDelete, Prefix+"/tv/sessions/{session_id}", "stopTVLiveSession", "tv",
 		"Stop a live session of the acting profile. A client calls it when the player closes and before it switches profile. Stopping a session that is already gone answers 204 too."))
 	stop.RetrySafety = RetrySafetyNaturalIdempotent
-	Register(reg, stop, func(ctx context.Context, in *TVLiveSessionInput) (*struct{}, error) {
+	Register(reg, stop, func(ctx context.Context, in *TVLiveStopInput) (*struct{}, error) {
 		svc, scope, p := reg.tvLive(ctx)
 		if p != nil {
 			return nil, p
 		}
-		if err := svc.StopTVLiveSession(ctx, scope, in.SessionID); err != nil && !errors.Is(err, livetv.ErrNotFound) {
+		if err := svc.StopTVLiveSession(ctx, scope, in.SessionID, in.Release); err != nil && !errors.Is(err, livetv.ErrNotFound) {
 			return nil, liveProblem(err, tvLiveSessionNoun)
 		}
 		return nil, nil

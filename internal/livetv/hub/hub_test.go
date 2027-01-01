@@ -38,6 +38,7 @@ type feeder struct {
 
 	mu      sync.Mutex
 	feeds   int
+	target  livetv.FeedTarget
 	open    map[string]int
 	maxOpen map[string]int
 }
@@ -53,6 +54,7 @@ func newFeeder() *feeder {
 func (f *feeder) Feed(ctx context.Context, target livetv.FeedTarget, w livetv.BlockWriter, notify func(livetv.FeedState, livetv.StreamInfo)) error {
 	f.mu.Lock()
 	f.feeds++
+	f.target = target
 	f.open[target.Source.ID]++
 	f.maxOpen[target.Source.ID] = max(f.maxOpen[target.Source.ID], f.open[target.Source.ID])
 	f.mu.Unlock()

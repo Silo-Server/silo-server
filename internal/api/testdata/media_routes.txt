@@ -267,6 +267,7 @@ GET /api/v2/admin/insights/problems	non-media
 GET /api/v2/admin/insights/problems/page	non-media
 GET /api/v2/admin/insights/titles	non-media
 GET /api/v2/admin/insights/titles/{content_id}	non-media
+POST /api/v2/admin/insights/wrapped/invitation	non-media
 GET /api/v2/admin/invitations	non-media
 POST /api/v2/admin/invitations	non-media
 GET /api/v2/admin/invitations/capabilities	non-media
@@ -595,6 +596,7 @@ PUT /api/v2/admin/tv/channels/{channel_id}/guide	non-media
 GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/logo	non-media
+GET /api/v2/admin/tv/channels/{channel_id}/on-air	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule	non-media
@@ -981,6 +983,9 @@ POST /api/v2/history-imports/runs	non-media
 GET /api/v2/history-imports/runs/{id}	non-media
 GET /api/v2/history-imports/sources	non-media
 POST /api/v2/history/remove	non-media
+GET /api/v2/history/wrapped	non-media
+GET /api/v2/history/wrapped/capabilities	non-media
+POST /api/v2/history/wrapped/invitation	non-media
 GET /api/v2/home/capabilities	non-media
 DELETE /api/v2/home/dismissals/{surface}/{item_id}	non-media
 PUT /api/v2/home/dismissals/{surface}/{item_id}	non-media
@@ -1009,6 +1014,7 @@ GET /api/v2/libraries/capabilities	non-media
 GET /api/v2/libraries/metadata-match-queue	non-media
 GET /api/v2/libraries/provider-defaults	non-media
 GET /api/v2/libraries/realtime-monitoring	non-media
+GET /api/v2/libraries/realtime-monitoring/check	non-media
 POST /api/v2/libraries/reorder	non-media
 GET /api/v2/libraries/roots	non-media
 DELETE /api/v2/libraries/roots/override	non-media
@@ -1016,6 +1022,7 @@ PUT /api/v2/libraries/roots/override	non-media
 GET /api/v2/libraries/skipped-roots	non-media
 GET /api/v2/libraries/stale-ids	non-media
 POST /api/v2/libraries/stale-ids/{content_id}/rematch	non-media
+GET /api/v2/libraries/unlinked-episode-files	non-media
 GET /api/v2/libraries/unmatched-items	non-media
 PATCH /api/v2/libraries/unmatched-items/ignore	non-media
 DELETE /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
@@ -1324,10 +1331,12 @@ GET /api/v2/tv/home-rows	non-media
 PUT /api/v2/tv/home-rows	non-media
 GET /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
-GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
+GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	media	playback	viewer_egress	true	true
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 GET /api/v2/tv/live/s/{token}/master.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/master.m3u8	non-media
+GET /api/v2/tv/live/s/{token}/stream.ts	media	playback	viewer_egress	true	true
+HEAD /api/v2/tv/live/s/{token}/stream.ts	non-media
 GET /api/v2/tv/on-now	non-media
 GET /api/v2/tv/program-images/{program_id}/{digest}	non-media
 HEAD /api/v2/tv/program-images/{program_id}/{digest}	non-media
@@ -1667,6 +1676,7 @@ GET /api/v2/admin/insights/problems	non-media
 GET /api/v2/admin/insights/problems/page	non-media
 GET /api/v2/admin/insights/titles	non-media
 GET /api/v2/admin/insights/titles/{content_id}	non-media
+POST /api/v2/admin/insights/wrapped/invitation	non-media
 GET /api/v2/admin/invitations	non-media
 POST /api/v2/admin/invitations	non-media
 GET /api/v2/admin/invitations/capabilities	non-media
@@ -1995,6 +2005,7 @@ PUT /api/v2/admin/tv/channels/{channel_id}/guide	non-media
 GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/logo	non-media
+GET /api/v2/admin/tv/channels/{channel_id}/on-air	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule	non-media
@@ -2381,6 +2392,9 @@ POST /api/v2/history-imports/runs	non-media
 GET /api/v2/history-imports/runs/{id}	non-media
 GET /api/v2/history-imports/sources	non-media
 POST /api/v2/history/remove	non-media
+GET /api/v2/history/wrapped	non-media
+GET /api/v2/history/wrapped/capabilities	non-media
+POST /api/v2/history/wrapped/invitation	non-media
 GET /api/v2/home/capabilities	non-media
 DELETE /api/v2/home/dismissals/{surface}/{item_id}	non-media
 PUT /api/v2/home/dismissals/{surface}/{item_id}	non-media
@@ -2409,6 +2423,7 @@ GET /api/v2/libraries/capabilities	non-media
 GET /api/v2/libraries/metadata-match-queue	non-media
 GET /api/v2/libraries/provider-defaults	non-media
 GET /api/v2/libraries/realtime-monitoring	non-media
+GET /api/v2/libraries/realtime-monitoring/check	non-media
 POST /api/v2/libraries/reorder	non-media
 GET /api/v2/libraries/roots	non-media
 DELETE /api/v2/libraries/roots/override	non-media
@@ -2416,6 +2431,7 @@ PUT /api/v2/libraries/roots/override	non-media
 GET /api/v2/libraries/skipped-roots	non-media
 GET /api/v2/libraries/stale-ids	non-media
 POST /api/v2/libraries/stale-ids/{content_id}/rematch	non-media
+GET /api/v2/libraries/unlinked-episode-files	non-media
 GET /api/v2/libraries/unmatched-items	non-media
 PATCH /api/v2/libraries/unmatched-items/ignore	non-media
 DELETE /api/v2/libraries/unmatched-items/{content_id}/ignore	non-media
@@ -2724,10 +2740,12 @@ GET /api/v2/tv/home-rows	non-media
 PUT /api/v2/tv/home-rows	non-media
 GET /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/index.m3u8	non-media
-GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
+GET /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	media	playback	viewer_egress	true	true
 HEAD /api/v2/tv/live/s/{token}/e/{epoch}/{segment}	non-media
 GET /api/v2/tv/live/s/{token}/master.m3u8	non-media
 HEAD /api/v2/tv/live/s/{token}/master.m3u8	non-media
+GET /api/v2/tv/live/s/{token}/stream.ts	media	playback	viewer_egress	true	true
+HEAD /api/v2/tv/live/s/{token}/stream.ts	non-media
 GET /api/v2/tv/on-now	non-media
 GET /api/v2/tv/program-images/{program_id}/{digest}	non-media
 HEAD /api/v2/tv/program-images/{program_id}/{digest}	non-media

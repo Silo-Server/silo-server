@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -115,6 +116,124 @@ func TestApplyBookToMediaItemKeepsLockedFields(t *testing.T) {
 			}
 			if item.Overview != tc.wantOverview {
 				t.Errorf("Overview = %q, want %q", item.Overview, tc.wantOverview)
+			}
+		})
+	}
+}
+
+func TestAudiobookSkipFilesMatch(t *testing.T) {
+	baseTime := time.Date(2026, 6, 1, 12, 0, 0, 123456000, time.UTC)
+	truncated := normalizeFileModifiedAt(baseTime)
+	otherTime := truncated.Add(time.Second)
+	validDetails := &models.AudioFileDetails{Version: models.AudioFileDetailsVersion}
+	oneChapter := []models.MediaChapter{{Index: 0, Title: "Part 1", EndSeconds: 60}}
+
+	const phys = "/phys/book"
+	single := func(mut func(*models.MediaFile)) []audiobookSkipFile {
+		mf := &models.MediaFile{
+			ContentID:         "item-1",
+			CanonicalRootPath: phys,
+			FilePath:          "/lib/book/a.m4b",
+			FileSize:          100,
+			FileModifiedAt:    &truncated,
+			BaseType:          "audiobook",
+			CodecAudio:        "mp3",
+			AudioDetails:      validDetails,
+		}
+		if mut != nil {
+			mut(mf)
+		}
+		return []audiobookSkipFile{skipFileFromMediaFile(mf)}
+	}
+	multi := func(mut func([]*models.MediaFile)) []audiobookSkipFile {
+		parts := []*models.MediaFile{
+			{
+				ContentID:             "item-2",
+				CanonicalRootPath:     phys,
+				FilePath:              "/lib/book/01.mp3",
+				FileSize:              10,
+				FileModifiedAt:        &truncated,
+				BaseType:              "audiobook",
+				CodecAudio:            "mp3",
+				AudioDetails:          validDetails,
+				Chapters:              oneChapter,
+				PresentationKind:      audiobookMultipartKind,
+				PresentationPartTotal: 2,
+			},
+			{
+				ContentID:             "item-2",
+				CanonicalRootPath:     phys,
+				FilePath:              "/lib/book/02.mp3",
+				FileSize:              20,
+				FileModifiedAt:        &truncated,
+				BaseType:              "audiobook",
+				CodecAudio:            "mp3",
+				AudioDetails:          validDetails,
+				Chapters:              oneChapter,
+				PresentationKind:      audiobookMultipartKind,
+				PresentationPartTotal: 2,
+			},
+		}
+		if mut != nil {
+			mut(parts)
+		}
+		return []audiobookSkipFile{skipFileFromMediaFile(parts[0]), skipFileFromMediaFile(parts[1])}
+	}
+	singleDisk := []audiobookDiskFile{{Path: "/lib/book/a.m4b", Size: 100, ModTime: baseTime.Add(500 * time.Nanosecond)}}
+	multiDisk := []audiobookDiskFile{
+		{Path: "/lib/book/01.mp3", Size: 10, ModTime: truncated},
+		{Path: "/lib/book/02.mp3", Size: 20, ModTime: truncated},
+	}
+
+	cases := []struct {
+		name     string
+		existing []audiobookSkipFile
+		onDisk   []audiobookDiskFile
+		wantID   string
+		wantOK   bool
+	}{
+		{name: "unchanged single file without chapters", existing: single(nil), onDisk: singleDisk, wantID: "item-1", wantOK: true},
+		{name: "unchanged multipart with chapters", existing: multi(nil), onDisk: multiDisk, wantID: "item-2", wantOK: true},
+		{name: "empty existing", existing: nil, onDisk: singleDisk},
+		{name: "modified part size", existing: multi(nil), onDisk: []audiobookDiskFile{multiDisk[0], {Path: "/lib/book/02.mp3", Size: 21, ModTime: truncated}}},
+		{name: "modified part mtime", existing: multi(nil), onDisk: []audiobookDiskFile{multiDisk[0], {Path: "/lib/book/02.mp3", Size: 20, ModTime: otherTime}}},
+		{name: "deleted part on disk", existing: multi(nil), onDisk: multiDisk[:1]},
+		{name: "added part on disk", existing: single(nil), onDisk: []audiobookDiskFile{singleDisk[0], {Path: "/lib/book/b.m4b", Size: 10, ModTime: truncated}}},
+		{name: "renamed part path", existing: single(nil), onDisk: []audiobookDiskFile{{Path: "/lib/book/b.m4b", Size: 100, ModTime: truncated}}},
+		{name: "nil modified_at", existing: single(func(f *models.MediaFile) { f.FileModifiedAt = nil }), onDisk: singleDisk},
+		{name: "missing audio details", existing: single(func(f *models.MediaFile) { f.AudioDetails = nil }), onDisk: singleDisk},
+		{name: "outdated audio details version", existing: single(func(f *models.MediaFile) {
+			f.AudioDetails = &models.AudioFileDetails{Version: models.AudioFileDetailsVersion - 1}
+		}), onDisk: singleDisk},
+		{name: "multipart part missing chapters", existing: multi(func(p []*models.MediaFile) { p[1].Chapters = nil }), onDisk: multiDisk},
+		{name: "legacy attached picture via codec_video only", existing: single(func(f *models.MediaFile) { f.CodecVideo = "mjpeg" }), onDisk: singleDisk},
+		{name: "legacy attached picture via image video_tracks", existing: single(func(f *models.MediaFile) {
+			f.CodecAudio = ""
+			f.AudioTracks = []models.AudioTrack{{Codec: "aac"}}
+			f.VideoTracks = []models.VideoTrack{{Codec: " PNG "}}
+		}), onDisk: singleDisk},
+		{name: "real video track alongside cover art is not legacy attached picture", existing: single(func(f *models.MediaFile) {
+			f.VideoTracks = []models.VideoTrack{{Codec: "mjpeg"}, {Codec: "h264"}}
+		}), onDisk: singleDisk, wantID: "item-1", wantOK: true},
+		{name: "malformed JSONB forces reprobe", existing: func() []audiobookSkipFile {
+			files := single(nil)
+			files[0].malformedJSONB = true
+			return files
+		}(), onDisk: singleDisk},
+		{name: "single file with stale presentation_kind", existing: single(func(f *models.MediaFile) { f.PresentationKind = audiobookMultipartKind }), onDisk: singleDisk},
+		{name: "single file with stale edition_key", existing: single(func(f *models.MediaFile) { f.EditionKey = "abridged" }), onDisk: singleDisk},
+		{name: "multipart with wrong presentation_kind", existing: multi(func(p []*models.MediaFile) { p[0].PresentationKind = "" }), onDisk: multiDisk},
+		{name: "multipart with stale presentation_part_total", existing: multi(func(p []*models.MediaFile) { p[1].PresentationPartTotal = 3 }), onDisk: multiDisk},
+		{name: "empty content_id", existing: single(func(f *models.MediaFile) { f.ContentID = "" }), onDisk: singleDisk},
+		{name: "fragmented multipart content_id", existing: multi(func(p []*models.MediaFile) { p[1].ContentID = "item-other" }), onDisk: multiDisk},
+		{name: "canonical root mismatch", existing: single(func(f *models.MediaFile) { f.CanonicalRootPath = "/phys/other" }), onDisk: singleDisk},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gotID, gotOK := audiobookSkipFilesMatch(tc.existing, phys, tc.onDisk)
+			if gotOK != tc.wantOK || gotID != tc.wantID {
+				t.Fatalf("audiobookSkipFilesMatch() = (%q, %t), want (%q, %t)", gotID, gotOK, tc.wantID, tc.wantOK)
 			}
 		})
 	}

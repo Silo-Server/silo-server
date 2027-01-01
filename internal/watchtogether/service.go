@@ -92,6 +92,7 @@ const (
 	// commandSettleWindow is how long after a command's execute_at a member's
 	// reports may still describe the state before it. A report in that window
 	// is neither corrected nor, from the host, taken as a room decision.
+	// Nor does a paused seek in that window pause the room.
 	commandSettleWindow = 1500 * time.Millisecond
 	// namedCommandWait is how long a report naming an older command than the
 	// member was last sent is taken to predate that command. A client names
@@ -871,8 +872,11 @@ func (s *Service) handleTransportRequestForConnection(
 		)
 	case TransportActionSeek:
 		// During an open barrier the requester is paused by the barrier, not
-		// by choice, so a further seek keeps whether the room resumes.
-		if !waiting {
+		// by choice, so a further seek keeps whether the room resumes. So does
+		// a paused seek that may have been sent before the requester ran its
+		// latest command. An unpaused one asks the room to play: tvOS resumes
+		// from a paused scrub that way.
+		if !waiting && (!request.IsPaused || !s.commandSettlingLocked(live, member, StateReport{}, now)) {
 			live.room.ResumeOnReady = !request.IsPaused
 		}
 		live.room.IsPaused = true

@@ -95,6 +95,8 @@ type CooldownError struct {
 	// livetv.ErrRepeatingClip to callers, and one after a conversion that was
 	// too slow livetv.ErrConversionTooSlow, so the refusal says why.
 	Reason livetv.RestReason
+	// whole is a rest of the channel, not of one of its outputs.
+	whole bool
 }
 
 func (e *CooldownError) Error() string {
@@ -198,7 +200,7 @@ func (h *Hub) coolingLocked(key restKey, source livetv.Source, info livetv.Strea
 	case c.reason == livetv.RestTooSlow && h.onlyCopied(info):
 		return nil
 	case h.cfg.Now().Before(c.until):
-		return &CooldownError{Until: c.until, After: c.until.Sub(h.cfg.Now()), Reason: c.reason}
+		return &CooldownError{Until: c.until, After: c.until.Sub(h.cfg.Now()), Reason: c.reason, whole: key.output == wholeChannel}
 	case c.resting:
 		// Seen at the first start after it: a rest ends by time alone.
 		c.resting = false

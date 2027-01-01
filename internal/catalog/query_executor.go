@@ -169,6 +169,20 @@ func (e *QueryExecutor) buildCountQuery(def QueryDefinition, access AccessFilter
 	if err != nil {
 		return "", nil, err
 	}
+	if len(def.LibraryIDs) == 1 && def.MediaScope == "" && len(def.Groups) == 0 && def.Limit == nil &&
+		!access.NarrowsCatalog() && access.NamePrefix == "" && e.SnapshotAt != nil && e.Scope == "" &&
+		e.SourceWhere == "" && len(e.SourceOrder) == 0 && len(plan.ctes) == 0 && plan.fromClauseCount == "FROM "+mediaItemsBaseRelation {
+		// Memberships are unique per library and reference media_items.
+		// Count them directly, then check only items newer than the cutoff.
+		// Both counts leave out chapters, including newly added ones.
+		return `WITH listed AS NOT MATERIALIZED (
+			SELECT mil.content_id FROM media_item_libraries mil
+			WHERE mil.media_folder_id = $1 AND ` + MangaChapterExclusionWhere("mil") + `
+		)
+		SELECT (SELECT count(*) FROM listed)
+			- (SELECT count(*) FROM media_items mi JOIN listed USING (content_id) WHERE mi.created_at > $2)`,
+			[]any{def.LibraryIDs[0], *e.SnapshotAt}, nil
+	}
 	if def.Limit != nil && !e.GroupByWork {
 		plan.maxResults = *def.Limit
 	}
@@ -326,6 +340,8 @@ type previewPagePlan struct {
 	// shows, when set, pages a date-added episode page shows first (see
 	// episode_date_added_page.go).
 	shows *episodeShowsPage
+	// episodeFilePage reads the ordered keys before hydrating the episodes.
+	episodeFilePage bool
 	// countAlternatives, when set, are plans that match between them what this
 	// plan matches; countSQL counts their union (see countAlternatives).
 	countAlternatives []previewPagePlan
@@ -480,6 +496,12 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		effectiveScope = def.MediaScope
 	}
 
+	if e.cursorPage && isEpisodeCatalogScope(effectiveScope) && len(libraryIDs) == 1 {
+		if plan, ok, err := e.episodeFileCursorPlan(def, access, limit); ok || err != nil {
+			return plan, err
+		}
+	}
+
 	baseRelation := e.BaseRelationSQL
 	baseArgs := []any(nil)
 	libraryScopeHandledInBaseRelation := false
@@ -579,9 +601,18 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 		)
 	}
 	if hasLibraryScope {
-		conditions = append(conditions, libScopeWhere)
-		args = append(args, libScopeArgs...)
-		argIdx += len(libScopeArgs)
+		// The single-library date sort inner joins this membership. Repeating
+		// it as an EXISTS makes PostgreSQL underestimate the matches and sort
+		// the library. Counts omit the sort join and still need the test.
+		// Keep it for a title filter too: without it, a filter few titles
+		// match, such as one year, walks the library in date order.
+		sortScopesPage := baseRelation == mediaItemsBaseRelation && !isEpisodeCatalogScope(def.MediaScope) &&
+			filterWhere == "" && e.pagesByDateAdded(def, libraryIDs) && len(access.DisabledLibraryIDs) == 0
+		if !sortScopesPage {
+			conditions = append(conditions, libScopeWhere)
+			args = append(args, libScopeArgs...)
+			argIdx += len(libScopeArgs)
+		}
 	} else if baseRelation == mediaItemsBaseRelation {
 		// Other relations (episodes, the search cursor's pre-filtered union)
 		// carry their own membership.

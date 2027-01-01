@@ -229,9 +229,8 @@ func TestAccessMatrixDB(t *testing.T) {
 							t.Errorf("%s: sees %v, want %v", name, got, want)
 						}
 						capability, err := f.projector.ProfileCapability(context.Background(), scope, Capability{})
-						limited := p.child || (mode == AccessRestricted && !p.admin)
-						if err != nil || capability.Allowed != (!limited || len(want) > 0) {
-							t.Errorf("%s: allowed %v, %v; want %v", name, capability.Allowed, err, !limited || len(want) > 0)
+						if err != nil || capability.Allowed != (len(want) > 0) {
+							t.Errorf("%s: allowed %v, %v; want %v", name, capability.Allowed, err, len(want) > 0)
 						}
 						f.explainAgrees(t, name, scope, want)
 						cases++
@@ -580,13 +579,11 @@ func TestEveryoneModeIgnoresAllowancesDB(t *testing.T) {
 
 // TestRestrictedReadsCostWhatEveryoneReadsCostDB: each read of a profile's
 // channels (a guide page, the channel list, On Now, live access to one
-// channel) runs the statements in restricted mode that it runs in everyone,
-// allowances or not, and one that sees no channel runs no more, with two
-// exceptions that are their whole extra cost: live access asks whether the
-// channel is in an allowed collection, one statement, as it does for a
-// child's grant; and the capability read of a restricted profile that is not
-// an administrator's reads its lineup, which in everyone mode it does not.
-// The counts are logged for the record.
+// channel, the capability) runs the statements in restricted mode that it
+// runs in everyone, allowances or not, and one that sees no channel runs no
+// more, with one exception: live access asks whether the channel is in an
+// allowed collection, one statement, as it does for a child's grant. The
+// counts are logged for the record.
 func TestRestrictedReadsCostWhatEveryoneReadsCostDB(t *testing.T) {
 	f := newAccessFixture(t)
 	ctx := context.Background()
@@ -646,15 +643,13 @@ func TestRestrictedReadsCostWhatEveryoneReadsCostDB(t *testing.T) {
 	// What each read costs, exactly: a change of cost changes it
 	// too. Restricted with allowances costs what everyone costs but where
 	// noted; live access asks once more whether the channel is in an allowed
-	// collection, the statement a child's grant already costs; the capability
-	// reads the lineup, as a guide page does, to say whether it sees a
-	// channel.
+	// collection, the statement a child's grant already costs.
 	want := map[string]costs{
 		"a guide page":             {everyone: 7, none: 6, some: 7, admin: 7},
 		"the channel list":         {everyone: 6, none: 6, some: 6, admin: 6},
 		"On Now":                   {everyone: 7, none: 6, some: 7, admin: 7},
 		"live access to a channel": {everyone: 5, none: 4, some: 6, admin: 5},
-		"the capability":           {everyone: 3, none: 9, some: 9, admin: 3},
+		"the capability":           {everyone: 6, none: 6, some: 6, admin: 6},
 	}
 	for i, c := range got {
 		t.Logf("%s: %d statements in everyone; restricted: %d with allowances, %d for an administrator, %d with none",
@@ -752,6 +747,16 @@ func TestALostAllowanceEndsLiveAccessDB(t *testing.T) {
 	f.projector.Drop(DropViews) // the account write's cue
 	if err := ask(); !errors.Is(err, ErrNotFound) {
 		t.Errorf("out of the group: %v, want ErrNotFound", err)
+	}
+	// The account's own allowance needs no group.
+	f.allow(t, AccessSubject{Kind: AccessSubjectUser, UserID: f.userID}, AccessTarget{Kind: AccessTargetAll})
+	if err := ask(); err != nil {
+		t.Fatalf("allowed through the account, in no group: %v", err)
+	}
+	f.exec(t, `DELETE FROM tv_access_allowances WHERE user_id = $1 AND profile_id IS NULL`, f.userID)
+	f.projector.Drop(DropViews) // the allowance write's cue
+	if err := ask(); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the account's allowance taken away: %v, want ErrNotFound", err)
 	}
 }
 
@@ -865,7 +870,7 @@ func (f *accessFixture) checkReachPages(t *testing.T, user, kid AccessSubject) {
 // TestAnAllowanceOfEveryChannelStillNeedsAChannelDB: in restricted mode a
 // profile allowed every channel may use Live TV only while it sees one; with
 // every channel off it is refused as a profile with no allowance is, and
-// its writes too. An administrator's profile is not limited so.
+// its writes too. So is an administrator's profile, and any in everyone mode.
 func TestAnAllowanceOfEveryChannelStillNeedsAChannelDB(t *testing.T) {
 	f := newAccessFixture(t)
 	ctx := context.Background()
@@ -881,8 +886,42 @@ func TestAnAllowanceOfEveryChannelStillNeedsAChannelDB(t *testing.T) {
 	if err := f.projector.SetCollectionHidden(ctx, f.adult, f.collection, true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a write of a profile that sees nothing: %v, want ErrNotFound", err)
 	}
-	if capability, err := f.projector.ProfileCapability(ctx, f.boss, Capability{}); err != nil || !capability.Allowed {
-		t.Errorf("an administrator's profile with every channel off: %+v, %v; want allowed, as in everyone mode", capability, err)
+	if capability, err := f.projector.ProfileCapability(ctx, f.boss, Capability{}); err != nil || capability.Allowed {
+		t.Errorf("an administrator's profile with every channel off: %+v, %v; want not allowed", capability, err)
+	}
+	f.setMode(t, AccessEveryone)
+	if capability, err := f.projector.ProfileCapability(ctx, f.adult, Capability{}); err != nil || capability.Allowed {
+		t.Errorf("every channel off, everyone mode: %+v, %v; want not allowed", capability, err)
+	}
+}
+
+// TestLosingTheLastChannelOfAnUnlistedCollectionIsToldDB: an account can be
+// allowed a collection its profiles are not shown. An edit that empties it
+// takes an adult's last channel, and that profile is told at once. A child of
+// the account sees nothing of it and is told nothing.
+func TestLosingTheLastChannelOfAnUnlistedCollectionIsToldDB(t *testing.T) {
+	f := newAccessFixture(t)
+	f.setMode(t, AccessRestricted)
+	f.exec(t, `UPDATE tv_collections SET default_visible = false WHERE id = $1`, f.collection)
+	f.allow(t, AccessSubject{Kind: AccessSubjectUser, UserID: f.userID}, AccessTarget{Kind: AccessTargetCollection, CollectionID: f.collection})
+	mark := func(scope access.Scope) LineupMark {
+		t.Helper()
+		m, err := f.projector.LineupMark(context.Background(), scope)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	adult, kid := mark(f.adult), mark(f.kid)
+	f.setCollectionChannels(t, f.collection)
+	var fold CueFold
+	fold.Add(EventCollectionsChanged, Cue{Collections: []string{f.collection}}, false)
+	if event, send, _ := fold.Decide(adult, mark(f.adult)); !send || event != EventGuideChanged {
+		t.Errorf("the adult: decided %q, send %v; want %q", event, send, EventGuideChanged)
+	}
+	kid.Revision = "missed" // as after a cue about something else was lost
+	if event, send, unexplained := fold.Decide(kid, mark(f.kid)); send || !unexplained {
+		t.Errorf("the child: decided %q, send %v, unexplained %v; want nothing sent", event, send, unexplained)
 	}
 }
 

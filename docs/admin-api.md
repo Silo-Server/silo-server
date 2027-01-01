@@ -37,6 +37,11 @@ account audit trail. The rest of the admin surface has its own documents:
 - [Backups](backups-api.md)
 - [TV channels](tv-api.md#administration): the switch, scheduled channels and
   their rules, collections, and the collections granted to a profile
+- In the [API contract](architecture/api-contract.md):
+  [policy documents](architecture/api-contract.md#administrator-policy-transport),
+  [request servers, routes and moderation](architecture/api-contract.md#request-administration),
+  [server collections](architecture/api-contract.md#administrator-collections-v2) and
+  [home and library sections](architecture/api-contract.md#administrator-section-definitions)
 
 ## Wire conventions
 
@@ -1460,7 +1465,11 @@ not a durable receipt proving session teardown.
 `getAdminBuildInfo` reports the running binary's build identity: `display`,
 `revision`, `dirty`, `vcs_time`, `build_number`, `built_at` and `available`. It
 requires an acting administrator. Build metadata is diagnostic; clients detect
-features through capability documents. Unknown build timestamps are omitted, and
+features through capability documents. `display` is the release version when
+the build has one, from a release image (for example `0.24.0`) or a
+`BUILD_VERSION` build flag, and the short revision otherwise, with `+dirty` for
+a modified tree, or `unavailable`. `revision` carries the full commit, or is
+empty when `display` is `unavailable`. Unknown build timestamps are omitted, and
 present ones are UTC with millisecond precision. `build_number` is a numeric
 counter. A node reports the same shape in `last_stats.build`.
 
@@ -1592,7 +1601,8 @@ Top-level (and each node's own report):
 | `detected_backends` | object[] | One entry per backend that had candidate hardware, with the outcome of its FFmpeg verification (see below). |
 | `boot_id` | string | The host's kernel boot identity (Linux only). Pairs with a device's `pci_address` to distinguish the same GPU from the same slot after a reboot. |
 | `nvidia_gpu_uuids` | string[] | Every GPU `nvidia-smi` reports on this host, sorted. Independent of `render_device_details`, because a card is not always reachable through a DRM node — an NVIDIA container is routinely given `/dev/nvidia*` and the toolkit with no `/dev/dri` at all. Omitted where `nvidia-smi` is absent. |
-| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
+| `host_gpus` | object[] | Every Intel, NVIDIA and AMD graphics card on this machine's PCI bus, including any Silo cannot use (see below). A container sees the bus of the machine it runs on, so this separates "no graphics card" from "Silo was not given the card". Omitted when none are found, on macOS, and where the runtime hides sysfs. |
+| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, `host_gpus`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
 | `source` | string | `local` for a probe of this host. |
 | `node_url` | string | Set on a node's report: the configured address without credentials, query or fragment, or `[invalid URL]` when it does not parse. |
 | `probe_request_timeout_ms` | int | The probe budget this host advertises, which bounds a re-probe. |
@@ -1617,6 +1627,14 @@ Top-level (and each node's own report):
 | `device` | string | The candidate whose probe passed. Empty for NVENC, which addresses its GPU through CUDA rather than a render node. |
 | `reason` | string | Why verification failed, attributed per device when several were tried. |
 
+`host_gpus` entries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `vendor` | string | `intel`, `nvidia` or `amd`. |
+| `pci_address` | string | The card's PCI slot (e.g. `0000:03:00.0`). |
+| `access` | string | `available`: Silo can open the device, which says nothing about whether it works; read `detected_backends` for that. `not_shared`: the machine's driver is running, but Silo's container was not given the device. `no_permission`: the device is present, but Silo's account does not have permission to open it. `no_driver`: the machine has no video driver running for the card. NVIDIA cards are answered for together: when Silo can reach any of them, all are `available`. Treat an unknown value as unusable. |
+
 Each entry in `nodes` carries `node_url` and `node_name` plus either that
 node's `resolved`, `render_devices` and `render_device_details`, or an `error`
 explaining why it could not be probed. The full report for one node — including
@@ -1627,8 +1645,12 @@ explaining why it could not be probed. The full report for one node — includin
 
 `getAdminStreamTelemetryParity` returns the cached global stream-telemetry view
 beside bounded reads of the two legacy live-session projections, PostgreSQL
-(`playback_sessions_sync`) and Redis (`node_sessions`), plus the diff between
+(`playback_sessions_sync`) and Redis (`node_sessions_redis`), plus the diff between
 them. It requires an acting administrator.
+
+Live TV segments and direct streams count toward playback egress. The legacy projections omit
+Live TV sessions, so their IDs can appear in `telemetry_only` while telemetry
+retains them.
 
 It is a diagnostic: it compares and does not cut over. No admin read has been
 repointed onto telemetry, and nothing here blocks, throttles or ends a
@@ -1676,11 +1698,11 @@ successful comparison, because an empty report would read as agreement.
 
 Each entry in `sources`:
 
-| Field       | Type     | Meaning                                      |
-| ----------- | -------- | -------------------------------------------- |
-| `source`    | string   | `playback_sessions_sync` or `node_sessions`. |
-| `available` | bool     | The projection could be read.                |
-| `error`     | string   | A fixed summary when it could not be read.   |
+| Field       | Type     | Meaning                                            |
+| ----------- | -------- | -------------------------------------------------- |
+| `source`    | string   | `playback_sessions_sync` or `node_sessions_redis`. |
+| `available` | bool     | The projection could be read.                      |
+| `error`     | string   | A fixed summary when it could not be read.         |
 | `notes`     | string[] | Caveats that apply to this comparison, such as undecodable Redis records. |
 | `report`    | object   | The diff, when available.                    |
 | `legacy_scan_limit` | int | The cap on records read from the projection (60,000). |
@@ -2629,8 +2651,10 @@ window. The implementation and its edge cases are documented in
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
   (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
   the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
-  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
-  with window and `at_playback_speed` filters (`downloads`).
+  read (`problems_page`), the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`), and the
+  [live TV](tv-api.md#administration) insights and history (`live_tv`).
+- `POST /api/v2/admin/insights/wrapped/invitation` (`updateAdminWrappedInvitation`) manages the separate annual Server Wrapped invitation when `getAdminInsightsCapabilities` sets `invitations` to true, requiring an acting administrator’s interactive own login session and verified primary `X-Profile-Id` (refusing API keys, impersonation, and granted-app sessions), with window, state, and eligibility rules documented in [Seasonal invitations](history-api.md#seasonal-invitations).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
   `sessions`, completion and play-method counts over plays), auto-bucketed local-timezone
@@ -3095,6 +3119,8 @@ Capabilities advertise `user_filter` and `summary` when the reader is available.
 
 `GET /api/v2/admin/sessions/capabilities` carries the shared feature vocabulary,
 plus `available` for this loader and `node_observations` for the Redis reader.
+People watching live TV are not in these reads; `live_tv: true` says
+`GET /api/v2/admin/tv/streams` lists them ([tv-api.md](tv-api.md#administration)).
 These reads require an acting administrator and do not enforce a demo restriction.
 
 With `device_identity: true` in the capabilities, detailed rows may carry
@@ -3684,13 +3710,14 @@ otherwise identical configuration.
 ## Setup completion marker
 
 `setup.completed` is an ordinary boolean server setting. The web setup wizard
-writes it as `true` from its final screen, and the public `GET
+writes it as `true` in the same request as its last choices, and the public `GET
 /api/v2/system/setup` response reports it as `wizard_completed` (only once
-`needs_setup` is false). The web client redirects `/setup` to the admin area
-whenever it is true. The migration that introduced the key set it for every
+`needs_setup` is false). While it is false, every web admin page shows a banner
+that leads back to `/setup`; once it is true, `/setup` opens its last screen,
+`/setup/ready`. The migration that introduced the key set it for every
 install that already had an account, since those had finished or abandoned
 setup on a build that could not record it. Clearing it through the settings
-API reopens the wizard for the next admin visit; nothing else reads it.
+API reopens setup and pauses online marker lookups, which wait for it.
 
 ## Profile custom sections
 
@@ -3942,6 +3969,11 @@ marker as the event's `marker_after` with a note that the marker was not stored,
 the next poll starts from the reset marker. A poll that fails after such a reset
 likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
 recorded only on the poll's event, with a note that it was not stored on the source.
+A canceled poll, including one ended by a server shutdown, also leaves both fields as
+they were and reports the cancel only on its event, so the cancel does not make the
+source wait out another interval. A poll stopped at the task's max runtime is recorded
+like any other failed poll. Each cycle polls the sources that last ran longest ago first,
+so a source that uses up the max runtime does not keep the others from being polled.
 
 Configuration keys/values, connection and label are normalized.
 Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider
@@ -4507,7 +4539,7 @@ identifies the acting administrator. Actor filters use
 | Action | Operation | `changes` |
 | --- | --- | --- |
 | `user.created`, `user.updated`, `user.deleted` | account administration | allowlisted identity and policy fields |
-| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields |
+| `access_group.created`, `access_group.updated`, `access_group.deleted` | access-group administration | allowlisted group policy fields; a delete that revoked expired invitations adds `expired_invitations_revoked` (after) |
 | `user.impersonation_started` | `impersonateAdminUser` | `impersonation_session_id` (after) |
 | `user.impersonation_ended` | `endImpersonation` | `impersonation_session_id` (before) |
 | `user.ownership_transferred` | `transferAdminUserOwnership`; target is the new Owner | `owner_user_id` |
@@ -4521,10 +4553,13 @@ identifies the acting administrator. Actor filters use
 | `user.device_key_revoked` | `revokeAdminUserDeviceKey` | `device_key_id` (before); recorded only when the key was not already revoked |
 | `user.person_key_revoked` | `revokeAdminUserPersonKey` | `person_key_kid` (before); `denied_device_keys` count (after) when it denied waiting devices |
 | `user.app_keys_enrolled` | `enrollAppKeys` | `device_key_id` (after); `person_key_kid` (after) when the call enrolled the person key; `session_opened_via` (after), the enrolling session's `opened_via` (`password`, `provider` or `app_key`) |
-| `user.person_key_replaced` | `replacePersonKey` | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling; `denied_device_keys` count (after) when it denied waiting devices |
+| `user.person_key_replaced` | `replacePersonKey`; `redeemAppCode` with a sign-in link's code | `person_key_kid` (before: the replaced key; after: the new key). A row with no before side is the account's first person key, by the convention that an absent side is a creation; `session_opened_via` (after) as for enrolling, or, with a sign-in link's code, `sign_in_link_id` and `sign_in_link_created_by` (after; the latter is absent when the account that made the link was deleted before the link was redeemed); `denied_device_keys` count (after) when it denied waiting devices |
 | `user.device_key_introduced` | `introduceAppKey` | `device_key_id` and `device_key_status` (`active` or `pending`) (after), plus `approval_method` of `passkey` when a passkey approved the device |
 | `user.app_code_issued` | `createAppCode` | `app_code_kind` (`session`) and `expires_at` (after); never the code or its hash |
-| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join` or `session`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after); never the code |
+| `user.app_code_redeemed` | `redeemAppCode`; target is the account the keys joined, created by the redeem for a join code | `app_code_kind` (`join`, `session` or `sign_in_link`), `device_key_id`, and `person_key_kid` when the redeem enrolled it (after). With a sign-in link's code also `sign_in_link_id` and `sign_in_link_created_by` (after; the latter as for `user.person_key_replaced`), `person_key_kid` (before) when it replaced a person key, and `denied_device_keys` count (after) when it denied waiting devices; never the code |
+| `user.sign_in_link_created` | `createAdminUserSignInLink` | `sign_in_link_id`, `delivery` and `expires_at` (after); never the link or its token |
+| `user.sign_in_link_redeemed` | `redeemSignInLink` | `sign_in_link_id` and `set_password_offered` (after), with `app_code_kind` (`sign_in_link`) and `expires_at` when it made an app code, otherwise `no_code_reason`; never a token or the code |
+| `user.sign_in_link_password_set` | `setSignInLinkPassword` | `password` (field name only) |
 | `user.app_grant_redeemed` | `redeemAppKeyGrant` | `device_key_id` (after) |
 | `user.device_sign_in_preapproved` | `preapproveDeviceLogin` | `device_login_request_id`, `device_name` and `expires_at` (after); never the device code or binding |
 | `user.login_sessions_revoked` | `deleteAdminUserLoginSessions` | `revoked_login_sessions` count; recorded when the call ended any login session or Audiobookshelf, Jellyfin-compatible or device sign-in |
@@ -4547,6 +4582,7 @@ identifies the acting administrator. Actor filters use
 | `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
 | `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
 | `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
+| `tv_program.replaced` | `putAdminTVScheduleRule` with `replace_program_id`, when it took a program off the air. The target is its channel. One row a request, beside that of the rule when the rule changed. It is written after the program is replaced, so it can be missing if the server stops or the write fails | `replaced`, the `program_id` and its `viewers`, whose playback was ended with it. A second attempt a few seconds later, for players that were just starting or could not be ended, is only in the server log |
 | `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional
@@ -4560,12 +4596,13 @@ profile, except on a TV collection grant, which an administrator makes for
 another account's profile: there it is the administrator. Login session IDs identify sessions and are not credentials.
 
 Audit rows never contain a password, password or PIN hash, PIN, access or
-refresh token, API key or its prefix, reset link, its token or digest, or an
+refresh token, API key or its prefix, reset or sign-in link, its token or digest, or an
 arbitrary request body or header. `completePasswordResetLink` takes the link
 token in its body, so its path has none; the path of the deprecated
 `completePasswordReset` is stored with its link token replaced by
 `[redacted]`. Neither row has a `user_id`, because the request is
-unauthenticated.
+unauthenticated; nor do those of `redeemSignInLink` and
+`setSignInLinkPassword`, which also take their token in the body.
 
 Nor do they contain an app code or its hash, a device sign-in's device code
 or binding, or any key material beyond a person key's public ID. The rows of

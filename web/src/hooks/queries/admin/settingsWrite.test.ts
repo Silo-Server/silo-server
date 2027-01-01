@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setAccessToken, setRefreshToken, setProfileId, setProfileToken } from "@/api/client";
-import { useAdminServerSettings, useUpdateServerSettings } from "./settings";
+import { useAdminServerSettings, useSaveSetupAnswers, useUpdateServerSettings } from "./settings";
 import { toast } from "sonner";
 import { useSelectChatGPTAccount } from "./chatgpt";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
@@ -268,3 +268,32 @@ it.each(["ordinary-before", "secret-after", "model-draft", "authority"] as const
     expect(writes.at(-1)).toBe('"A"');
   },
 );
+
+it("saves setup answers over settings the server saved while it started", async () => {
+  let current = { etag: '"before"', values: { name: "Silo", push: "true" } };
+  const writes: unknown[] = [];
+  const fetchMock = vi.fn().mockImplementation(async (_url, init) => {
+    if (init?.method !== "PUT") return response(current.values, 200, current.etag);
+    if (init.headers["If-Match"] !== '"after"') {
+      // The first write loses to one that also settled an answer.
+      current = { etag: '"after"', values: { name: "Attic", push: "true" } };
+      return response(
+        { type: "precondition_failed", title: "Precondition failed", status: 412 },
+        412,
+      );
+    }
+    writes.push(JSON.parse(init.body));
+    return response({ values: {}, restart_required: true, restart_required_keys: ["push"] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const { result } = renderHook(
+    () => ({ read: useAdminServerSettings(), save: useSaveSetupAnswers() }),
+    fixture(),
+  );
+  await waitFor(() => expect(result.current.read.isSuccess).toBe(true));
+  await act(async () => {
+    const saved = await result.current.save({ name: "Attic", push: "false" });
+    expect(saved).toEqual({ restartRequired: true, current: true });
+  });
+  expect(writes).toEqual([{ values: { push: "false" } }]);
+});

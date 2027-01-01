@@ -3043,6 +3043,18 @@
       "value": "Яскравість збережено лише на цьому пристрої. Інші пристрої використовують налаштування профілю."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Виберіть бажану мову субтитрів. Без неї можуть з’являтися лише примусові субтитри."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Виберіть мову субтитрів"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3587,6 +3599,24 @@
     {
       "type": 0,
       "value": "Яскравість субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Використовується, якщо для вмісту немає субтитрів бажаною мовою."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Резервна мова субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Немає"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -32279,7 +32309,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "Коли хтось починає дивитися епізод, ставить на паузу епізод або фільм чи відкриває «Що було раніше», Silo надсилає текст субтитрів цього відео й попередніх епізодів, які воно підсумовує, а також описи цих епізодів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ» (зараз "
+      "value": "Дозволяє ШІ-підсумки сюжету й відповіді на запитання для цієї бібліотеки. Коли глядачі дивляться відео або користуються Understory, Silo надсилає текст субтитрів, описи епізодів і запитання глядачів постачальнику "
     },
     {
       "type": 1,
@@ -32287,39 +32317,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo пише підсумки, перекладає їх мовою застосунку глядача й зберігає на цьому сервері. Коли глядач ставить запитання в «Запитати», Silo надсилає тому самому постачальнику запитання й текст субтитрів цього відео та його попередніх епізодів до моменту, на якому зупинився глядач. Silo не зберігає ні запитання, ні відповіді. «Щойно прозвучало» працює й без цього."
+      "value": "."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "Коли хтось починає дивитися епізод, ставить на паузу епізод або фільм чи відкриває «Що було раніше», Silo надсилає текст субтитрів цього відео й попередніх епізодів, які воно підсумовує, а також описи цих епізодів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ». Silo пише підсумки, перекладає їх мовою застосунку глядача й зберігає на цьому сервері. Коли глядач ставить запитання в «Запитати», Silo надсилає тому самому постачальнику запитання й текст субтитрів цього відео та його попередніх епізодів до моменту, на якому зупинився глядач. Silo не зберігає ні запитання, ні відповіді. «Щойно прозвучало» працює й без цього."
+      "value": "Дозволяє ШІ-підсумки сюжету й відповіді на запитання для цієї бібліотеки. Коли глядачі дивляться відео або користуються Understory, Silo надсилає текст субтитрів, описи епізодів і запитання глядачів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ»."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "Обробляти діалоги"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "Коли хтось починає епізод, ставить на паузу епізод чи фільм або відкриває «Нагадати сюжет», Silo надсилає текст субтитрів цього твору й попередніх епізодів, про які нагадує, а також описи цих епізодів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ» (зараз "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo створює стислі перекази, перекладає їх мовою застосунку глядача й зберігає на цьому сервері. «Щойно сказано» працює й без цього."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "Коли хтось починає епізод, ставить на паузу епізод чи фільм або відкриває «Нагадати сюжет», Silo надсилає текст субтитрів цього твору й попередніх епізодів, про які нагадує, а також описи цих епізодів постачальнику текстового ШІ, вибраному в розділі «Сервіси ШІ». Silo створює стислі перекази, перекладає їх мовою застосунку глядача й зберігає на цьому сервері. «Щойно сказано» працює й без цього."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -36714,6 +36724,24 @@
     {
       "type": 0,
       "value": "Переглянути все"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "Завершити налаштування"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "Silo не шукатиме в інтернеті час для пропуску заставок і титрів, доки налаштування не буде завершено."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "Налаштування не завершено"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -59461,7 +59489,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Шукайте й відкривайте розділи адміністрування."
+      "value": "Введіть назву або запитання, щоб відкрити налаштування чи сторінку."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59521,25 +59549,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Немає відповідних розділів адміністрування"
+      "value": "Немає відповідних налаштувань або сторінок"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ваші налаштування"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Розділи адміністрування"
+      "value": "Налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування…"
+      "value": "Шукайте в налаштуваннях або поставте запитання…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59599,7 +59633,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -61423,13 +61457,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion: Запитати"
+      "value": "Understory: Запитати"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Перекази Watch Companion"
+      "value": "Перекази Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -65900,6 +65934,396 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "Профілі з найбільшою кількістю відтворень і їхній час перегляду"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "Найнавантаженіші день тижня й година за часом перегляду"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " переглянуто в сеансах, що почалися в цьому часовому проміжку."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "Відтворення епізодів"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "Відтворення фільмів"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворення епізодів"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворення епізодів"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворень епізодів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворення епізодів"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Згадайте, що дивилися протягом року в усіх профілях цього сервера."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Server Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " уже тут"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Переглянути Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Відтворення фільмів і епізодів"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Ураховано повторні відтворення; відновлення після паузи зараховуються як одне відтворення."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворення фільмів"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворення фільмів"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворень фільмів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " відтворення фільмів"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "Пік одночасних потоків"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день (UTC) із вимірами сервера. Виміри можуть пропускати короткі піки."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дні (UTC) з вимірами сервера. Виміри можуть пропускати короткі піки."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " днів (UTC) з вимірами сервера. Виміри можуть пропускати короткі піки."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня (UTC) з вимірами сервера. Виміри можуть пропускати короткі піки."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одночасний потік"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одночасні потоки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одночасних потоків"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " одночасного потоку"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "Переглянути всі профілі в Insights"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активний профіль"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активні профілі"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активних профілів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " активного профілю"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "Підсумки сервера враховують усі записані сеанси, зокрема елементи, яких уже немає в особистій «Історії»."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "Час перегляду за місяцями"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "Час перегляду в усіх профілях"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped сервера"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Топ фільмів каталогу за часом перегляду"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Топ серіалів каталогу за часом перегляду"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -84969,6 +85393,44 @@
       "value": "Використовується текстовою моделлю. Підтримує лише чат, а не мовлення чи ембединги."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "Використовується для переказів і відповідей. Типово – текстова модель."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "Текстова модель ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "Перевірити модель"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "Перевірка моделі…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Модель Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -85057,6 +85519,12 @@
       "value": "Перекладає наявну доріжку субтитрів іншою мовою на запит."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -85085,6 +85553,12 @@
     {
       "type": 0,
       "value": "Вимк."
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "Показує підсумки сюжету, останні вимовлені репліки й відповіді на запитання. ШІ використовується лише в тих бібліотеках, де Understory теж увімкнено."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -94021,6 +94495,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "Знайдено відеокарту "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", але Silo не може її використовувати."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -99951,6 +100439,18 @@
     {
       "type": 0,
       "value": "Хтось інший змінив це. Перевірте налаштування й спробуйте ще раз."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "Імпортувати наявні налаштування"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "Копіює ввімкнені сервери Silo для цього плагіна разом з їхніми ключами API, а також сумісні правила маршрутизації, що використовуються, не змінюючи оригіналів."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -107842,13 +108342,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування"
+      "value": "Шукати налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування ("
+      "value": "Шукати налаштування й сторінки адміністрування ("
     },
     {
       "type": 1,
@@ -109833,6 +110333,12 @@
       "value": "Очищення зображень вилучених медіа"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "Очищення запусків сканування"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -109860,7 +110366,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "Видаляє застарілі журнали активності й політик, історію завдань, події Autoscan, сеанси входу, запити на вхід із пристроїв, процеси входу через OAuth, події пошукового індексу й сповіщення, а також готує майбутні партиції журналів"
+      "value": "Видаляє застарілі журнали активності й політик, історію завдань, події Autoscan, запуски сканування, сеанси входу, запити на вхід із пристроїв, процеси входу через OAuth, події пошукового індексу й сповіщення, а також готує майбутні партиції журналів"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -110004,7 +110510,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "Звіряє схвалені й активні медіазапити з Radarr, Sonarr і каталогом Silo"
+      "value": "Звіряє схвалені й активні медіазапити з плагінами запитів і каталогом Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -110076,7 +110582,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Оновлює прогрес завантаження медіазапитів, які завантажує Radarr, Sonarr або інший плагін запитів"
+      "value": "Оновлює прогрес завантаження медіазапитів, які завантажує плагін запитів"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -114578,7 +115084,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Те, що йде зараз, після зміни все одно відтворюється до кінця."
+      "value": "Те, що йде зараз, відтворюється до кінця, якщо ви не заміните це під час збереження."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115089,6 +115595,126 @@
       "value": "Новий канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Дати завершитися"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Зараз цей канал ніхто не дивиться."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» триває до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Дайте передачі завершитися, перш ніж почнеться новий розклад, або замініть її зараз."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Замінити зараз"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Замінити передачу, яка йде зараз?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядача. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядачів. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядачів. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядача. Канал можна відкрити знову."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115215,6 +115841,12 @@
       "value": "Виберіть джерела, відфільтруйте їх правилами та виберіть порядок відтворення. Попередній перегляд оновлюється одразу."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Бібліотеки, з яких відтворюється цей канал, видалено. Виберіть, з яких бібліотек він має відтворювати вміст тепер."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115225,6 +115857,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Одну з бібліотек, з яких відтворювався цей канал, видалено. Він і далі відтворює вміст з інших."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116129,6 +116767,12 @@
       "value": "Введіть правильну мінімальну тривалість у телепрограмі."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Зберегти ще не можна: виберіть бібліотеку."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -116481,6 +117125,48 @@
     {
       "type": 0,
       "value": "Залежить від глядача або містить окремі епізоди"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "Будь-яка версія"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "Додає до розкладу всі відповідні фільми й епізоди, зокрема ті, що є лише в 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "Є 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "Додає до розкладу лише фільми й епізоди, що мають версію 4K. Глядачі все одно можуть отримати версію з нижчою роздільністю, якщо вона є."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "Не лише 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "Не додає фільми й епізоди, що існують лише в 4K. Глядачі все одно можуть дивитися в 4K, якщо є версія 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "Доступні версії"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -121774,6 +122460,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер під час запуску"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "Тривалість запуску"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -130497,6 +131195,12 @@
     {
       "type": 0,
       "value": "Зупиниться першим"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Передачу, яка йде зараз, не замінено. Вона відтворюється до кінця."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -189022,6 +189726,30 @@
       "value": "Транскодування"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "Буфер на диску"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", на "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " уперед"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -192678,6 +193406,70 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступна бібліотека"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступні бібліотеки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступних бібліотек"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступної бібліотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Видалено або приховано"
     }
   ],
   "web.profiles.noLibraries": [
@@ -198280,6 +199072,18 @@
       "value": "Переглядати фільми й серіали, доступні для запиту, а також створювати, відстежувати й скасовувати медіазапити."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "Переглядати особисті канали ТБ профілю, правила розкладу й доступні параметри каналів."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "Попередньо переглядати, створювати, змінювати й видаляти особисті канали ТБ профілю. Потрібен дозвіл tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -201939,7 +202743,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Спробуйте назву категорії, функції або параметра."
+      "value": "Спробуйте ввести назву параметра або опишіть, що хочете змінити."
     }
   ],
   "web.settings.interface.addLink": [
@@ -202512,6 +203316,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Резервні субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -205648,6 +206462,24 @@
     {
       "type": 0,
       "value": "Зберігається лише в цьому браузері. Інші браузери й застосунки мають власний вибір."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "Зберігати буфер відео на диску, щоб перемотування в його межах було швидшим, а відтворення тривало, якщо з’єднання сповільниться чи обірветься. Буфер очищується, коли відтворення завершується, а деякі файли буферизуються менше або не використовують його. Діє з наступного відео, яке ви запустите."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "Буфер на диску"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "Вимк."
     }
   ],
   "web.settings.playback.browser.title": [
@@ -211270,6 +212102,244 @@
       "value": "Створіть обліковий запис адміністратора"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "Додає кнопку «Перекласти» на сторінки фільмів і серіалів, якщо опис не мовою користувача."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "Завершити, не чекаючи"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "Під’єднайте OpenAI, Gemini або власного постачальника, як-от Ollama, а потім виберіть, для чого Silo його використовуватиме. Цей крок необов’язковий: налаштувати чи змінити це можна пізніше в розділі адміністрування."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "Виберіть модель."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "Моделі для використання"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "Постачальника не під’єднано. Завершити налаштування можна й без нього."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "Постачальник ШІ"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "Пропонує фільми й серіали на основі того, що дивиться кожна людина; добірки готуються вночі. Постачальник отримує назву, жанри, акторський склад і опис кожного фільму чи серіалу, але не дані про те, хто що дивився."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "Вилучити "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "Після завершення налаштування Silo перезапуститься на кілька секунд. Сканування, що триває, відновиться."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo перезапускається, щоб застосувати ваші налаштування. Налаштування буде завершено, щойно Silo знову запрацює."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "Застосування ваших налаштувань"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "Функції ШІ"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Запускається о 04:00 за часовим поясом сервера, зберігає 7 копій і створює резервну копію перед оновленнями."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo створює резервні копії бази даних і завантажених обкладинок, аватарів і субтитрів, але не ваших медіафайлів. Розклад можна змінити пізніше в розділі адміністрування."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити налаштування резервного копіювання сервера."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Використовується бакет "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Регулярно створюйте резервні копії сервера"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "Для посилань у запрошеннях, електронних листах і сповіщеннях. Залиште порожнім, якщо користуєтеся лише вдома. Це не відкриває доступ до Silo з інтернету – це робить ваш домен або зворотний проксі."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "Введіть повну адресу, як-от https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "Вебадреса поза домом"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "Використати "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "Завершити налаштування"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "Застосунки для Jellyfin, як-от Infuse і Swiftfin, можуть входити й відтворювати медіа з Silo. Увімкнено за замовчуванням; власним застосункам Silo це не потрібно."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "Будь-який із цих параметрів можна змінити пізніше в розділі адміністрування."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити налаштування сервера."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Введіть повну адресу без шляху, як-от http://192.168.1.20:8080."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo шукає, коли починаються й закінчуються заставки, огляди попередніх подій і титри. В онлайн-сервіси, як-от TheIntroDB, надсилаються ідентифікатори фільмів і серіалів, а не назви файлів."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "Пропускати заставки й титри"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "Дозволити"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "Не дозволяти"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Використовує сервіс Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "Виберіть, чи дозволяти сповіщення на телефонах і планшетах."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "Увімкнути push-сповіщення"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "Завантажити останні налаштування"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося зберегти ваш вибір."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "Кілька параметрів"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -211700,10 +212770,40 @@
       "value": "Ваші бібліотеки"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Назви й зображення"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Яких постачальників опитує Silo, у якому порядку і чи читати файли, збережені поруч із вашими медіа."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Нова бібліотека"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Не вдається відстежувати зміни"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Прев’ю й виявлення фрагментів для пропуску"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Мініатюри розділів, прев’ю під час перемотування й виявлення фрагментів, які можна пропустити. Це виконується на процесорі у фоновому режимі."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -211796,6 +212896,238 @@
       "value": "Додайте свої медіа"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Зміни відстежуються"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося додати цю бібліотеку."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "Додати папки"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "Додавання…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "Перевірити ще раз"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "Якщо ваші файли лежать прямо в цій папці, використайте її як є. Якщо ви очікували побачити тут папки, перевірте шлях MEDIA_ROOT у файлі .env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "У "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " немає папок"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo не може прочитати цю папку. Перевірте, чи має доступ обліковий запис, від імені якого він працює (PUID і PGID)."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "У бібліотеці може бути скільки завгодно папок на будь-яких дисках."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "Мова назв і описів"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "Сканування починається, щойно ви додаєте бібліотеку. Якщо змінити це пізніше, усі дані доведеться отримати заново."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "Додати медіа пізніше"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити ваші бібліотеки."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "Створіть бібліотеку для кожного типу медіа. Silo лише читає ваші файли й ніколи не змінює, не переміщує і не видаляє їх."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося прочитати папки на цьому сервері."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "Бібліотеки, які ви додасте зараз, спершу можуть не мати постерів чи описів, бо плагіни, що їх знаходять, ще не встановлено. Silo завантажує ці плагіни під час першого запуску, для чого потрібне з’єднання з інтернетом."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "Якщо Silo працює в Docker, укажіть у MEDIA_ROOT у файлі .env папку на сервері, де зберігаються ваші медіа, а потім створіть контейнер заново. Якщо ваші медіа змонтовано в іншому місці, виберіть ту папку."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "Папку з медіа не знайдено"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Інші мови"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Запасна мова, якщо назви бракує, і додаткові мови, які зберігаються під час першого сканування."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "Ця папка перетинається з "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". Виберіть одну з них."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Перезапустити Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "Постери й обкладинки зберігаються на цьому сервері. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Використовувати S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "Бібліотеки можна буде додати після перезапуску, щоб їхні обкладинки потрапили в правильне місце."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "Перезапустіть Silo, щоб використовувати нове сховище"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "Постери й обкладинки зберігаються у вашому сховищі S3."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити, де зберігатимуться обкладинки, тому бібліотеки поки не можна додати."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "Додайте свої медіа"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "Виберіть тип бібліотеки."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "Укажіть у PUID і PGID у файлі .env обліковий запис, який може читати ваші медіа, а потім створіть контейнер заново."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo не може прочитати "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "Використати "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "Більшість файлів відтворюється як є. Якщо пристрій не може відтворити файл, Silo конвертує його під час перегляду. З відеокартою це відбувається значно швидше."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -211832,6 +213164,12 @@
       "value": "Виявлення обладнання…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "Користувачі можуть зберігати фільми й серіали, щоб дивитися їх офлайн. Silo створює меншу або суміснішу копію, коли пристрій її потребує."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -211858,6 +213196,248 @@
       "value": "Більше параметрів – в Адміністрування › Налаштування › Відтворення."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "Не кожен пристрій може відтворювати файли 4K. Конвертування їх під час перегляду – найважча робота, яку виконує Silo."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "Дозволити"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "Не дозволяти"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "Якщо не дозволити, файл 4K відтворюватиметься лише на пристроях, які його підтримують, хіба що у вас є також версія нижчої якості."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Виберіть, чи може Silo конвертувати відео 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Дозволити Silo конвертувати відео 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "Із вашою відеокартою це цілком можливо, тому рекомендуємо дозволити."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "Без відеокарти більшість серверів не встигає, тому відтворення може призупинятися."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo поки не може використовувати вашу відеокарту "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "Пошук відеокарти…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Як Silo конвертує відео, визначають ваші налаштування відтворення або вузли транскодування. Їх можна змінити в розділі «Адміністрування» після завершення налаштування."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "Конвертування відео вже налаштовано"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "Приховати помилку"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "Показати помилку"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo бачить її, але тестове конвертування не вдалося. Доки це не виправлено, Silo конвертує відео на процесорі."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " не пройшла перевірку"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта не пройшла перевірку"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "Прочитати повний посібник"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "Вона є на цьому сервері, але її драйвер не працює. Установіть драйвер "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " на сервері, а потім перезапустіть Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "Вона є на цьому сервері, але обліковий запис, від імені якого працює Silo, не має дозволу її використовувати."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo конвертує відео на процесорі. Це працює, хоча з 4K можуть бути труднощі. Якщо на цьому сервері є відеокарта, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "надайте Silo доступ до неї"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "Відеокарту не знайдено"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "Вона є на цьому сервері, але контейнер Silo не має до неї доступу."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Тестове конвертування пройшло успішно, тож Silo використовуватиме її для конвертування відео."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " готова"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "Ваша відеокарта готова"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "У файлі docker-compose.yml видаліть # перед цими рядками. Якщо їх немає, додайте їх у сервіс Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "У тій самій папці виконайте:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "Установіть "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " на сервері."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo перезапуститься, а ця сторінка оновиться автоматично."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo не вдалося перевірити наявність відеокарти"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -211880,6 +213460,12 @@
     {
       "type": 0,
       "value": "Перевіреного апаратного засобу тонального відображення ще не знайдено; увімкнення цього параметра нічим не зашкодить."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "Налаштування відтворення"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -211974,6 +213560,48 @@
       "value": "Транскодування відео"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "Обліковий запис"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "ШІ"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Резервні копії"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "Параметри"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "Хід налаштування"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "Медіа"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "Відтворення"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -212032,6 +213660,346 @@
     {
       "type": 0,
       "value": "Субтитри"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "Додати бібліотеку"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "Поза домом"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "Удома"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "Адресу скопійовано"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "Копіювати адресу"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Установіть застосунок Silo, введіть цю адресу й увійдіть з обліковим записом, який ви щойно створили."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Установіть застосунок Silo, введіть одну з цих адрес і увійдіть з обліковим записом, який ви щойно створили."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "Ви працюєте безпосередньо на сервері, тому адреса в цьому браузері не працюватиме на інших пристроях. У застосунку використовуйте IP-адресу сервера у вашій мережі з портом "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "Дивіться на телефоні, планшеті чи телевізорі"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "Перейти на Головну"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Фільми й серіали з’являються, поки Silo завантажує постери. Почати перегляд можна вже зараз."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "Ваші медіа додано. Час щось подивитися."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "Бракує лише того, що дивитися. Додайте бібліотеку, коли ваші медіа будуть готові."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo поки не знайшов жодного фільму чи серіалу. Перевірте свої бібліотеки нижче."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo сканує ваші медіа. Почати перегляд можна, щойно з’являться перші фільми чи серіали."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "Ваші бібліотеки"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "Шукаємо ваші фільми й серіали…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Налаштувати Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Нехай Sonarr, Radarr та інші застосунки повідомляють Silo про нові файли"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Підтвердити ключ резервного копіювання"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "Дозволити завантаження"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "Зберігайте фільми й серіали для перегляду офлайн"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "Використовувати відеокарту"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo не вдалося її знайти, тому відео перетворюється на процесорі"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "Доки її не налаштовано, Silo конвертує відео на процесорі"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "Перенести історію переглядів"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "З Plex, Jellyfin або Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "Запросити людей"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "Дайте кожному власний обліковий запис"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "Налаштувати сповіщення"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "Електронна пошта, Discord, вебхуки й сповіщення в браузері"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "Дивитися поза домом"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "Укажіть адресу, яку використовують поза вашою мережею"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "Знайти відсутні субтитри"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "Під’єднайте OpenSubtitles, SubDL або SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "Коли будете готові"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "Проскановано"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "Ще не проскановано"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "Сканувати зараз"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "Сканування, "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "Очікує сканування"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "Сканування…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "Почати перегляд"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo перевірить бакет, збереже ці налаштування й самостійно перезапуститься, після чого налаштування продовжиться. Виберіть S3 зараз, якщо хочете ним користуватися: перехід пізніше означає копіювання файлів."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "Залиште публічний доступ вимкненим. Типово Silo зберігає тут приватні файли й видає посилання з обмеженим терміном дії."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "Телефони, телевізори й браузери завантажують постери безпосередньо з цієї адреси. Не використовуйте адресу, доступну лише цьому серверу."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "Необов’язково. Silo створить у ній папку для зображень і папку для приватних файлів, а якщо поле порожнє – у корені бакета."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "Введіть ключ доступу й секретний ключ."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "Інші параметри"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "Бакет для приватних файлів"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "Для зображень профілів і звітів про проблеми; потрібен, якщо будь-хто може читати основний бакет. Залиште порожнім, щоб зберігати їх в окремій папці того самого бакета."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося перевірити бакет для приватних файлів: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "Перевірити й використовувати S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "Зберігати зображення в S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -212664,6 +214632,168 @@
     {
       "type": 0,
       "value": "Залиште порожнім, щоб зберегти поточне ім’я користувача."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Перевіряємо, чи може Silo відстежувати ці папки…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo оновлює цю бібліотеку за лічені секунди, коли файли додаються, перейменовуються або видаляються."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo не може відстежувати "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Нічне сканування все одно знайде нові файли. Щоб вони з’являлися швидше, після початкового налаштування налаштуйте Autoscan – тоді Sonarr, Radarr та інші застосунки повідомлятимуть Silo про нові файли."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Цей сервер досяг ліміту відстежуваних папок, тому Silo не може відстежувати "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " розташовано на мережевому диску ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), який не повідомляє Silo про зміни, тому Silo не може його відстежувати."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Минула хвилина, а Silo не помітив жодних змін у "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Нові файли знайде лише нічне сканування, Autoscan або «Сканувати зараз»."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Цей сервер дозволяє Silo відстежувати ці папки. Перевірте, чи справді зміни надходять."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Відстежувати зміни"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Перевірити відстеження"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Перевірити ще раз"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Підійде будь-яка зміна безпосередньо в цій папці. Silo чекатиме одну хвилину й оновить цю сторінку, щойно помітить її."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo не вдалося запустити перевірку."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Створіть нову папку в "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " розташовано на об’єднаному або спільному диску ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Зміни, зроблені поза цією точкою монтування, можуть не доходити до Silo, тому перевірте відстеження."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo помітив зміну в "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", тож відстеження працює. Якщо ви створили тестову папку, тепер її можна видалити."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -216700,6 +218830,256 @@
       "value": "Далі"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "Виберіть жанри, з яких потрібно створити канали. Наявні канали спочатку не позначено."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "Ви можете створити до "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": " каналів за раз."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "Цей канал змінено в іншому місці. Ваші зміни досі тут. Перезавантаження їх скасує."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "Цей канал змінено в іншому місці. Перегляньте оновлену версію, перш ніж видаляти його."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "Канал буде вилучено з вашої програми передач і обраного. Ваші фільми, серіали й колекції залишаться без змін."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "Видалити "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "Редагувати канал"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "У вашій програмі передач немає каналів"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "Відкрийте «Керувати каналами», щоб побачити, які канали сервера й колекції приховано."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "Немає особистих каналів в ефірі"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "Створіть канал або перевірте розклади в розділі «Керувати каналами»."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "Дозволити особисті канали"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "Профілі з доступом до всіх каналів можуть створювати приватні канали з фільмів і серіалів, які їм доступні для перегляду. Дитячі профілі не можуть їх створювати. Якщо вимкнути цей параметр, особисті канали стануть недоступними, але їх не буде видалено."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "Час початку орієнтовний, доки канал не вийде в ефір."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "Не вдалося скласти розклад. Відредагуйте цей канал, щоб спробувати ще раз."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "Його можна знову показати в розділі «Керувати каналами»."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "Приховати канал"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити ваші канали."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "Створити канал"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "Керувати каналами"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "Зміни в програмі передач застосовуються до цього профілю на всіх пристроях."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "Мої канали"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "Показати більше результатів"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "Немає фільмів чи серіалів, які можна відтворити. Відредагуйте цей канал, щоб вибрати, що відтворювати."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "Новий канал"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "Ви не приховали жодного каналу."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "Немає каналів сервера для показу."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити параметри. Спробуйте ще раз."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "Складання розкладу…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося оновити ваші канали."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "Канал збережено. Перевірте його розклад у розділі «Керувати каналами»."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "Цей канал бачить лише цей профіль. Він продовжує відтворюватися, поки вас немає."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "Шукати канали сервера"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "Канали сервера"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "У деяких застосунках програма передач може бути порожньою. Щоб знову бачити канали сервера, увімкніть їх тут."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "Якщо вимкнути цей параметр, буде приховано всі канали сервера, зокрема обрані й нещодавно додані. Ваш вибір для окремих каналів збережено."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "Показувати канали сервера"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "Якщо каналу досі немає, перевірте свої приховані колекції."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "Джерело недоступне"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -216856,6 +219236,12 @@
     {
       "type": 0,
       "value": "Канал продовжить із наступною передачею."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "Ця передача доступна лише в 4K, і для цього пристрою її потрібно транскодувати, але транскодування 4K на цьому сервері вимкнено."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -221204,6 +223590,2024 @@
     {
       "type": 0,
       "value": "організатор"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "Найчастіше на вашому екрані"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільмі чи серіалі, які ви дивилися"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільмах і серіалах, які ви дивилися"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільмах і серіалах, які ви дивилися"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "З’являється в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільму чи серіалу, які ви дивилися"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "Дні перегляду"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "Не вдалося створити зображення з підсумками."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Містить лише рік і підсумкові показники – без імен профілів, назв і дат перегляду."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день поспіль"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дні поспіль"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " днів поспіль"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня поспіль"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "Підсумки враховують лише видиме записане потокове відтворення фільмів і епізодів, без імпортованих даних і офлайн-перегляду."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день перегляду"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дні перегляду"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " днів перегляду"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня перегляду"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "-ті"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "За цей рік немає записаних переглядів."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "Найбільше різних епізодів одного серіалу за день"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Не вдалося завантажити Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "Частину старішого часу перегляду оцінено приблизно."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "Підсумки року"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Перший записаний перегляд у Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "Перший перегляд року"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "Ваші звички цього року"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "Переглянуто в день виходу"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " у день виходу в ефір."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "По одному епізоду"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалі з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалу з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися лише по одному епізоду."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "Увесь сезон поспіль"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви додивилися сезон "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "Найактивніший день тижня"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "Ваш найактивніший день – "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " за рік."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "Першу записану історію імпортовано з "
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "Згадайте історії, якими був сповнений ваш рік, і дізнайтеся, що вони розповідають про вас."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "Можливо, пізніше"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " для вас уже тут"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Переглянути Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "Останній перегляд року"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "Унікальні переглянуті фільми й епізоди"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "Кожен елемент враховується один раз, якщо цього року його завершено або відтворено щонайменше 30 секунд."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "Усього за "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "Витрачено на цей твір: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "Найбільше переглянуте щомісяця"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільм"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільми"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільмів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільму"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "Наступна сцена"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "З чого все почалося"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "Найактивнішим днем був "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ": переглянуто "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "Найактивнішим місяцем був "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ": переглянуто "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "Попередня сцена"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "Переглянути ще раз"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "Фільм, який ви найчастіше переглядали повторно"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "Ваш рік місяць за місяцем"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "Зберегти PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "Поділитися зображенням"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "Не вдалося поширити зображення з підсумками. Щоб завантажити його, виберіть «Зберегти PNG»."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "Сцена "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " з "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "Найдовша серія переглядів"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "Найчастіше в ці дні: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "Ще один епізод"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "За один день ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "Коли ви кажете, що подивитеся лише один епізод, вам ніхто не вірить."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "Мій стиль перегляду: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "Містить лише рік, підсумкові числа, графік за місяцями та ваш стиль перегляду. Не містить імен профілів, назв і дат перегляду."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "Спершу фільми"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільм."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільми."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільмів."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільму."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "Коли серіал вимагає кількох сезонів, ви ввічливо обираєте фільм."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "Усього потроху"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " фільм чи епізод, і жодна звичка не переважила."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " різні фільми й епізоди, і жодна звичка не переважила."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " різних фільмів і епізодів, і жодна звичка не переважила."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " різного фільму чи епізоду, і жодна звичка не переважила."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "Ніхто, хто гляне на вашу історію, не вгадає, що ви ввімкнете далі."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "Ваш стиль перегляду"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "Один серіал на весь рік"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "Цього року ви провели "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " за переглядом серіалу "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "Ви, мабуть, наспівуєте мелодію із заставки, навіть не помічаючи цього."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "Новинки зачекають"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "Найбільше часу ви провели за фільмами й серіалами одного десятиліття – "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "Новинки нехай випробовують інші, а ви одразу берете класику."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "Одразу в день виходу"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод у день виходу в ефір."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди в день виходу в ефір."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів у день виходу в ефір."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду в день виходу в ефір."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "Ніхто не встигає проспойлерити вам новий епізод."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "Улюблене на повторі"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раз."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " рази."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " разів."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " від початку до кінця "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " раза."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "У вас ціла бібліотека непереглянутих фільмів, а ви знову обрали цей."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "Чітко за розкладом"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " день поспіль."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дні поспіль."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " днів поспіль."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ваш рекорд – "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " дня поспіль."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "Ви щодня вмикаєте перегляд точніше, ніж ходить більшість потягів."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "Кожен серіал на пробу"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалі з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалах з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Цього року в "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " серіалу з "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": " ви подивилися по одному епізоду."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "Ви даєте шанс багатьом серіалам, перш ніж вирішити, до яких повернутися."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "Цілий сезон на одному диханні"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізод) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоди) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізодів) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ви подивилися цілий сезон серіалу "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " епізоду) за "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "Коли весь сезон уже вийшов, ви не бачите сенсу розтягувати його на місяці."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "Ваші вподобання за часом перегляду"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "Скільки часу ви дивилися"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "Топ фільмів за часом перегляду"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "Топ серіалів за часом перегляду"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "Найчастіше ви починали перегляд о "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " окремий перегляд"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " окремі перегляди"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " окремих переглядів"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " окремого перегляду"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Рік Wrapped"
     }
   ]
 }

@@ -1,11 +1,13 @@
 package scanner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -339,4 +341,202 @@ func TestScanSubtreeReconcilesOnlyTheScannedPodcastShow(t *testing.T) {
 	requireCounts(t, "restored Show B", f.scanSubtree(t, showB), 0, 1, 0, 0)
 	f.requireEpisodeOf(t, removedB, showB, "Show B")
 	f.requireOnlyPodcastItems(t)
+}
+
+// An unchanged show must not start FFprobe again, and one new episode must
+// read only its own show.
+func TestPodcastRescanProbesOnlyChangedShowsDB(t *testing.T) {
+	f := newPodcastSubtreeFixture(t)
+	probes := filepath.Join(filepath.Dir(f.root), "probes")
+	writeFakeTool(t, f.ffprobePath, "#!/bin/sh\nfor last; do :; done\necho probe >> '"+probes+"'\ncat \"$last\"\n")
+	probed := func() int {
+		t.Helper()
+		log, err := os.ReadFile(probes)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		_ = os.Remove(probes)
+		return bytes.Count(log, []byte("\n"))
+	}
+
+	f.addEpisode(t, "Show A", "Episode 1.mp3", "Show A", "One", "1")
+	f.addEpisode(t, "Show A", "Episode 2.mp3", "Show A", "Two", "2")
+	f.addEpisode(t, "Show B", "Episode 1.mp3", "Show B", "One", "1")
+	f.scanFolder(t)
+	if n := probed(); n != 3 {
+		t.Fatalf("first scan probed %d times, want 3", n)
+	}
+
+	requireCounts(t, "unchanged library", f.scanFolder(t), 0, 0, 3, 0)
+	requireCounts(t, "unchanged show", f.scanSubtree(t, filepath.Join(f.root, "Show A")), 0, 0, 2, 0)
+	if n := probed(); n != 0 {
+		t.Fatalf("unchanged rescans probed %d times, want 0", n)
+	}
+
+	added := f.addEpisode(t, "Show A", "Episode 3.mp3", "Show A", "Three", "3")
+	requireCounts(t, "show with a new episode", f.scanFolder(t), 1, 0, 3, 0)
+	if n := probed(); n != 3 {
+		t.Fatalf("rescan with a new episode probed %d times, want its show's 3 files", n)
+	}
+
+	// The row of a deleted episode stays for a while. It must not have the
+	// show read on every scan until then.
+	if err := os.Remove(added); err != nil {
+		t.Fatal(err)
+	}
+	requireCounts(t, "show with a deleted episode", f.scanFolder(t), 0, 0, 3, 1)
+	probed()
+	requireCounts(t, "show whose deleted episode is known", f.scanFolder(t), 0, 0, 3, 0)
+	if n := probed(); n != 0 {
+		t.Fatalf("rescan after a known deletion probed %d times, want 0", n)
+	}
+}
+
+// Episodes without a track number are numbered by their place in the folder,
+// and saved progress belongs to the numbered episode. A show written from an
+// older listing must be read again by the next scan, although none of its
+// files changed.
+func TestPodcastShowWrittenFromOldListingIsReadAgainDB(t *testing.T) {
+	ctx := context.Background()
+	// place is an episode file's number, episode title and show title.
+	type place struct {
+		number         int
+		episode, title string
+	}
+	requirePlace := func(t *testing.T, f *podcastSubtreeFixture, path string, want place) {
+		t.Helper()
+		var got place
+		if err := f.pool.QueryRow(ctx, `SELECT e.episode_number, e.title, mi.title FROM media_files mf
+			JOIN episodes e ON e.content_id = mf.episode_id JOIN media_items mi ON mi.content_id = mf.content_id
+			WHERE mf.file_path = $1 AND mf.missing_since IS NULL`, path).Scan(&got.number, &got.episode, &got.title); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("%s is %+v, want %+v", filepath.Base(path), got, want)
+		}
+	}
+
+	// overlap has a folder scan index the show after change while a full scan
+	// that listed it before is still probing, then lets the full scan go on.
+	overlap := func(t *testing.T, f *podcastSubtreeFixture, change func()) {
+		t.Helper()
+		started, resume := filepath.Join(filepath.Dir(f.root), "started"), filepath.Join(filepath.Dir(f.root), "resume")
+		writeFakeTool(t, f.ffprobePath, "#!/bin/sh\nfor last; do :; done\n"+
+			"if mkdir '"+started+"' 2>/dev/null; then while [ ! -e '"+resume+"' ]; do sleep 0.02; done; fi\ncat \"$last\"\n")
+		t.Cleanup(func() { _ = os.WriteFile(resume, nil, 0o644) })
+		done := make(chan error, 1)
+		go func() {
+			_, err := f.scanner.ScanFolder(ctx, f.folder)
+			done <- err
+		}()
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(5 * time.Millisecond) { //nolint:forbidigo // polls for the fake ffprobe's marker
+			if _, err := os.Stat(started); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the full scan never probed the show")
+			}
+		}
+		change()
+		f.scanSubtree(t, filepath.Join(f.root, "Show"))
+		if err := os.WriteFile(resume, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("episode added while an older scan reads the show", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
+		var first string
+		overlap(t, f, func() { first = f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "") })
+		f.scanFolder(t)
+		requirePlace(t, f, first, place{1, "One", "Album one"})
+		requirePlace(t, f, second, place{2, "Two", "Album one"})
+	})
+
+	t.Run("ignore rule lifted while an older scan reads the show", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		first := f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "")
+		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
+		ignore := filepath.Join(f.root, ".siloignore")
+		if err := os.WriteFile(ignore, []byte("Show/01.mp3\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		overlap(t, f, func() {
+			if err := os.Remove(ignore); err != nil {
+				t.Fatal(err)
+			}
+		})
+		f.scanFolder(t)
+		requirePlace(t, f, first, place{1, "One", "Album one"})
+		requirePlace(t, f, second, place{2, "Two", "Album one"})
+	})
+
+	t.Run("deleted episode whose row another scan already removed", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		first := f.addEpisode(t, "Show", "01.mp3", "Album one", "One", "")
+		second := f.addEpisode(t, "Show", "02.mp3", "Album two", "Two", "")
+		f.scanFolder(t)
+		if err := os.Remove(first); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `DELETE FROM media_files WHERE file_path = $1`, first); err != nil {
+			t.Fatal(err)
+		}
+		f.scanFolder(t)
+		requirePlace(t, f, second, place{1, "Two", "Album two"})
+	})
+
+	t.Run("episode unreadable while the show is written", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		second := f.addEpisode(t, "Show", "02.mp3", "Album", "Two", "")
+		f.scanFolder(t)
+
+		f.addEpisode(t, "Show", "01.mp3", "Album", "One", "")
+		away := filepath.Join(filepath.Dir(f.root), "away.mp3")
+		cfg := f.pool.Config().Copy()
+		cfg.ConnConfig.Tracer = &queryOnceHook{match: "INSERT INTO episodes", fn: func() {
+			if err := os.Rename(second, away); err != nil {
+				t.Error(err)
+			}
+		}}
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+		if _, err := NewScanner(NewFileRepository(pool), f.ffprobePath, nil, 1, false, 0).ScanFolder(ctx, f.folder); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(away, second); err != nil {
+			t.Fatal(err)
+		}
+		f.scanFolder(t)
+		requirePlace(t, f, second, place{2, "Two", "Album"})
+	})
+
+	t.Run("abandoned download", func(t *testing.T) {
+		f := newPodcastSubtreeFixture(t)
+		second := f.addEpisode(t, "Show", "02.mp3", "Album", "Two", "")
+		f.scanFolder(t)
+		episodeID := f.fileRow(t, second).episodeID
+
+		// 01.mp3 grows during each probe, as a file still being written does.
+		first := f.addEpisode(t, "Show", "01.mp3", "Album", "One", "")
+		writeFakeTool(t, f.ffprobePath, "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n"+
+			"case \"$last\" in */01.mp3) printf ' ' >> \"$last\";; esac\n")
+		f.scanFolder(t)
+		if err := os.Remove(first); err != nil {
+			t.Fatal(err)
+		}
+
+		f.scanFolder(t)
+		requirePlace(t, f, second, place{1, "Two", "Album"})
+		if got := f.fileRow(t, second).episodeID; got != episodeID {
+			t.Fatalf("02.mp3 is episode %s, want its own %s, which holds its saved progress", got, episodeID)
+		}
+	})
 }

@@ -22,6 +22,8 @@ coverage.html
 # Temp
 /tmp/
 *.tmp
+# Screenshots that test scripts leave in the repository root
+/*.png
 .local/
 
 # Worktrees

@@ -25,7 +25,7 @@ import { useAutoPlayNextSetting } from "@/hooks/queries/autoPlayNext";
 import { useSeekPreferences } from "@/hooks/queries/seekPreferences";
 import type { SeekDirection } from "@/lib/seekIntervals";
 import { useProfileDefaultWriter } from "@/hooks/queries/profileDefaults";
-import { isBrowserDecodingEnabled, setBrowserDecodingEnabled } from "@/player/engine/settings";
+import { BrowserPlaybackSettings } from "./BrowserPlaybackSettings";
 import {
   getStillWatchingThreshold,
   setStillWatchingThreshold,
@@ -764,37 +764,7 @@ export default function PlaybackSettings() {
       <LiveTVPlaybackSettings />
       <SeekControls />
 
-      <BrowserDecodingSetting />
+      <BrowserPlaybackSettings />
     </div>
-  );
-}
-
-/**
- * Stored in this browser only: whether it can decode a file depends on the
- * browser and the GPU, not on the profile.
- */
-function BrowserDecodingSetting() {
-  const t = useT();
-  const [enabled, setEnabled] = useState(isBrowserDecodingEnabled);
-  return (
-    <SettingsGroup
-      title={t("web.settings.playback.browser.title")}
-      description={t("web.settings.playback.browser.description")}
-    >
-      <SettingRow
-        label={t("web.settings.playback.browser.decodeLabel")}
-        description={t("web.settings.playback.browser.decodeDescription")}
-        control={(id) => (
-          <Switch
-            id={id}
-            checked={enabled}
-            onCheckedChange={(checked) => {
-              setBrowserDecodingEnabled(checked);
-              setEnabled(checked);
-            }}
-          />
-        )}
-      />
-    </SettingsGroup>
   );
 }
