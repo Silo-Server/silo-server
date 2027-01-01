@@ -130,7 +130,7 @@ func canonicalDetectedBackends(backends []DetectedBackend) []canonicalDetectedBa
 			Verified: backend.Verified,
 			Devices:  sortedStrings(backend.Devices),
 			Device:   backend.Device,
-			Reason:   backend.Reason,
+			Reason:   canonicalDetectedBackendReason(backend),
 			Skipped:  backend.Skipped,
 		})
 	}
@@ -138,6 +138,31 @@ func canonicalDetectedBackends(backends []DetectedBackend) []canonicalDetectedBa
 		return strings.Compare(a.Backend, b.Backend)
 	})
 	return out
+}
+
+// canonicalDetectedBackendReason hashes only the stable failed device
+// identities when Verified is true, so varying FFmpeg stderr across retries on
+// the same broken card keeps the capability hash stable while recovery or a
+// different failing card still changes it.
+func canonicalDetectedBackendReason(backend DetectedBackend) string {
+	if !backend.Verified {
+		return backend.Reason
+	}
+	if strings.TrimSpace(backend.Reason) == "" {
+		return ""
+	}
+	var failed []string
+	for _, device := range backend.Devices {
+		prefix := device + ": "
+		if strings.HasPrefix(backend.Reason, prefix) || strings.Contains(backend.Reason, "; "+prefix) {
+			failed = append(failed, device)
+		}
+	}
+	if len(failed) == 0 {
+		return "partial-failure"
+	}
+	slices.Sort(failed)
+	return strings.Join(slices.Compact(failed), "; ")
 }
 
 func canonicalTransformations(transformations []TransformationV3) []canonicalTransformation {

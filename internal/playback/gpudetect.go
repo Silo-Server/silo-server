@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -762,9 +763,17 @@ func walkHWAccelBackends(ctx context.Context, ffmpegPath string, candidates hwCa
 			slog.WarnContext(ctx, "hw_accel=auto: candidate hardware failed its FFmpeg probe",
 				"backend", backend, "devices", entry.Devices,
 				"ffmpeg", normalizeFFmpegPath(ffmpegPath), "reason", entry.Reason)
-		} else if resolved == "" {
-			resolved = backend
-			slog.InfoContext(ctx, "hw_accel=auto: verified hardware backend", "backend", backend, "device", entry.Device)
+		} else {
+			if !stopAtFirstVerified && entry.Reason != "" {
+				slog.WarnContext(ctx, "hw_accel: candidate GPU device probe failed while another device succeeded",
+					"backend", backend, "encoder", hardwareEncoder(backend),
+					"verified_device", entry.Device, "devices", entry.Devices,
+					"ffmpeg", normalizeFFmpegPath(ffmpegPath), "reason", entry.Reason)
+			}
+			if resolved == "" {
+				resolved = backend
+				slog.InfoContext(ctx, "hw_accel=auto: verified hardware backend", "backend", backend, "device", entry.Device)
+			}
 		}
 		detected = append(detected, entry)
 		if resolved != "" && stopAtFirstVerified {
@@ -801,7 +810,6 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 	devices := candidates.probeDevicesFor(backend)
 	entry = DetectedBackend{Backend: backend, Devices: candidates.devicesFor(backend)}
 	reasons := make([]string, 0, len(devices))
-	failures := make([]hwDeviceProbeFailure, 0, len(devices))
 	probed := false
 	complete = true
 	probeEveryDevice := candidates.allocatesAcross(backend)
@@ -814,7 +822,6 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 			break
 		}
 		if reason, unprobeable := candidates.unprobeableReason(backend, device); unprobeable {
-			failures = append(failures, hwDeviceProbeFailure{device: device, reason: reason})
 			reasons = append(reasons, hwProbeFailureReason(len(devices), device, reason))
 			continue
 		}
@@ -845,16 +852,14 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 			}
 			continue
 		}
-		failures = append(failures, hwDeviceProbeFailure{device: device, reason: reason})
 		reasons = append(reasons, hwProbeFailureReason(len(devices), device, reason))
 	}
 	if entry.Verified {
-		if len(failures) > 0 {
-			// Preserve and log partial device probe failures even though another
-			// candidate verified the backend, so degraded cards are observable
-			// rather than silently excluded by the balancer.
+		if len(reasons) > 0 {
+			// Preserve partial device probe failures even though another
+			// candidate verified the backend, so degraded cards stay visible
+			// rather than being silently excluded by the balancer.
 			entry.Reason = strings.Join(reasons, "; ")
-			logPartialHWProbeFailures(ctx, backend, ffmpegPath, entry.Device, failures)
 		}
 		return entry, complete
 	}
@@ -864,26 +869,6 @@ func verifyHWAccelBackend(ctx context.Context, backend, ffmpegPath string, candi
 	entry.Skipped = !probed && len(devices) > 0 && ctx.Err() == nil
 	entry.Reason = strings.Join(reasons, "; ")
 	return entry, complete
-}
-
-type hwDeviceProbeFailure struct {
-	device string
-	reason string
-}
-
-func logPartialHWProbeFailures(ctx context.Context, backend, ffmpegPath, verifiedDevice string, failures []hwDeviceProbeFailure) {
-	normalizedFFmpeg := normalizeFFmpegPath(ffmpegPath)
-	encoder := hardwareEncoder(backend)
-	for _, failure := range failures {
-		slog.WarnContext(ctx, "hw_accel: candidate GPU device probe failed while another device succeeded",
-			"backend", backend,
-			"encoder", encoder,
-			"device", failure.device,
-			"verified_device", verifiedDevice,
-			"ffmpeg", normalizedFFmpeg,
-			"reason", failure.reason,
-		)
-	}
 }
 
 // HWProbeGeneration reports how many times InvalidateHWProbeCache has run. A
@@ -2046,10 +2031,15 @@ func ffmpegOutputHasToken(output []byte, token string) bool {
 	return false
 }
 
+var ffmpegObjectAddrRE = regexp.MustCompile(` @ 0x[0-9a-fA-F]+`)
+
 // FormatFFmpegProbeFailure combines a probe error with bounded command output.
+// It strips FFmpeg's per-process context heap addresses (for example
+// "[AVHWDeviceContext @ 0x557e...]") so identical failures produce stable
+// diagnostics and capability hashes across retries.
 func FormatFFmpegProbeFailure(err error, output []byte) string {
 	message := strings.TrimSpace(err.Error())
-	if trimmed := strings.TrimSpace(string(output)); trimmed != "" {
+	if trimmed := strings.TrimSpace(ffmpegObjectAddrRE.ReplaceAllString(string(output), "")); trimmed != "" {
 		if len(trimmed) > 240 {
 			trimmed = trimmed[:240] + "..."
 		}

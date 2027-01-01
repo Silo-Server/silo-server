@@ -753,6 +753,14 @@ func (s *Server) storeCapabilitySnapshotLocked(key transcodeCapabilityKey, info 
 		// An unsettled Dolby Vision check expires the snapshot.
 		snap.expiresAt = retryAt
 		snap.refreshAt = retryAt
+	case hasPartialMultiDeviceFailure(key, info):
+		// Keep serving the verified snapshot on the surviving GPU(s) without
+		// withdrawing it after 15 seconds, while backing off background retries
+		// for the failed candidate device(s) up to the settled interval.
+		if prev := s.cachedCapability.Load(); prev != nil && prev.key == key && prev.info.CapabilityHash == info.CapabilityHash && hasPartialMultiDeviceFailure(key, prev.info) {
+			snap.unsettledStreak = prev.unsettledStreak + 1
+		}
+		snap.refreshAt = now.Add(min(unsettledCapabilityRefreshInterval<<min(snap.unsettledStreak, 4), capabilitySnapshotInterval))
 	}
 	s.cachedCapability.Store(snap)
 	return true
@@ -764,11 +772,10 @@ var errCapabilitySnapshotSuperseded = errors.New("capability snapshot superseded
 
 // configuredHardwareVerified reports whether info settles the configured
 // acceleration: false when a backend it may use had candidate devices and none
-// passed its probe, when a verified backend had candidate devices fail, or
-// when the tone-map inventory is one tonemap.Probe itself would retry, the
-// cases a transient failure (a busy or still-initializing device) produces. A
-// node with no device to try, or with no backend configured, has nothing that
-// could recover.
+// passed its probe, or when the tone-map inventory is one tonemap.Probe itself
+// would retry, the cases a transient failure (a busy or still-initializing
+// device) produces. A node with no device to try, or with no backend
+// configured, has nothing that could recover.
 func configuredHardwareVerified(configured string, info playback.HWAccelInfo) bool {
 	toneMapBackend := info.Resolved
 	if !hardwarePresent(info, info.Resolved) {
@@ -786,32 +793,45 @@ func configuredEncoderVerified(configured string, info playback.HWAccelInfo) boo
 		return true
 	case playback.HWAccelAuto:
 		if info.Resolved != "" && info.Resolved != playback.HWAccelNone {
-			return backendFullyVerified(info, info.Resolved)
+			return true
 		}
 	}
 	// Detection lists only backends whose hardware is present, so a listed
 	// backend that did not verify had something to try, devices or not (NVENC
-	// and VideoToolbox list none). A verified backend carrying a Reason had at
-	// least one candidate device fail its probe, which may be transient and
-	// should retry on the unsettled cadence.
+	// and VideoToolbox list none).
 	for _, backend := range info.DetectedBackends {
 		relevant := configured == playback.HWAccelAuto || strings.EqualFold(backend.Backend, configured)
-		if relevant && (!backend.Verified || strings.TrimSpace(backend.Reason) != "") {
+		if relevant && !backend.Verified {
 			return false
 		}
 	}
 	return true
 }
 
-// backendFullyVerified reports whether target has no failed or partially failed
-// entry in info.DetectedBackends.
-func backendFullyVerified(info playback.HWAccelInfo, target string) bool {
+// hasPartialMultiDeviceFailure reports whether the active configured
+// multi-device backend verified at least one GPU while another candidate device
+// failed. Auto-discovered empty hw_device sets are excluded because execution
+// adopts one verified alternative rather than balancing across them.
+func hasPartialMultiDeviceFailure(key transcodeCapabilityKey, info playback.HWAccelInfo) bool {
+	if !playback.ParseHWDeviceSet(key.hwDevice).Multi() {
+		return false
+	}
+	target := strings.ToLower(strings.TrimSpace(key.hwAccel))
+	switch target {
+	case "", playback.HWAccelNone:
+		return false
+	case playback.HWAccelAuto:
+		if info.Resolved == "" || info.Resolved == playback.HWAccelNone {
+			return false
+		}
+		target = strings.ToLower(info.Resolved)
+	}
 	for _, backend := range info.DetectedBackends {
 		if strings.EqualFold(backend.Backend, target) {
-			return backend.Verified && strings.TrimSpace(backend.Reason) == ""
+			return backend.Verified && strings.TrimSpace(backend.Reason) != ""
 		}
 	}
-	return true
+	return false
 }
 
 // hardwarePresent reports whether detection found hardware for backend; it

@@ -83,77 +83,108 @@ func completeToneMapCapabilities(backend string) tonemap.Capabilities {
 	return caps
 }
 
-// A verified multi-device backend that still carries per-device failure reasons
-// must keep the capability snapshot unsettled so a transiently broken secondary
-// GPU is re-probed instead of staying excluded for the full settled interval.
-func TestStoreCapabilitySnapshotTreatsPartialDeviceProbeFailureAsUnsettled(t *testing.T) {
+func partialMultiDeviceInfo(reason string) playback.HWAccelInfo {
+	info := playback.HWAccelInfo{
+		Resolved: "qsv",
+		DetectedBackends: []playback.DetectedBackend{
+			{
+				Backend:  "qsv",
+				Verified: true,
+				Devices:  []string{"/dev/dri/renderD128", "/dev/dri/renderD129"},
+				Device:   "/dev/dri/renderD128",
+				Reason:   reason,
+			},
+		},
+		ToneMapCapabilities: completeToneMapCapabilities("qsv"),
+	}
+	info.CapabilityHash = playback.ComputeCapabilityHash(info)
+	return info
+}
+
+// A configured multi-device backend with a failed secondary GPU stays servable
+// (expiresAt == 0) while backing off background retries across repeated
+// failures — even when FFmpeg stderr varies — and returns to the settled
+// interval once the failed device recovers.
+func TestStoreCapabilitySnapshotPartialMultiDeviceBackoffAndRecovery(t *testing.T) {
+	server, _ := newCapabilityTestServer(t)
+	server.watcher.Config().Playback.HWAccel = playback.HWAccelAuto
+	server.watcher.Config().Playback.HWDevice = "/dev/dri/renderD128,/dev/dri/renderD129"
+	key := server.currentCapabilityKey()
+
+	// First partial failure: servable without 15s expiry, 1m background refresh.
+	first := partialMultiDeviceInfo("/dev/dri/renderD129: [AVHWDeviceContext] device init failed")
+	before := time.Now()
+	if !server.storeCapabilitySnapshotLocked(key, first, "/dev/dri/renderD128") {
+		t.Fatal("first storeCapabilitySnapshotLocked = false, want true")
+	}
+	snap1 := server.cachedCapability.Load()
+	if !snap1.expiresAt.IsZero() {
+		t.Fatalf("partial snapshot expiresAt = %v, want zero so valid report stays servable", snap1.expiresAt)
+	}
+	if snap1.unsettledStreak != 0 {
+		t.Fatalf("first partial streak = %d, want 0", snap1.unsettledStreak)
+	}
+	if snap1.refreshAt.Before(before.Add(unsettledCapabilityRefreshInterval-time.Second)) || snap1.refreshAt.After(before.Add(unsettledCapabilityRefreshInterval+5*time.Second)) {
+		t.Fatalf("first partial refreshAt = %v, want ~1m after %v", snap1.refreshAt, before)
+	}
+	if got, ok := server.cachedCapabilitySnapshot(key); !ok || got.CapabilityHash != first.CapabilityHash {
+		t.Fatalf("cachedCapabilitySnapshot = (%+v, %v), want cached first snapshot", got, ok)
+	}
+
+	// Second partial failure with different stderr on the same device: hash stays
+	// identical, streak advances, and refresh backs off to 2m.
+	second := partialMultiDeviceInfo("/dev/dri/renderD129: device busy on retry")
+	if second.CapabilityHash != first.CapabilityHash {
+		t.Fatalf("hash changed across varying stderr: %q vs %q", first.CapabilityHash, second.CapabilityHash)
+	}
+	beforeSecond := time.Now()
+	if !server.storeCapabilitySnapshotLocked(key, second, "/dev/dri/renderD128") {
+		t.Fatal("second storeCapabilitySnapshotLocked = false, want true")
+	}
+	snap2 := server.cachedCapability.Load()
+	if !snap2.expiresAt.IsZero() || snap2.unsettledStreak != 1 {
+		t.Fatalf("second partial snapshot = {expiresAt:%v streak:%d}, want {zero, 1}", snap2.expiresAt, snap2.unsettledStreak)
+	}
+	wantDelay := 2 * unsettledCapabilityRefreshInterval
+	if snap2.refreshAt.Before(beforeSecond.Add(wantDelay-time.Second)) || snap2.refreshAt.After(beforeSecond.Add(wantDelay+5*time.Second)) {
+		t.Fatalf("second partial refreshAt = %v, want ~%v after %v", snap2.refreshAt, wantDelay, beforeSecond)
+	}
+
+	// Recovery clears Reason, changes CapabilityHash, and returns to the settled interval.
+	recovered := partialMultiDeviceInfo("")
+	if recovered.CapabilityHash == second.CapabilityHash {
+		t.Fatal("recovered CapabilityHash matched failed hash")
+	}
+	beforeRecovered := time.Now()
+	if !server.storeCapabilitySnapshotLocked(key, recovered, "/dev/dri/renderD128") {
+		t.Fatal("recovered storeCapabilitySnapshotLocked = false, want true")
+	}
+	snap3 := server.cachedCapability.Load()
+	if !snap3.expiresAt.IsZero() || snap3.unsettledStreak != 0 {
+		t.Fatalf("recovered snapshot = {expiresAt:%v streak:%d}, want {zero, 0}", snap3.expiresAt, snap3.unsettledStreak)
+	}
+	if snap3.refreshAt.Before(beforeRecovered.Add(capabilitySnapshotInterval - time.Second)) {
+		t.Fatalf("recovered refreshAt = %v, want settled interval >= %v", snap3.refreshAt, beforeRecovered.Add(capabilitySnapshotInterval-time.Second))
+	}
+}
+
+func TestStoreCapabilitySnapshotSkipsPartialRetryWhenSingleOrUnrelated(t *testing.T) {
 	tests := []struct {
-		name         string
-		hwAccel      string
-		info         playback.HWAccelInfo
-		wantSettled  bool
-		wantVerified bool
+		name     string
+		hwAccel  string
+		hwDevice string
+		info     playback.HWAccelInfo
 	}{
 		{
-			name:    "auto mode resolved backend has partial device failure",
-			hwAccel: playback.HWAccelAuto,
-			info: playback.HWAccelInfo{
-				Resolved: "qsv",
-				DetectedBackends: []playback.DetectedBackend{
-					{
-						Backend:  "qsv",
-						Verified: true,
-						Devices:  []string{"/dev/dri/renderD128", "/dev/dri/renderD129"},
-						Device:   "/dev/dri/renderD128",
-						Reason:   "/dev/dri/renderD129: h264_qsv smoke encode failed: device busy",
-					},
-				},
-				ToneMapCapabilities: completeToneMapCapabilities("qsv"),
-			},
-			wantSettled:  false,
-			wantVerified: false,
+			name:     "auto-discovered empty hw_device stays settled",
+			hwAccel:  playback.HWAccelAuto,
+			hwDevice: "",
+			info:     partialMultiDeviceInfo("/dev/dri/renderD129: device busy"),
 		},
 		{
-			name:    "explicit backend has partial device failure",
-			hwAccel: "qsv",
-			info: playback.HWAccelInfo{
-				Resolved: "qsv",
-				DetectedBackends: []playback.DetectedBackend{
-					{
-						Backend:  "qsv",
-						Verified: true,
-						Devices:  []string{"/dev/dri/renderD128", "/dev/dri/renderD129"},
-						Device:   "/dev/dri/renderD128",
-						Reason:   "/dev/dri/renderD129: h264_qsv smoke encode failed: device busy",
-					},
-				},
-				ToneMapCapabilities: completeToneMapCapabilities("qsv"),
-			},
-			wantSettled:  false,
-			wantVerified: false,
-		},
-		{
-			name:    "auto mode resolved backend clean while unchosen backend failed",
-			hwAccel: playback.HWAccelAuto,
-			info: playback.HWAccelInfo{
-				Resolved: "qsv",
-				DetectedBackends: []playback.DetectedBackend{
-					{Backend: "nvenc", Verified: false, Reason: "cuda hwaccel unavailable"},
-					{
-						Backend:  "qsv",
-						Verified: true,
-						Devices:  []string{"/dev/dri/renderD128", "/dev/dri/renderD129"},
-						Device:   "/dev/dri/renderD128",
-					},
-				},
-				ToneMapCapabilities: completeToneMapCapabilities("qsv"),
-			},
-			wantSettled:  true,
-			wantVerified: true,
-		},
-		{
-			name:    "explicit backend clean while other backend has partial failure",
-			hwAccel: "qsv",
+			name:     "unrelated backend partial failure stays settled",
+			hwAccel:  "qsv",
+			hwDevice: "/dev/dri/renderD128,/dev/dri/renderD129",
 			info: playback.HWAccelInfo{
 				Resolved: "qsv",
 				DetectedBackends: []playback.DetectedBackend{
@@ -168,50 +199,32 @@ func TestStoreCapabilitySnapshotTreatsPartialDeviceProbeFailureAsUnsettled(t *te
 						Verified: true,
 						Devices:  []string{"/dev/dri/renderD128", "/dev/dri/renderD129"},
 						Device:   "/dev/dri/renderD128",
-						Reason:   "/dev/dri/renderD129: h264_vaapi smoke encode failed: driver error",
+						Reason:   "/dev/dri/renderD129: driver error",
 					},
 				},
 				ToneMapCapabilities: completeToneMapCapabilities("qsv"),
 			},
-			wantSettled:  true,
-			wantVerified: true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := configuredEncoderVerified(tc.hwAccel, tc.info); got != tc.wantVerified {
-				t.Fatalf("configuredEncoderVerified(%q) = %v, want %v", tc.hwAccel, got, tc.wantVerified)
-			}
-
 			server, _ := newCapabilityTestServer(t)
 			server.watcher.Config().Playback.HWAccel = tc.hwAccel
-			server.watcher.Config().Playback.HWDevice = "/dev/dri/renderD128,/dev/dri/renderD129"
+			server.watcher.Config().Playback.HWDevice = tc.hwDevice
 			key := server.currentCapabilityKey()
 			tc.info.CapabilityHash = playback.ComputeCapabilityHash(tc.info)
 
 			before := time.Now()
 			if !server.storeCapabilitySnapshotLocked(key, tc.info, "/dev/dri/renderD128") {
-				t.Fatal("storeCapabilitySnapshotLocked returned false, want true")
+				t.Fatal("storeCapabilitySnapshotLocked = false, want true")
 			}
 			snap := server.cachedCapability.Load()
-			if snap == nil {
-				t.Fatal("cachedCapability is nil after store")
+			if !snap.expiresAt.IsZero() {
+				t.Fatalf("settled snapshot expiresAt = %v, want zero", snap.expiresAt)
 			}
-			if tc.wantSettled {
-				if !snap.expiresAt.IsZero() {
-					t.Fatalf("settled snapshot expiresAt = %v, want zero", snap.expiresAt)
-				}
-				if snap.refreshAt.Before(before.Add(capabilitySnapshotInterval - time.Second)) {
-					t.Fatalf("settled snapshot refreshAt = %v, want >= %v", snap.refreshAt, before.Add(capabilitySnapshotInterval-time.Second))
-				}
-			} else {
-				if snap.expiresAt.IsZero() {
-					t.Fatal("unsettled snapshot expiresAt is zero, want short expiry for partial failure retry")
-				}
-				if !snap.refreshAt.Before(before.Add(capabilitySnapshotInterval)) {
-					t.Fatalf("unsettled snapshot refreshAt = %v, want earlier than %v", snap.refreshAt, before.Add(capabilitySnapshotInterval))
-				}
+			if snap.refreshAt.Before(before.Add(capabilitySnapshotInterval - time.Second)) {
+				t.Fatalf("settled snapshot refreshAt = %v, want >= %v", snap.refreshAt, before.Add(capabilitySnapshotInterval-time.Second))
 			}
 		})
 	}

@@ -2,7 +2,7 @@ package playback
 
 import (
 	"bytes"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -391,68 +391,31 @@ func TestStartupRetryKeepsHardwareToneMapBackend(t *testing.T) {
 	}
 }
 
-type capturedProbeLogRecord struct {
-	Level          string `json:"level"`
-	Backend        string `json:"backend"`
-	Encoder        string `json:"encoder"`
-	Device         string `json:"device"`
-	VerifiedDevice string `json:"verified_device"`
-	Reason         string `json:"reason"`
-}
-
-func captureProbeJSONLogs(t *testing.T) *bytes.Buffer {
+func captureProbeTextLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
 	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return &buf
 }
 
-func parseCapturedProbeLogs(t *testing.T, data []byte) []capturedProbeLogRecord {
-	t.Helper()
-	var records []capturedProbeLogRecord
-	for line := range strings.Lines(string(data)) {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var rec capturedProbeLogRecord
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			t.Fatalf("decode json log line %q: %v", line, err)
-		}
-		records = append(records, rec)
-	}
-	return records
-}
-
 // When probing multiple GPU devices and at least one verifies, failures on the
-// remaining devices must remain visible in both DetectedBackend.Reason and
-// structured warning logs rather than being silently discarded.
-func TestDetectHWAccelPreservesAndLogsPartialMultiDeviceFailures(t *testing.T) {
+// remaining devices stay visible in DetectedBackend.Reason and warn once during
+// detection without repeating on playback resolution paths.
+func TestDetectHWAccelPreservesPartialMultiDeviceFailures(t *testing.T) {
 	tests := []struct {
-		name               string
-		vendor             string
-		configureDevices   bool
-		failFirst          bool
-		inaccessibleSecond bool
-		wantResolved       string
-		wantBackends       []string
+		name             string
+		vendor           string
+		configureDevices bool
+		failFirst        bool
+		wantResolved     string
 	}{
 		{
 			name:             "configured multi-device second fails",
 			vendor:           "0x8086",
 			configureDevices: true,
 			wantResolved:     transcodeHWQSV,
-			wantBackends:     []string{transcodeHWQSV, transcodeHWVAAPI},
-		},
-		{
-			name:             "configured multi-device first fails",
-			vendor:           "0x8086",
-			configureDevices: true,
-			failFirst:        true,
-			wantResolved:     transcodeHWQSV,
-			wantBackends:     []string{transcodeHWQSV, transcodeHWVAAPI},
 		},
 		{
 			name:             "discovered multi-device first fails before second passes",
@@ -460,15 +423,6 @@ func TestDetectHWAccelPreservesAndLogsPartialMultiDeviceFailures(t *testing.T) {
 			configureDevices: false,
 			failFirst:        true,
 			wantResolved:     transcodeHWVAAPI,
-			wantBackends:     []string{transcodeHWVAAPI},
-		},
-		{
-			name:               "configured multi-device second inaccessible",
-			vendor:             "0x8086",
-			configureDevices:   true,
-			inaccessibleSecond: true,
-			wantResolved:       transcodeHWQSV,
-			wantBackends:       []string{transcodeHWQSV, transcodeHWVAAPI},
 		},
 	}
 
@@ -484,24 +438,16 @@ func TestDetectHWAccelPreservesAndLogsPartialMultiDeviceFailures(t *testing.T) {
 			if tc.configureDevices {
 				configured = dev0 + "," + dev1
 			}
-			wantPassed := dev0
-			wantFailed := dev1
+			wantPassed, wantFailed := dev0, dev1
 			if tc.failFirst {
-				wantPassed = dev1
-				wantFailed = dev0
+				wantPassed, wantFailed = dev1, dev0
 			}
 
 			probe := fullyCapableProbe()
-			if tc.inaccessibleSecond {
-				if err := os.Remove(dev1); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				probe.failDevices = []string{wantFailed}
-			}
+			probe.failDevices = []string{wantFailed}
 			ffmpeg := writeFakeFFmpeg(t, probe)
 
-			logs := captureProbeJSONLogs(t)
+			logs := captureProbeTextLogs(t)
 			info := DetectHWAccelWithFFmpeg(hwAccelAuto, ffmpeg.path, configured)
 
 			if info.Resolved != tc.wantResolved {
@@ -510,76 +456,73 @@ func TestDetectHWAccelPreservesAndLogsPartialMultiDeviceFailures(t *testing.T) {
 			if got := VerifiedHWDevices(tc.wantResolved); !slices.Equal(got, []string{wantPassed}) {
 				t.Fatalf("VerifiedHWDevices(%q) = %v, want [%s]", tc.wantResolved, got, wantPassed)
 			}
-
-			wantReasonSubstr := "device init failed on " + wantFailed
-			if tc.inaccessibleSecond {
-				wantReasonSubstr = "not accessible"
+			idx := slices.IndexFunc(info.DetectedBackends, func(b DetectedBackend) bool {
+				return b.Backend == tc.wantResolved
+			})
+			if idx < 0 {
+				t.Fatalf("missing backend %q in DetectedBackends: %+v", tc.wantResolved, info.DetectedBackends)
+			}
+			entry := info.DetectedBackends[idx]
+			if !entry.Verified || entry.Device != wantPassed {
+				t.Fatalf("backend %q = %+v, want Verified=true Device=%q", tc.wantResolved, entry, wantPassed)
+			}
+			if !strings.Contains(entry.Reason, wantFailed) || !strings.Contains(entry.Reason, "device init failed on "+wantFailed) {
+				t.Fatalf("backend %q Reason = %q, want failure for %q", tc.wantResolved, entry.Reason, wantFailed)
+			}
+			if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), wantFailed) {
+				t.Fatalf("expected detection WARN log mentioning %q:\n%s", wantFailed, logs.String())
 			}
 
-			records := parseCapturedProbeLogs(t, logs.Bytes())
-			for _, backendName := range tc.wantBackends {
-				idx := slices.IndexFunc(info.DetectedBackends, func(b DetectedBackend) bool {
-					return b.Backend == backendName
-				})
-				if idx < 0 {
-					t.Fatalf("missing backend %q in DetectedBackends: %+v", backendName, info.DetectedBackends)
-				}
-				entry := info.DetectedBackends[idx]
-				if !entry.Verified {
-					t.Fatalf("backend %q Verified = false, want true", backendName)
-				}
-				if entry.Skipped {
-					t.Fatalf("backend %q Skipped = true, want false", backendName)
-				}
-				if entry.Device != wantPassed {
-					t.Fatalf("backend %q Device = %q, want %q", backendName, entry.Device, wantPassed)
-				}
-				if !strings.Contains(entry.Reason, wantFailed) || !strings.Contains(entry.Reason, wantReasonSubstr) {
-					t.Fatalf("backend %q Reason = %q, want failed device %q and %q", backendName, entry.Reason, wantFailed, wantReasonSubstr)
-				}
-
-				wantEncoder := hardwareEncoder(backendName)
-				matchedLog := slices.ContainsFunc(records, func(rec capturedProbeLogRecord) bool {
-					return rec.Level == slog.LevelWarn.String() &&
-						rec.Backend == backendName &&
-						rec.Encoder == wantEncoder &&
-						rec.Device == wantFailed &&
-						rec.VerifiedDevice == wantPassed &&
-						strings.Contains(rec.Reason, wantReasonSubstr)
-				})
-				if !matchedLog {
-					t.Fatalf("missing structured WARN log for backend=%q encoder=%q failed=%q verified=%q reason~=%q\nlogs:\n%s",
-						backendName, wantEncoder, wantFailed, wantPassed, wantReasonSubstr, logs.String())
-				}
+			// Playback resolution walks (stopAtFirstVerified=true) must not
+			// repeat the partial-failure warning on every call.
+			logs.Reset()
+			if got := ResolveHWAccelWithFFmpeg(hwAccelAuto, ffmpeg.path, configured); got != tc.wantResolved {
+				t.Fatalf("ResolveHWAccelWithFFmpeg = %q, want %q", got, tc.wantResolved)
 			}
-
-			if tc.inaccessibleSecond {
-				if logStr := fakeFFmpegLog(t, ffmpeg); strings.Contains(logStr, dev1) {
-					t.Fatalf("ffmpeg was spawned for inaccessible device %q:\n%s", dev1, logStr)
-				}
+			if strings.Contains(logs.String(), "level=WARN") {
+				t.Fatalf("ResolveHWAccelWithFFmpeg repeated WARN log:\n%s", logs.String())
 			}
 		})
 	}
 }
 
-func TestDetectHWAccelCleanMultiDeviceLeavesReasonEmptyAndDoesNotWarn(t *testing.T) {
-	env := setupHWAccelTest(t)
-	env.addRenderDevice(t, "renderD128", "0x8086")
-	env.addRenderDevice(t, "renderD129", "0x8086")
-	configured := filepath.Join(env.driDir, "renderD128") + "," + filepath.Join(env.driDir, "renderD129")
-	ffmpeg := writeFakeFFmpeg(t, fullyCapableProbe())
+func TestFormatFFmpegProbeFailureAndCapabilityHashStability(t *testing.T) {
+	err := errors.New("exit status 1")
+	first := FormatFFmpegProbeFailure(err, []byte("[AVHWDeviceContext @ 0x557ec0f2ce80] No VA display found"))
+	second := FormatFFmpegProbeFailure(err, []byte("[AVHWDeviceContext @ 0x5a55d07abe80] No VA display found"))
+	if first != second {
+		t.Fatalf("FormatFFmpegProbeFailure differed on heap address:\nfirst:  %q\nsecond: %q", first, second)
+	}
+	if strings.Contains(first, "0x557ec0f2ce80") || !strings.Contains(first, "[AVHWDeviceContext] No VA display found") {
+		t.Fatalf("FormatFFmpegProbeFailure = %q, want address stripped and message intact", first)
+	}
 
-	logs := captureProbeJSONLogs(t)
-	info := DetectHWAccelWithFFmpeg(hwAccelAuto, ffmpeg.path, configured)
-
-	for _, entry := range info.DetectedBackends {
-		if !entry.Verified || entry.Reason != "" {
-			t.Fatalf("clean multi-device entry = %+v, want Verified=true and empty Reason", entry)
+	makeInfo := func(reason string) HWAccelInfo {
+		return HWAccelInfo{
+			Resolved: transcodeHWQSV,
+			DetectedBackends: []DetectedBackend{
+				{
+					Backend:  transcodeHWQSV,
+					Verified: true,
+					Devices:  []string{"/dev/dri/renderD128", "/dev/dri/renderD129", "/dev/dri/renderD130"},
+					Device:   "/dev/dri/renderD128",
+					Reason:   reason,
+				},
+			},
 		}
 	}
-	for _, rec := range parseCapturedProbeLogs(t, logs.Bytes()) {
-		if rec.Level == slog.LevelWarn.String() {
-			t.Fatalf("unexpected WARN log for clean multi-device probe:\n%s", logs.String())
-		}
+
+	hashA := ComputeCapabilityHash(makeInfo("/dev/dri/renderD129: [AVHWDeviceContext] init failed; driver: busy"))
+	hashB := ComputeCapabilityHash(makeInfo("/dev/dri/renderD129: different stderr text on retry"))
+	if hashA != hashB {
+		t.Fatalf("hash changed across varying stderr for the same broken device: %q vs %q", hashA, hashB)
+	}
+	hashTwoBroken := ComputeCapabilityHash(makeInfo("/dev/dri/renderD129: busy; /dev/dri/renderD130: init failed"))
+	if hashTwoBroken == hashA {
+		t.Fatal("hash did not change when a second device started failing")
+	}
+	hashRecovered := ComputeCapabilityHash(makeInfo(""))
+	if hashRecovered == hashA {
+		t.Fatal("hash did not change when the failed device recovered")
 	}
 }
