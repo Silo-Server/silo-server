@@ -6897,6 +6897,9 @@ func (s *TranscodeSession) restart(
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
 	s.restarting = flight
 	opts := s.opts
+	// The run being replaced used these options. Keep them before the
+	// fallbacks below change the recipe opts describes.
+	previousOpts := opts
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
 	compositeOnCPU := !scaleFailed && s.gpuCompositeFailedLocked()
 	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
@@ -6999,8 +7002,6 @@ func (s *TranscodeSession) restart(
 	s.lastPruneHighWater = startSegment - 1
 	hwWorkloadDevice := s.hwWorkloadDevice
 	s.mu.Unlock()
-
-	previousOpts := opts
 
 	opts.vulkanQueue, opts.vulkanQueueRetry = false, false
 	opts.SeekSeconds = seekSeconds

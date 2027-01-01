@@ -1124,6 +1124,131 @@ func TestTranscodeSessionRestartCleansIncompatibleOrientationSegments(t *testing
 	}
 }
 
+// A failed VideoToolbox subtitle filter moves decoding to system memory, where
+// FFmpeg autorotates the frames. The segments already on disk must be compared
+// by the recipe that wrote them, not by the fallback this restart picks.
+func TestTranscodeSessionRestartAfterSubtitleFilterFailureComparesPreviousRecipe(t *testing.T) {
+	tests := []struct {
+		name        string
+		orientation vtSourceOrientation
+		oldBSF      string
+		newBSF      string
+		wantKept    bool
+	}{
+		{
+			name:        "quarter turn gains a SAR override and drops old segments",
+			orientation: vtOrientationQuarterTurn,
+			newBSF:      "-bsf:v h264_metadata=sample_aspect_ratio=45/64",
+		},
+		{
+			name:        "unrotated output is unchanged and keeps old segments",
+			orientation: vtOrientationUnrotated,
+			oldBSF:      "-bsf:v h264_metadata=sample_aspect_ratio=64/45",
+			newBSF:      "-bsf:v h264_metadata=sample_aspect_ratio=64/45",
+			wantKept:    true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			origProbe := probeVideoToolboxSourceOrientation
+			probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
+				return tc.orientation, nil
+			}
+			t.Cleanup(func() { probeVideoToolboxSourceOrientation = origProbe })
+
+			dir := t.TempDir()
+			writeFiles := func(names ...string) {
+				t.Helper()
+				for _, name := range names {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte("ts-bytes"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			checkFiles := func(want bool, names ...string) {
+				t.Helper()
+				for _, name := range names {
+					if _, err := os.Stat(filepath.Join(dir, name)); (err == nil) != want {
+						t.Errorf("%s exists = %v, want %v (stat err %v)", name, err == nil, want, err)
+					}
+				}
+			}
+			checkBSF := func(cmd, want string) {
+				t.Helper()
+				if want == "" && strings.Contains(cmd, "-bsf:v") || !strings.Contains(cmd, want) {
+					t.Fatalf("ffmpeg args want bitstream filter %q: %s", want, cmd)
+				}
+			}
+			writeFiles("seg_00000.ts", "seg_00001.ts", "stream.m3u8")
+
+			fake := writeFakeFFmpeg(t, successfulVideoToolboxProbe())
+			session := &TranscodeSession{
+				outputDir: dir,
+				stderr:    newBoundedTailBuffer(stderrTailMaxBytes),
+				waitErr:   errors.New("exit status 1"),
+				opts: TranscodeOpts{
+					FFmpegPath:             fake.path,
+					InputPath:              "/media/anamorphic.mkv",
+					OutputDir:              dir,
+					SessionID:              "vt-subtitle-fallback",
+					SourceVideoCodec:       "h264",
+					SourceVideoProfile:     "High",
+					SourceVideoBitDepth:    8,
+					SourceVideoProgressive: true,
+					SourceVideoWidth:       720,
+					SourceVideoHeight:      576,
+					SourceVideoAspectRatio: "16:9",
+					TargetCodecVideo:       "h264",
+					TargetCodecAudio:       "aac",
+					TargetResolution:       "480p",
+					TargetBitrateKbps:      2000,
+					SegmentDuration:        2,
+					SubtitleBurnIn:         true,
+					SubtitleCodec:          "subrip",
+					HWAccel:                transcodeHWVideoToolbox,
+					gpuTextSubtitleState:   gpuTextSubtitleEnabled,
+					vtOrientation:          tc.orientation,
+				},
+				done: make(chan struct{}),
+			}
+			close(session.done)
+			failedCmd := strings.Join(buildFFmpegArgs(session.opts), " ")
+			if !strings.Contains(failedCmd, siloSubtitlesVTFilterName) {
+				t.Fatalf("failed run did not use %s: %s", siloSubtitlesVTFilterName, failedCmd)
+			}
+			checkBSF(failedCmd, tc.oldBSF)
+			if _, err := session.stderr.Write([]byte("[Parsed_silo_subtitles_vt_1 @ 0x1] CVMetalTextureCacheCreateTextureFromImage failed (plane 0): -6661\n")); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := session.restart(context.Background(), 4, 2, 0, false); err != nil {
+				t.Fatalf("restart after subtitle filter failure: %v", err)
+			}
+			<-session.done
+			logged, err := os.ReadFile(fake.logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(logged)), "\n")
+			fallbackCmd := lines[len(lines)-1]
+			if strings.Contains(fallbackCmd, siloSubtitlesVTFilterName) {
+				t.Fatalf("restart repeated the failed subtitle filter: %s", fallbackCmd)
+			}
+			checkBSF(fallbackCmd, tc.newBSF)
+			checkFiles(tc.wantKept, "seg_00000.ts", "seg_00001.ts", "stream.m3u8")
+
+			// The fallback is now the previous recipe, so an ordinary seek keeps
+			// what it wrote.
+			writeFiles("seg_00002.ts", "stream.m3u8")
+			if err := session.restart(context.Background(), 20, 10, 0, false); err != nil {
+				t.Fatalf("second restart: %v", err)
+			}
+			<-session.done
+			checkFiles(true, "seg_00002.ts", "stream.m3u8")
+		})
+	}
+}
+
 func TestTranscodeSessionRestartInvalidatesNonAdjacentStaleEncodedSegments(t *testing.T) {
 	origProbe := probeVideoToolboxSourceOrientation
 	probeVideoToolboxSourceOrientation = func(context.Context, TranscodeOpts) (vtSourceOrientation, error) {
