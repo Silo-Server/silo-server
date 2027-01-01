@@ -379,6 +379,7 @@ type Dependencies struct {
 	// History lists and removes watch history
 	// (*handlers.PersonalDataHandler).
 	History        HistoryService
+	Wrapped        WrappedService
 	DeviceSettings DeviceSettingsService
 	// Watch answers watch detail and marks items watched
 	// (*handlers.ItemsHandler).
@@ -455,6 +456,9 @@ type Dependencies struct {
 	// HomeSections answers the home page to viewers
 	// (*handlers.SectionHandler).
 	HomeSections HomeSectionService
+	// UserStateMarker identifies the local event stream position and the
+	// viewer's access before a Home read (*handlers.EventsHandler).
+	UserStateMarker func(ctx context.Context, userID int, profileID string) string
 	// Recipes answers the section recipe gallery (*handlers.RecipeHandler).
 	Recipes RecipeService
 	// SeasonalThemes is the holiday catalog listSeasonalThemes serves; nil
@@ -518,8 +522,14 @@ type Dependencies struct {
 	// TVLiveFetch checks a request on those paths before it is served here
 	// or sent to the server that holds the channel. An error is a grant this
 	// installation did not issue; a wait is for a session that has spent its
-	// budget of requests. Nil checks nothing.
-	TVLiveFetch func(*http.Request) (wait time.Duration, err error)
+	// budget of requests. Only the viewer-facing server returns the verified
+	// session ID. Nil checks nothing.
+	TVLiveFetch func(*http.Request) (viewerSessionID string, wait time.Duration, err error)
+	// ObserveTVLiveSegment measures segment bytes sent to the viewer, whether
+	// this server holds the channel or forwards the request to its owner.
+	ObserveTVLiveSegment func(http.Handler) http.Handler
+	// ObserveTVLiveStream is that for the stream of a direct session.
+	ObserveTVLiveStream func(http.Handler) http.Handler
 	// TVChannelLogos gives the service of the logos live sources name, or
 	// nil while the live core's logo part is not in the build. It is asked
 	// on each request.
@@ -611,14 +621,14 @@ type Dependencies struct {
 	// (*handlers.CatalogResourceHandler).
 	CatalogItems CatalogItemService
 	// WatchCompanion answers the Watch Companion's reads
-	// (*handlers.CatalogResourceHandler); nil while dialogue is off.
+	// (*handlers.CatalogResourceHandler); nil when the server cannot serve it.
 	WatchCompanion WatchCompanionService
 	// WatchRecaps answers the Watch Companion's recaps
 	// (*handlers.WatchCompanionHandler); nil while recaps are not wired.
 	WatchRecaps WatchRecapService
-	// DialogueEnabled is SILO_DIALOGUE_ENABLED. With WatchCompanion nil it
-	// tells a capability turned off from one the server cannot serve.
-	DialogueEnabled bool
+	// UnderstoryEnabled reads the live understory.enabled setting;
+	// nil reads as off.
+	UnderstoryEnabled func() bool
 	// CatalogTrailers answers the trailer capability and refresh action
 	// (*handlers.ItemsHandler).
 	CatalogTrailers CatalogTrailerService
@@ -1173,6 +1183,7 @@ type LibraryAdminService interface {
 	DeleteRootOverride(ctx context.Context, req handlers.RootOverrideDeleteRequest) error
 	ListSkippedRoots(ctx context.Context, search string, limit, offset int) ([]handlers.SkippedRootView, int, error)
 	ListStaleIDs(ctx context.Context, search string, limit, offset int) ([]handlers.StaleMediaIDView, int, error)
+	ListUnlinkedEpisodeFiles(ctx context.Context, search string, limit, offset int) ([]handlers.UnlinkedEpisodeFileView, int, error)
 	RematchStaleID(ctx context.Context, contentID string) error
 	ListUnmatchedItems(ctx context.Context, search string, ignored bool, limit, offset int) ([]handlers.UnmatchedItemView, int, error)
 	SetUnmatchedItemIgnored(ctx context.Context, contentID string, ignored bool) error
@@ -1296,7 +1307,7 @@ type RecommendationService interface {
 	Section(ctx context.Context, userID int, profileID, kind, key string, limit int, filter mediacatalog.AccessFilter) (handlers.SectionDetailView, error)
 	SimilarCards(ctx context.Context, userID int, profileID, itemID string, limit int, filter mediacatalog.AccessFilter) ([]handlers.SectionItemView, error)
 	SimilarUsersCards(ctx context.Context, userID int, profileID string, limit int, filter mediacatalog.AccessFilter) ([]handlers.SectionItemView, error)
-	TasteProfile(ctx context.Context, userID int, profileID string) recommendations.TasteProfileSummary
+	TasteProfile(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter) recommendations.TasteProfileSummary
 	TasteSeedItems(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter, limit, offset int) (items []handlers.SectionItemView, candidates int, err error)
 	SubmitTasteSeed(ctx context.Context, userID int, profileID string, itemIDs []string, filter mediacatalog.AccessFilter) (int, error)
 	WatchTonight(ctx context.Context, userID int, profileID string, filter mediacatalog.AccessFilter, limit int) (handlers.WatchTonightView, error)

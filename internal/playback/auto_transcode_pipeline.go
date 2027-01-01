@@ -170,7 +170,7 @@ func checkHigh10Source(ctx context.Context, opts *TranscodeOpts) bool {
 		return false
 	}
 	args := append(localMediaInputRestrictions(),
-		"-v", "error", "-threads", "1", "-select_streams", "v:0", "-read_intervals", "%+#1",
+		"-v", "error", "-threads", "1", "-select_streams", "V:0", "-read_intervals", "%+#1",
 		"-show_entries", "stream=codec_name,profile,pix_fmt,width,height,field_order,color_range,color_space,color_transfer,color_primaries:stream_side_data=side_data_type:frame=width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries:frame_side_data=side_data_type",
 		"-of", "json", "-i", opts.InputPath)
 	data, err := fspath.CommandContext(probeCtx, mediaprobe.FFprobePathFromFFmpeg(opts.FFmpegPath), args...).Output()

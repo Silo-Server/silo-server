@@ -2883,6 +2883,18 @@
       "value": "明るさはこのデバイスにのみ保存されます。他のデバイスではプロフィールの設定が使用されます。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "優先する字幕の言語を選択してください。選択しない場合、表示される可能性があるのは強制字幕のみです。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "字幕の言語を選択"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3427,6 +3439,24 @@
     {
       "type": 0,
       "value": "字幕の明るさ"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "優先言語の字幕がないタイトルで使用されます。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "代替の字幕言語"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "なし"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -24933,7 +24963,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
+      "value": "このライブラリでAIによるあらすじと回答を利用できるようにします。視聴者が再生するときやUnderstoryを使用するときに、Siloは字幕テキスト、エピソードの説明、視聴者の質問を"
     },
     {
       "type": 1,
@@ -24941,39 +24971,19 @@
     },
     {
       "type": 0,
-      "value": "）に送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+      "value": "に送信します。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "エピソードの再生を始めたとき、エピソードや映画を一時停止したとき、または「これまでのあらすじ」を開いたときに、Siloはそのタイトルと、あらすじの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。あらすじを作成して視聴者のアプリの言語に翻訳し、このサーバーに保存します。視聴者が「質問」で質問すると、Siloは質問と、そのタイトルおよび前のエピソードの視聴位置までの字幕テキストを同じプロバイダーに送信します。Siloは質問も回答も保存しません。「今のセリフ」はこの設定がなくても使用できます。"
+      "value": "このライブラリでAIによるあらすじと回答を利用できるようにします。視聴者が再生するときやUnderstoryを使用するときに、Siloは字幕テキスト、エピソードの説明、視聴者の質問を、AIサービスで設定したテキストプロバイダーに送信します。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "セリフを処理"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "エピソードの再生を開始したとき、エピソードや映画を一時停止したとき、または「これまでのおさらい」を開いたときに、Siloはそのタイトルと、おさらいの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダー（現在は"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）に送信します。おさらいを作成し、視聴者のアプリの言語に翻訳して、このサーバーに保存します。「直前のセリフ」はこの設定がなくても使用できます。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "エピソードの再生を開始したとき、エピソードや映画を一時停止したとき、または「これまでのおさらい」を開いたときに、Siloはそのタイトルと、おさらいの対象となる前のエピソードの字幕テキスト、およびそれらのエピソードの説明を、AIサービスで設定したテキストプロバイダーに送信します。おさらいを作成し、視聴者のアプリの言語に翻訳して、このサーバーに保存します。「直前のセリフ」はこの設定がなくても使用できます。"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -27894,6 +27904,24 @@
     {
       "type": 0,
       "value": "すべて表示"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "セットアップを完了"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "セットアップが完了するまで、Siloはイントロとクレジットのスキップ時間をオンラインで検索しません。"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "セットアップが完了していません"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -43365,7 +43393,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "管理セクションを検索して開きます。"
+      "value": "名前や質問を入力して、設定やページを開きます。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43392,25 +43420,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "一致する管理セクションはありません"
+      "value": "一致する設定やページはありません"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "自分の設定"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理セクション"
+      "value": "設定と管理ページ"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "管理セクションを検索…"
+      "value": "設定を検索、または質問を入力…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43437,7 +43471,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -44489,13 +44523,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companionの質問"
+      "value": "Understoryの質問"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companionのおさらい"
+      "value": "Understoryのおさらい"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -48112,6 +48146,251 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "再生回数上位のプロフィールと視聴時間"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "視聴時間が最も多い曜日と時間帯"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "この時間帯に開始したセッションで"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "視聴されました。"
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "エピソードの再生回数"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "映画の再生回数"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "エピソードの再生"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "回"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "このサーバーのすべてのプロフィールの1年間の視聴アクティビティを振り返りましょう。"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrappedが登場しました"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "Server Wrappedを見る"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "映画とエピソードの再生回数"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "繰り返しの再生を含みます。再開した再生は1回として数えます。"
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "映画の再生"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "回"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "最大同時ストリーム数"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "サーバーのサンプルがあるのはUTCで"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日分です。サンプリングでは短時間のピークを捉えられない場合があります。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "同時ストリーム"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "インサイトですべてのプロフィールを表示"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "アクティブなプロフィール"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "サーバーの合計には、個人の履歴に残っていない項目も含め、記録されたすべてのセッションが含まれます。"
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "月別の視聴時間"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "全プロフィールの視聴時間"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "サーバーのWrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "視聴時間が多いカタログ内の映画"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "視聴時間が多いカタログ内のシリーズ"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -63153,6 +63432,44 @@
       "value": "テキストモデルで使用中。チャットのみに対応しており、音声やエンベディングには対応していません。"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "おさらいと回答に使用します。デフォルトはテキストモデルです。"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "テキストモデル（"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "モデルをテスト"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "モデルをテスト中…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understoryのモデル"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -63241,6 +63558,12 @@
       "value": "リクエストに応じて、既存の字幕トラックを別の言語に翻訳します。"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63269,6 +63592,12 @@
     {
       "type": 0,
       "value": "オフ"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "あらすじ、直前のセリフ、質問への回答を表示します。AIを使用するのは、ライブラリ側でもUnderstoryがオンになっている場合のみです。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -71551,6 +71880,16 @@
       "value": "）を使用します。"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードが見つかりましたが、Siloでは使用できません。"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -77160,6 +77499,18 @@
     {
       "type": 0,
       "value": "他のユーザーがこの設定を変更しました。設定を確認して、もう一度お試しください。"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "既存の設定をインポート"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "このプラグイン用にSiloで有効になっているサーバー（APIキーを含む）と、使用中の互換性のあるルーティングルールをコピーします。元の設定は変更されません。"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -84342,13 +84693,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "管理セクションを検索"
+      "value": "設定と管理ページを検索"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "管理セクションを検索（"
+      "value": "設定と管理ページを検索（"
     },
     {
       "type": 1,
@@ -86127,6 +86478,12 @@
       "value": "削除済みメディアの画像のクリーンアップ"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "スキャン実行のクリーンアップ"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86154,7 +86511,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "期限切れのアクティビティログとポリシーログ、タスク履歴、Autoscanイベント、ログインセッション、デバイスのサインインリクエスト、OAuthサインインフロー、検索インデックスイベント、通知を削除し、今後のログパーティションを準備します"
+      "value": "期限切れのアクティビティログとポリシーログ、タスク履歴、Autoscanイベント、スキャン実行、ログインセッション、デバイスのサインインリクエスト、OAuthサインインフロー、検索インデックスイベント、通知を削除し、今後のログパーティションを準備します"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -86298,7 +86655,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "承認済みおよび処理中のメディアリクエストをRadarr、Sonarr、Siloのカタログと照合します"
+      "value": "承認済みおよび処理中のメディアリクエストを、リクエストプラグインとSiloのカタログと照合します"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86370,7 +86727,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "Radarr、Sonarr、またはほかのリクエストプラグインがダウンロード中のメディアリクエストについて、ダウンロードの進捗を更新します"
+      "value": "リクエストプラグインがダウンロード中のメディアリクエストについて、ダウンロードの進捗を更新します"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -89356,7 +89713,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "変更後も、現在放送中の番組は最後まで再生されます。"
+      "value": "保存時に置き換えない限り、現在放送中の番組は最後まで再生されます。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -89819,6 +90176,78 @@
       "value": "新しいチャンネル"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "最後まで再生"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "現在このチャンネルを視聴している人はいません。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "「"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "」は"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "まで放送されます。新しいスケジュールの開始前に最後まで再生するか、今すぐ置き換えてください。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "今すぐ置き換え"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "現在放送中の番組を置き換えますか？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今すぐ置き換えると、現在の視聴者"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "人の再生が停止します。視聴者はチャンネルをもう一度開くことができます。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -89945,6 +90374,12 @@
       "value": "ソースを選び、ルールで絞り込み、再生順を選択します。プレビューはリアルタイムで更新されます。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "このチャンネルの再生元のライブラリは削除されました。今後の再生元にするライブラリを選択してください。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -89955,6 +90390,12 @@
     {
       "type": 0,
       "value": "ルール"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "このチャンネルの再生元のライブラリが削除されました。残りのライブラリから引き続き再生されます。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90563,6 +91004,12 @@
       "value": "有効な番組表の最短時間を入力してください。"
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "まだ保存できません：ライブラリを選択してください。"
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -90879,6 +91326,48 @@
     {
       "type": 0,
       "value": "視聴者によって内容が異なるか、個別のエピソードを含みます"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "すべてのバージョン"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "条件に一致するすべての映画とエピソードをスケジュールします。4Kのみのものも含まれます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "4Kあり"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "4Kバージョンがある映画とエピソードのみをスケジュールします。低解像度のバージョンがある場合、視聴者は引き続きそちらで視聴できます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "4Kのみを除外"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "4Kしかない映画とエピソードを除外します。4Kバージョンがある場合、視聴者は引き続き4Kで視聴できます。"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "利用可能なバージョン"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -94574,6 +95063,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "開始時のバッファ"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "開始までの時間"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -100418,6 +100919,12 @@
     {
       "type": 0,
       "value": "最初に停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "現在放送中の番組は置き換えられませんでした。最後まで再生されます。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -146021,6 +146528,30 @@
       "value": "トランスコード"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "ディスクバッファー"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "、"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "先まで"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -148833,6 +149364,38 @@
     {
       "type": 0,
       "value": "："
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "利用できないライブラリ"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "削除済みまたは非表示"
     }
   ],
   "web.profiles.noLibraries": [
@@ -153635,6 +154198,18 @@
       "value": "リクエスト可能なタイトルを参照し、メディアリクエストの作成、フォロー、キャンセルを行います。"
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "プロフィールの個人用テレビチャンネル、スケジュールのルール、利用可能なチャンネルのオプションを表示します。"
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "プロフィールの個人用テレビチャンネルのプレビュー、作成、編集、削除を行います。tv:channels:readが必要です。"
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -156698,7 +157273,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "カテゴリ、機能、または設定の名前で検索してください。"
+      "value": "設定の名前を入力するか、変更したい内容を説明してください。"
     }
   ],
   "web.settings.interface.addLink": [
@@ -157263,6 +157838,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "代替の字幕："
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -160157,6 +160742,24 @@
     {
       "type": 0,
       "value": "このブラウザーにのみ保存されます。他のブラウザーやアプリはそれぞれの設定を使用します。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "動画のバッファーをディスクに保持し、その範囲内でのシークを速くして、接続が遅くなったり切れたりしても再生を続けられるようにします。バッファーは再生終了時にクリアされます。ファイルによってはバッファーが少なくなるか、使用されない場合があります。次に再生する動画から適用されます。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "ディスクバッファー"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "オフ"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -165018,6 +165621,244 @@
       "value": "管理者アカウントを作成"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "説明文が視聴者の言語でない場合、タイトルページに「翻訳」ボタンを追加します。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "待たずに完了"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "OpenAIやGemini、またはOllamaなどの自分で運用するプロバイダーを接続して、Siloでの用途を選択してください。この手順は省略可能です。あとで管理画面から設定または変更できます。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "モデルを選択してください。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "使用するモデル"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "接続されているプロバイダーはありません。プロバイダーなしでもセットアップを完了できます。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AIプロバイダー"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "各ユーザーの視聴内容に基づいて、夜間に準備したおすすめのタイトルを提案します。プロバイダーに送信されるのは各タイトルの名前、ジャンル、キャスト、説明で、誰が何を視聴したかは送信されません。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "セットアップが完了すると、Siloは数秒間再起動します。進行中のスキャンは再開されます。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "設定を適用するためにSiloを再起動しています。再起動後にセットアップが完了します。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "設定を適用中"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI機能"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "サーバーのタイムゾーンで04:00に実行され、7世代分を保持し、アップグレード前にもバックアップします。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Siloはデータベースと、アップロードされたアートワーク、アバター、字幕をバックアップします。メディアファイルはバックアップしません。スケジュールはあとで管理画面から変更できます。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "サーバーのバックアップ設定を読み込めませんでした。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "バケット"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "を使用しています。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "サーバーを常にバックアップ"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "招待、メール、通知内のリンクに使用します。自宅でのみ使用する場合は空欄のままにしてください。これによってSiloがインターネットに公開されるわけではありません。公開はドメインまたはリバースプロキシで行います。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "https://silo.example.comのような完全なアドレスを入力してください。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "外出先から使用するWebアドレス"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 1,
+      "value": "address"
+    },
+    {
+      "type": 0,
+      "value": "を使用"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "セットアップを完了"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "InfuseやSwiftfinなど、Jellyfin向けのアプリでSiloにサインインして再生できます。デフォルトでオンです。Silo独自のアプリには必要ありません。"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "これらはすべて、あとで管理画面から変更できます。"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "サーバーの設定を読み込めませんでした。"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "http://192.168.1.20:8080のような、パスを含まない完全なアドレスを入力してください。"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Siloは、イントロ、あらすじ、クレジットの開始と終了のタイミングを検索します。TheIntroDBなどのオンラインサービスには、ファイル名ではなく映画やシリーズのIDを送信します。"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "イントロとクレジットをスキップ"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "Silo Push Relayサービスを使用します"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "スマートフォンとタブレットの通知を許可するかどうかを選択してください。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "プッシュ通知を有効にする"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "最新の設定を読み込む"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "選択内容を保存できませんでした。"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "いくつかの選択"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -165444,10 +166285,40 @@
       "value": "ライブラリ一覧"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "タイトルとアートワーク"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Siloが問い合わせるプロバイダーとその順序、およびメディアと同じ場所に保存されたファイルを読み込むかどうかを設定します。"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "新しいライブラリ"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "変更を監視できません"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "プレビューとスキップ検出"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "チャプターのサムネイル、シークプレビュー、スキップする部分の検出を行います。これらはバックグラウンドでプロセッサーを使用して実行されます。"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -165504,6 +166375,234 @@
       "value": "メディアを追加"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "変更を監視中"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "このライブラリを追加できませんでした。"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "フォルダを追加"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "追加中…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "再確認"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "ファイルがこのフォルダに直接ある場合は、このフォルダをそのまま使用してください。ここにフォルダがあるはずの場合は、.envファイルのMEDIA_ROOTのパスを確認してください。"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "にフォルダがありません"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Siloはこのフォルダを読み取れません。Siloを実行しているアカウント（PUIDとPGID）にアクセス権があるか確認してください。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "1つのライブラリには、どのドライブのフォルダでもいくつでも追加できます。"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "タイトルと説明の言語"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "ライブラリを追加するとすぐにスキャンが始まります。あとで変更すると、すべてを再取得することになります。"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "メディアをあとで追加"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "ライブラリを読み込めませんでした。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "メディアの種類ごとにライブラリを作成してください。Siloはファイルを読み取るだけで、変更、移動、削除することはありません。"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "このサーバーのフォルダを読み取れませんでした。"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "ポスターや説明を取得するプラグインがまだインストールされていないため、今追加したライブラリには最初はポスターや説明が表示されない場合があります。Siloは初回起動時にこれらのプラグインをダウンロードします。これにはインターネット接続が必要です。"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "SiloをDockerで実行している場合は、.envファイルのMEDIA_ROOTに、サーバー上のメディアがあるフォルダを設定してから、コンテナを再作成してください。メディアが別の場所にマウントされている場合は、そのフォルダを選択してください。"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "メディアフォルダが見つかりません"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "その他の言語"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "タイトルがない場合に使う代替言語と、初回スキャン時に保存する追加の言語です。"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "と重複しています。どちらか一方を選択してください。"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "Siloを再起動"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "ポスターとアートワークはこのサーバーに保存されます。"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "代わりにS3を使用"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "アートワークが正しい場所に保存されるよう、ライブラリは再起動後に追加できます。"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "新しいストレージを使用するにはSiloを再起動してください"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "ポスターとアートワークはS3ストレージに保存されます。"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "アートワークの保存先を確認できなかったため、まだライブラリを追加できません。"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "メディアを追加"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "ライブラリの種類を選択してください。"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": ".envファイルのPUIDとPGIDに、メディアを読み取れるアカウントを設定してから、コンテナを再作成してください。"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を読み取れません"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を使用"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "ほとんどのファイルはそのまま再生されます。デバイスで再生できないファイルは、Siloが視聴中に変換します。グラフィックカードがあれば、変換がずっと速くなります。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -165540,6 +166639,12 @@
       "value": "ハードウェアを検出中…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "映画やシリーズを保存して、オフラインで視聴できます。デバイスに必要な場合、Siloはサイズの小さいコピーや互換性の高いコピーを作成します。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -165566,6 +166671,244 @@
       "value": "その他の設定は「管理 › 設定 › 再生」にあります。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "4Kファイルを再生できないデバイスもあります。視聴中の4Kの変換は、Siloで最も負荷の高い処理です。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "許可"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "許可しない"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "許可しない場合、低画質版がない限り、4Kファイルは4Kに対応したデバイスでのみ再生されます。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "Siloによる4K動画の変換を許可するかどうかを選択してください。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "Siloに4K動画の変換を許可しますか？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがあるため実用的に処理できます。許可することをおすすめします。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがないと、ほとんどのサーバーでは処理が追いつかず、再生が止まる場合があります。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードをまだ使用できません"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "グラフィックカードを確認中…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Siloによる動画の変換方法は、再生の設定またはトランスコードノードで決まります。セットアップ後に管理画面で変更できます。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "動画の変換は設定済みです"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "エラーを非表示"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "エラーを表示"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Siloはグラフィックカードを認識していますが、テスト変換に失敗しました。問題が解決するまで、Siloはプロセッサーで動画を変換します。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードがテストに合格しませんでした"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "グラフィックカードがテストに合格しませんでした"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "ガイドを読む"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、ドライバーが動作していません。サーバーに"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のドライバーをセットアップしてから、Siloを再起動してください。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、Siloを実行しているアカウントには使用する権限がありません。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Siloはプロセッサーで動画を変換します。これでも動作しますが、4Kは処理が追いつかない場合があります。このサーバーにグラフィックカードがある場合は、"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Siloにアクセスを許可してください"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "グラフィックカードが見つかりません"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "グラフィックカードはこのサーバーにありますが、Siloのコンテナーにはアクセス権がありません。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Siloはテスト変換を実行しました。動画の変換にはこのグラフィックカードを使用します。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "のグラフィックカードの準備ができました"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "グラフィックカードの準備ができました"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "docker-compose.ymlで、次の行の先頭にある#を削除してください。これらの行がない場合は、Siloのサービスの下に追加してください："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "同じフォルダーで次のコマンドを実行します："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "サーバーに"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "をインストールします。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Siloが再起動し、このページは自動的に更新されます。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Siloはグラフィックカードを確認できませんでした"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -165588,6 +166931,12 @@
     {
       "type": 0,
       "value": "検証済みのハードウェアトーンマッパーはまだ見つかっていません。ここでオンにしても問題はありません。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "再生のセットアップ"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -165682,6 +167031,48 @@
       "value": "ビデオのトランスコード"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "アカウント"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "バックアップ"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "選択"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "セットアップの進行状況"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "メディア"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "再生"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -165740,6 +167131,346 @@
     {
       "type": 0,
       "value": "字幕"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "ライブラリを追加"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "外出先"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "自宅"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "アドレスをコピーしました"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "アドレスをコピー"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "Siloアプリをインストールし、このアドレスを入力して、作成したアカウントでサインインしてください。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "Siloアプリをインストールし、これらのアドレスのいずれかを入力して、作成したアカウントでサインインしてください。"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "サーバー本体から開いているため、このブラウザのアドレスはほかのデバイスでは使用できません。アプリでは、ネットワーク上のサーバーのIPアドレスとポート"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "を使用してください。"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "スマートフォン、タブレット、テレビで視聴"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "ホームへ移動"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Siloがポスターを取得する間にもタイトルが追加されています。今すぐ視聴を開始できます。"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "メディアの準備ができました。さっそく視聴しましょう。"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "あとは視聴するものだけです。メディアの準備ができたらライブラリを追加してください。"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Siloはまだタイトルを見つけていません。下のライブラリを確認してください。"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Siloがメディアをスキャンしています。タイトルが表示されたらすぐに視聴できます。"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "ライブラリ"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "タイトルを探しています…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscanを設定"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "新しいファイルの追加をSonarr、RadarrなどのアプリからSiloに通知"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "バックアップキーを確認"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "ダウンロードを許可"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "映画やシリーズを保存してオフラインで視聴"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "グラフィックカードを使用"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "見つからなかったため、Siloはプロセッサで動画を変換しています"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "セットアップが完了するまで、Siloはプロセッサーで動画を変換します"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "視聴履歴を取り込む"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "Plex、Jellyfin、Embyから"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "ユーザーを招待"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "一人ひとりに専用のアカウントを用意"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "通知を設定"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "メール、Discord、Webhook、ブラウザ通知"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "外出先で視聴"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "ネットワークの外から使用するアドレスを設定"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "不足している字幕を検索"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "OpenSubtitles、SubDL、SubSourceを連携"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "準備ができたら"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "スキャン済み"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "未スキャン"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "今すぐスキャン"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "スキャン中、"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "スキャン待ち"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "スキャン中…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "視聴を開始"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Siloはバケットをテストし、これらの設定を保存して自動的に再起動した後、セットアップを続行します。S3を使用する場合は今選択してください。あとから移行するにはファイルをコピーする必要があります。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "公開アクセスはオフのままにしてください。Siloはデフォルトで非公開ファイルをここに保存し、有効期限付きのリンクを発行します。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "スマートフォン、テレビ、ブラウザはこのアドレスからポスターを直接ダウンロードします。このサーバーからしかアクセスできないアドレスは使用しないでください。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "省略可能。Siloはこのフォルダ内にアートワーク用と非公開ファイル用のフォルダを作成します。空欄の場合はバケットの最上位に作成します。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "アクセスキーとシークレットキーを入力してください。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "その他のオプション"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "非公開ファイル用のバケット"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "プロフィール画像と問題レポート用です。メインのバケットを誰でも読み取れる場合に必要です。空欄にすると、同じバケット内の専用フォルダに保存されます。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "非公開ファイル用バケットのテストに失敗しました："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "テストしてS3を使用"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "アートワークをS3に保存"
     }
   ],
   "web.setup.server.footnote": [
@@ -166336,6 +168067,168 @@
     {
       "type": 0,
       "value": "保存済みのユーザー名を使う場合は空欄のままにしてください。"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Siloがこれらのフォルダーを監視できるか確認しています…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "ファイルが追加、名前変更、削除されると、Siloは数秒以内にこのライブラリを更新します。"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を監視できません。"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "新しいファイルは毎晩のスキャンで引き続き検出されます。より早く取り込むには、セットアップ後にAutoscanを設定し、Sonarr、Radarrなどのアプリからファイルの追加をSiloに通知するようにしてください。"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "このサーバーは監視できるフォルダー数の上限に達しているため、Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "を監視できません。"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "はネットワークドライブ（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上にあり、変更がSiloに通知されないため、Siloはこのフォルダーを監視できません。"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "1分が経過しましたが、Siloは"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "で変更を検出しませんでした。"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "新しいファイルは、毎晩のスキャン、Autoscan、または「今すぐスキャン」でのみ検出されます。"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "このサーバーでは、Siloはこれらのフォルダーを監視できます。変更が確実に届くか、テストして確認してください。"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "変更を監視"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "監視をテスト"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "もう一度テスト"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "そのフォルダーの直下で行われた変更であれば、どんな変更でも対象になります。Siloは1分間待機し、変更を検出するとすぐにここに表示します。"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Siloはテストを実行できませんでした。"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "に新しいフォルダーを作成してください"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "はプールドライブまたは共有ドライブ（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上にあります。このマウントの外で行われた変更はSiloに届かない場合があるため、テストして確認してください。"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Siloが"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "の変更を検出したため、監視は機能しています。テスト用のフォルダーを作成した場合は、削除してかまいません。"
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -169657,6 +171550,252 @@
       "value": "次に再生"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "チャンネルにするジャンルを選択してください。既存のチャンネルは選択されていない状態で始まります。"
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "一度に作成できるチャンネルは"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "個までです。"
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "このチャンネルは別の場所で変更されました。編集内容はまだ残っています。再読み込みすると破棄されます。"
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "このチャンネルは別の場所で変更されました。削除する前に更新後の内容を確認してください。"
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "チャンネルが番組表とお気に入りから削除されます。映画、シリーズ、コレクションはそのまま残ります。"
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "を削除しますか？"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "チャンネルを編集"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "番組表にチャンネルがありません"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "チャンネルの管理で、非表示になっているサーバーのチャンネルとコレクションを確認してください。"
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "放送中の個人用チャンネルはありません"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "チャンネルを作成するか、チャンネルの管理でスケジュールを確認してください。"
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "個人用チャンネルを許可"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "すべてのチャンネルにアクセスできるプロフィールは、視聴できる映画やシリーズからプライベートなチャンネルを作成できます。子ども用プロフィールは作成できません。オフにすると、個人用チャンネルは削除されずに利用できなくなります。"
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "チャンネルの放送が始まるまで、開始時刻は推定です。"
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "スケジュールを作成できませんでした。このチャンネルを編集して、もう一度お試しください。"
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "チャンネルの管理で再表示できます。"
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "チャンネルを非表示"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "チャンネルを読み込めませんでした。"
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "チャンネルを作成"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "チャンネルの管理"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "番組表の変更は、すべてのデバイスでこのプロフィールに適用されます。"
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "マイチャンネル"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "さらに結果を表示"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "再生できるタイトルがありません。このチャンネルを編集して、再生する内容を選択してください。"
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "新規チャンネル"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "非表示にしたチャンネルはありません。"
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "表示するサーバーのチャンネルはありません。"
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "オプションを読み込めませんでした。もう一度お試しください。"
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "スケジュールを作成中…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "チャンネルを更新できませんでした。"
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "チャンネルを保存しました。チャンネルの管理でスケジュールを確認してください。"
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "このチャンネルはこのプロフィールにのみ表示されます。視聴していない間も放送が続きます。"
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "サーバーのチャンネルを検索"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "サーバーのチャンネル"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "一部のアプリでは番組表が空になる場合があります。再び表示するには、ここでサーバーのチャンネルをオンに戻してください。"
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "オフにすると、お気に入りや新しく追加されたものを含め、すべてのサーバーのチャンネルが非表示になります。個別の選択は保存されます。"
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "サーバーのチャンネルを表示"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "チャンネルがまだ表示されない場合は、非表示のコレクションを確認してください。"
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "利用できないソース"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -169813,6 +171952,12 @@
     {
       "type": 0,
       "value": "チャンネルは次の番組から再開します。"
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "この番組は4Kでのみ提供されており、このデバイスで再生するにはトランスコードが必要ですが、このサーバーでは4Kのトランスコードがオフになっています。"
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -173199,6 +175344,1063 @@
     {
       "type": 0,
       "value": "ホスト"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "いちばんよく画面で見かけた俳優"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "視聴した"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "作品に出演"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "視聴日数"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "まとめ画像を作成できませんでした。"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "年と集計数のみが含まれます。プロフィール名、タイトル、視聴日は含まれません。"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日連続"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "合計には、表示されている記録済みの映画とエピソードのストリーミングのみが含まれます。インポートとオフライン視聴は除外されます。"
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "視聴日数"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "年代"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "この年の視聴記録はありません。"
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "1日に視聴した1シリーズのエピソード数の最多記録"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "エピソード"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "Wrappedを読み込めませんでした。"
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "古い視聴時間の一部は推定値です。"
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "1年のふりかえり"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "Siloで最初に記録されたストリーム"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "その年に最初に視聴した作品"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "今年の視聴習慣"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "放送日に視聴"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "を放送日に"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "1話ずつ"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年視聴した"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "シリーズのうち、"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "シリーズは1話ずつ視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "シーズン完走"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "のシーズン"
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": "（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話）を"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "で見終えました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "最も視聴した曜日"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "いちばん視聴したのは"
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "で、年間"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "でした。"
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "からインポートされた最初の履歴"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "この1年を彩った物語を振り返って、そこに映る自分らしさを見つけましょう。"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "後で"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrappedが登場しました"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "自分のWrappedを見る"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "その年に最後に視聴した作品"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "ストリーミングした映画とエピソード（重複なし）"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "各作品は、今年完了したか30秒以上ストリーミングした場合に1回として数えます。"
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "の合計"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "この作品の視聴時間"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "月ごとの最多視聴"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "映画"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "件"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "次のシーン"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "はじまり"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "最も視聴した日は"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "で、視聴時間は"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "でした。"
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "最も視聴した月は"
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "で、視聴時間は"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "でした。"
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "前のシーン"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "もう一度再生"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "最も繰り返し視聴した映画"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "月ごとに振り返る1年"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "PNGを保存"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "画像を共有"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "概要画像を共有できませんでした。「PNGを保存」を使用してダウンロードしてください。"
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "シーン中"
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": "シーン目"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "最長の連続視聴記録"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "その期間に最も視聴した作品："
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "あと1話だけ"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "1日で"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "を"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "「1話だけ」と言っても、もう誰も信じてくれません。"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "私の視聴スタイル："
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "含まれるのは、年、集計数、月別グラフ、視聴スタイルのみです。プロフィール名、作品名、視聴日は含まれません。"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "映画派"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年は"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "本の映画を視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "何シーズンも続くシリーズを前にすると、そっと映画を選びます。"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "いろいろ少しずつ"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "映画とエピソードを合わせて"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "本視聴しましたが、目立った傾向はありませんでした。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "視聴履歴を見ても、次に何を再生するかは誰にも予想できません。"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "今年の視聴スタイル"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "1年中ひとつのシリーズ"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "今年は"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "を"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "視聴しました。"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "気づけばテーマ曲を口ずさんでいるかもしれません。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "新作は後回し"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "の作品を、ほかのどの年代よりも長く視聴しました。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "新作の評判はほかの人に任せて、迷わず名作へ向かいます。"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "誰よりも先に再生"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "放送日に"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話を視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "新しいエピソードのネタバレをする隙を、誰にも与えません。"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "お気に入りをリピート"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "を最初から最後まで"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "回視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "まだ見ていない映画がライブラリにたくさんあるのに、またこれを選びました。"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "毎日きっちり"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "最長連続視聴は"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "日でした。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "たいていの電車より時間に正確に、毎日再生ボタンを押しています。"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "どの番組もまず1話"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年視聴した"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "シリーズのうち、"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "シリーズは1話ずつ視聴しました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "続きを見る番組を決める前に、たくさんの番組にチャンスを与えます。"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "シーズンをまとめて完走"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "のシーズンを丸ごと（"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "話）"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "で見終えました。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "シーズンが全部そろっているなら、何か月もかけて見る理由はありません。"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "視聴時間から見た好み"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "視聴に費やした時間"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "視聴時間が多い映画"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "視聴時間が多いシリーズ"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "最も多く視聴を開始した時刻は"
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "でした。"
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "回視聴"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrappedの年"
     }
   ]
 }

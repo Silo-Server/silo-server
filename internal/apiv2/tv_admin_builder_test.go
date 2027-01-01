@@ -44,9 +44,10 @@ func TestAdminTVCreateInOneRequest(t *testing.T) {
 	for name, tc := range map[string]struct{ body, location string }{
 		"a per-viewer field": {`{"name":"x","schedule_rule":{"filter":{"groups":[{"match":"all","rules":[{"field":"watched","op":"is","value":true}]}]},"ordering":"shuffle"}}`,
 			"body.schedule_rule.filter.groups[0].rules[0].field"},
-		"an empty rule":         {`{"name":"x","schedule_rule":{"sources":{},"ordering":"shuffle"}}`, "body.schedule_rule.sources"},
-		"a null in the rule":    {`{"name":"x","schedule_rule":{"sources":{"series_ids":null},"ordering":"shuffle"}}`, "body.schedule_rule.sources.series_ids"},
-		"an unknown collection": {`{"name":"x","collection_ids":["col-none"]}`, "body.collection_ids"},
+		"an empty rule":             {`{"name":"x","schedule_rule":{"sources":{},"ordering":"shuffle"}}`, "body.schedule_rule.sources"},
+		"a null member of the rule": {`{"name":"x","schedule_rule":{"filter":{"library_ids":["1"]},"versions":null,"ordering":"shuffle"}}`, "body.schedule_rule.versions"},
+		"a null in the rule":        {`{"name":"x","schedule_rule":{"sources":{"series_ids":null},"ordering":"shuffle"}}`, "body.schedule_rule.sources.series_ids"},
+		"an unknown collection":     {`{"name":"x","collection_ids":["col-none"]}`, "body.collection_ids"},
 	} {
 		rec := post("/channels", tc.body)
 		var problem Problem

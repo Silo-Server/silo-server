@@ -155,6 +155,12 @@ func TestDeliveryChecksEveryFetch(t *testing.T) {
 	if _, err := sessions.Authorize(canceled, session.ID); err != nil {
 		t.Errorf("a canceled fetch: %v, want the check to pass", err)
 	}
+	// A stream that goes on is checked and keeps its expiry.
+	before, _ := sessions.Store.Get(ctx, session.ID)
+	sessions.Store.Now = func() time.Time { return time.Now().Add(time.Second) }
+	if checked, err := sessions.Recheck(ctx, session.ID); err != nil || !checked.ExpiresAt.Equal(before.ExpiresAt) {
+		t.Errorf("a recheck: expires %v, was %v; %v", checked.ExpiresAt, before.ExpiresAt, err)
+	}
 	// A refusal is what ends it.
 	delete(allowed[Profile{1, "p"}], "a")
 	if code, _ := get(base + livetv.MasterName); code != http.StatusGone || len(hub.Ingests()) != 0 {

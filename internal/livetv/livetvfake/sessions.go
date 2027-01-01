@@ -339,6 +339,11 @@ func (s *Sessions) Get(ctx context.Context, viewer livetv.Viewer, id string) (li
 	return s.owned(ctx, viewer, id)
 }
 
+// Settled answers at once: a start here has come to something when it returns.
+func (s *Sessions) Settled(ctx context.Context, viewer livetv.Viewer, id string, _ time.Duration) (livetv.Session, error) {
+	return s.Get(ctx, viewer, id)
+}
+
 func (s *Sessions) Heartbeat(ctx context.Context, viewer livetv.Viewer, id string, beat livetv.Beat) (livetv.Session, error) {
 	if _, err := s.owned(ctx, viewer, id); err != nil {
 		return livetv.Session{}, err
@@ -349,6 +354,10 @@ func (s *Sessions) Heartbeat(ctx context.Context, viewer livetv.Viewer, id strin
 func (s *Sessions) end(ctx context.Context, id string, reason livetv.EndReason) {
 	_ = s.Hub.Leave(ctx, id)
 	_ = s.Store.End(ctx, id, reason)
+}
+
+func (s *Sessions) Release(ctx context.Context, viewer livetv.Viewer, id string) error {
+	return s.Stop(ctx, viewer, id)
 }
 
 func (s *Sessions) Stop(ctx context.Context, viewer livetv.Viewer, id string) error {
@@ -384,6 +393,15 @@ func (s *Sessions) List(ctx context.Context) ([]livetv.Session, error) {
 // Authorize is FetchGuard: the session must be live and its profile still
 // admitted under the revision it started with.
 func (s *Sessions) Authorize(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return s.check(ctx, sessionID, s.Store.Now().Add(livetv.SessionExpiry))
+}
+
+// Recheck is livetv.FetchGuard's: it leaves the expiry as it is.
+func (s *Sessions) Recheck(ctx context.Context, sessionID string) (livetv.Session, error) {
+	return s.check(ctx, sessionID, time.Time{})
+}
+
+func (s *Sessions) check(ctx context.Context, sessionID string, expires time.Time) (livetv.Session, error) {
 	session, err := s.Store.Get(ctx, sessionID)
 	if err != nil || session.State == livetv.SessionEnded {
 		return livetv.Session{}, livetv.ErrSessionEnded
@@ -400,7 +418,7 @@ func (s *Sessions) Authorize(ctx context.Context, sessionID string) (livetv.Sess
 		// A read that failed is no verdict: the session goes on.
 		return livetv.Session{}, livetv.ErrCheckUnavailable
 	}
-	return s.Store.Touch(ctx, sessionID, now.Add(livetv.SessionExpiry), func(held *livetv.Session) {
+	return s.Store.Touch(ctx, sessionID, expires, func(held *livetv.Session) {
 		held.AccessRevision = allowed.AccessRevision
 	})
 }

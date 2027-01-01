@@ -80,6 +80,8 @@ export const server = {
   onNowNextAt: new Map<string, { startMs: number; endMs: number }>(),
   /** What the next catalog item reads reject with, in order. */
   itemFailures: [] as unknown[],
+  /** The versions every catalog item has. */
+  versions: [] as unknown[],
   preload: vi.fn(),
   queryClient: undefined as QueryClient | undefined,
   lastChannel: null as string | null,
@@ -314,7 +316,7 @@ export const tvApiMock = async (importOriginal: () => Promise<unknown>) => ({
 });
 export const itemsMock = () => {
   // One object per item, as a query's data is.
-  const details = new Map<string, { content_id: string }>();
+  const details = new Map<string, { content_id: string; versions: unknown[] }>();
   return {
     fetchWatchDetail: server.preload,
     useWatchDetail: function useWatchDetail(id: string | undefined) {
@@ -326,7 +328,8 @@ export const itemsMock = () => {
       const error = id && server.itemFailures[0];
       if (error) return { data: undefined, isError: true, error, refetch };
       if (id && server.itemsLoading.has(id)) return { data: undefined, isError: false, refetch };
-      if (id && !details.has(id)) details.set(id, { content_id: id });
+      if (id && details.get(id)?.versions !== server.versions)
+        details.set(id, { content_id: id, versions: server.versions });
       return { data: id ? details.get(id) : undefined, isError: false, refetch };
     },
   };
@@ -599,6 +602,7 @@ export function resetWatchHarness() {
   server.guideSummaries = {};
   server.onNowYears = new Map();
   server.itemFailures = [];
+  server.versions = [];
   server.preload.mockReset();
   players.playBlocked = false;
   players.onPlay = () => {};

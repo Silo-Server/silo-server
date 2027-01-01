@@ -15,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -100,6 +101,56 @@ func TestPlaybackLifecycleTransitionsDB(t *testing.T) {
 	}
 	if late, ok := start(early, LifecycleFrontendNative); ok {
 		t.Fatalf("a start after the end was announced: %+v", late)
+	}
+
+	for timing, removeBeforeLookup := range map[string]bool{"before lookup": true, "after lookup": false} {
+		t.Run("sweep follows a moved fallback file/"+timing, func(t *testing.T) {
+			exec := func(query string, args ...any) {
+				t.Helper()
+				if _, err := pool.Exec(ctx, query, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			from, to := uuid.NewString(), uuid.NewString()
+			exec(`INSERT INTO media_items(content_id, type, title)
+				VALUES ($1, 'movie', 'Source'), ($2, 'movie', 'Destination')`, from, to)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id IN ($1, $2)`, from, to)
+			})
+			requested, effective := lifecycleTestFile(t, ctx, pool), lifecycleTestFile(t, ctx, pool)
+			exec(`UPDATE media_files SET content_id = $1, file_size = 1, duration = 3600
+				WHERE id IN ($2, $3)`, from, requested, effective)
+			id := uuid.NewString()
+			if _, _, err := store.StartLifecycle(ctx, LifecycleStart{SessionID: id, Frontend: LifecycleFrontendNative,
+				UserID: account, ProfileID: "p-1", MediaFileID: effective, RequestedMediaFileID: requested, StartedAt: started}); err != nil {
+				t.Fatal(err)
+			}
+			// The requested file can disappear on either side of the sweep's
+			// lookup. A merge moves the surviving file before the history insert.
+			removeRequested := func() { exec(`DELETE FROM media_files WHERE id = $1`, requested) }
+			if removeBeforeLookup {
+				removeRequested()
+			}
+			h := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), scanner.NewFileRepository(pool))
+			h.AdminStore = store
+			h.PlanStoreV3 = planstore.NewPostgres(pool)
+			h.StoreProvider = &overtakingStores{UserStoreProvider: pgstore.NewPostgresProvider(pool), before: func() {
+				if !removeBeforeLookup {
+					removeRequested()
+				}
+				exec(`UPDATE media_files SET content_id = $1 WHERE id = $2`, to, effective)
+				exec(`DELETE FROM media_items WHERE content_id = $1`, from)
+			}}
+			h.endLifecycleFromFacts(ctx, pool, id, PlaybackEndExpired, time.Now())
+			var item string
+			var file int
+			if err := pool.QueryRow(ctx, `SELECT media_item_id, media_file_id FROM admin_playback_history WHERE session_id = $1`, id).Scan(&item, &file); err != nil {
+				t.Fatal(err)
+			}
+			if item != to || file != requested {
+				t.Fatalf("swept history = %s on file %d, want destination %s and requested file %d", item, file, to, requested)
+			}
+		})
 	}
 }
 
@@ -530,8 +581,12 @@ func TestLifecycleSweepExpiryKeepsANewerResumePointDB(t *testing.T) {
 
 // TestPlaybackProgressStatementBudgetDB pins what one progress report costs.
 // Every player sends one every few seconds, so it is the most frequent write
-// the server has: one read of the attempt, one locked write of the sample and
-// one of the resume point.
+// the server has. On a server that coordinates no Remote devices, a play outside
+// a Watch Party, short of the watched threshold and with no multipart hold,
+// saves a new sample in six statements: one reads the attempt, two lock it and
+// record the sample, and three take the profile's shared history lock, lock the
+// attempt again and write the resume point. A report that a hold keeps from
+// saving may send five.
 func TestPlaybackProgressStatementBudgetDB(t *testing.T) {
 	_, pool, account := lifecycleTestDB(t)
 	_, traced, counter := newCountedPools(t)
@@ -556,25 +611,25 @@ func TestPlaybackProgressStatementBudgetDB(t *testing.T) {
 	caller := PlaybackCaller{UserID: account, ProfileID: "p-1", InstallationID: serviceInstallation}
 
 	counter.reset()
-	report := func(sequence int64, position float64, paused bool) {
+	report := func(sequence int64, position float64, paused bool, budget int) {
 		t.Helper()
 		view, err := h.ApplyProgressV2(ctx, caller, session.ID, PlaybackProgressCommand{Sequence: sequence, Position: position, IsPaused: paused})
 		if err != nil || view.Outcome != PlaybackOutcomeApplied {
 			t.Fatalf("report %d = %+v, %v", sequence, view, err)
 		}
-		if statements := counter.reset(); statements > 5 {
-			t.Fatalf("report %d sent %d statements, want at most 5", sequence, statements)
+		if statements := counter.reset(); statements > budget {
+			t.Fatalf("report %d sent %d statements, want at most %d", sequence, statements, budget)
 		}
 	}
-	report(1, 600, false)
-	report(2, 1200, true)
-	report(3, 1200, true) // a paused client repeats its position
+	report(1, 600, false, 6)
+	report(2, 1200, true, 6)
+	report(3, 1200, true, 6) // a paused client repeats its position
 	if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts
 		SET normalized_request = jsonb_set(normalized_request, '{multipart_start}', '{"part_index":1,"hold_until_seconds":3000}')
 		WHERE session_id = $1::uuid`, session.ID); err != nil {
 		t.Fatal(err)
 	}
-	report(4, 1300, false) // below the place its start protects
+	report(4, 1300, false, 5) // below the place its start protects
 	var position float64
 	if err := pool.QueryRow(ctx, `SELECT position_seconds FROM user_watch_progress WHERE user_id = $1 AND media_item_id = 'movie-budget'`, account).Scan(&position); err != nil || position != 1200 {
 		t.Fatalf("resume point = %v, %v; want 1200", position, err)

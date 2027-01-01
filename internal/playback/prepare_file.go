@@ -479,8 +479,8 @@ func PrepareFile(ctx context.Context, opts TranscodeOpts, outputPath string) err
 	if opts, encoderErr = resolveSDRCapabilitiesContext(ctx, opts); encoderErr != nil {
 		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
-	if err := validateToneMapSource(ctx, opts); err != nil {
-		return fmt.Errorf("prepare-file: %w", err)
+	if opts, encoderErr = resolveToneMapSource(ctx, opts); encoderErr != nil {
+		return fmt.Errorf("prepare-file: %w", encoderErr)
 	}
 
 	logs := newPrepareLogWriter(ctx, opts)

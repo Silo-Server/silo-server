@@ -274,6 +274,13 @@ type ItemDetail struct {
 	SeriesBackdropThumbhash string `json:"-"`
 	SeasonPosterURL         string `json:"-"`
 	SeasonPosterThumbhash   string `json:"-"`
+	// The rest of what the Jellyfin item response shows of an episode's
+	// parents: the stored paths of its series' localized artwork (BackdropPath
+	// is the series' already) and its season.
+	SeriesPosterPath string         `json:"-"`
+	SeriesLogoPath   string         `json:"-"`
+	SeriesThumbPath  string         `json:"-"`
+	Season           *EpisodeSeason `json:"-"`
 
 	// Banner, thumb, clear art and disc art, and every backdrop in display
 	// order with the primary first, for movies and series. Kept out of this
@@ -382,13 +389,15 @@ type ItemDetail struct {
 
 	// Effective subtitle defaults for episode playback derived from
 	// profile, library, and series-level preferences.
-	EffectiveSubtitleLanguage       string                            `json:"-"`
-	HasEffectiveSubtitleLang        bool                              `json:"-"`
-	EffectiveSubtitleMode           string                            `json:"-"`
-	HasEffectiveSubtitleMode        bool                              `json:"-"`
-	EffectiveShowForcedSubtitles    bool                              `json:"-"`
-	HasEffectiveShowForcedSubtitles bool                              `json:"-"`
-	EffectiveSubtitleTrackSignature *userstore.SubtitleTrackSignature `json:"effective_subtitle_track_signature,omitempty"`
+	EffectiveSubtitleLanguage         string                            `json:"-"`
+	HasEffectiveSubtitleLang          bool                              `json:"-"`
+	EffectiveSubtitleFallbackLanguage string                            `json:"-"`
+	HasEffectiveSubtitleFallbackLang  bool                              `json:"-"`
+	EffectiveSubtitleMode             string                            `json:"-"`
+	HasEffectiveSubtitleMode          bool                              `json:"-"`
+	EffectiveShowForcedSubtitles      bool                              `json:"-"`
+	HasEffectiveShowForcedSubtitles   bool                              `json:"-"`
+	EffectiveSubtitleTrackSignature   *userstore.SubtitleTrackSignature `json:"effective_subtitle_track_signature,omitempty"`
 
 	// Effective version defaults for episode playback derived from
 	// series-level sticky preferences.
@@ -777,27 +786,29 @@ type SeasonUserData struct {
 
 // WatchDetail is the playback-oriented payload for /watch/{id}.
 type WatchDetail struct {
-	ContentID                       string            `json:"content_id"`
-	Type                            string            `json:"type"`
-	Title                           string            `json:"title"`
-	Year                            int               `json:"year,omitempty"`
-	Overview                        string            `json:"overview,omitempty"`
-	EffectiveSubtitleLanguage       string            `json:"-"`
-	HasEffectiveSubtitleLang        bool              `json:"-"`
-	EffectiveSubtitleMode           string            `json:"-"`
-	HasEffectiveSubtitleMode        bool              `json:"-"`
-	EffectiveShowForcedSubtitles    bool              `json:"-"`
-	HasEffectiveShowForcedSubtitles bool              `json:"-"`
-	Versions                        []FileVersion     `json:"versions"`
-	PlaybackVariants                []PlaybackVariant `json:"playback_variants,omitempty"`
-	Subtitles                       []SubtitleInfo    `json:"subtitles"`
-	Intro                           *Marker           `json:"intro,omitempty"`
-	Credits                         *Marker           `json:"credits,omitempty"`
-	Recap                           *Marker           `json:"recap,omitempty"`
-	Preview                         *Marker           `json:"preview,omitempty"`
-	UserData                        *SeasonUserData   `json:"user_data,omitempty"`
-	SeriesID                        string            `json:"series_id,omitempty"`
-	SeriesTitle                     string            `json:"series_title,omitempty"`
+	ContentID                         string            `json:"content_id"`
+	Type                              string            `json:"type"`
+	Title                             string            `json:"title"`
+	Year                              int               `json:"year,omitempty"`
+	Overview                          string            `json:"overview,omitempty"`
+	EffectiveSubtitleLanguage         string            `json:"-"`
+	HasEffectiveSubtitleLang          bool              `json:"-"`
+	EffectiveSubtitleFallbackLanguage string            `json:"-"`
+	HasEffectiveSubtitleFallbackLang  bool              `json:"-"`
+	EffectiveSubtitleMode             string            `json:"-"`
+	HasEffectiveSubtitleMode          bool              `json:"-"`
+	EffectiveShowForcedSubtitles      bool              `json:"-"`
+	HasEffectiveShowForcedSubtitles   bool              `json:"-"`
+	Versions                          []FileVersion     `json:"versions"`
+	PlaybackVariants                  []PlaybackVariant `json:"playback_variants,omitempty"`
+	Subtitles                         []SubtitleInfo    `json:"subtitles"`
+	Intro                             *Marker           `json:"intro,omitempty"`
+	Credits                           *Marker           `json:"credits,omitempty"`
+	Recap                             *Marker           `json:"recap,omitempty"`
+	Preview                           *Marker           `json:"preview,omitempty"`
+	UserData                          *SeasonUserData   `json:"user_data,omitempty"`
+	SeriesID                          string            `json:"series_id,omitempty"`
+	SeriesTitle                       string            `json:"series_title,omitempty"`
 	// EpisodeLabels and AirDate let the v2 player label an episode of a
 	// date-labeled series by its air date. Not part of the frozen v1 contract.
 	EpisodeLabels                   string                            `json:"-"`
@@ -875,18 +886,22 @@ func (d WatchDetail) MarshalJSON() ([]byte, error) {
 }
 
 type subtitleDefaults struct {
-	Language       string
-	HasLanguage    bool
-	Mode           string
-	HasMode        bool
-	ShowForced     bool
-	HasShowForced  bool
-	TrackSignature *userstore.SubtitleTrackSignature
+	Language            string
+	HasLanguage         bool
+	FallbackLanguage    string
+	HasFallbackLanguage bool
+	Mode                string
+	HasMode             bool
+	ShowForced          bool
+	HasShowForced       bool
+	TrackSignature      *userstore.SubtitleTrackSignature
 }
 
 func (d subtitleDefaults) applyToItemDetail(detail *ItemDetail) {
 	detail.EffectiveSubtitleLanguage = d.Language
 	detail.HasEffectiveSubtitleLang = d.HasLanguage
+	detail.EffectiveSubtitleFallbackLanguage = d.FallbackLanguage
+	detail.HasEffectiveSubtitleFallbackLang = d.HasFallbackLanguage
 	detail.EffectiveSubtitleMode = d.Mode
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
@@ -897,6 +912,8 @@ func (d subtitleDefaults) applyToItemDetail(detail *ItemDetail) {
 func (d subtitleDefaults) applyToWatchDetail(detail *WatchDetail) {
 	detail.EffectiveSubtitleLanguage = d.Language
 	detail.HasEffectiveSubtitleLang = d.HasLanguage
+	detail.EffectiveSubtitleFallbackLanguage = d.FallbackLanguage
+	detail.HasEffectiveSubtitleFallbackLang = d.HasFallbackLanguage
 	detail.EffectiveSubtitleMode = d.Mode
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
@@ -1263,7 +1280,7 @@ func (s *DetailService) seriesOriginalLanguages(
 
 // PendingTranslationLanguage reports the presentation language the item's
 // description is missing: non-empty when the resolved language differs from
-// the item's base metadata language, the base overview has text, and no
+// the language the base overview is written in, that overview has text, and no
 // localized overview exists yet. Clients use it to offer (or auto-run)
 // on-view AI translation; it is pure data, independent of whether the AI
 // feature is enabled. A failed read reports nothing missing.
@@ -1280,7 +1297,7 @@ func (s *DetailService) PendingTranslationLanguageChecked(ctx context.Context, i
 		return "", nil
 	}
 	language, err := s.pendingPresentationLanguage(ctx, filter, item.OriginalLanguage)
-	if err != nil || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
+	if err != nil || language == "" || sameMetadataLanguage(item.OverviewTextLanguage(), language) {
 		return "", err
 	}
 	loc, err := s.itemLocRepo.Get(ctx, item.ContentID, language)
@@ -1297,7 +1314,7 @@ func (s *DetailService) PendingTranslationLanguageChecked(ctx context.Context, i
 // yields an identical result to the per-item method.
 func pendingTranslationLanguageWith(item *models.MediaItem, language string, loc *models.MediaItemLocalization) string {
 	language = lang.TranslationTag(language)
-	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) {
+	if item == nil || strings.TrimSpace(item.Overview) == "" || language == "" || sameMetadataLanguage(item.OverviewTextLanguage(), language) {
 		return ""
 	}
 	if loc != nil && loc.Overview != "" && overviewApplies(item.LockedFields, loc.OverviewSource) {
@@ -1343,7 +1360,7 @@ func (s *DetailService) pendingSeasonTranslationLanguageChecked(ctx context.Cont
 	if err != nil || language == "" {
 		return "", err
 	}
-	if strings.TrimSpace(season.Overview) != "" && !sameMetadataLanguage(season.DefaultMetadataLanguage, language) {
+	if strings.TrimSpace(season.Overview) != "" && !sameMetadataLanguage(season.OverviewTextLanguage(), language) {
 		loc, err := s.seasonLocRepo.Get(ctx, season.ContentID, language)
 		if err != nil {
 			return "", err
@@ -1376,7 +1393,7 @@ func (s *DetailService) episodesMissingLanguage(ctx context.Context, episodes []
 	}
 	ids := make([]string, 0, len(episodes))
 	for _, episode := range episodes {
-		if episode != nil && strings.TrimSpace(episode.Overview) != "" && !sameMetadataLanguage(episode.DefaultMetadataLanguage, language) {
+		if episode != nil && strings.TrimSpace(episode.Overview) != "" && !sameMetadataLanguage(episode.OverviewTextLanguage(), language) {
 			ids = append(ids, episode.ContentID)
 		}
 	}
@@ -1413,7 +1430,7 @@ func (s *DetailService) PendingEpisodeTranslationLanguageChecked(ctx context.Con
 		return "", err
 	}
 	language, err := s.pendingPresentationLanguage(ctx, filter, original)
-	if err != nil || language == "" || sameMetadataLanguage(episode.DefaultMetadataLanguage, language) {
+	if err != nil || language == "" || sameMetadataLanguage(episode.OverviewTextLanguage(), language) {
 		return "", err
 	}
 	loc, err := s.episodeLocRepo.Get(ctx, episode.ContentID, language)
@@ -1475,7 +1492,7 @@ func (s *DetailService) LocalizeItemModel(ctx context.Context, item *models.Medi
 		return nil, nil
 	}
 	language, err := s.resolvePresentationLanguage(ctx, filter, item.OriginalLanguage)
-	if err != nil || language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) || s.itemLocRepo == nil {
+	if err != nil || language == "" || baseItemReads(item, language) || s.itemLocRepo == nil {
 		return cloneMediaItem(item), err
 	}
 	loc, err := s.itemLocRepo.Get(ctx, item.ContentID, language)
@@ -1512,7 +1529,7 @@ func (s *DetailService) loadItemLocalizations(
 		}
 		target := presentationLanguageForOriginal(base, item.OriginalLanguage, filter)
 		targets[item.ContentID] = target
-		if target == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, target) {
+		if target == "" || baseItemReads(item, target) {
 			continue
 		}
 		if seenByLanguage[target] == nil {
@@ -1544,12 +1561,12 @@ func (s *DetailService) loadItemLocalizations(
 }
 
 // localizeItemModelWith applies a pre-resolved localization to item, returning a
-// clone when there is nothing to localize (no language, base language already
-// matches, no localization repo, or no localization row). Shared core of
+// clone when there is nothing to localize (no language, base text already in
+// it, no localization repo, or no localization row). Shared core of
 // LocalizeItemModel so the batch detail path produces identical models after a
 // single bulk localization lookup.
 func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language string, loc *models.MediaItemLocalization) *models.MediaItem {
-	if language == "" || sameMetadataLanguage(item.DefaultMetadataLanguage, language) || s.itemLocRepo == nil || loc == nil {
+	if language == "" || baseItemReads(item, language) || s.itemLocRepo == nil || loc == nil {
 		return cloneMediaItem(item)
 	}
 	return applyItemLocalization(item, loc)
@@ -1557,16 +1574,21 @@ func (s *DetailService) localizeItemModelWith(item *models.MediaItem, language s
 
 // LocalizeItemModels applies presentation-language localization to a batch of
 // media items with a single lookup. Items without a localization row are
-// returned unchanged; the result preserves input order and length.
+// returned unchanged; the result preserves input order and length. An episode
+// card showing its series' poster (PosterSeries) gets the series' localized one.
 func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.MediaItem, filter AccessFilter) ([]*models.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
 	localized := make([]*models.MediaItem, len(items))
+	lookups := slices.Clone(items)
 	for i, item := range items {
 		localized[i] = cloneMediaItem(item)
+		if item != nil && item.PosterSeries != nil {
+			lookups = append(lookups, item.PosterSeries)
+		}
 	}
-	targets, locs, err := s.loadItemLocalizations(ctx, items, filter)
+	targets, locs, err := s.loadItemLocalizations(ctx, lookups, filter)
 	if err != nil || s.itemLocRepo == nil {
 		return localized, err
 	}
@@ -1576,6 +1598,10 @@ func (s *DetailService) LocalizeItemModels(ctx context.Context, items []*models.
 		}
 		if loc := locs[item.ContentID]; loc != nil {
 			localized[i] = s.localizeItemModelWith(item, targets[item.ContentID], loc)
+		}
+		if series := item.PosterSeries; series != nil {
+			shown := s.localizeItemModelWith(series, targets[series.ContentID], locs[series.ContentID])
+			UseSeriesPoster(localized[i], shown.PosterPath, shown.PosterThumbhash)
 		}
 	}
 	return localized, nil
@@ -1587,7 +1613,7 @@ func (s *DetailService) LocalizeSeasonModel(ctx context.Context, season *models.
 	}
 	original := s.seriesOriginalLanguage(ctx, season.SeriesID, filter)
 	language, err := s.resolvePresentationLanguage(ctx, filter, original)
-	if err != nil || language == "" || sameMetadataLanguage(season.DefaultMetadataLanguage, language) || s.seasonLocRepo == nil {
+	if err != nil || language == "" || baseSeasonReads(season, language) || s.seasonLocRepo == nil {
 		return cloneSeason(season), err
 	}
 	loc, err := s.seasonLocRepo.Get(ctx, season.ContentID, language)
@@ -1642,7 +1668,7 @@ func (s *DetailService) LocalizeSeasonModels(ctx context.Context, seasons []*mod
 		}
 		target := presentationLanguageForOriginal(base, originalBySeries[season.SeriesID], filter)
 		targets[season.ContentID] = target
-		if target == "" || sameMetadataLanguage(season.DefaultMetadataLanguage, target) {
+		if target == "" || baseSeasonReads(season, target) {
 			continue
 		}
 		if seenByLanguage[target] == nil {
@@ -1688,7 +1714,7 @@ func (s *DetailService) LocalizeSeasonModels(ctx context.Context, seasons []*mod
 		}
 		if loc := locs[season.ContentID]; loc != nil {
 			target := targets[season.ContentID]
-			if target != "" && !sameMetadataLanguage(season.DefaultMetadataLanguage, target) {
+			if target != "" && !baseSeasonReads(season, target) {
 				localized[i] = applySeasonLocalization(season, loc, imageLocksBySeries[season.SeriesID])
 			}
 		}
@@ -1702,7 +1728,7 @@ func (s *DetailService) LocalizeEpisodeModel(ctx context.Context, episode *model
 	}
 	original := s.seriesOriginalLanguage(ctx, episode.SeriesID, filter)
 	language, err := s.resolvePresentationLanguage(ctx, filter, original)
-	if err != nil || language == "" || sameMetadataLanguage(episode.DefaultMetadataLanguage, language) || s.episodeLocRepo == nil {
+	if err != nil || language == "" || baseEpisodeReads(episode, language) || s.episodeLocRepo == nil {
 		return cloneEpisode(episode), err
 	}
 	loc, err := s.episodeLocRepo.Get(ctx, episode.ContentID, language)
@@ -1745,7 +1771,7 @@ func (s *DetailService) LocalizeEpisodeModels(ctx context.Context, episodes []*m
 		}
 		target := presentationLanguageForOriginal(base, originalBySeries[ep.SeriesID], filter)
 		targets[ep.ContentID] = target
-		if target == "" || sameMetadataLanguage(ep.DefaultMetadataLanguage, target) {
+		if target == "" || baseEpisodeReads(ep, target) {
 			continue
 		}
 		idsByLanguage[target] = append(idsByLanguage[target], ep.ContentID)
@@ -1773,14 +1799,14 @@ func (s *DetailService) LocalizeEpisodeModels(ctx context.Context, episodes []*m
 			continue
 		}
 		target := targets[ep.ContentID]
-		if target == "" || sameMetadataLanguage(ep.DefaultMetadataLanguage, target) {
+		if target == "" || baseEpisodeReads(ep, target) {
 			continue
 		}
 		loc := locs[ep.ContentID]
 		if loc != nil {
 			localized[i] = applyEpisodeLocalization(ep, loc)
 		}
-		if strings.TrimSpace(ep.Overview) != "" && (loc == nil || loc.Overview == "") {
+		if strings.TrimSpace(ep.Overview) != "" && !sameMetadataLanguage(ep.OverviewTextLanguage(), target) && (loc == nil || loc.Overview == "") {
 			if pending := lang.TranslationTag(target); pending != "" {
 				if localized[i] == ep {
 					localized[i] = cloneEpisode(ep)
@@ -3687,10 +3713,21 @@ func (s *DetailService) buildSeasonDetail(ctx context.Context, season *models.Se
 	return detail, nil
 }
 
-// seasonPoster is a season's signed poster and its ThumbHash.
+// EpisodeSeason is an episode's stored season, localized for the viewer.
+type EpisodeSeason struct {
+	ContentID    string
+	SeriesID     string
+	SeasonNumber int
+	Title        string
+	PosterPath   string
+}
+
+// seasonPoster is a season's signed poster and its ThumbHash, with the season
+// they came from.
 type seasonPoster struct {
 	url       string
 	thumbhash string
+	season    *EpisodeSeason
 }
 
 // episodeSeasonPoster returns the poster of an episode's season, signing each
@@ -3722,6 +3759,13 @@ func (s *DetailService) episodeSeasonPoster(ctx context.Context, seriesCtx *seri
 		poster = seasonPoster{
 			url:       s.PresignImageURL(ctx, season.PosterPath, "poster", string(filter.ImageSizeFor(imagesize.SlotPoster))),
 			thumbhash: season.PosterThumbhash,
+			season: &EpisodeSeason{
+				ContentID:    season.ContentID,
+				SeriesID:     season.SeriesID,
+				SeasonNumber: season.SeasonNumber,
+				Title:        season.Title,
+				PosterPath:   season.PosterPath,
+			},
 		}
 	}
 	if seriesCtx.seasonPosters != nil {
@@ -3827,6 +3871,8 @@ func (s *DetailService) buildEpisodeDetail(ctx context.Context, episode *models.
 	detail.SeriesBackdropURL, detail.SeriesBackdropThumbhash = seriesCtx.backdropURL, series.BackdropThumbhash
 	seasonArt := s.episodeSeasonPoster(ctx, seriesCtx, episode.SeasonID, filter)
 	detail.SeasonPosterURL, detail.SeasonPosterThumbhash = seasonArt.url, seasonArt.thumbhash
+	detail.SeriesPosterPath, detail.SeriesLogoPath, detail.SeriesThumbPath = series.PosterPath, series.LogoPath, series.ThumbPath
+	detail.Season = seasonArt.season
 
 	files := seriesCtx.filesByEpisode[episode.ContentID]
 	if seriesCtx.filesByEpisode == nil {
@@ -4175,6 +4221,7 @@ func (s *DetailService) effectiveSubtitleDefaults(
 // subtitleSettingKeys are the settings effectiveSubtitleDefaults resolves.
 var subtitleSettingKeys = []string{
 	settingskeys.PlaybackSubtitleLanguage,
+	settingskeys.PlaybackSubtitleFallbackLanguage,
 	settingskeys.PlaybackSubtitleMode,
 	settingskeys.PlaybackShowForcedSubtitles,
 }
@@ -4207,6 +4254,12 @@ func (d *subtitleDefaults) applySettings(resolved []settingsresolve.Effective) {
 			if json.Unmarshal(eff.Value, &language) == nil && stored {
 				d.Language = language
 				d.HasLanguage = true
+			}
+		case settingskeys.PlaybackSubtitleFallbackLanguage:
+			var language string
+			if json.Unmarshal(eff.Value, &language) == nil && stored {
+				d.FallbackLanguage = language
+				d.HasFallbackLanguage = true
 			}
 		case settingskeys.PlaybackSubtitleMode:
 			var mode string

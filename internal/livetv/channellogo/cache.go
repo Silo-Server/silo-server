@@ -266,6 +266,13 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 		bytes += int64(len(data))
 	}
 	c.mu.Lock()
+	// A refresh can finish while a shared copy is being rendered.
+	// Keep the newer variants if they reached the disk first.
+	if old := c.entries[digest]; old != nil && !fetched.IsZero() && old.fetched.After(fetched) {
+		c.mu.Unlock()
+		removeTemps()
+		return nil
+	}
 	for _, size := range c.sizes {
 		if err := c.root.Rename(temps[size], variantName(digest, size)); err != nil {
 			// Some variants may be the new ones now and some the old: the

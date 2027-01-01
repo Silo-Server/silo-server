@@ -491,7 +491,7 @@ func buildTasteClusters(items []clusterItem) []TasteCluster {
 	// measured against.
 	profileGenres := make(map[string]int)
 	for _, item := range valid {
-		for _, g := range distinctGenres(item.genres) {
+		for _, g := range distinctStrings(item.genres) {
 			profileGenres[g]++
 		}
 	}
@@ -616,7 +616,7 @@ func clusterLabel(members []clusterItem, profileGenres map[string]int, profileTi
 	counts := make(map[string]int)
 	weights := make(map[string]float64)
 	for _, m := range members {
-		for _, g := range distinctGenres(m.genres) {
+		for _, g := range distinctStrings(m.genres) {
 			counts[g]++
 			weights[g] += m.weight
 		}
