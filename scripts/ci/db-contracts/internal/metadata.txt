@@ -57,6 +57,8 @@
 # A show that arrives in a film's folder, or the film's Complete Refresh after it,
 # takes the film's files and deletes its edited entry.
 ./internal/metadata TestMatchedFilmOutlivesShowInItsFolderDB
+# Episodes that an older server put on a film stay there for good.
+./internal/metadata TestFilmRefreshReturnsEpisodesToShowDB
 # A renamed sample is no longer part of its show.
 ./internal/metadata TestRenamedStrayVideoStaysWithShowDB
 # A show's sample or oddly named episode becomes a film of the same name for good.

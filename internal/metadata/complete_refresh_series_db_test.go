@@ -1117,6 +1117,36 @@ func TestMatchedFilmOutlivesShowInItsFolderDB(t *testing.T) {
 	}
 }
 
+// An older server could put a show's episodes on the film in their folder. Then
+// there is no show to refresh, so a Complete Refresh of the film sends them to
+// their show, except a file that an admin gave to the film.
+func TestFilmRefreshReturnsEpisodesToShowDB(t *testing.T) {
+	h, folder, root, id := sharedTitle(t, "Another Film", 2001)
+	dir, film := filepath.Join(root, "Shared Show (2020)"), "Another Film (2001) {tmdb-"+id+"}.mkv"
+	const first, second, given = "Shared Show - S01E01.mkv", "Shared Show - S01E02.mkv", "Shared Show - S01E03.mkv"
+	movieID, seriesID := "movie-tmdb-"+id, "series-tvdb-"+id
+	h.addAndMatch(t, folder, root, filepath.Join(dir, film))
+	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", first), filepath.Join(dir, "Season 01", second), filepath.Join(dir, "Season 01", given))
+	for _, statement := range []string{
+		`UPDATE media_files SET content_id = '` + movieID + `', episode_id = NULL, season_number = NULL, episode_number = NULL WHERE media_folder_id = $1`,
+		`DELETE FROM media_items WHERE content_id = '` + seriesID + `' AND $1 > 0`,
+		`INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_type) SELECT $1, 'file', file_path, 'movie' FROM media_files WHERE media_folder_id = $1 AND file_path LIKE '%S01E03%'`,
+	} {
+		if _, err := h.pool.Exec(t.Context(), statement, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.completeRefresh(t, movieID)
+	h.expectOwners(t, folder.ID, "after the film's refresh", map[string]string{film: movieID, first: "", second: "", given: movieID})
+	if _, err := h.pool.Exec(t.Context(), `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.worker.ProcessAllByFolderAndPathPrefix(t.Context(), folder.ID, root, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	h.expectOwners(t, folder.ID, "after matching", map[string]string{film: movieID, first: seriesID, second: seriesID, given: movieID})
+}
+
 // Matching follows the show's claim for a stray video, which moved-file
 // recognition does not ask, so a renamed one loses its link in the scan. The
 // matching that belongs to the same scan must give it back.

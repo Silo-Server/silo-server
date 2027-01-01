@@ -766,3 +766,7 @@ func writeItemRefreshTestEPUB(t *testing.T, path, title, author, isbn string) {
 func (r *itemRefreshTestFileRepo) OnlyLinkMakesFilm(context.Context, int, string) (bool, error) {
 	return false, nil
 }
+
+func (r *itemRefreshTestFileRepo) ReleaseEpisodesOfFilm(context.Context, int, string, string) (string, error) {
+	return "", nil
+}

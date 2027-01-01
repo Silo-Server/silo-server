@@ -5,9 +5,11 @@ import (
 	"log/slog"
 )
 
-// itemRefreshSeriesRootWaker makes a scope's backed-off series roots due.
+// itemRefreshSeriesRootWaker makes a scope's backed-off series roots due, and
+// queues a root whose episodes lost their links.
 type itemRefreshSeriesRootWaker interface {
 	WakeInScope(ctx context.Context, folderID int, scopePath string) error
+	EnqueueSeriesRoot(ctx context.Context, folderID int, observedRootPath string) error
 }
 
 // SetSeriesRootWaker lets a complete refresh match a series root that an
@@ -36,4 +38,24 @@ func (e *ItemRefreshExecutor) wakeSeriesRoots(ctx context.Context, req ItemRefre
 			"error", err,
 		)
 	}
+}
+
+// releaseEpisodes hands the episodes that an older server put on a film back to
+// their show. That show often has no item an admin could refresh, and matching
+// never looks at a linked file again. If queueing fails, the next library scan
+// queues the unlinked files.
+func (e *ItemRefreshExecutor) releaseEpisodes(ctx context.Context, req ItemRefreshRequest) error {
+	root, err := e.fileRepo.ReleaseEpisodesOfFilm(ctx, req.ScanFolderID, req.ScanPath, req.RequestedContentID)
+	if err != nil || root == "" || e.seriesRoots == nil {
+		return err
+	}
+	if err := e.seriesRoots.EnqueueSeriesRoot(ctx, req.ScanFolderID, root); err != nil {
+		slog.WarnContext(ctx, "item refresh: could not queue the show of a film's folder",
+			"component", "adminjob",
+			"folder_id", req.ScanFolderID,
+			"root", root,
+			"error", err,
+		)
+	}
+	return nil
 }

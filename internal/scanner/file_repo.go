@@ -3502,7 +3502,9 @@ const groupOverrideSQL = `
 // episode, and those that
 // naming.InferGroupIdentity recorded with another title or year than the
 // folder's, with a name that is just a title and year, or with a TMDB or IMDb ID
-// that is not the folder's.
+// that is not the folder's. A folder without a year, such as Downloads, says less
+// about its files: there a dated name is a film's unless it begins with the
+// folder's title, as a show's own videos do.
 const ownFilmSQL = `(` + mixedFilmSQL + ` AND ((mf.identity_json->>'has_episode_shape' IS DISTINCT FROM 'true' AND COALESCE((
 		SELECT film.type = 'movie' AND lower(trim(film.status)) = 'matched' FROM media_items film
 		WHERE film.content_id = mf.content_id), false)) OR ` + namedFilmSQL + `))`
@@ -3511,7 +3513,9 @@ const namedFilmSQL = `COALESCE(
 		mf.identity_json->'reasons' ?| ARRAY['unrelated_title', 'unrelated_title_resolved_by_provider_ids']
 		OR (mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
-			OR mf.identity_json->>'stem_remainder' = ''))
+			OR mf.identity_json->>'stem_remainder' = ''
+			OR (mf.identity_json->>'parent_year' = '0' AND mf.identity_json->>'stem_title' <> ''
+				AND NOT starts_with(lower(mf.identity_json->>'stem_title'), lower(mf.identity_json->>'parent_title')))))
 		OR (mf.content_group_key ~ '\|movie\|anchor\|(tmdb|imdb)-'
 			AND mf.observed_root_path !~* ('(tt|tmdb(id)?[-= ]*)' || substring(mf.content_group_key FROM '[0-9]+$') || '([^0-9]|$)')), false)`
 
@@ -3525,6 +3529,33 @@ func (r *FileRepository) OnlyLinkMakesFilm(ctx context.Context, folderID int, pa
 		return false, fmt.Errorf("checking what makes a file a film: %w", err)
 	}
 	return only, nil
+}
+
+// ReleaseEpisodesOfFilm unlinks the episodes that an older server put on a film
+// because they lie in its folder, and returns that folder's root, or "" when
+// there are none. Files an admin gave to the film stay.
+func (r *FileRepository) ReleaseEpisodesOfFilm(ctx context.Context, folderID int, filmPath, filmID string) (string, error) {
+	var root string
+	err := r.pool.QueryRow(ctx, `
+		WITH released AS (
+			UPDATE media_files mf
+			SET content_id = NULL, updated_at = NOW()
+			FROM media_files film
+			WHERE film.media_folder_id = $1 AND film.file_path = $2
+			  AND mf.media_folder_id = $1 AND mf.observed_root_path = film.observed_root_path
+			  AND mf.content_id = $3 AND mf.base_type = 'series'
+			  AND mf.missing_since IS NULL AND mf.extra_id IS NULL
+			  AND NOT EXISTS (`+groupOverrideSQL+` AND o.forced_type = 'movie')
+			  AND NOT EXISTS (
+				SELECT 1 FROM media_identity_overrides o
+				WHERE o.media_folder_id = mf.media_folder_id AND o.scope = 'file' AND o.file_path = mf.file_path)
+			RETURNING mf.observed_root_path
+		)
+		SELECT COALESCE(max(observed_root_path), '') FROM released`, folderID, filmPath, filmID).Scan(&root)
+	if err != nil {
+		return "", fmt.Errorf("unlinking the episodes on a film: %w", err)
+	}
+	return root, nil
 }
 
 // IsStrayVideo reports whether a file reads as a film of a mixed library but has

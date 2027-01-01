@@ -121,6 +121,7 @@ type itemRefreshFileRepo interface {
 	ListSeriesFilesByPathPrefix(ctx context.Context, folderID int, pathPrefix string) ([]*models.MediaFile, error)
 	ClearContentLinksByPathPrefix(ctx context.Context, folderID int, pathPrefix string) (int, error)
 	OnlyLinkMakesFilm(ctx context.Context, folderID int, path string) (bool, error)
+	ReleaseEpisodesOfFilm(ctx context.Context, folderID int, filmPath, filmID string) (string, error)
 	ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error
 }
 
@@ -847,6 +848,9 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 			return errors.New("movie refresh scope changed since the request was queued")
 		}
 		if req.CanonicalRootPath == "" {
+			if err := e.releaseEpisodes(ctx, req); err != nil {
+				return err
+			}
 			// Without its link such a file would go to the show, and the film's
 			// edits and history would stay behind. Refresh it where it is.
 			if keep, err := e.fileRepo.OnlyLinkMakesFilm(ctx, req.ScanFolderID, req.ScanPath); err != nil || keep {
