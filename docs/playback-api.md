@@ -1176,12 +1176,14 @@ the client reopens the stream at its current position. The API answers it as a
 `conflict` problem and a proxy as plain text, so a client should act on the
 status. A proxy that does not advertise `remux_range_refusal_v1` would ignore
 the parameter, so the plan leaves it off that proxy's URL and the stream keeps
-the `200`. The server plans an HLS copy for such a client instead, when the copy
-converts only what the remux would, because Chromium drops a progressive
-connection once a fast link fills its buffer. The web video player opts in on Chromium browsers only. The web
-audiobook player, which has no reopen at the current position, Firefox, Safari
-and native players keep the `200`; native players skip the bytes they already
-have. An audio-only remux (`audio/mp4`) arrives as MP4 fragments of about 2
+the `200`. If a client lists `progressive_range_refusal_v1`, the server prefers
+an HLS copy over a progressive remux when the copy makes the same conversions as
+the remux (or none). Chromium drops a progressive connection once a fast link
+fills its buffer and requests the rest by range, which a remux cannot serve. The
+web video player opts in on Chromium browsers only. The web audiobook player,
+which has no reopen at the current position, Firefox, Safari and native players
+keep the `200`; native players skip the bytes they already have. An audio-only
+remux (`audio/mp4`) arrives as MP4 fragments of about 2
 seconds each, so a player can start on the first one. A failure before the first
 byte is a Problem Details response; a failure after it ends the stream. A session
 an administrator, the paused timeout or the lack of playback progress ended
