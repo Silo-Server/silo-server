@@ -112781,7 +112781,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Esta definição também controla a fila Agora a dar da coleção no Início. Não altera o acesso aos canais, que é gerido em Utilizadores e Grupos de acesso."
+      "value": "Esta definição também controla a fila Agora no ar da coleção no Início. Não altera o acesso aos canais, que é gerido em Utilizadores e Grupos de acesso."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

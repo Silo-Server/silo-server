@@ -103434,7 +103434,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Tämä asetus määrää myös kokoelman Nyt lähetyksessä -rivin Etusivulla. Se ei muuta kanavien käyttöoikeuksia, joita hallitset kohdissa Käyttäjät ja Käyttöoikeusryhmät."
+      "value": "Tämä asetus määrää myös kokoelman Nyt tv:ssä -rivin Etusivulla. Se ei muuta kanavien käyttöoikeuksia, joita hallitset kohdissa Käyttäjät ja Käyttöoikeusryhmät."
     }
   ],
   "web.admin.tv.collections.filter.limited": [

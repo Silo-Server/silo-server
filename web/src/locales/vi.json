@@ -103770,7 +103770,7 @@
   "web.admin.tv.collections.filter.help": [
     {
       "type": 0,
-      "value": "Cài đặt này cũng kiểm soát hàng Đang phát sóng của bộ sưu tập trên Trang chủ. Cài đặt này không thay đổi quyền truy cập kênh; bạn quản lý quyền đó trong Người dùng và Nhóm truy cập."
+      "value": "Cài đặt này cũng kiểm soát hàng Đang chiếu của bộ sưu tập trên Trang chủ. Cài đặt này không thay đổi quyền truy cập kênh; bạn quản lý quyền đó trong Người dùng và Nhóm truy cập."
     }
   ],
   "web.admin.tv.collections.filter.limited": [
