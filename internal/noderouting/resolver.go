@@ -127,9 +127,10 @@ type ResolveRequest struct {
 	// balances across nodes kind by kind.
 	TranscodesAudio bool
 	// DryRun resolves the route without recording decision metrics or emitting
-	// decision logs. The planner still receives SessionID, so callers probing a
-	// route without committing it pass a probe session ID and release any
-	// provisional reservation the planner returned.
+	// decision logs. DryRun does not isolate reservations: the planner still
+	// receives SessionID and may replace or release that session's reservation.
+	// Callers probing independently pass a separate probe ID, and callers
+	// release any provisional reservation they do not use.
 	DryRun bool
 }
 
