@@ -315,7 +315,7 @@ func (e *keyEnv) approvedWaiting(t *testing.T, devices *DeviceLoginService, user
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := devices.Approve(WithClaims(t.Context(), by), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+	if err := devices.Approve(WithClaims(t.Context(), by), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID, false); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
 	if err := e.pool.QueryRow(t.Context(), `SELECT id FROM device_login_requests WHERE auth_session_id IS NULL AND approved_by_user_id = $1 AND status = $2`,

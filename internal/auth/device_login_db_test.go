@@ -86,10 +86,10 @@ func TestDeviceLoginDenyApprovedByAnotherAccountDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	lookup := DeviceLoginLookupInput{UserCode: start.UserCode}
-	if err := svc.Approve(ctx, lookup, userID); err != nil {
+	if err := svc.Approve(ctx, lookup, userID, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Approve(ctx, lookup, otherID); !errors.Is(err, ErrDeviceLoginConflict) {
+	if err := svc.Approve(ctx, lookup, otherID, false); !errors.Is(err, ErrDeviceLoginConflict) {
 		t.Fatalf("approve by another account error = %v", err)
 	}
 	if err := svc.Deny(ctx, lookup, otherID); !errors.Is(err, ErrDeviceLoginConflict) {
@@ -104,7 +104,7 @@ func TestDeviceLoginDenyApprovedByAnotherAccountDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	lookup = DeviceLoginLookupInput{UserCode: withdrawn.UserCode}
-	if err := svc.Approve(ctx, lookup, userID); err != nil {
+	if err := svc.Approve(ctx, lookup, userID, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.Deny(ctx, lookup, userID); err != nil {
@@ -185,7 +185,7 @@ func TestDeviceLoginSessionBindingDB(t *testing.T) {
 	if poll, err := svc.Poll(ctx, tv.DeviceCode, secret); err != nil || poll.Status != DeviceLoginStatusPending {
 		t.Fatalf("pending poll with the secret = %+v, %v", poll, err)
 	}
-	if err := svc.Approve(ctx, DeviceLoginLookupInput{UserCode: tv.UserCode}, userID); err != nil {
+	if err := svc.Approve(ctx, DeviceLoginLookupInput{UserCode: tv.UserCode}, userID, false); err != nil {
 		t.Fatal(err)
 	}
 	before := readDeviceLoginRow(t, pool, name("tv"))

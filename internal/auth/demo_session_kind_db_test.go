@@ -152,7 +152,7 @@ func TestDemoSessionDeviceApprovalDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := devices.Approve(WithClaims(ctx, approver), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+		if err := devices.Approve(WithClaims(ctx, approver), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID, false); err != nil {
 			t.Fatalf("approve: %v", err)
 		}
 		poll, err := devices.Poll(ctx, start.DeviceCode, "")

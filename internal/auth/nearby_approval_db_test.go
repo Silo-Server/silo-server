@@ -24,11 +24,7 @@ func (e *doorsEnv) waitingTV(t *testing.T) *DeviceLoginStartResult {
 // approveTV approves a new device sign-in from the session.
 func (e *doorsEnv) approveTV(t *testing.T, by *Claims, nearby bool) error {
 	t.Helper()
-	lookup, ctx := DeviceLoginLookupInput{UserCode: e.waitingTV(t).UserCode}, WithClaims(t.Context(), by)
-	if nearby {
-		return e.devices.ApproveNearby(ctx, lookup, by.UserID)
-	}
-	return e.devices.Approve(ctx, lookup, by.UserID)
+	return e.devices.Approve(WithClaims(t.Context(), by), DeviceLoginLookupInput{UserCode: e.waitingTV(t).UserCode}, by.UserID, nearby)
 }
 
 // codeGiven gives a code in the session and lets it grow old.
@@ -237,14 +233,14 @@ func TestNearbyApprovalReachesOnlyTheTVDB(t *testing.T) {
 		"a remote-playback handoff": {UserCode: handoff.UserCode},
 		"a Quick Connect request":   {UserCode: quick.Code, AccountID: user.ID},
 	} {
-		if err := env.devices.ApproveNearby(ctx, lookup, user.ID); !errors.Is(err, ErrDeviceLoginPurpose) {
+		if err := env.devices.Approve(ctx, lookup, user.ID, true); !errors.Is(err, ErrDeviceLoginPurpose) {
 			t.Errorf("%s: %v, want %v", what, err, ErrDeviceLoginPurpose)
 		}
 	}
 
 	before := env.stepOf(t, phone.SessionID)
 	start := env.waitingTV(t)
-	if err := env.devices.ApproveNearby(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+	if err := env.devices.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if after := env.stepOf(t, phone.SessionID); after == nil || !after.Equal(*before) {
@@ -301,7 +297,7 @@ func TestConcurrentNearbyApprovalsDB(t *testing.T) {
 			results := make(chan error, len(tc.taps))
 			for _, by := range tc.taps {
 				go func(ctx context.Context) {
-					results <- env.devices.ApproveNearby(WithClaims(ctx, by), DeviceLoginLookupInput{UserCode: start.UserCode}, by.UserID)
+					results <- env.devices.Approve(WithClaims(ctx, by), DeviceLoginLookupInput{UserCode: start.UserCode}, by.UserID, true)
 				}(t.Context())
 			}
 			conflicts := 0

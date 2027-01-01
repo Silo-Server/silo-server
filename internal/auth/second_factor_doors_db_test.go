@@ -172,7 +172,7 @@ func TestFreshSecondFactorGuardsActionsDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			return func(ctx context.Context) error {
-				return env.devices.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, actor.ID)
+				return env.devices.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, actor.ID, false)
 			}
 		}},
 		{"approve a device sign-in in advance", func(t *testing.T, actor, _ *models.User, _ *Claims) func(context.Context) error {
@@ -413,7 +413,7 @@ func TestEnrollmentEndsOtherSignInsDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.devices.Approve(WithClaims(ctx, other), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID); err != nil {
+	if err := env.devices.Approve(WithClaims(ctx, other), DeviceLoginLookupInput{UserCode: start.UserCode}, user.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	deviceSecret, binding := preapprovalSecret(t)
