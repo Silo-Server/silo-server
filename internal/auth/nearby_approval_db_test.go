@@ -163,6 +163,58 @@ func TestNearbyApprovalNeedsTheCurrentFactorsDB(t *testing.T) {
 	wantCodeAsked(t, "no generation recorded", env.approveTV(t, phone, true))
 }
 
+// With the claim a step for replaced factors asks for a code even when it is
+// recent. Without it, and in a session the claim does nothing for, a recent
+// step is enough whatever it was for.
+func TestNearbyApprovalWithARecentStepDB(t *testing.T) {
+	env := newDoorsEnv(t)
+	user := env.localAccount(t, "nearby-recent", models.RoleUser)
+	settings := env.loginSession(t, user, models.SessionOpenedPassword, nil)
+	app := env.enrollIn(t, settings)
+	phone := env.keyedSession(t, user, models.AppKeyEnrolledSession)
+	tv := env.steps.session(t, user)
+	env.exec(t, `UPDATE auth_sessions SET opened_via = 'device_login', via_device_sign_in = true WHERE id = $1`, tv.SessionID)
+	stepNow := func(claims *Claims) {
+		t.Helper()
+		env.codeGiven(t, claims, app)
+		env.ageStep(t, claims, time.Minute)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T)
+	}{
+		{"a replaced app", func(t *testing.T) { app = env.enrollIn(t, settings) }},
+		{"new recovery codes", func(t *testing.T) {
+			if _, err := env.steps.factors.RegenerateRecoveryCodes(t.Context(), SecondFactorChange{Claims: settings, Password: localTestPassword}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"no generation recorded", func(t *testing.T) {
+			env.exec(t, `UPDATE auth_sessions SET second_factor_generation = NULL WHERE user_id = $1`, user.ID)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stepNow(phone)
+			stepNow(tv)
+			if err := env.approveTV(t, phone, true); err != nil {
+				t.Fatalf("before the change: %v", err)
+			}
+			tc.change(t)
+			if err := env.approveTV(t, phone, false); err != nil {
+				t.Errorf("without the claim: %v", err)
+			}
+			wantCodeAsked(t, "with the claim", env.approveTV(t, phone, true))
+			if err := env.approveTV(t, tv, true); err != nil {
+				t.Errorf("a device sign-in's recent step: %v", err)
+			}
+			stepNow(phone)
+			if err := env.approveTV(t, phone, true); err != nil {
+				t.Errorf("after a new code: %v", err)
+			}
+		})
+	}
+}
+
 // The claim opens an ordinary device sign-in only, and the TV's own session
 // can do nothing with it.
 func TestNearbyApprovalReachesOnlyTheTVDB(t *testing.T) {

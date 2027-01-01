@@ -31,6 +31,7 @@
 ./internal/auth TestNearbyApprovalNeedsTheCurrentFactorsDB
 ./internal/auth TestNearbyApprovalReachesOnlyTheTVDB
 ./internal/auth TestNearbyApprovalSessionsDB
+./internal/auth TestNearbyApprovalWithARecentStepDB
 ./internal/auth TestCreateAPIKeyWaitsForEnrollmentDB
 ./internal/auth TestEmailAutoMatchWaitsForEnrollmentDB
 ./internal/auth TestEnrollmentEndsAudiobookshelfRefreshDB

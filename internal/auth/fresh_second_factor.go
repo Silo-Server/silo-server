@@ -57,8 +57,9 @@ func requestClaims(ctx context.Context) *Claims {
 	return claims
 }
 
-// RequireFreshSecondFactor is the one rule for actions that hand out or
-// change access. An account without two-step sign-in passes. One with it
+// RequireFreshSecondFactor is the rule for actions that hand out or change
+// access. Its one exception is approving a nearby device
+// (requireSecondFactorForNearby). An account without two-step sign-in passes. One with it
 // passes only from its own login session, within SecondFactorFreshness of
 // proving the second step there: *FreshSecondFactorRequiredError otherwise,
 // or ErrSecondFactorSessionRequired for a caller that has no such session.
@@ -82,6 +83,12 @@ func RequireFreshSecondFactor(ctx context.Context, db pgx.Tx, actorID int) error
 // requireFreshSecondFactor is RequireFreshSecondFactor for a caller that has
 // locked the actor's account already.
 func requireFreshSecondFactor(ctx context.Context, db rowQuerier, actorID int) error {
+	return requireSessionStep(ctx, db, actorID, sessionStepIsFresh)
+}
+
+// requireSessionStep is requireFreshSecondFactor with proved deciding whether
+// the step recorded in the caller's own session is enough.
+func requireSessionStep(ctx context.Context, db rowQuerier, actorID int, proved func(context.Context, rowQuerier, *Claims) (bool, error)) error {
 	claims := requestClaims(ctx)
 	accounts := auditmutation.ActorIDs(ctx)
 	if actorID > 0 {
@@ -107,8 +114,8 @@ func requireFreshSecondFactor(ctx context.Context, db rowQuerier, actorID int) e
 	if !claims.IsOwnLoginSession() || (actorID > 0 && claims.UserID != actorID) {
 		return ErrSecondFactorSessionRequired
 	}
-	fresh, err := sessionStepIsFresh(ctx, db, claims)
-	if err != nil || fresh {
+	enough, err := proved(ctx, db, claims)
+	if err != nil || enough {
 		return err
 	}
 	state, err := readSecondFactorState(ctx, db, claims.UserID)
@@ -121,41 +128,43 @@ func requireFreshSecondFactor(ctx context.Context, db rowQuerier, actorID int) e
 // sessionStepIsFresh reports whether claims' own session proved the second step
 // within SecondFactorFreshness. A session that has ended is ErrSessionRevoked.
 func sessionStepIsFresh(ctx context.Context, db rowQuerier, claims *Claims) (bool, error) {
-	var fresh bool
-	err := db.QueryRow(ctx, `SELECT COALESCE(second_factor_at > clock_timestamp() - make_interval(secs => $3), false)
+	return readSessionStep(ctx, db, `SELECT COALESCE(second_factor_at > clock_timestamp() - make_interval(secs => $3), false)
 		FROM auth_sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
-		claims.SessionID, claims.UserID, SecondFactorFreshness.Seconds()).Scan(&fresh)
+		claims.SessionID, claims.UserID, SecondFactorFreshness.Seconds())
+}
+
+func readSessionStep(ctx context.Context, db rowQuerier, sql string, args ...any) (bool, error) {
+	var enough bool
+	err := db.QueryRow(ctx, sql, args...).Scan(&enough)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrSessionRevoked
 	}
 	if err != nil {
 		return false, fmt.Errorf("reading the session's second step: %w", err)
 	}
-	return fresh, nil
+	return enough, nil
 }
 
 // requireSecondFactorForNearby is requireFreshSecondFactor for approving a
 // device sign-in that the approver's app says it found on the local network.
-// The claim stands in for a recent step when the session is one the person
-// opened themselves (ActionManageKeys) and a code was given in it, at any
-// time, for the second factors the account has now. It proves nothing and is
-// never recorded as a step.
+// In a session the person opened themselves (ActionManageKeys) the claim
+// replaces the age of the step: a code given at any time passes, and only if
+// it was for the second factors the account has now. Any other session keeps
+// the ordinary rule. The claim proves nothing and is never recorded as a step.
 func requireSecondFactorForNearby(ctx context.Context, db rowQuerier, claims *Claims, origin SessionOrigin) error {
-	err := requireFreshSecondFactor(ctx, db, claims.UserID)
-	if _, stale := errors.AsType[*FreshSecondFactorRequiredError](err); !stale || !origin.Allows(ActionManageKeys) {
-		return err
+	if !origin.Allows(ActionManageKeys) {
+		return requireFreshSecondFactor(ctx, db, claims.UserID)
 	}
-	var stepped bool
-	if readErr := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM auth_sessions s
-		JOIN auth_second_factor_accounts a ON a.user_id = s.user_id AND a.generation = s.second_factor_generation
-		WHERE s.id = $1 AND s.user_id = $2 AND s.second_factor_at IS NOT NULL AND s.revoked_at IS NULL)`,
-		claims.SessionID, claims.UserID).Scan(&stepped); readErr != nil {
-		return fmt.Errorf("reading the session's second step: %w", readErr)
-	}
-	if stepped {
-		return nil
-	}
-	return err
+	return requireSessionStep(ctx, db, claims.UserID, sessionStepIsCurrent)
+}
+
+// sessionStepIsCurrent reports whether claims' own session proved a second
+// step for the account's current second factors. A session that has ended is
+// ErrSessionRevoked.
+func sessionStepIsCurrent(ctx context.Context, db rowQuerier, claims *Claims) (bool, error) {
+	return readSessionStep(ctx, db, `SELECT COALESCE(s.second_factor_at IS NOT NULL AND s.second_factor_generation = a.generation, false)
+		FROM auth_sessions s LEFT JOIN auth_second_factor_accounts a ON a.user_id = s.user_id
+		WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL`, claims.SessionID, claims.UserID)
 }
 
 // CheckIdentityLinking refuses starting or finishing a linking flow for the
