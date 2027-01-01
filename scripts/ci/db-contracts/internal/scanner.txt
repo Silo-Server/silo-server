@@ -81,6 +81,10 @@
 ./internal/scanner TestRescanOfUnchangedExtrasDB
 ./internal/scanner TestChangesWhileCheckingUnchangedExtrasDB
 
+# Extras in one folder each keep the picture beside their own file.
+./internal/scanner TestExtrasKeepTheirOwnPicturesDB
+# A canceled scan does not wait for pictures on a share that hangs.
+./internal/scanner TestCanceledScanLeavesHangingPicturesDB
 # A share that goes away during a scan does not take the extras' stored pictures with it.
 ./internal/scanner TestExtraPicturesSurviveALostShareDB
 

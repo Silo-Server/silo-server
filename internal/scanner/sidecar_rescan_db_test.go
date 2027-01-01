@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -297,10 +299,12 @@ func TestRescanOfUnchangedExtrasDB(t *testing.T) {
 // file's contents.
 type extraImageCache struct {
 	scannerImageCacher
+	reads  []string
 	during func() // runs while a picture is being stored
 }
 
 func (c *extraImageCache) CacheExtraStill(_ context.Context, data []byte, _ string) (string, string, error) {
+	c.reads = append(c.reads, string(data))
 	if c.during != nil {
 		c.during()
 	}
@@ -321,6 +325,72 @@ func (l *batchedScanLibrary) linkFilms(item string) {
 		}
 	}
 }
+
+// Each extra shows the picture beside its own file. A scan reads a picture
+// only when it is new, and clears only the ones whose files are gone, also when
+// one goes while another is being stored.
+func TestExtrasKeepTheirOwnPicturesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	const film = "Film (2020)/Film (2020)"
+	names := []string{film + ".mkv"}
+	for i := range 6 {
+		names = append(names, fmt.Sprintf("Film (2020)/Clip %d-trailer.mkv", i))
+	}
+	lib := newBatchedScanLibrary(t, pool, "movies", names, 500)
+	lib.scanner.ffprobePath = writeNoVideoTestProbe(t).path
+	images := &extraImageCache{}
+	lib.scanner.imageCacher = images
+	picture := func(i int) string { return filepath.Join(lib.root, fmt.Sprintf("Film (2020)/Clip %d-trailer.jpg", i)) }
+	write := func(i int, contents string) {
+		t.Helper()
+		if err := os.WriteFile(picture(i), []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(i int) {
+		t.Helper()
+		if err := os.Remove(picture(i)); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, i := range []int{0, 1, 3, 4, 5} {
+		write(i, fmt.Sprintf("picture %d", i))
+	}
+	lib.scan("first scan")
+	lib.linkFilms(fmt.Sprintf("extra-pictures-%d", lib.folder.ID))
+	for _, step := range []struct {
+		name   string
+		before func()
+		reads  int
+		want   [6]string
+	}{
+		{"attach", nil, 5, [6]string{"picture 0", "picture 1", "", "picture 3", "picture 4", "picture 5"}},
+		{"unchanged", nil, 0, [6]string{"picture 0", "picture 1", "", "picture 3", "picture 4", "picture 5"}},
+		{"one removed", func() { remove(3) }, 0, [6]string{"picture 0", "picture 1", "", "", "picture 4", "picture 5"}},
+		{"one replaced, and another removed meanwhile", func() {
+			write(0, "another picture 0")
+			images.during = func() { remove(5) }
+		}, 1, [6]string{"another picture 0", "picture 1", "", "", "picture 4", ""}},
+	} {
+		if step.before != nil {
+			step.before()
+		}
+		images.reads = nil
+		lib.scan(step.name)
+		var want []string
+		for i, stored := range step.want {
+			want = append(want, fmt.Sprintf("Clip %d-trailer.mkv %s", i, stored))
+		}
+		got := lib.lines("pictures", `SELECT regexp_replace(f.file_path, '.*/', '') || ' ' || e.still_path AS picture
+			FROM media_extras e JOIN media_files f ON f.extra_id = e.content_id WHERE f.media_folder_id = $1 ORDER BY 1`)
+		if !slices.Equal(got, want) || len(images.reads) != step.reads {
+			t.Errorf("%s: pictures = %q, read %d; want %q, read %d", step.name, got, len(images.reads), want, step.reads)
+		}
+	}
+}
+
+// storedExtrasQuery reads the stored extras in a batch, after the scan looked at
+// their files and before it looks at their pictures and owners.
 
 // requireScannedFile fails unless the row of the file at path describes it as it
 // is on disk now.
@@ -452,5 +522,82 @@ func TestExtraPicturesSurviveALostShareDB(t *testing.T) {
 	lib.scan("one picture deleted")
 	if got := pictures(); !slices.Equal(got, []string{"", "Two"}) {
 		t.Errorf("pictures = %q after one was deleted, want only the other", got)
+	}
+}
+
+// hangingPictures answers for the pictures under root as a share that stopped
+// responding: a look at one ends only with its context or once release is closed.
+type hangingPictures struct {
+	fspath.RelayedSources
+	root    string
+	looks   chan struct{}
+	release chan struct{}
+}
+
+func (h hangingPictures) Owns(name string) bool {
+	return h.root != "" && strings.HasPrefix(name, h.root) && strings.HasSuffix(name, ".jpg")
+}
+
+func (h hangingPictures) Stat(ctx context.Context, _ string) (os.FileInfo, error) {
+	h.looks <- struct{}{}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-h.release:
+		return nil, os.ErrNotExist
+	}
+}
+
+func (hangingPictures) GuardArgs(_ bool, args []string) []string { return args }
+func (hangingPictures) Redact(s string) string                   { return s }
+
+// A scan looks at as many pictures at once as it has workers, here two.
+// Canceling it must not wait for them on a share that hangs.
+func TestCanceledScanLeavesHangingPicturesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	lib := newBatchedScanLibrary(t, pool, "movies", []string{"Film (2020)/Film (2020).mkv", "Film (2020)/One-trailer.mkv", "Film (2020)/Two-trailer.mkv", "Film (2020)/Three-trailer.mkv"}, 500)
+	lib.scanner.ffprobePath = writeNoVideoTestProbe(t).path
+	lib.scanner.imageCacher = &extraImageCache{}
+	for _, name := range []string{"One", "Two", "Three"} {
+		writeTestFile(t, filepath.Join(lib.root, "Film (2020)", name+"-trailer.jpg"), name)
+	}
+	lib.scan("first scan")
+	lib.linkFilms(fmt.Sprintf("extras-%d-hanging", lib.folder.ID))
+	lib.scan("attach extras")
+
+	share := hangingPictures{root: lib.root, looks: make(chan struct{}, 10), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(share.release) })
+	fspath.RegisterRelayedSources(share)
+	t.Cleanup(func() {
+		release()
+		fspath.RegisterRelayedSources(hangingPictures{})
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	scanned := make(chan error, 1)
+	go func() {
+		_, err := lib.scanner.ScanFolder(ctx, lib.folder)
+		scanned <- err
+	}()
+	for range 2 {
+		select {
+		case <-share.looks:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the scan did not look at both pictures at once")
+		}
+	}
+	cancel()
+	select {
+	case err := <-scanned:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled scan returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the canceled scan waits for the pictures")
+		release()
+		<-scanned
+	}
+	if more := len(share.looks); more != 0 {
+		t.Errorf("the scan looked at %d pictures at once, want 2", 2+more)
 	}
 }
