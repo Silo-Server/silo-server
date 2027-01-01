@@ -366,8 +366,11 @@ func TestSubtitleOriginReadyOnFirstPollAfterSeekSegmentArrives(t *testing.T) {
 
 			// The subtitle request reaches the new generation before FFmpeg
 			// has published its first video segment or recorded the copy start.
-			if window := session.subtitleSegmentWindow(t.Context(), opts.subtitleCueFile, 2); window.observed {
-				t.Fatal("observed an origin before video arrived")
+			// Only a copy has segment 2 to play, and serves its cues at once,
+			// without keeping an origin that lacks the new run's shift.
+			window := session.subtitleSegmentWindow(t.Context(), opts.subtitleCueFile, 2)
+			if window.observed != (codec == "copy") || window.origin != 2 || window.offset != 2 {
+				t.Fatalf("segment 2 before the new run wrote video: %+v", window)
 			}
 			if codec == "copy" {
 				session.copyGroups.run.anchored = true
@@ -377,7 +380,7 @@ func TestSubtitleOriginReadyOnFirstPollAfterSeekSegmentArrives(t *testing.T) {
 				}
 			}
 			writeCopyRemuxPlaylist(t, opts.OutputDir, opts, 1, []float64{2}, false)
-			window := session.subtitleSegmentWindow(t.Context(), opts.subtitleCueFile, 1)
+			window = session.subtitleSegmentWindow(t.Context(), opts.subtitleCueFile, 1)
 			if !window.observed || codec == "copy" && (window.origin != 2 || window.muxShift <= 0) {
 				t.Fatalf("first poll with video did not pick up its timestamps: %+v", window)
 			}
