@@ -226,7 +226,7 @@ func TestMasterManifestGatesUnhealthyRemoteAdoption(t *testing.T) {
 type masterWorker struct {
 	*httptest.Server
 	starts, stops atomic.Int32
-	onRead        func()
+	onRead        func(w http.ResponseWriter) // runs before each playlist
 }
 
 func newMasterWorker(t *testing.T) *masterWorker {
@@ -239,7 +239,7 @@ func newMasterWorker(t *testing.T) *masterWorker {
 			writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{RequireAudioTrack: true})
 		case strings.HasSuffix(r.URL.Path, "/master.m3u8"):
 			if worker.onRead != nil {
-				worker.onRead()
+				worker.onRead(w)
 			}
 			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg_00000.ts\n"))
 		case r.Method == http.MethodDelete:
@@ -283,21 +283,23 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 		name                    string
 		execution               config.PlaybackExecutionPreference
 		egress                  config.PlaybackEgressPreference
+		workerCap               *int
+		workerGroup             *string
 		workerDown, proxyADown  bool
 		wantStatus, otherStatus int
 		wantProxy               string
 	}{
-		{name: "full worker, only workers transcode", execution: config.PlaybackExecutionWorkerOnly, wantStatus: http.StatusOK, otherStatus: http.StatusServiceUnavailable},
-		{name: "full worker, default settings", wantStatus: http.StatusOK},
+		{name: "full worker, only workers transcode", workerCap: new(1), execution: config.PlaybackExecutionWorkerOnly, wantStatus: http.StatusOK, otherStatus: http.StatusServiceUnavailable},
+		{name: "full worker, default settings", workerCap: new(1), wantStatus: http.StatusOK},
 		{name: "full proxy, only proxies deliver", egress: config.PlaybackEgressProxyOnly, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyA, otherStatus: http.StatusServiceUnavailable},
-		{name: "proxy down, only proxies deliver", egress: config.PlaybackEgressProxyOnly, proxyADown: true, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyB, otherStatus: http.StatusServiceUnavailable},
-		{name: "worker down", execution: config.PlaybackExecutionWorkerOnly, workerDown: true, wantStatus: http.StatusOK},
+		{name: "proxy down, full worker, only proxies deliver", workerCap: new(1), workerGroup: new("no proxies here"), egress: config.PlaybackEgressProxyOnly, proxyADown: true, wantStatus: http.StatusTemporaryRedirect, wantProxy: proxyB, otherStatus: http.StatusServiceUnavailable},
+		{name: "worker down", workerCap: new(1), execution: config.PlaybackExecutionWorkerOnly, workerDown: true, wantStatus: http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			worker, spare := newMasterWorker(t), newMasterWorker(t)
 			workers, proxies := nodepooltest.NewTranscodePool(), nodepool.NewProxyPool()
-			nodes := []*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}}
+			nodes := []*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true, MaxJobs: tt.workerCap, Group: tt.workerGroup}}
 			workers.SetNodes(nodes)
 			if tt.egress != "" {
 				proxies.SetNodes([]*nodepool.Node{{ID: 3, URL: proxyA, Enabled: true, Healthy: true, MaxJobs: new(1)}})
@@ -345,8 +347,10 @@ func TestRepeatedMasterManifestKeepsItsStream(t *testing.T) {
 			if !ok || play.UpstreamSessionID != upstream || handler.tm.GetTranscodeSession(upstream) != nil {
 				t.Fatalf("the repeat replaced the stream (play kept = %t)", ok)
 			}
-			if want := map[bool]string{false: worker.URL, true: spare.URL}[tt.workerDown]; play.Recipe.TranscodeNodeURL != want {
-				t.Fatalf("stream runs on %s, want %s", play.Recipe.TranscodeNodeURL, want)
+			// The worker builds the stream from the card in the node store.
+			card, _ := handler.RecipeNodeStore.(*stubRecipeNodeStore).Get(upstream)
+			if want := map[bool]string{false: worker.URL, true: spare.URL}[tt.workerDown]; play.Recipe.TranscodeNodeURL != want || card.TranscodeNodeURL != want {
+				t.Fatalf("stream runs on %s with a card for %s, want %s", play.Recipe.TranscodeNodeURL, card.TranscodeNodeURL, want)
 			}
 			if starts := worker.starts.Load() + spare.starts.Load(); starts != 1 || !tt.workerDown && worker.stops.Load() != 0 {
 				t.Fatalf("worker starts = %d, stops = %d", starts, worker.stops.Load())
@@ -374,28 +378,89 @@ func TestStopOnAnotherServerEndsWorkerJob(t *testing.T) {
 	}
 }
 
-// The viewer picks another version while the old worker answers. Its late
-// playlist must not route the new stream to that worker, or end it.
-func TestLateMasterManifestLeavesReplacementAlone(t *testing.T) {
-	worker, workers := newMasterWorker(t), nodepooltest.NewTranscodePool()
-	workers.SetNodes([]*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true}})
-	store := NewPlaybackSessionStore(time.Hour, nil)
-	putMasterPlay(store, "play-1")
-	_, get := newMasterPlays(t, store, workers, nodepool.NewProxyPool())
-	worker.onRead = func() {
-		if err := store.Update("play-1", func(play *PlaybackSession) error {
-			play.UpstreamSessionID, play.TranscodeStarted = "replacement", false
-			play.Recipe, play.RoutingAssignment = nil, nil
-			return nil
-		}); err != nil {
-			t.Error(err)
-		}
+// Another request can change the play while this one waits for its worker.
+// Whatever the worker then answers must not rebind, stop or end that stream.
+func TestMasterManifestLeavesConcurrentChangeAlone(t *testing.T) {
+	tests := []struct {
+		name string
+		// change runs as the worker answers the playlist request under test.
+		change     func(t *testing.T, w http.ResponseWriter, handler *PlaybackHandler, store *PlaybackSessionStore, get func(string) *httptest.ResponseRecorder, workerURL string)
+		wantStatus int
+		wantOn     func(worker, spare string) string
+	}{
+		{
+			name: "another version was picked",
+			change: func(t *testing.T, _ http.ResponseWriter, _ *PlaybackHandler, store *PlaybackSessionStore, _ func(string) *httptest.ResponseRecorder, _ string) {
+				if err := store.Update("play-1", func(play *PlaybackSession) error {
+					play.UpstreamSessionID, play.TranscodeStarted = "replacement", false
+					play.Recipe, play.RoutingAssignment = nil, nil
+					return nil
+				}); err != nil {
+					t.Error(err)
+				}
+			},
+			wantStatus: http.StatusConflict,
+			wantOn:     func(_, _ string) string { return "" },
+		},
+		{
+			name: "the stream moved and the old worker fails",
+			change: func(t *testing.T, w http.ResponseWriter, handler *PlaybackHandler, store *PlaybackSessionStore, _ func(string) *httptest.ResponseRecorder, workerURL string) {
+				if err := store.Update("play-1", func(play *PlaybackSession) error {
+					play.RoutingAssignment = compatRemoteVideoAPIRoutingAssignment(workerURL)
+					return nil
+				}); err != nil {
+					t.Error(err)
+				}
+				play, _ := store.Get("play-1")
+				if _, err := handler.moveCompatTranscodeOffNode(t.Context(), play.UpstreamSessionID, workerURL); err != nil {
+					t.Error(err)
+				}
+				w.WriteHeader(http.StatusServiceUnavailable)
+			},
+			wantStatus: http.StatusConflict,
+			wantOn:     func(_, spare string) string { return spare },
+		},
+		{
+			name: "the player asks again before its first playlist",
+			change: func(t *testing.T, _ http.ResponseWriter, _ *PlaybackHandler, _ *PlaybackSessionStore, get func(string) *httptest.ResponseRecorder, _ string) {
+				if second := get("play-1"); second.Code != http.StatusOK {
+					t.Errorf("second request = %d %s", second.Code, second.Body)
+				}
+			},
+			wantStatus: http.StatusOK,
+			wantOn:     func(worker, _ string) string { return worker },
+		},
 	}
-	if late := get("play-1"); late.Code != http.StatusConflict {
-		t.Errorf("late playlist = %d, want 409", late.Code)
-	}
-	if play, ok := store.Get("play-1"); !ok || play.UpstreamSessionID != "replacement" || play.RoutingAssignment != nil {
-		t.Fatal("a late playlist changed the replacement stream")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			worker, spare, workers := newMasterWorker(t), newMasterWorker(t), nodepooltest.NewTranscodePool()
+			nodes := []*nodepool.Node{{ID: 1, URL: worker.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}}
+			workers.SetNodes(nodes)
+			store := NewPlaybackSessionStore(time.Hour, nil)
+			putMasterPlay(store, "play-1")
+			handler, get := newMasterPlays(t, store, workers, nodepool.NewProxyPool())
+			requireCompatWorkerRouting(handler)
+			worker.onRead = func(w http.ResponseWriter) {
+				worker.onRead = nil
+				workers.SetNodes(append(nodes, &nodepool.Node{ID: 2, URL: spare.URL, Enabled: true, Healthy: true, MaxJobs: new(1)}))
+				workers.ApplyHealthReport(1, worker.URL, nodepool.HealthReport{Healthy: true, ActiveJobs: 1}, time.Now())
+				tt.change(t, w, handler, store, get, worker.URL)
+				workers.ApplyHealthReport(2, spare.URL, nodepool.HealthReport{Healthy: true, ActiveJobs: 1}, time.Now())
+			}
+			if answer := get("play-1"); answer.Code != tt.wantStatus {
+				t.Errorf("playlist = %d %s, want %d", answer.Code, answer.Body, tt.wantStatus)
+			}
+			play, ok := store.Get("play-1")
+			if !ok {
+				t.Fatal("the play ended")
+			}
+			if on := compatRemoteWorkerURL(play); on != tt.wantOn(worker.URL, spare.URL) || on == "" && play.RoutingAssignment != nil {
+				t.Fatalf("stream runs on %q with route %+v", on, play.RoutingAssignment)
+			}
+			if spare.stops.Load() != 0 || worker.starts.Load()+spare.starts.Load() != 1 {
+				t.Fatalf("worker starts = %d, spare starts = %d, spare stops = %d", worker.starts.Load(), spare.starts.Load(), spare.stops.Load())
+			}
+		})
 	}
 }
 
