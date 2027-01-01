@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -25,6 +26,14 @@ var surroundFallbackReasonsV3 = map[string]bool{
 	transcodingDisabledReasonV3:      true,
 }
 
+// leavesOtherRoutes reports whether a start refused with e may still play by
+// another route or from another version. An attempt that was persisted is
+// spent, and a session that ended was stopped, which is final.
+func (e *transportErrorV3) leavesOtherRoutes() bool {
+	return e != nil && !e.attemptPersisted && e.reason != terminalSessionExpiredV3 &&
+		(e.routePreparation || surroundFallbackReasonsV3[e.reason])
+}
+
 // replanWithoutOptionalRouteV3 re-plans once without a refused optional route:
 // a surround conversion, or an HLS copy chosen so the client can keep it. Both
 // only improve on a route the client can already play, so a refusal falls back
@@ -35,8 +44,7 @@ var surroundFallbackReasonsV3 = map[string]bool{
 // cannot be planned faithfully, and the refusal then stands. The fallback
 // passes through the same progressive-remux escalation as a first plan.
 func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode mediaAuthModeV3, plannerInput func() (playback.PlannerInputV3, bool), result playback.PlannerResultV3, refusal *transportErrorV3) (playback.PlannerResultV3, bool) {
-	if refusal == nil || refusal.attemptPersisted || refusal.reason == terminalSessionExpiredV3 ||
-		!refusal.routePreparation && !surroundFallbackReasonsV3[refusal.reason] || !result.OptionalRoute() {
+	if !refusal.leavesOtherRoutes() || !result.OptionalRoute() {
 		return result, false
 	}
 	next, ok := plannerInput()
@@ -98,15 +106,19 @@ func routePreparationErrorV3(err *transportErrorV3) *transportErrorV3 {
 // one whose surround conversion failed to start or whose plan was not saved. It
 // ends the session's authority as the start's ordinary abort does, without the
 // user-stop steps that can fail before the session stops, but writes no watch
-// history and sends no scrobble.
-func (h *PlaybackHandler) discardRefusedStartSessionV3(ctx context.Context, sessionID string) {
+// history and sends no scrobble. It returns ErrSessionNotFound when the session
+// had already ended.
+func (h *PlaybackHandler) discardRefusedStartSessionV3(ctx context.Context, sessionID string) error {
 	if err := h.dropLiveSession(ctx, sessionID, false); err != nil {
-		slog.ErrorContext(ctx, "failed to discard a start that never played", logComponentKey, playbackLogValueV3, "session", sessionID, "error", err)
-		return
+		if !errors.Is(err, playback.ErrSessionNotFound) {
+			slog.ErrorContext(ctx, "failed to discard a start that never played", logComponentKey, playbackLogValueV3, "session", sessionID, "error", err)
+		}
+		return err
 	}
 	if h.AdminStore != nil {
 		if err := h.AdminStore.DeleteSession(ctx, sessionID); err != nil {
 			slog.ErrorContext(ctx, "failed to delete synced session", "component", "api", "session", sessionID, "error", err)
 		}
 	}
+	return nil
 }

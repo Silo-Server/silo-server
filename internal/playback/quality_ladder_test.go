@@ -140,3 +140,33 @@ func TestResolveDownloadTranscodeTargetWithoutAttestedDecoder(t *testing.T) {
 		t.Fatalf("a 640x360 decoder resolved %+v", target)
 	}
 }
+
+// A version played as it is replaces a conversion only when it is about as good.
+func TestMatchesConversionQualityV3(t *testing.T) {
+	for _, tt := range []struct {
+		name          string
+		delivered     int
+		codec         string
+		width, height int
+		kbps          int
+		want          bool
+	}{
+		{"much lower bitrate", 10_000, "h264", 1920, 1080, 1_500, false},
+		{"just under half", 10_000, "h264", 1920, 1080, 4_900, false},
+		{"half", 10_000, "h264", 1920, 1080, 5_000, true},
+		{"less in a more efficient codec", 10_000, "hevc", 1920, 1080, 3_100, true},
+		{"conversion without a bandwidth limit", 32_000, "h264", 1920, 1080, 8_000, true},
+		{"conversion on a slow link", 2_000, "h264", 1920, 1080, 1_500, true},
+		{"cropped to the same class", 10_000, "h264", 1920, 800, 8_000, true},
+		{"lower resolution class", 10_000, "h264", 1280, 720, 8_000, false},
+		{"unknown bitrate", 10_000, "h264", 1920, 1080, 0, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			conversion := &PlanV3{EffectiveRecipe: EffectiveRecipeV3{VideoCodec: "h264", Width: new(1920), Height: new(1080), BitrateKbps: new(tt.delivered)}}
+			source := SourceDescriptorV3{VideoCodec: tt.codec, Width: tt.width, Height: tt.height, BitrateKbps: tt.kbps}
+			if got := MatchesConversionQualityV3(conversion, source); got != tt.want {
+				t.Fatalf("matches = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

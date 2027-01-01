@@ -48,6 +48,9 @@ func ResolveEditionAliases(files []*models.MediaFile, filter AccessFilter) Editi
 	return aliases
 }
 
+// EditionRuntimeToleranceSeconds bounds runtime differences for automatic version substitution.
+const EditionRuntimeToleranceSeconds = 5
+
 func compatibleEditionAliases(files []*models.MediaFile) bool {
 	first := files[0]
 	shortest, longest := first.Duration, first.Duration
@@ -61,7 +64,7 @@ func compatibleEditionAliases(files []*models.MediaFile) bool {
 		shortest, longest = min(shortest, file.Duration), max(longest, file.Duration)
 		differentKeys = differentKeys || file.EditionKey != first.EditionKey
 	}
-	return differentKeys && longest-shortest <= 5
+	return differentKeys && longest-shortest <= EditionRuntimeToleranceSeconds
 }
 
 func standaloneEditionFile(file *models.MediaFile) bool {

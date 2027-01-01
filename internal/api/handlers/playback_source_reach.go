@@ -114,9 +114,7 @@ func danglingLinkAbove(ctx context.Context, path string) (string, error) {
 // canStartAnotherVersionV3 reports whether a start whose requested file failed
 // its preflight may play another version instead: the file may only be out of
 // reach, the request leaves the version to the server (a watch party's start
-// does not), and a version the viewer may play is there. It looks for all of
-// them at once, for at most missingFileCheckTimeout, and leaves those it can't
-// stat out of the rest of the start.
+// does not), and a version the viewer may play is there.
 func (h *PlaybackHandler) canStartAnotherVersionV3(r *http.Request, req playback.StartRequestV3, requestedFile *models.MediaFile, preflightErr error) bool {
 	ctx := r.Context()
 	if !isPlaybackFileUnconfirmed(preflightErr) || !req.AllowsAlternateVersions() {
@@ -128,26 +126,46 @@ func (h *PlaybackHandler) canStartAnotherVersionV3(r *http.Request, req playback
 		return false
 	}
 	alternates, err := h.findAlternateFiles(ctx, requestedFile, requestAccessFilter(r))
-	if err != nil {
-		return false
-	}
+	return err == nil && len(reachableVersionsV3(ctx, alternates)) > 0
+}
+
+// reachableVersionsV3 returns the versions that are there. It looks for all of
+// them at once, for at most missingFileCheckTimeout, and leaves those it can't
+// stat out of the rest of the start.
+func reachableVersionsV3(ctx context.Context, versions []*models.MediaFile) []*models.MediaFile {
 	checkCtx, cancel := context.WithTimeout(ctx, missingFileCheckTimeout)
 	defer cancel()
-	errs := make([]error, len(alternates))
+	errs := make([]error, len(versions))
 	var checks sync.WaitGroup
-	for i, alternate := range alternates {
-		checks.Go(func() { _, errs[i] = fspath.StatContext(checkCtx, alternate.FilePath) })
+	for i, version := range versions {
+		checks.Go(func() { _, errs[i] = fspath.StatContext(checkCtx, version.FilePath) })
 	}
 	checks.Wait()
-	reachable := false
-	for i, alternate := range alternates {
+	reachable := make([]*models.MediaFile, 0, len(versions))
+	for i, version := range versions {
 		if errs[i] != nil {
-			markSourceOutOfReachV3(ctx, alternate)
+			markSourceOutOfReachV3(ctx, version)
 			continue
 		}
-		reachable = true
+		reachable = append(reachable, version)
 	}
 	return reachable
+}
+
+// Bound opens that a hung mount can leave behind after the start stops waiting.
+var directVersionSidecarOpensV3 = fspath.NewOpenLimit(8)
+
+// reachableSelectedSidecarV3 checks only a selected external track. Embedded
+// tracks share the video path, which the caller has already checked. The check
+// ends with the request's other missing-file checks.
+func reachableSelectedSidecarV3(ctx context.Context, file *models.MediaFile, index *int) bool {
+	if index == nil || *index >= len(file.ExternalSubtitles) {
+		return true
+	}
+	ctx, cancel := missingFileCheckContext(ctx)
+	defer cancel()
+	info, err := directVersionSidecarOpensV3.StatOpenContext(ctx, file.ExternalSubtitles[*index].Path)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // outOfReachResultV3 stands in for the plan of a requested file that is out of
