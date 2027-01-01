@@ -407,9 +407,9 @@ func inDatedEpisodeTitle(name string, index int) bool {
 // and followed by nothing but bracketed tags. Release details or a bracketed
 // tag before the code are not title words. The code still counts without a
 // show folder, when it is built from the date, as archives number their
-// episodes (S2024 - E0315, S01 - E20240315), when it numbers a special E00, and
-// when a folder has its season or a title that begins, or is begun by, those
-// words.
+// episodes (S2024 - E0315, S01 - E20240315), when a number is padded with a zero,
+// as renaming tools write them (S02 - E01), and when a folder has its season or a
+// title that begins, or is begun by, those words.
 func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool) bool {
 	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
 		return false
@@ -423,7 +423,7 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 		return false
 	}
 	number := name[match[4]:match[5]]
-	if strconv.Itoa(season) == name[dateStart:dateStart+4] || len(number) > maxEpisodeNumberDigits || strings.Trim(number, "0") == "" {
+	if strconv.Itoa(season) == name[dateStart:dateStart+4] || len(number) > maxEpisodeNumberDigits || name[match[2]] == '0' || number[0] == '0' {
 		return false
 	}
 	words := name[dateEnd:match[0]]
