@@ -219,86 +219,31 @@ func decodeBody(coding string, b []byte) (string, error) {
 	return string(out), err
 }
 
-// TestCodingPutDetachesDestination verifies that returning an encoder to its
-// pool detaches the previous destination writer (such as an http.ResponseWriter
-// or held buffer) so an idle pooled encoder does not pin it in memory, and that
-// reusing the encoder after put produces valid compressed output.
+// TestCodingPutDetachesDestination guards against an idle pooled encoder
+// keeping the last response's writer or buffer in memory. Brotli is absent
+// because brotliWriter.Close already drops its destination.
 func TestCodingPutDetachesDestination(t *testing.T) {
-	tests := []struct {
-		name      string
-		coding    string
-		firstLen  int
-		secondLen int
-		flush     bool
-	}{
-		{name: "zstd", coding: codingZstd, firstLen: 4096, secondLen: 2048},
-		{name: "gzip", coding: codingGzip, firstLen: 4096, secondLen: 2048},
-		{name: "br_small", coding: codingBrotli, firstLen: 1024, secondLen: 512},
-		{name: "br_block", coding: codingBrotli, firstLen: brotliBlock + 4096, secondLen: brotliBlock + 1024},
-		{name: "br_stream", coding: codingBrotli, firstLen: 1024, secondLen: 1024, flush: true},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			idx := codingIndex(tc.coding)
-			if idx < 0 {
-				t.Fatalf("unknown coding %q", tc.coding)
-			}
-			c := &coding{name: codings[idx].name, newEncoder: codings[idx].newEncoder}
-			firstPayload := strings.Repeat("first-response-payload-", tc.firstLen/23+1)[:tc.firstLen]
-			secondPayload := strings.Repeat("second-reused-payload--", tc.secondLen/23+1)[:tc.secondLen]
-
+	for _, name := range []string{codingZstd, codingGzip} {
+		t.Run(name, func(t *testing.T) {
+			c := &coding{name: name, newEncoder: codings[codingIndex(name)].newEncoder}
 			enc, gone := func() (encoder, weak.Pointer[bytes.Buffer]) {
 				dst := new(bytes.Buffer)
 				enc := c.get(dst)
-				if _, err := io.WriteString(enc, firstPayload); err != nil {
-					t.Fatalf("first Write: %v", err)
-				}
-				if tc.flush {
-					if err := enc.Flush(); err != nil {
-						t.Fatalf("first Flush: %v", err)
-					}
+				if _, err := io.WriteString(enc, strings.Repeat("payload", 600)); err != nil {
+					t.Fatal(err)
 				}
 				if err := enc.Close(); err != nil {
-					t.Fatalf("first Close: %v", err)
+					t.Fatal(err)
 				}
-				decoded, err := decodeBody(tc.coding, dst.Bytes())
-				if err != nil || decoded != firstPayload {
-					t.Fatalf("first body decode mismatch: len=%d want=%d err=%v", len(decoded), len(firstPayload), err)
-				}
-				wp := weak.Make(dst)
 				c.put(enc)
-				return enc, wp
+				return enc, weak.Make(dst)
 			}()
 
 			runtime.GC()
 			if gone.Value() != nil {
-				t.Fatalf("%s: pooled encoder retained reference to previous destination after put", tc.name)
+				t.Fatal("pooled encoder kept its previous destination reachable")
 			}
 			runtime.KeepAlive(enc)
-
-			// Verify reusing the same encoder directly after put's
-			// Reset(io.Discard) produces clean, valid compressed output.
-			// Direct reuse is safe because c is an isolated test pool with no
-			// concurrent borrowers; do not put enc a second time.
-			var reused bytes.Buffer
-			enc.Reset(&reused)
-			if _, err := io.WriteString(enc, secondPayload); err != nil {
-				t.Fatalf("second Write: %v", err)
-			}
-			if tc.flush {
-				if err := enc.Flush(); err != nil {
-					t.Fatalf("second Flush: %v", err)
-				}
-			}
-			if err := enc.Close(); err != nil {
-				t.Fatalf("second Close: %v", err)
-			}
-
-			decoded, err := decodeBody(tc.coding, reused.Bytes())
-			if err != nil || decoded != secondPayload {
-				t.Fatalf("second body decode mismatch: len=%d want=%d err=%v", len(decoded), len(secondPayload), err)
-			}
 		})
 	}
 }

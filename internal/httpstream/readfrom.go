@@ -47,10 +47,10 @@ func ForwardReadFrom(inner http.ResponseWriter, self io.Writer, src io.Reader, c
 			buf = new([fallbackCopyBufSize]byte)
 		}
 		defer fallbackCopyBufPool.Put(buf)
-		// Mask both io.ReaderFrom on self and io.WriterTo on src so
-		// io.CopyBuffer neither recurses into self nor lets a WriterTo
-		// (such as *os.File) bypass the pooled buffer or alter chunked
-		// Write semantics.
+		// Hide ReadFrom on self, which would recurse, and WriteTo on src,
+		// which would bypass the pooled buffer and could pass self one Write
+		// of any size. io.Copy and http.ServeContent never hand over a src
+		// with WriteTo; only a direct ReadFrom call can.
 		return io.CopyBuffer(WriterOnly(self), readerOnly{src}, buf[:])
 	}
 	return CopyChunked(rf, src, chunk, record)

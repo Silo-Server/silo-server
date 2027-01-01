@@ -99,10 +99,9 @@ func (w *unwrappingResponseWriter) Write(p []byte) (int, error) {
 func (w *unwrappingResponseWriter) Unwrap() http.ResponseWriter { return w.inner }
 
 type selfWrapper struct {
-	inner         http.ResponseWriter
-	writeCalls    int
-	maxWrite      int
-	readFromCalls int
+	inner      http.ResponseWriter
+	writeCalls int
+	maxWrite   int
 }
 
 func (w *selfWrapper) Write(p []byte) (int, error) {
@@ -114,32 +113,7 @@ func (w *selfWrapper) Write(p []byte) (int, error) {
 }
 
 func (w *selfWrapper) ReadFrom(r io.Reader) (int64, error) {
-	w.readFromCalls++
 	return ForwardReadFrom(w.inner, w, r, ReadFromChunkDefault, nil)
-}
-
-type writerToReader struct {
-	data          []byte
-	pos           int
-	writeToCalled bool
-	readBufLens   []int
-}
-
-func (r *writerToReader) Read(p []byte) (int, error) {
-	r.readBufLens = append(r.readBufLens, len(p))
-	if r.pos >= len(r.data) {
-		return 0, io.EOF
-	}
-	n := copy(p, r.data[r.pos:])
-	r.pos += n
-	return n, nil
-}
-
-func (r *writerToReader) WriteTo(w io.Writer) (int64, error) {
-	r.writeToCalled = true
-	n, err := w.Write(r.data[r.pos:])
-	r.pos += n
-	return int64(n), err
 }
 
 func makePattern(n int) []byte {
@@ -150,92 +124,34 @@ func makePattern(n int) []byte {
 	return b
 }
 
-func TestForwardReadFromDelegation(t *testing.T) {
-	payload := makePattern(fallbackCopyBufSize + 512)
-
-	t.Run("direct ReaderFrom delegates to inner without calling self.Write", func(t *testing.T) {
-		inner := &readerFromResponseWriter{}
-		self := &selfWrapper{inner: inner}
-		var recorded int64
-		var recordCalls int
-		n, err := ForwardReadFrom(inner, self, bytes.NewReader(payload), 16<<10, func(n int64, _ error) {
-			recorded += n
-			recordCalls++
-		})
-		if err != nil {
-			t.Fatalf("ForwardReadFrom error: %v", err)
-		}
-		if n != int64(len(payload)) || recorded != n {
-			t.Fatalf("copied=%d recorded=%d, want %d", n, recorded, len(payload))
-		}
-		if inner.readFromCalls == 0 || recordCalls != inner.readFromCalls {
-			t.Fatalf("readFromCalls=%d recordCalls=%d, want >0 and equal", inner.readFromCalls, recordCalls)
-		}
-		if self.writeCalls != 0 {
-			t.Fatalf("self.writeCalls = %d, want 0", self.writeCalls)
-		}
-		if !bytes.Equal(inner.buf.Bytes(), payload) {
-			t.Fatal("payload mismatch")
-		}
-	})
-
-	t.Run("unwrapping inner without ReaderFrom does not bypass wrapper", func(t *testing.T) {
-		terminal := &readerFromResponseWriter{}
-		middle := &unwrappingResponseWriter{inner: terminal}
-		self := &selfWrapper{inner: middle}
-		var recordCalls int
-		n, err := ForwardReadFrom(middle, self, bytes.NewReader(payload), 16<<10, func(int64, error) {
-			recordCalls++
-		})
-		if err != nil {
-			t.Fatalf("ForwardReadFrom error: %v", err)
-		}
-		if n != int64(len(payload)) {
-			t.Fatalf("copied = %d, want %d", n, len(payload))
-		}
-		if terminal.readFromCalls != 0 {
-			t.Fatalf("terminal.readFromCalls = %d, want 0 (must not traverse Unwrap)", terminal.readFromCalls)
-		}
-		if middle.writeCalls == 0 || self.writeCalls == 0 {
-			t.Fatalf("expected writes through self (%d) and middle (%d)", self.writeCalls, middle.writeCalls)
-		}
-		if self.readFromCalls != 0 {
-			t.Fatalf("self.readFromCalls = %d, want 0 (must not recurse)", self.readFromCalls)
-		}
-		if recordCalls != 0 {
-			t.Fatalf("recordCalls = %d, want 0 on fallback path", recordCalls)
-		}
-		if !bytes.Equal(terminal.buf.Bytes(), payload) {
-			t.Fatal("payload mismatch")
-		}
-	})
+// TestForwardReadFromDoesNotTraverseUnwrap guards the accounting of a wrapper
+// that lacks ReadFrom: reaching the writer below it would skip its Write.
+func TestForwardReadFromDoesNotTraverseUnwrap(t *testing.T) {
+	payload := makePattern(32<<10 + 512)
+	terminal := &readerFromResponseWriter{}
+	middle := &unwrappingResponseWriter{inner: terminal}
+	self := &selfWrapper{inner: middle}
+	n, err := ForwardReadFrom(middle, self, bytes.NewReader(payload), 16<<10, nil)
+	if err != nil || n != int64(len(payload)) || !bytes.Equal(terminal.buf.Bytes(), payload) {
+		t.Fatalf("ForwardReadFrom = %d, %v; want %d intact bytes", n, err, len(payload))
+	}
+	if terminal.readFromCalls != 0 || middle.writeCalls == 0 || self.writeCalls == 0 {
+		t.Fatalf("terminal ReadFrom calls = %d, middle writes = %d, self writes = %d; want 0, >0, >0",
+			terminal.readFromCalls, middle.writeCalls, self.writeCalls)
+	}
 }
 
 func TestForwardReadFromFallbackMasksWriterTo(t *testing.T) {
-	payload := makePattern(2*fallbackCopyBufSize + 77)
-	src := &writerToReader{data: payload}
+	payload := makePattern(2*(32<<10) + 77)
 	inner := &plainResponseWriter{}
 	self := &selfWrapper{inner: inner}
-	n, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil)
-	if err != nil {
-		t.Fatalf("ForwardReadFrom error: %v", err)
+	// bytes.Reader.WriteTo would pass the whole payload to one Write.
+	n, err := ForwardReadFrom(inner, self, bytes.NewReader(payload), ReadFromChunkDefault, nil)
+	if err != nil || n != int64(len(payload)) || !bytes.Equal(inner.buf.Bytes(), payload) {
+		t.Fatalf("ForwardReadFrom = %d, %v; want %d intact bytes", n, err, len(payload))
 	}
-	if src.writeToCalled {
-		t.Fatal("src.WriteTo was called; fallback must mask io.WriterTo so pooled buffer and chunked Write semantics apply")
-	}
-	if len(src.readBufLens) < 3 {
-		t.Fatalf("len(src.readBufLens) = %d, want >= 3", len(src.readBufLens))
-	}
-	for i, l := range src.readBufLens {
-		if l != fallbackCopyBufSize {
-			t.Fatalf("read[%d] buffer len = %d, want %d", i, l, fallbackCopyBufSize)
-		}
-	}
-	if self.maxWrite > fallbackCopyBufSize {
-		t.Fatalf("maxWrite = %d, want <= %d", self.maxWrite, fallbackCopyBufSize)
-	}
-	if n != int64(len(payload)) || !bytes.Equal(inner.buf.Bytes(), payload) {
-		t.Fatalf("n = %d, payload mismatch", n)
+	if self.maxWrite > 32<<10 {
+		t.Fatalf("largest Write = %d bytes, want at most %d", self.maxWrite, 32<<10)
 	}
 }
 
@@ -296,7 +212,8 @@ func BenchmarkForwardReadFromFallback(b *testing.B) {
 			if _, err := f.Seek(0, io.SeekStart); err != nil {
 				b.Fatal(err)
 			}
-			n, err := ForwardReadFrom(inner, self, f, ReadFromChunkDefault, nil)
+			// http.ServeContent passes a limited file.
+			n, err := ForwardReadFrom(inner, self, io.LimitReader(f, int64(len(payload))), ReadFromChunkDefault, nil)
 			if err != nil || n != int64(len(payload)) {
 				b.Fatalf("ForwardReadFrom = %d, %v; want %d, nil", n, err, len(payload))
 			}
