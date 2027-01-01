@@ -284,7 +284,7 @@ func (s *directUserDataService) FilterResumeProgress(ctx context.Context, sessio
 		progress = filtered
 	}
 
-	superseded, err := s.resumeFilter.SupersededEpisodeProgressIDs(ctx, store, session.ProfileID, progress)
+	superseded, err := s.resumeFilter.SupersededEpisodeProgressIDs(ctx, store, session.StreamAppUserID, session.ProfileID, progress)
 	if err != nil {
 		return nil, fmt.Errorf("filter superseded progress: %w", err)
 	}

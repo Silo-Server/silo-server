@@ -2,10 +2,11 @@ package catalog
 
 import (
 	"context"
-
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -158,4 +159,54 @@ func (s *stubSinceLister) ListCompletedProgressSince(_ context.Context, _ string
 	}
 	s.rowsRead += len(out)
 	return out, nil
+}
+
+type panicRelationStore struct {
+	t *testing.T
+}
+
+func (s *panicRelationStore) ListProgress(context.Context, string, string, int, int) ([]userstore.WatchProgress, error) {
+	s.t.Fatal("unexpected ListProgress call")
+	return nil, nil
+}
+
+func (s *panicRelationStore) CatalogProgressRelation(*pgxpool.Pool, int, string, int) (string, []any, bool) {
+	s.t.Fatal("unexpected CatalogProgressRelation call")
+	return "", nil, false
+}
+
+func TestSupersededEpisodeProgressEarlyReturnsWithoutStoreAccess(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	store := &panicRelationStore{t: t}
+	validEntries := []userstore.WatchProgress{{
+		MediaItemID: "ep-1",
+		UpdatedAt:   time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC).Format(time.RFC3339),
+	}}
+
+	for _, tc := range []struct {
+		name    string
+		filter  *ContinueWatchingProgressFilter
+		entries []userstore.WatchProgress
+	}{
+		{name: "nil filter", filter: nil, entries: validEntries},
+		{name: "nil pool", filter: NewContinueWatchingProgressFilter(nil), entries: validEntries},
+		{name: "empty entries", filter: NewContinueWatchingProgressFilter(new(pgxpool.Pool)), entries: nil},
+		{name: "unparseable and blank entries", filter: NewContinueWatchingProgressFilter(new(pgxpool.Pool)), entries: []userstore.WatchProgress{
+			{MediaItemID: "   ", UpdatedAt: "2026-09-01T12:00:00Z"},
+			{MediaItemID: "ep-bad", UpdatedAt: "not-a-timestamp"},
+			{MediaItemID: "ep-zero", UpdatedAt: ""},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.filter.SupersededEpisodeProgressIDs(ctx, store, 1, "p1", tc.entries)
+			if err != nil {
+				t.Fatalf("SupersededEpisodeProgressIDs: %v", err)
+			}
+			if len(got) != 0 {
+				t.Fatalf("got = %v, want empty", got)
+			}
+		})
+	}
 }

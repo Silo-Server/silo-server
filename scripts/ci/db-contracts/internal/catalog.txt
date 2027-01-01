@@ -76,6 +76,10 @@
 ./internal/catalog TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB
 # A library page lists titles of another library.
 ./internal/catalog TestSingleLibraryCursorPagesStayInLibraryDB
+# Continue Watching diverges between the PostgreSQL superseded-episode join and
+# the fallback walk, or misses superseded episodes past 2,500 completed rows.
+./internal/catalog TestSupersededEpisodeProgressPostgresFallbackParityDB
+./internal/catalog TestSupersededEpisodeProgressPostgresHeavyHistoryDB
 # Viewers see a title from a wrong match, lose a translated description, or
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB
