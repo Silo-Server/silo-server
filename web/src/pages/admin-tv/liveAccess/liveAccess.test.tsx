@@ -208,7 +208,11 @@ it("says what a collection gives a limited profile, and opens unrated programs o
 
 it.each([
   ["virtual channels only", [{ kind: "virtual" }], true],
-  ["a tuner too", [{ kind: "virtual" }, { kind: "source", source_id: "s1", name: "Antenna" }], false],
+  [
+    "a tuner too",
+    [{ kind: "virtual" }, { kind: "source", source_id: "s1", name: "Antenna" }],
+    false,
+  ],
 ])("says that a group with %s starts without live sources", async (_, targets, noted) => {
   serve({
     "GET /api/v2/admin/tv/live-access/groups/{group_id}": (o) =>
