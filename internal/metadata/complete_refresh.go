@@ -25,6 +25,14 @@ type completeRefreshMoves struct {
 	structures *providerStructures
 }
 
+// refreshedEpisode is an unlisted episode no file serves, or a listed one of the
+// same series. hasFile is set only on the latter.
+type refreshedEpisode struct {
+	id, title, date   string
+	tvdb, tmdb, imdb  string
+	unlisted, hasFile bool
+}
+
 // moveState moves the user state of each unlisted episode without a file to the
 // listed episode of the same air date that has it now, and returns how many
 // episodes it moved.
@@ -33,73 +41,90 @@ type completeRefreshMoves struct {
 // Refresh finds state an earlier one left behind just as well. Instead the pair
 // needs evidence beyond the date, one of:
 //   - this refresh moved the file (relinked);
-//   - both have the same title, and a provider ID shows that they come from two
-//     providers and not from one that lists two uploads;
-//   - a file played on the old episode is now on the new one, the only episode
-//     of that date with a file.
+//   - both have the same title, and the old one has a TVDB or TMDB ID the new
+//     one has none of, so two providers named it and not one that lists two
+//     uploads;
+//   - a file played or downloaded as the old episode is now on the new one, the
+//     only episode of that date with a file.
 //
 // State on the wrong episode is worse than state out of sight. So an episode
 // keeps its state when it matches several, when two of one provider match the
-// same one, when a file played on it is now on another, and when its file is
-// only missing, since that file comes back to it.
+// same one, when a file played or downloaded as it is anywhere else now, and
+// when its file is only missing, since that file comes back to it.
 func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesID string, relinked map[string]string) (int, error) {
 	if m == nil {
 		return 0, nil
 	}
 	rows, err := tx.Query(ctx, `
-		WITH old AS (
-			SELECT content_id, title, air_date, tvdb_id, tmdb_id, imdb_id FROM episodes e
-			WHERE series_id = $1 AND unlisted AND air_date IS NOT NULL
-			  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
-			  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
-		), new AS (
-			SELECT content_id, title, air_date, tvdb_id, tmdb_id, imdb_id,
-			       EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id) AS has_file
-			FROM episodes e WHERE series_id = $1 AND NOT unlisted AND air_date IS NOT NULL
-		), played AS (
-			SELECT old.content_id, p.last_file_id AS file_id FROM old
-			JOIN user_watch_progress p ON p.media_item_id = old.content_id
-			UNION
-			SELECT old.content_id, h.media_file_id FROM old
-			JOIN admin_playback_history h ON h.media_item_id = old.content_id
-		), plays AS (
-			-- A multi-episode file is linked to its first episode only, so its
-			-- link says nothing about the others.
-			SELECT played.content_id, f.episode_id FROM played JOIN media_files f ON f.id = played.file_id
-			WHERE (f.multi_episode_end > f.multi_episode_start) IS NOT TRUE
-		)
-		SELECT old.content_id, old.title, old.tvdb_id <> '', old.tmdb_id <> '', new.content_id, new.title, new.has_file,
-		       CONCAT(old.tvdb_id, old.tmdb_id, new.tvdb_id, new.tmdb_id) <> '',
-		       EXISTS (SELECT 1 FROM plays WHERE plays.content_id = old.content_id AND plays.episode_id = new.content_id)
-		         AND (SELECT count(*) = 1 FROM new AS day WHERE day.air_date = old.air_date AND day.has_file)
-		FROM old JOIN new USING (air_date)
-		WHERE NOT (old.tvdb_id <> '' AND new.tvdb_id <> '')
-		  AND NOT (old.tmdb_id <> '' AND new.tmdb_id <> '')
-		  AND NOT (old.imdb_id <> '' AND new.imdb_id <> '')
-		  AND NOT EXISTS (SELECT 1 FROM plays WHERE plays.content_id = old.content_id AND plays.episode_id <> new.content_id)
-		ORDER BY old.content_id, new.content_id`, seriesID)
+		SELECT content_id, title, air_date::text, tvdb_id, tmdb_id, imdb_id, unlisted, false
+		FROM episodes e
+		WHERE series_id = $1 AND unlisted AND air_date IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
+		  -- Few shows have a multi-episode file, and looking for one per episode
+		  -- is slow.
+		  AND (NOT EXISTS (SELECT 1 FROM media_files f WHERE f.content_id = $1 AND f.multi_episode_end > f.multi_episode_start)
+		       OR NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`))
+		UNION ALL
+		SELECT content_id, title, air_date::text, tvdb_id, tmdb_id, imdb_id, unlisted,
+		       EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id)
+		FROM episodes e
+		WHERE series_id = $1 AND NOT unlisted AND air_date IS NOT NULL
+		ORDER BY content_id`, seriesID)
 	if err != nil {
 		return 0, fmt.Errorf("finding episodes of %s without a file: %w", seriesID, err)
 	}
-	type match struct {
-		from, fromTitle, to, toTitle string
-		tvdb, tmdb, hasFile          bool
-		twoProviders, played         bool
-	}
-	matches, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (match, error) {
-		var old match
-		err := row.Scan(&old.from, &old.fromTitle, &old.tvdb, &old.tmdb, &old.to, &old.toTitle, &old.hasFile, &old.twoProviders, &old.played)
-		return old, err
+	episodes, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (refreshedEpisode, error) {
+		var e refreshedEpisode
+		err := row.Scan(&e.id, &e.title, &e.date, &e.tvdb, &e.tmdb, &e.imdb, &e.unlisted, &e.hasFile)
+		return e, err
 	})
 	if err != nil {
 		return 0, fmt.Errorf("finding episodes of %s without a file: %w", seriesID, err)
 	}
-	targets := make(map[string]int)
-	sources := make(map[string][]match)
-	for _, old := range matches {
-		if relinked[old.from] == old.to || old.played || (old.twoProviders && sameEpisodeTitle(old.fromTitle, old.toTitle)) {
-			targets[old.from]++
-			sources[old.to] = append(sources[old.to], old)
+	listed := make(map[string][]refreshedEpisode)
+	withFile := make(map[string]int)
+	var oldIDs []string
+	for _, e := range episodes {
+		if e.unlisted {
+			oldIDs = append(oldIDs, e.id)
+			continue
+		}
+		listed[e.date] = append(listed[e.date], e)
+		if e.hasFile {
+			withFile[e.date]++
+		}
+	}
+	if len(oldIDs) == 0 {
+		return 0, nil
+	}
+	usedOn, err := usedFileEpisodes(ctx, tx, oldIDs)
+	if err != nil {
+		return 0, fmt.Errorf("reading what was played of %s: %w", seriesID, err)
+	}
+	sources := make(map[string][]refreshedEpisode)
+	for _, old := range episodes {
+		if !old.unlisted {
+			continue
+		}
+		var matches []refreshedEpisode
+		for _, e := range listed[old.date] {
+			if to, ok := relinked[old.id]; ok {
+				if to == e.id {
+					matches = append(matches, e)
+				}
+				continue
+			}
+			if (old.tvdb != "" && e.tvdb != "") || (old.tmdb != "" && e.tmdb != "") || (old.imdb != "" && e.imdb != "") ||
+				slices.ContainsFunc(usedOn[old.id], func(id string) bool { return id != e.id }) {
+				continue
+			}
+			sameTitle := (old.tvdb != "" || old.tmdb != "") && sameEpisodeTitle(old.title, e.title)
+			if sameTitle || (len(usedOn[old.id]) > 0 && withFile[old.date] == 1) {
+				matches = append(matches, e)
+			}
+		}
+		if len(matches) == 1 && matches[0].hasFile {
+			sources[matches[0].id] = append(sources[matches[0].id], old)
 		}
 	}
 	// TVDB and TMDB can each have left an episode for the same upload. A
@@ -108,13 +133,12 @@ func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesI
 	moved := 0
 	for _, to := range slices.Sorted(maps.Keys(sources)) {
 		olds := sources[to]
-		tvdbAndTMDB := len(olds) == 2 && olds[0].tvdb != olds[0].tmdb &&
-			olds[1].tvdb != olds[1].tmdb && olds[0].tvdb != olds[1].tvdb
-		if (len(olds) > 1 && !tvdbAndTMDB) || !olds[0].hasFile || slices.ContainsFunc(olds, func(old match) bool { return targets[old.from] > 1 }) {
-			continue
+		if len(olds) > 2 || (len(olds) == 2 && !tvdbAndTMDB(olds[0], olds[1])) {
+			// Only the one whose file this refresh moved is certain.
+			olds = slices.DeleteFunc(olds, func(old refreshedEpisode) bool { return relinked[old.id] != to })
 		}
 		for i, old := range olds {
-			rounds[i] = append(rounds[i], reattribute.IDPair{From: old.from, To: to})
+			rounds[i] = append(rounds[i], reattribute.IDPair{From: old.id, To: to})
 			moved++
 		}
 	}
@@ -124,6 +148,48 @@ func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesI
 		}
 	}
 	return moved, nil
+}
+
+// tvdbAndTMDB reports whether one episode has only a TVDB ID and the other
+// only a TMDB ID.
+func tvdbAndTMDB(a, b refreshedEpisode) bool {
+	onlyTVDB := func(e refreshedEpisode) bool { return e.tvdb != "" && e.tmdb == "" }
+	onlyTMDB := func(e refreshedEpisode) bool { return e.tmdb != "" && e.tvdb == "" }
+	return (onlyTVDB(a) && onlyTMDB(b)) || (onlyTMDB(a) && onlyTVDB(b))
+}
+
+// usedFileEpisodes returns, for each of the episodes, where the files played or
+// downloaded as it are linked now, "" for one without an episode. It leaves out
+// multi-episode files: they are linked to their first episode only, which says
+// nothing about the others.
+func usedFileEpisodes(ctx context.Context, tx pgx.Tx, episodeIDs []string) (map[string][]string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT DISTINCT used.episode_id, COALESCE(f.episode_id, '')
+		FROM (
+			SELECT media_item_id, last_file_id FROM user_watch_progress WHERE media_item_id = ANY($1::text[])
+			UNION SELECT media_item_id, media_file_id FROM admin_playback_history WHERE media_item_id = ANY($1::text[])
+			UNION SELECT episode_id, media_file_id FROM downloads WHERE episode_id = ANY($1::text[])
+			UNION SELECT media_item_id, media_file_id FROM user_downloads WHERE media_item_id = ANY($1::text[])
+		) AS used(episode_id, file_id)
+		JOIN media_files f ON f.id = used.file_id
+		WHERE (f.multi_episode_end > f.multi_episode_start) IS NOT TRUE
+		ORDER BY 1, 2`, episodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) ([2]string, error) {
+		var link [2]string
+		err := row.Scan(&link[0], &link[1])
+		return link, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	usedOn := make(map[string][]string)
+	for _, link := range links {
+		usedOn[link[0]] = append(usedOn[link[0]], link[1])
+	}
+	return usedOn, nil
 }
 
 // sameEpisodeTitle compares titles as the by-date file link does. A title such

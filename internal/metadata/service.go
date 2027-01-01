@@ -8410,9 +8410,15 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if !isCanonicalWrite {
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
 		} else if listing := structure.canonicalListing(); listing != nil {
-			err = catalog.RetryOnDeadlock(ctx, func() error {
+			reconcile := func() error {
 				return s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
-			})
+			}
+			err = catalog.RetryOnDeadlock(ctx, reconcile)
+			// A player can save the first progress on the new episode while the
+			// old one's moves there. The next try sees it and keeps the newer.
+			if isPgConstraintViolation(err, "23505", "user_watch_progress_pkey") {
+				err = catalog.RetryOnDeadlock(ctx, reconcile)
+			}
 		}
 		if err != nil {
 			// The admin has to run a Complete Refresh again, or the watch

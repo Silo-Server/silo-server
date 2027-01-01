@@ -50,8 +50,8 @@ a file named by date can land on the new provider's row while viewers' progress,
 history and ratings stay on the old, now unlisted one. The refresh that ends it
 moves that state to the listed row of the same air date that has the file
 (`completeRefreshMoves`), also when an earlier Complete Refresh left it behind.
-It needs a matching title from another provider, or a play of that file on the
-old row. The state stays when several rows could match, except one TVDB and one
+It needs a matching title from another provider, or a play or download of that
+file as the old row. The state stays when several rows could match, except one TVDB and one
 TMDB row of the same episode, and when the old row's file is only missing. A
 Complete Refresh from a library in another language than the show's moves none:
 only the canonical write marks the old rows.

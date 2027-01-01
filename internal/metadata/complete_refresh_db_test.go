@@ -20,8 +20,9 @@ func TestCompleteRefreshStateNeedsEvidenceDB(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	// Every episode airs on one day. Each old episode has a profile's progress,
-	// which names the file in played; each new one has the file of its ID.
-	type episode struct{ id, title, tvdb, tmdb, played string }
+	// which names the file in played; each new one has the file of its ID. The
+	// file "loose" has no episode.
+	type episode struct{ id, title, tvdb, tmdb, played, downloaded string }
 	for _, tc := range []struct {
 		name     string
 		old, new []episode
@@ -41,6 +42,22 @@ func TestCompleteRefreshStateNeedsEvidenceDB(t *testing.T) {
 			name: "the file played is on another episode than the title",
 			old:  []episode{{id: "old", title: "Arrival", tvdb: "1", played: "extra"}},
 			new:  []episode{{id: "new", title: "Arrival"}, {id: "extra", title: "Behind the scenes"}},
+		},
+		{
+			name: "the file downloaded is on another episode than the title",
+			old:  []episode{{id: "old", title: "Arrival", tvdb: "1", downloaded: "extra"}},
+			new:  []episode{{id: "new", title: "Arrival"}, {id: "extra", title: "Behind the scenes"}},
+		},
+		{
+			name: "the file played has no episode now",
+			old:  []episode{{id: "old", title: "Livestream", tvdb: "1", played: "loose"}},
+			new:  []episode{{id: "new", title: "Livestream"}},
+		},
+		{
+			// A renumbered upload's new row took the old row's ID.
+			name: "one provider gave the title to another upload",
+			old:  []episode{{id: "old", title: "Livestream"}},
+			new:  []episode{{id: "new", title: "Livestream", tvdb: "2"}},
 		},
 		{
 			name: "TVDB and TMDB each had the upload",
@@ -87,8 +104,13 @@ func TestCompleteRefreshStateNeedsEvidenceDB(t *testing.T) {
 				exec(`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id, episode_id) VALUES ($1, '/evidence/' || $2, 1, $3, $2)`, folder, e.id, series)
 				exec(`INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, e.id, folder)
 			}
+			exec(`INSERT INTO media_files (media_folder_id, file_path, file_size, content_id) VALUES ($1, '/evidence/loose', 1, $2)`, folder, series)
 			for i, e := range tc.old {
 				add(i+11, e, true)
+				if e.downloaded != "" {
+					exec(`INSERT INTO downloads (id, user_id, media_file_id, content_id, episode_id, kind, status)
+						SELECT 'evidence', $1, id, $2, $3, 'direct', 'completed' FROM media_files WHERE file_path = '/evidence/' || $4`, user, series, e.id, e.downloaded)
+				}
 				exec(`INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, last_file_id)
 					VALUES ($1, $2, $2, (SELECT id FROM media_files WHERE file_path = '/evidence/' || $3))`, user, e.id, e.played)
 			}
