@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 
 import type { IntroSkipMode, PlayerTimeRange } from "../types";
 
-const INTRO_PROMPT_SECONDS = 5;
+const INTRO_PROMPT_SECONDS = 10;
 export const PLAYBACK_PAUSE_GRACE_MS = 1_500;
 
 const INTRO_PROMPT_MS = INTRO_PROMPT_SECONDS * 1_000;
@@ -93,7 +93,9 @@ interface UseIntroSkipPromptOptions {
    */
   onSeek: (seconds: number) => boolean | Promise<boolean>;
   /** onSeek for the skip the `always` mode makes by itself, which nobody pressed. */
-  onAutoSkip: (seconds: number) => boolean | Promise<boolean>;
+  onAutoSkip?: (seconds: number) => boolean | Promise<boolean>;
+  /** The `ask` offer's action, for a recap, credits or preview range. Defaults to "Skip Intro". */
+  skipLabel?: string;
 }
 
 /**
@@ -112,7 +114,8 @@ export function useIntroSkipPrompt({
   holdAutoSkipFor,
   controlsVisible,
   onSeek,
-  onAutoSkip,
+  onAutoSkip = onSeek,
+  skipLabel,
 }: UseIntroSkipPromptOptions) {
   const [activePrompt, setActivePromptState] = useState<ActivePrompt | null>(null);
   const activePromptRef = useRef<ActivePrompt | null>(null);
@@ -418,8 +421,10 @@ export function useIntroSkipPrompt({
     if (!current || !intro) return false;
     settleSeek(onSeekRef.current(current.kind === "skip" ? intro.end : intro.start), (accepted) => {
       if (!accepted) return;
-      if (!promptStillActive(activePromptRef.current, current.key, current.kind)) return;
+      // A reanchor moves the position, and so hides the prompt, before its
+      // answer lands. The range is resolved all the same.
       resolvedKeysRef.current.add(current.key);
+      if (!promptStillActive(activePromptRef.current, current.key, current.kind)) return;
       clearPrompt();
     });
     return true;
@@ -433,10 +438,11 @@ export function useIntroSkipPrompt({
     return true;
   }, [clearPrompt]);
 
+  const skipText = skipLabel ?? t("introSkip.pill.skip");
   const prompt: IntroSkipPrompt | null = activePrompt
     ? {
         kind: activePrompt.kind,
-        label: activePrompt.kind === "skip" ? t("introSkip.pill.skip") : t("introSkip.pill.undo"),
+        label: activePrompt.kind === "skip" ? skipText : t("introSkip.pill.undo"),
         caption: activePrompt.kind === "skip" ? undefined : t("introSkip.pill.undoCaption"),
         timer: {
           durationMs: INTRO_PROMPT_MS,
@@ -445,7 +451,7 @@ export function useIntroSkipPrompt({
         },
       }
     : reofferKey !== null
-      ? { kind: "skip", label: t("introSkip.pill.skip"), timer: null }
+      ? { kind: "skip", label: skipText, timer: null }
       : null;
 
   return { prompt, select, dismiss };

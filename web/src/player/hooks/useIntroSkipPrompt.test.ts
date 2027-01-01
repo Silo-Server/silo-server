@@ -127,13 +127,33 @@ describe("useIntroSkipPrompt", () => {
     expect(result.current.prompt).toBeNull();
   });
 
+  // A reanchor moves the position to the range's end before its replan answers,
+  // so the prompt has already gone when the skip is accepted.
+  it("does not offer a skipped range again when its seek lands late", async () => {
+    let landReanchor: ((accepted: boolean) => void) | null = null;
+    onSeek.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          landReanchor = resolve;
+        }),
+    );
+    const { result, rerender } = renderPrompt();
+    rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
+    act(() => expect(result.current.select()).toBe(true));
+    rerender({ mode: "ask", currentTime: 20, playing: true, enabled: true });
+    await act(async () => landReanchor?.(true));
+
+    rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
+    expect(result.current.prompt).toBeNull();
+  });
+
   // A prompt with less left than the grace window used to expire mid-pause,
   // because the countdown stayed armed while the picture was frozen.
   it("keeps a prompt with less than the grace window left alive across a pause", () => {
     const { result, rerender } = renderPrompt();
     rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
 
-    act(() => vi.advanceTimersByTime(4_000));
+    act(() => vi.advanceTimersByTime(9_000));
     rerender({ mode: "ask", currentTime: 12, playing: false, enabled: true });
     act(() => vi.advanceTimersByTime(10_000));
 
