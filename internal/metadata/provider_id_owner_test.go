@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -143,12 +144,12 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 	pool := chainBuiltinTestPool(t)
 	f := newIdentifyLockFixture(pool)
 	for _, tc := range []struct {
-		name, kind, prefix, folderType string
-		mode                           RefreshMode
+		name, kind, prefix string
+		mode               RefreshMode
 	}{
-		{"local series", "series", "local-", "series", ModeScheduledRefresh},
-		{"previously renamed series", "series", "series-imdb-tt", "series", ModeManualRefresh},
-		{"movie without stored IDs", "movie", "movie-local-", "movies", ModeScheduledRefresh},
+		{"local series", "series", "local-", ModeScheduledRefresh},
+		{"previously renamed series", "series", "series-imdb-tt", ModeManualRefresh},
+		{"movie without stored IDs", "movie", "movie-local-", ModeScheduledRefresh},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -163,25 +164,8 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 				sourceIDs["youtube"] = "channel-" + n
 				offered["other"] = "other-" + n
 			}
-			seed := func(id string, ids map[string]string) int {
-				t.Helper()
-				folder := insertTestFolder(t, pool, tc.folderType)
-				item := &models.MediaItem{
-					ContentID: id, Type: tc.kind, Status: "matched", Title: id, DefaultMetadataLanguage: "en",
-					ImdbID: ids["imdb"], TmdbID: ids["tmdb"], TvdbID: ids["tvdb"],
-				}
-				if err := f.items.Upsert(ctx, item); err != nil {
-					t.Fatal(err)
-				}
-				if err := f.providerIDs.ReplaceByContentID(ctx, id, ids); err != nil {
-					t.Fatal(err)
-				}
-				if err := f.service.libraryRepo.Upsert(ctx, id, folder, time.Now()); err != nil {
-					t.Fatal(err)
-				}
-				return folder
-			}
-			first, second := seed(owner, ownerIDs), seed(source, sourceIDs)
+			first := f.seedMatchedTitle(t, tc.kind, owner, ownerIDs)
+			second := f.seedMatchedTitle(t, tc.kind, source, sourceIDs)
 			t.Cleanup(func() {
 				_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = ANY($1)", []string{owner, source, tc.kind + "-imdb-" + imdb})
 			})
@@ -229,6 +213,97 @@ func TestRefreshKeepsMatchedItemsSeparateDB(t *testing.T) {
 			}
 			check(source, second, "Fresh details", sourceIDs)
 			check(owner, first, "", ownerIDs)
+		})
+	}
+}
+
+// seedMatchedTitle stores a matched item that holds ids and belongs to a new
+// library, whose folder ID it returns.
+func (f *identifyLockFixture) seedMatchedTitle(t *testing.T, kind, id string, ids map[string]string) int {
+	t.Helper()
+	folderType := "movies"
+	if kind == "series" {
+		folderType = "series"
+	}
+	folder := insertTestFolder(t, f.pool, folderType)
+	if err := f.items.Upsert(t.Context(), &models.MediaItem{
+		ContentID: id, Type: kind, Status: "matched", Title: id, DefaultMetadataLanguage: "en",
+		ImdbID: ids["imdb"], TmdbID: ids["tmdb"], TvdbID: ids["tvdb"],
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.providerIDs.ReplaceByContentID(t.Context(), id, ids); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.libraryRepo.Upsert(t.Context(), id, folder, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+// Keeping matched titles apart must not undo what an admin chose, in an NFO or
+// the metadata editor, or leave a film's second copy, identified for the first
+// time, in the catalog as a film without IDs.
+func TestRefreshKeepsNamedSharedIDsDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	for _, tc := range []struct {
+		name   string
+		offer  string // the ID the provider finds
+		nfo    bool   // the local files name the IMDb ID
+		edit   bool   // an admin types the IMDb ID
+		stored map[string]string
+		merges bool
+	}{
+		{name: "second copy identified for the first time", offer: "tmdb", merges: true},
+		{name: "ID named by an NFO", offer: "imdb", nfo: true, merges: true},
+		{name: "ID typed by an admin", offer: "imdb", edit: true, stored: map[string]string{"youtube": "video"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			// A TMDB ID has no leading zero.
+			n := fmt.Sprint(100_000_000 + time.Now().UnixNano()%900_000_000)
+			owner, source := "movie-tmdb-"+n, "movie-local-"+n
+			ids := map[string]string{"imdb": "tt" + n, "tmdb": n}
+			for key := range tc.stored {
+				tc.stored[key] += n
+			}
+			f.seedMatchedTitle(t, "movie", owner, ids)
+			f.seedMatchedTitle(t, "movie", source, tc.stored)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), "DELETE FROM media_items WHERE content_id = ANY($1)", []string{owner, source, "movie-imdb-tt" + n})
+			})
+			if tc.edit {
+				imdb := ids["imdb"]
+				if err := f.items.UpdateMetadata(ctx, source, &catalog.MetadataUpdate{ImdbID: &imdb}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			chain := []Provider{&remoteStubProvider{slug: "remote", metadata: &MetadataResult{
+				HasMetadata: true, Title: "Updated", ProviderIDs: map[string]string{tc.offer: ids[tc.offer]},
+			}}}
+			if tc.nfo {
+				chain = append([]Provider{&localHintStubProvider{hints: map[string]string{"imdb": ids["imdb"]}}}, chain...)
+			}
+			result, err := f.service.ProcessWithProviders(ctx, ProcessRequest{
+				ContentID: source, Language: "en", Mode: ModeScheduledRefresh,
+			}, chain)
+			if tc.merges {
+				if err != nil || result.ContentID != owner {
+					t.Fatalf("refresh = %+v, %v, want the copy merged into %s", result, err, owner)
+				}
+				return
+			}
+			if err == nil {
+				t.Error("the refresh succeeded without the ID the admin typed")
+			}
+			item, err := f.items.GetByID(ctx, source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if item.ImdbID != ids["imdb"] {
+				t.Errorf("IMDb ID = %q, want the admin's %q", item.ImdbID, ids["imdb"])
+			}
 		})
 	}
 }

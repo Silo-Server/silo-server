@@ -2357,6 +2357,7 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			localHints = nil
 		}
 		wonHints := applyLocalIdentityHints(ctx, localHints, accumulatedIDs, protectedKeys)
+		req.declaredIDs = wonHints
 		// A scoped retry of a rejected movie uses scheduled refresh. It
 		// must apply the same duration guard as the original queue attempt.
 		if req.Mode == ModeScheduledRefresh && contentType == matchContentTypeMovie && isProvisionalOwnershipStatus(existing.Status) {
@@ -3476,7 +3477,7 @@ func (s *MetadataService) mergeAndPersist(
 	// ID. After a rebind the lookup describes the source, not necessarily the
 	// survivor, so a later merge refusal must still stop that write.
 	if req.canOmitSharedIDs() && existingItem != nil && isConfirmedOwnershipStatus(existingItem.Status) {
-		if err := s.omitSharedRefreshIDs(ctx, existingItem, durableIDs, accumulator.ProviderIDs); err != nil {
+		if err := s.omitSharedRefreshIDs(ctx, existingItem, durableIDs, req.declaredIDs, accumulator.ProviderIDs); err != nil {
 			return nil, fmt.Errorf("checking provider IDs for refresh of %s: %w", contentID, err)
 		}
 	}

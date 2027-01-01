@@ -98,6 +98,9 @@ type ProcessRequest struct {
 	// identityCorrection is set when an Identify, or an NFO on a manual
 	// refresh, corrects the item's stored match (identityChoiceCorrects).
 	identityCorrection bool
+	// declaredIDs holds the TMDB, TVDB and IMDb IDs the item's local files
+	// name and a refresh accepted (applyLocalIdentityHints).
+	declaredIDs map[string]string
 	// resetToProvider marks an admin's Reset to Provider: the item's locks are
 	// cleared and every unlocked field takes the providers' value, empty
 	// included. See resetToProvider in mergeAndPersist.

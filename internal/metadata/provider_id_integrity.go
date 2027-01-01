@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -426,16 +427,30 @@ func (r *ProviderIDIntegrityRepairer) moveProvisionalProviderClaim(ctx context.C
 	return true, nil
 }
 
-// omitSharedRefreshIDs leaves an ID with its owner when both matched items
-// have content, the same case in which canonicalization would refuse to
-// merge them. Only newly offered IDs need a lookup.
-func (s *MetadataService) omitSharedRefreshIDs(ctx context.Context, item *models.MediaItem, stored, offered map[string]string) error {
+// omitSharedRefreshIDs drops a newly offered ID that another matched title
+// holds when both titles have content, the case in which canonicalization
+// refuses to merge them. stored holds the item's provider ID rows and declared
+// the IDs its local files name. Two kinds of shared ID stay in offered, so the
+// usual conflict handling decides on them:
+//
+//   - An ID the item names itself, in its local files or in a column (an admin's
+//     edit to a held ID is stored only there). Dropping it would undo that
+//     choice without telling anyone.
+//   - The IDs of an item that has no stored ID, when they derive the other
+//     title's own content ID. The item is then a second copy of that title,
+//     identified for the first time, and joins it as it would at a first match.
+func (s *MetadataService) omitSharedRefreshIDs(ctx context.Context, item *models.MediaItem, stored, declared, offered map[string]string) error {
 	if s.dbPool == nil {
 		return nil
 	}
+	columns := storedIdentityProviderIDs(item)
 	var keys, values []string
 	for key, value := range offered {
-		if value == stored[key] || strings.TrimSpace(value) == "" || isEphemeralProviderIDKey(key) {
+		id := normalizeProviderIDComparisonValue(key, value)
+		holds := func(ids map[string]string) bool {
+			return id == normalizeProviderIDComparisonValue(key, ids[key])
+		}
+		if id == "" || isEphemeralProviderIDKey(key) || holds(stored) || holds(columns) || holds(declared) {
 			continue
 		}
 		keys = append(keys, key)
@@ -461,21 +476,26 @@ func (s *MetadataService) omitSharedRefreshIDs(ctx context.Context, item *models
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	dropped := make(map[string]string)
-	for rows.Next() {
-		var key, owner string
-		if err := rows.Scan(&key, &owner); err != nil {
+	type sharedID struct{ Key, Owner string }
+	shared, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sharedID])
+	if err != nil {
+		return err
+	}
+	if len(shared) > 0 && len(stored) == 0 {
+		anchor, err := deriveLogicalContentID(item.Type, providerIDsStruct(offered), "")
+		if err != nil {
 			return err
 		}
-		dropped[key] = offered[key]
-		delete(offered, key)
-		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
-			"content_id", item.ContentID, "provider", key, "provider_id", dropped[key], "owner_content_id", owner)
+		if slices.ContainsFunc(shared, func(id sharedID) bool { return id.Owner == anchor }) {
+			return nil
+		}
 	}
-	// A legacy column can otherwise put the same ID back during the merge.
-	clearDroppedIdentityColumns(item, dropped)
-	return rows.Err()
+	for _, id := range shared {
+		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
+			"content_id", item.ContentID, "provider", id.Key, "provider_id", offered[id.Key], "owner_content_id", id.Owner)
+		delete(offered, id.Key)
+	}
+	return nil
 }
 
 func (s *MetadataService) canonicalizeProviderIDDuplicate(
