@@ -346,6 +346,14 @@ func personalRetentionTest(t *testing.T, f *projectionFixture, s *PersonalServic
 	if before.Seed != ch.Rule.Seed || ch.BuildState != "pending" {
 		t.Fatalf("create = %+v", ch)
 	}
+	// Overdue refreshes of other channels must not hold up a new one.
+	f.exec(t, `INSERT INTO tv_personal_channels (id,user_id,profile_id,name,selector,ordering,seed,anchor_at,built_at,refresh_at)
+		SELECT 'pc_overdue',user_id,profile_id,name,selector,ordering,seed,anchor_at,now(),now()-interval '1 hour' FROM tv_personal_channels WHERE id=$1`, ch.ID)
+	if job, err := s.claimPersonal(ctx); err != nil || job.id != ch.ID {
+		t.Fatalf("claimed %q before the new channel, %v", job.id, err)
+	}
+	f.exec(t, `DELETE FROM tv_personal_channels WHERE id='pc_overdue'`)
+	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=now() WHERE id=$1`, ch.ID)
 	build := func() string {
 		t.Helper()
 		job, err := s.claimPersonal(ctx)
