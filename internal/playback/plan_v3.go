@@ -124,9 +124,9 @@ type PlannerInputV3 struct {
 	// route that also plays (cacheableHLSCopyV3 and singleAudioInputV3), for a
 	// fallback from a refused optional route.
 	SkipOptionalCopies bool
-	// singleAudioKbps is set while planning a copy that leaves out the file's
-	// other audio tracks: the rate of what is left (singleAudioInputV3).
-	singleAudioKbps int
+	// singleAudio plans without the original file, whose other audio tracks the
+	// link cannot carry (singleAudioInputV3).
+	singleAudio bool
 	// LocalNetwork reports that the request came from the server's local
 	// network (streamlocation.Local). False is treated as remote.
 	LocalNetwork bool

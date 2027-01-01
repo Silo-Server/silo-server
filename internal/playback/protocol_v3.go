@@ -1299,6 +1299,9 @@ type SourceDescriptorV3 struct {
 	// sequence parameter set declares, 0 when unknown. It is a planner input
 	// read from the file on every plan, unexported so it stays off the wire.
 	videoMaxDecPicBuffering int
+	// remuxKbps is the rate of a remux, which sends one audio track, 0 when
+	// unknown (remuxKbpsV3). It is unexported for the same reason.
+	remuxKbps int
 }
 
 type VideoClaimsV3 struct {

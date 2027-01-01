@@ -2694,12 +2694,13 @@ the source whatever the estimate says picks a resolution. `original` used to be
 that choice; it is now an alias of `auto`.
 
 The original file sends every audio track it holds, while a remux sends only the
-selected one. When the estimate would force an encode and the file's bitrate less
-its other audio tracks' fits the 80% budget, `auto` sends a remux that copies the
-video instead, and `effective_recipe.bitrate_kbps` is that lower figure. An audio
-track whose bitrate is unknown stays counted, and track bitrates that leave under
-a quarter of the file's are not trusted. Caps still count the whole file. If the
-server refuses the remux or the client reports it failed, the encode is next.
+selected one, and its `effective_recipe.bitrate_kbps` leaves the others out when
+the file states no video bitrate. When the estimate would force an encode and that
+lower rate fits the 80% budget, `auto` sends a remux that copies the video
+instead. An audio track whose bitrate is unknown stays counted, and track bitrates
+that leave under a quarter of the file's are not trusted. Caps still count the
+whole file. The encode is next once the server refuses the remux or the client has
+failed on every packaging of it.
 
 Otherwise a source over the estimate's budget is re-encoded at the class that 80%
 of the estimate earns on the shared bitrate ladder

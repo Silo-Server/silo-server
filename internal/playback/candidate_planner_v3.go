@@ -152,31 +152,20 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 	return result
 }
 
-// singleAudioInputV3 is the input that plans a copy of the video and the
-// selected audio track, for a file whose bitrate the link forced into an
-// encode. That bitrate counts every audio track because the original sends them
-// all. A remux leaves the others out, so a file with dozens of tracks can fit
-// that way with its picture unchanged. A track rate the probe did not find
-// stays counted. Rates that leave under a quarter of the file are suspect, as
-// when a re-encode kept old statistics tags, and the encode stands.
+// singleAudioInputV3 is the input that plans a remux of a file whose rate the
+// link forced into an encode. That rate counts every audio track because the
+// original sends them all. A remux sends one, so a file with dozens of tracks
+// can fit that way with its picture unchanged.
 func singleAudioInputV3(input PlannerInputV3, planned PlannerResultV3) (PlannerInputV3, bool) {
 	if planned.Plan == nil || planned.PlayMethod != PlayTranscode {
 		return input, false
 	}
 	budgetKbps := StreamBudgetKbpsV3(optionalValueV3(input.Request.BandwidthEstimateKbps))
-	file := cmp.Or(input.EffectiveFile, input.RequestedFile)
-	fileKbps := normalizeBitrateKbpsV3(file.Bitrate)
-	sentKbps := fileKbps
-	played := playedAudioIndexV3(file, input.AudioTrackIndex)
-	for index, track := range file.AudioTracks {
-		if index != played {
-			sentKbps -= max(track.Bitrate, 0)
-		}
-	}
-	if fileKbps <= budgetKbps || sentKbps > budgetKbps || sentKbps < fileKbps/4 {
+	source := SourceDescriptorFromFileV3(cmp.Or(input.EffectiveFile, input.RequestedFile), input.AudioTrackIndex)
+	if source.BitrateKbps <= budgetKbps || source.remuxKbps > budgetKbps {
 		return input, false
 	}
-	input.singleAudioKbps = sentKbps
+	input.singleAudio = true
 	input.Request.BandwidthEstimateKbps = nil
 	return input, true
 }
@@ -345,16 +334,11 @@ func exhaustedV3() PlannerResultV3 {
 // newPlanV3 is the plan every route of this file starts from.
 func (p *candidatePlannerV3) newPlanV3(subtitle SubtitlePolicyResultV3) PlanV3 {
 	request := p.input.Request
-	recipe := recipeFromSourceV3(p.source)
-	if p.input.singleAudioKbps > 0 {
-		// Clients step down from this rate when the stream stalls.
-		recipe.BitrateKbps = &p.input.singleAudioKbps
-	}
 	return PlanV3{
 		ProtocolVersion:        ProtocolV3,
 		ExpiresAt:              NewPlanExpiryV3(p.input.Now),
 		SelectedTracks:         selectedTracksForPlanV3(p.file, p.input.AudioTrackIndex, subtitle),
-		EffectiveRecipe:        recipe,
+		EffectiveRecipe:        recipeFromSourceV3(p.source),
 		Transformations:        []TransformationV3{},
 		AppliedQuirks:          []AppliedQuirkV3{},
 		RuntimeCorrections:     []string{},

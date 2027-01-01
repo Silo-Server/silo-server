@@ -144,6 +144,7 @@ func TestAutoCopiesOneAudioTrackOverAnEncode(t *testing.T) {
 				in.EffectiveFile.AudioTracks[i].Bitrate = 4_000
 			}
 		}},
+		{name: "a known video rate over the budget", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.EffectiveFile.VideoTracks[0].Bitrate = 120_000 }},
 		{name: "viewer cap counts the whole file", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.Request.BandwidthCapKbps = new(100_000) }},
 		{name: "server cap counts the whole file", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.ServerBitrateCapKbps = 100_000 }},
 		{name: "the client failed on the copy", want: PlayTranscode, mutate: copiedKeys},
@@ -171,5 +172,16 @@ func TestAutoCopiesOneAudioTrackOverAnEncode(t *testing.T) {
 				t.Fatalf("copy states %d kbps (optional %v) for %v, want %d for %s", got, result.OptionalRoute(), result.AdaptationReasons, sentKbps, reason)
 			}
 		})
+	}
+
+	// A client that cannot play the file as it is already gets the remux without
+	// an estimate. After a stall it steps down from the stated rate, so stating
+	// the whole file's would bring the same streams back.
+	input := fixture()
+	input.Request.BandwidthEstimateKbps = nil
+	input.Request.Capabilities.Containers = []string{"mp4"}
+	result := PlanPlaybackV3(input)
+	if result.Plan == nil || result.PlayMethod != PlayRemux || optionalValueV3(result.Plan.EffectiveRecipe.BitrateKbps) != sentKbps {
+		t.Fatalf("ordinary remux: %s states %v kbps, want %d", ExplainPlannerResultV3(result), result.Plan.EffectiveRecipe.BitrateKbps, sentKbps)
 	}
 }

@@ -91,6 +91,7 @@ func SourceDescriptorFromFileV3(file *models.MediaFile, audioIndex int) SourceDe
 		source.AudioChannels = track.Channels
 		source.AudioLayout = normalizeLayoutV3(track.Layout)
 	}
+	source.remuxKbps = remuxKbpsV3(file, audioIndex, source.BitrateKbps)
 	if source.DynamicRange == "" {
 		if file.HDR {
 			source.DynamicRange = DynamicRangeHDRUnknownV3
@@ -779,6 +780,29 @@ func SourceVideoKbps(fileKbps, videoTrackKbps int) int {
 		return normalizeBitrateKbpsV3(videoTrackKbps)
 	}
 	return normalizeBitrateKbpsV3(fileKbps)
+}
+
+// remuxKbpsV3 is the rate a remux of file with the audio track at audioIndex
+// sends, given the source's rate. When the probe found no rate for the video
+// track, that is the file's, which counts every audio track, and the others
+// come off. A track rate the probe did not find stays counted. Rates that leave
+// under a quarter of the file are suspect, as when a re-encode kept old
+// statistics tags, and take nothing off.
+func remuxKbpsV3(file *models.MediaFile, audioIndex, sourceKbps int) int {
+	if len(file.VideoTracks) > 0 && file.VideoTracks[0].Bitrate > 0 {
+		return sourceKbps
+	}
+	sent := sourceKbps
+	played := playedAudioIndexV3(file, audioIndex)
+	for index, track := range file.AudioTracks {
+		if index != played {
+			sent -= max(track.Bitrate, 0)
+		}
+	}
+	if sent < sourceKbps/4 {
+		return sourceKbps
+	}
+	return sent
 }
 
 // NormalizeBitrateKbps converts legacy bps values stored in media_files.bitrate

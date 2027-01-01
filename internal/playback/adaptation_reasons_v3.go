@@ -188,7 +188,7 @@ func (p *candidatePlannerV3) videoAdaptationReasonsV3(result PlannerResultV3) []
 			reasons.add(AdaptationDeviceWorkaround, a.firefoxAAC != nil || hls && a.hlsQuirkConverts)
 		}
 		reasons.add(AdaptationDynamicRangeUnsupported, !f.originalRangeOK())
-		if p.input.singleAudioKbps > 0 {
+		if p.input.singleAudio {
 			reasons.add(p.qualityAdaptationReasonV3(QualityResultV3{Reason: qualityReasonBandwidthLimitV3}), true)
 		}
 		p.originalBlockersV3(reasons)
