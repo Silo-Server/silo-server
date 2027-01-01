@@ -177,7 +177,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
 		h.releaseLocalPreparation(sessionID)
 	}
-	reason := endReasonForStop(sessionID, receipt.StopID)
+	reason := receiptEndReason(sessionID, receipt)
 	accepted := receipt.Accepted
 	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
@@ -264,7 +264,7 @@ func (c nativeEndClaim) reason(sessionID string, fallback PlaybackEndReason) Pla
 	if c.store == nil {
 		return fallback
 	}
-	return endReasonForStop(sessionID, c.receipt.StopID)
+	return receiptEndReason(sessionID, c.receipt)
 }
 
 // finish records the end's receipt as finalized, with the watch-history row
