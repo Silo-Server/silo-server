@@ -9,8 +9,6 @@ type FilenameHints struct {
 	SeasonKnown bool // Distinguishes explicit specials (season 0) from an unspecified season.
 	EpisodeNum  int
 	AirDate     string // ISO date for daily/by-date episodes, e.g. 2026-04-24
-	// EpisodeShowTitle is the PathContext field of the same name.
-	EpisodeShowTitle string
 }
 
 // PathContext captures the classification and parsed hints for a media path
@@ -29,10 +27,15 @@ type PathContext struct {
 	HasAirDatePattern      bool
 	HasSeasonStructure     bool
 	HasMovieFolderEvidence bool
-	// EpisodeShowTitle is the show title an episode's file name gives before
-	// its episode number, without release group, year, or season label. It is
-	// empty when the name gives none (05.mkv). Title is the show folder's.
-	EpisodeShowTitle string
+	// SeasonFromTitle reports that the season is only a label ending the show
+	// title in the file name (Show S2 - 05), not a coordinate or a folder.
+	SeasonFromTitle bool
+	// EpisodeShowTitle and ShowFolderTitle are the show names an episode's file
+	// name gives before its number and its show folder gives, without release
+	// group and provider tags. The show's own year is left out; anything after
+	// it stays (Show (2019) II). Each is empty when there is none: 05.mkv, or a
+	// file directly in the library folder.
+	EpisodeShowTitle, ShowFolderTitle string
 }
 
 // FolderIDHints contains external IDs parsed from folder names.

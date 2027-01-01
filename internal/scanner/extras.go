@@ -160,13 +160,14 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 	// a show's Extras/ is an episode (S00 a special), not an extra. A file
 	// marked only by its suffix also needs a season, from its name (S01E05,
 	// 1x05) or its season folder: the 03 in "Season 03 Recap-trailer.mp4"
-	// beside the season folders is a bare number, not an episode.
+	// beside the season folders is a bare number, not an episode, and so is
+	// the 01 in "Show S2 - 01-trailer.mp4".
 	if !librarykind.IsMovie(c.folderType) && keepsEpisodeToken(candidate, pathContext) {
 		if pathContext == nil {
 			pathContext = c.pathContext(path)
 		}
 		if pathContext.Type == seriesBaseType && pathContext.EpisodeNum > 0 &&
-			(candidate.SupplementalDir != "" || pathContext.SeasonKnown) {
+			(candidate.SupplementalDir != "" || pathContext.SeasonKnown && !pathContext.SeasonFromTitle) {
 			return extraCandidate{}, false
 		}
 	}

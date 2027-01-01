@@ -57,6 +57,11 @@ func (index unseasonedEpisodeIndex) resolve(number int, title string, show showN
 	}
 	if index.byAbsolute != nil && show != showNameOther {
 		episode, ok := index.byAbsolute[number]
+		if isDistinctiveSingleEpisodeTitle(title) {
+			// Another episode's title says the files count differently.
+			matches := index.byTitle[normalizeTitleForScoring(title)]
+			ok = ok && (len(matches) != 1 || matches[0] == episode)
+		}
 		return episode, ok
 	}
 	if isDistinctiveSingleEpisodeTitle(title) {
@@ -104,15 +109,34 @@ const (
 	showNameSeries
 )
 
-// sequelLabelRe matches a normalized show title that ends like a later
-// season's: Show 2, Show S2, Show Part 2, Show III, Show Final Season.
-var sequelLabelRe = regexp.MustCompile(`(?:\d|(?:^| )(?:i{2,3}|iv|vi{0,3}|ix|x|season|cour))$`)
+// extraLabels are the words fansub releases mark extras with.
+const extraLabels = `nc(?:op|ed)|ova|oad|ona|sp|specials?|recap|preview|pv|cm|movie|extras?|omake|trailer|creditless`
+
+var (
+	// otherWorkRe matches a normalized show title that ends like a later
+	// season's or an extra's: Show III, Show Final Season, Show OVA.
+	otherWorkRe = regexp.MustCompile(`(?:期|(?:^| )(?:i{2,3}|iv|vi{0,3}|ix|x|season|cour|` + extraLabels + `))$`)
+	// extraLabelRe matches an extra's label standing by itself after the
+	// episode number: Show - 01 - OVA, Show - 01 [Recap], Show - 01 (OVA 1080p).
+	// In an episode title (A Special Day) the words mean nothing.
+	extraLabelRe = regexp.MustCompile(`(?i)(?:^|-)\s*(?:` + extraLabels + `)\s*\d*\s*(?:$|[-\[(])|[\[(]\s*(?:` + extraLabels + `)(?:$|[^\p{L}])`)
+	// batchRangeRe matches the episodes a release folder holds: Show (01-12).
+	batchRangeRe    = regexp.MustCompile(`\(\d{1,4}\s*[-~]\s*\d{1,4}\)`)
+	releaseYearRe   = regexp.MustCompile(`^(?:19|20)\d{2}$`)
+	trailingDigitRe = regexp.MustCompile(`\d$`)
+)
+
+// marksExtra reports whether suffix, the text after a file's episode number,
+// labels an extra, or is one more number: 02.5 is a recap.
+func marksExtra(suffix string) bool {
+	return isASCIIDigits(cleanEpisodeMatchTitle(suffix)) || extraLabelRe.MatchString(suffix)
+}
 
 // unseasonedShowName compares the show titles a file's name and its show folder
-// give (naming's EpisodeShowTitle and Title) with the series it is matched to.
-// A file that gives none (05.mkv) goes by its folder.
-func unseasonedShowName(fileTitle, folderTitle string, series *models.MediaItem) showName {
-	if series == nil {
+// give with the series it is matched to. A file that gives none (05.mkv) goes
+// by its folder, and a file without a show folder by its own name.
+func unseasonedShowName(hint episodeLinkHint, series *models.MediaItem) showName {
+	if series == nil || hint.extra {
 		return showNameOther
 	}
 	var titles []string
@@ -122,24 +146,32 @@ func unseasonedShowName(fileTitle, folderTitle string, series *models.MediaItem)
 			titles = append(titles, title, strings.TrimSuffix(title, " "+strconv.Itoa(series.Year)))
 		}
 	}
-	extendsSeries := func(name string) bool {
-		return slices.ContainsFunc(titles, func(title string) bool { return strings.HasPrefix(name, title+" ") })
-	}
-	folder := normalizeTitleForScoring(folderTitle)
-	name := normalizeTitleForScoring(fileTitle)
+	name := normalizeTitleForScoring(hint.showTitle)
+	folder := normalizeTitleForScoring(cleanEpisodeMatchTitle(batchRangeRe.ReplaceAllString(hint.folderTitle, "")))
 	if name == "" {
 		name = folder
 	}
-	switch {
-	case !slices.Contains(titles, folder) && extendsSeries(folder) && sequelLabelRe.MatchString(folder):
-		return showNameOther
-	case slices.Contains(titles, name):
-		return showNameSeries
-	case name == folder && !extendsSeries(name) && !sequelLabelRe.MatchString(name):
-		return showNameUnconfirmed
-	default:
+	if folder == "" {
+		folder = name
+	}
+	// A folder that says more than the series' title, a year and release
+	// details aside, holds something else: Show II, Show OVA.
+	folderNamesMore := otherWorkRe.MatchString(folder)
+	for _, title := range titles {
+		if rest, ok := strings.CutPrefix(folder, title+" "); ok && !releaseYearRe.MatchString(rest) {
+			folderNamesMore = true
+		}
+	}
+	if folderNamesMore && !slices.Contains(titles, folder) {
 		return showNameOther
 	}
+	if slices.Contains(titles, name) {
+		return showNameSeries
+	}
+	if name == folder && !trailingDigitRe.MatchString(name) {
+		return showNameUnconfirmed
+	}
+	return showNameOther
 }
 
 // absoluteEpisodePositions numbers the regular provider episodes 1…N in their

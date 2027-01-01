@@ -100,7 +100,8 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   title sets it: `Show S2 - 05`, `Show Season 2 - 05`, and `Show 2nd Season - 05` are S2E05. A
   season folder wins over the label, because release groups split seasons differently from the
   providers. The one-letter `S` takes its number directly, and a label that completes the show
-  folder's title (`Open Season 2/Open Season 2 - 05`) stays part of the title.
+  folder's title (`Open Season 2/Open Season 2 - 05`) stays part of the title. The label doesn't
+  make an extra an episode: `Show S2 - 01-trailer` stays a trailer.
   `TestFansubEpisodeNames` holds these cases.
 
 ## Linking files that have no season
@@ -126,16 +127,20 @@ episode number but no known season through `unseasonedEpisodeIndex`
   - The series' title or original title links even when later seasons have the number too. A file
     that gives no title (`05.mkv`) goes by its show folder.
   - A title the series doesn't carry, such as a romanized one, links only when the file and its
-    folder agree on it, it doesn't end like a later season's, and no other season has the number.
-  - Anything else never links by number: a later season numbered from 1 (`Show II - 05`, or a
-    `Show II` folder) and extras whose label precedes a number (`Show - NCOP 1`,
-    `Show - OVA - 01`, the recap `Show - 05.5`).
+    folder agree on it, it doesn't end like a later season's or an extra's, and no other season has
+    the number.
+  - Anything else never links by number: a later season numbered from 1 (`Show II - 05`), another
+    year's show (`Show (2024) - 05` in `Show (2019)`), an extra (`Show - NCOP 1`, `Show - 01 [OVA]`,
+    the recap `Show - 05.5`), and any file in a folder that says more than the series' title, such
+    as `Show II` or `Show OVA`. A year, release tags and a batch range (`Show (01-12)`) don't count.
 - Nothing derives a cumulative absolute order from season lengths, because stored seasons may be
   incomplete, unless an admin chose the series' episode order
   ([episode-ordering.md](episode-ordering.md)). Then the number counts through the regular
   episodes of the provider's default order (`absoluteEpisodePositions`), whether or not the
   library has their files: `Show - 045` is its 45th episode. Names in the last group above still
-  don't link. A file that fails these rules stays unlinked; it is not moved to season 0.
+  don't link, and neither do a file titled like another episode and a multi-episode file, whose
+  range is read in its season's numbers. A file that fails these rules stays unlinked; it is not
+  moved to season 0.
 - A file named by season and episode (`S02E05`) links by the numbers its name gives in the order
   the series' files are named in, which episodes record in `file_season_number` and
   `file_episode_number` when they differ from the numbers the series shows.

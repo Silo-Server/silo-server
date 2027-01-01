@@ -914,7 +914,7 @@ func TestUnseasonedFilesCountMissingEpisodesDB(t *testing.T) {
 		want  map[string][2]int
 	}{
 		{"library order", "", map[string][2]int{"01": {1, 1}, "03": {}}},
-		{"chosen order", episodeLayoutSeasons, map[string][2]int{"01": {1, 1}, "03": {2, 1}, "03-04": {}}},
+		{"chosen order", episodeLayoutSeasons, map[string][2]int{"01": {1, 1}, "03": {2, 1}, "01-02": {}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			series, tvdbID, _ := insertRenumberTestSeries(t, pool, 740_000_000+int64(i)*1_000_000, "Counted show")
@@ -936,8 +936,8 @@ func TestUnseasonedFilesCountMissingEpisodesDB(t *testing.T) {
 			}
 			add := func(name string) int {
 				first, last := 0, 0
-				if strings.HasSuffix(name, "03-04 (1080p) [ABCD1234]") {
-					first, last = 3, 4
+				if strings.HasSuffix(name, "01-02 (1080p) [ABCD1234]") {
+					first, last = 1, 2
 				}
 				file, err := files.Upsert(ctx, models.MediaFile{
 					MultiEpisodeStart: first, MultiEpisodeEnd: last,
