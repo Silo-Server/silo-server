@@ -3509,13 +3509,20 @@ const ownFilmSQL = `(` + mixedFilmSQL + ` AND ((mf.identity_json->>'has_episode_
 		SELECT film.type = 'movie' AND lower(trim(film.status)) = 'matched' FROM media_items film
 		WHERE film.content_id = mf.content_id), false)) OR ` + namedFilmSQL + `))`
 
+// A title's words, each followed by a space: "mr robot " for "Mr. Robot" and
+// "Mr.Robot", and "office " for "The Office".
+const (
+	stemWordsSQL   = `regexp_replace(regexp_replace(lower(mf.identity_json->>'stem_title') || ' ', '[[:punct:][:space:]]+', ' ', 'g'), '^ ?((the|an?) )?', '')`
+	parentWordsSQL = `regexp_replace(regexp_replace(lower(mf.identity_json->>'parent_title') || ' ', '[[:punct:][:space:]]+', ' ', 'g'), '^ ?((the|an?) )?', '')`
+)
+
 const namedFilmSQL = `COALESCE(
 		mf.identity_json->'reasons' ?| ARRAY['unrelated_title', 'unrelated_title_resolved_by_provider_ids']
 		OR (mf.identity_json->>'stem_year' <> '0' AND (
 			mf.identity_json->>'parent_year' NOT IN ('0', mf.identity_json->>'stem_year')
 			OR mf.identity_json->>'stem_remainder' = ''
 			OR (mf.identity_json->>'parent_year' = '0' AND mf.identity_json->>'stem_title' <> ''
-				AND NOT starts_with(lower(mf.identity_json->>'stem_title'), lower(mf.identity_json->>'parent_title')))))
+				AND NOT starts_with(` + stemWordsSQL + `, ` + parentWordsSQL + `))))
 		OR (mf.content_group_key ~ '\|movie\|anchor\|(tmdb|imdb)-'
 			AND mf.observed_root_path !~* ('(tt|tmdb(id)?[-= ]*)' || substring(mf.content_group_key FROM '[0-9]+$') || '([^0-9]|$)')), false)`
 
@@ -3885,17 +3892,18 @@ func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, di
 // show, files of several, or episodes that have no show yet. In a mixed library films can lie in there too, but
 // the extras are the show's.
 func findShowOfFolder(ctx context.Context, db fileQueryer, folderID int, dir string, excludePaths []string) (string, error) {
+	clauses, args := pathscope.RangeCoverageClauses("mf.file_path", []string{dir}, 3)
 	var showID string
 	err := db.QueryRow(ctx, `
 		SELECT CASE WHEN min(show.content_id) = max(show.content_id)
-		              AND bool_or(show.content_id IS NOT NULL AND mf.observed_root_path = $2)
+		              AND bool_or(show.content_id IS NOT NULL AND mf.observed_root_path = $3)
 		              AND NOT bool_or(mf.content_id IS NULL AND mf.base_type = 'series' AND mf.missing_since IS NULL)
 		            THEN min(show.content_id) ELSE '' END
 		FROM media_files mf
 		LEFT JOIN media_items show ON show.content_id = mf.content_id AND show.type = 'series'
-		WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $4 ESCAPE '\'
-		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($3::text[], '{}'))`,
-		folderID, dir, excludePaths, pathPrefixLike(dir)).Scan(&showID)
+		WHERE mf.media_folder_id = $1 AND `+clauses[0]+`
+		  AND mf.extra_id IS NULL AND mf.file_path <> ALL(COALESCE($2::text[], '{}'))`,
+		append([]any{folderID, excludePaths}, args...)...).Scan(&showID)
 	if err != nil {
 		return "", fmt.Errorf("finding the show of a folder: %w", err)
 	}

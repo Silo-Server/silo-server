@@ -212,7 +212,13 @@ func (r *ItemRefreshResolver) resolveMovie(ctx context.Context, item *models.Med
 	if err != nil {
 		return nil, err
 	}
-	file, err := firstPresentFileInLibrary(files, libraryID)
+	// An older server could put a show's episodes on the film in their folder.
+	// They don't stand in for the film's own file.
+	ownFiles := slices.DeleteFunc(slices.Clone(files), func(file *models.MediaFile) bool { return file.BaseType == "series" })
+	file, err := firstPresentFileInLibrary(ownFiles, libraryID)
+	if err != nil {
+		file, err = firstPresentFileInLibrary(files, libraryID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -847,10 +853,10 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 		if shared {
 			return errors.New("movie refresh scope changed since the request was queued")
 		}
+		if err := e.releaseEpisodes(ctx, req); err != nil {
+			return err
+		}
 		if req.CanonicalRootPath == "" {
-			if err := e.releaseEpisodes(ctx, req); err != nil {
-				return err
-			}
 			// Without its link such a file would go to the show, and the film's
 			// edits and history would stay behind. Refresh it where it is.
 			if keep, err := e.fileRepo.OnlyLinkMakesFilm(ctx, req.ScanFolderID, req.ScanPath); err != nil || keep {

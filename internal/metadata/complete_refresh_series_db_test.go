@@ -1121,30 +1121,48 @@ func TestMatchedFilmOutlivesShowInItsFolderDB(t *testing.T) {
 // there is no show to refresh, so a Complete Refresh of the film sends them to
 // their show, except a file that an admin gave to the film.
 func TestFilmRefreshReturnsEpisodesToShowDB(t *testing.T) {
-	h, folder, root, id := sharedTitle(t, "Another Film", 2001)
-	dir, film := filepath.Join(root, "Shared Show (2020)"), "Another Film (2001) {tmdb-"+id+"}.mkv"
 	const first, second, given = "Shared Show - S01E01.mkv", "Shared Show - S01E02.mkv", "Shared Show - S01E03.mkv"
-	movieID, seriesID := "movie-tmdb-"+id, "series-tvdb-"+id
-	h.addAndMatch(t, folder, root, filepath.Join(dir, film))
-	h.addAndMatch(t, folder, root, filepath.Join(dir, "Season 01", first), filepath.Join(dir, "Season 01", second), filepath.Join(dir, "Season 01", given))
-	for _, statement := range []string{
-		`UPDATE media_files SET content_id = '` + movieID + `', episode_id = NULL, season_number = NULL, episode_number = NULL WHERE media_folder_id = $1`,
-		`DELETE FROM media_items WHERE content_id = '` + seriesID + `' AND $1 > 0`,
-		`INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_type) SELECT $1, 'file', file_path, 'movie' FROM media_files WHERE media_folder_id = $1 AND file_path LIKE '%S01E03%'`,
+	for _, tc := range []struct {
+		name, dir     string
+		episodesFirst bool // the film's oldest file is then an episode
+	}{
+		{"film first", "Shared Show (2020)", false},
+		{"episodes first", "Shared Show (2020)", true},
+		{"folder without a year", "Shared Show", false},
 	} {
-		if _, err := h.pool.Exec(t.Context(), statement, folder.ID); err != nil {
-			t.Fatal(err)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			h, folder, root, id := sharedTitle(t, "Another Film", 2001)
+			dir, film := filepath.Join(root, tc.dir), "Another Film (2001) {tmdb-"+id+"}.mkv"
+			movieID, seriesID := "movie-tmdb-"+id, "series-tvdb-"+id
+			filmPath := filepath.Join(dir, film)
+			episodes := []string{filepath.Join(dir, "Season 01", first), filepath.Join(dir, "Season 01", second), filepath.Join(dir, "Season 01", given)}
+			if tc.episodesFirst {
+				h.addAndMatch(t, folder, root, episodes...)
+				h.addAndMatch(t, folder, root, filmPath)
+			} else {
+				h.addAndMatch(t, folder, root, filmPath)
+				h.addAndMatch(t, folder, root, episodes...)
+			}
+			for _, statement := range []string{
+				`UPDATE media_files SET content_id = '` + movieID + `', episode_id = NULL, season_number = NULL, episode_number = NULL WHERE media_folder_id = $1`,
+				`DELETE FROM media_items WHERE content_id = '` + seriesID + `' AND $1 > 0`,
+				`INSERT INTO media_identity_overrides (media_folder_id, scope, file_path, forced_type) SELECT $1, 'file', file_path, 'movie' FROM media_files WHERE media_folder_id = $1 AND file_path LIKE '%S01E03%'`,
+			} {
+				if _, err := h.pool.Exec(t.Context(), statement, folder.ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.completeRefresh(t, movieID)
+			h.expectOwners(t, folder.ID, "after the film's refresh", map[string]string{film: movieID, first: "", second: "", given: movieID})
+			if _, err := h.pool.Exec(t.Context(), `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.worker.ProcessAllByFolderAndPathPrefix(t.Context(), folder.ID, root, time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			h.expectKinds(t, folder.ID, "after matching", map[string]string{film: "movie", first: "series", second: "series", given: "movie"})
+		})
 	}
-	h.completeRefresh(t, movieID)
-	h.expectOwners(t, folder.ID, "after the film's refresh", map[string]string{film: movieID, first: "", second: "", given: movieID})
-	if _, err := h.pool.Exec(t.Context(), `UPDATE series_root_match_queue SET available_at = NOW() WHERE media_folder_id = $1`, folder.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.worker.ProcessAllByFolderAndPathPrefix(t.Context(), folder.ID, root, time.Time{}); err != nil {
-		t.Fatal(err)
-	}
-	h.expectOwners(t, folder.ID, "after matching", map[string]string{film: movieID, first: seriesID, second: seriesID, given: movieID})
 }
 
 // Matching follows the show's claim for a stray video, which moved-file
@@ -1211,6 +1229,17 @@ func (h *seriesRefreshHarness) expectOwners(t *testing.T, folderID int, when str
 	for name, link := range h.links(t, folderID) {
 		if link[0] != want[name] {
 			t.Errorf("%s: %s is on %q, want %q", when, name, link[0], want[name])
+		}
+	}
+}
+
+// expectKinds checks the type of the item each file is on.
+func (h *seriesRefreshHarness) expectKinds(t *testing.T, folderID int, when string, want map[string]string) {
+	t.Helper()
+	for name, link := range h.links(t, folderID) {
+		item, err := h.items.GetByID(t.Context(), link[0])
+		if err != nil || item.Type != want[name] {
+			t.Errorf("%s: %s is on %q (%v), want a %s", when, name, link[0], err, want[name])
 		}
 	}
 }
