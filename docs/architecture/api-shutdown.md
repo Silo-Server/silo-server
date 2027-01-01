@@ -20,7 +20,9 @@ On SIGTERM or SIGINT, `cmd/silo/main.go`:
    skips the wait). A second signal ends the wait early.
 3. Cancels the application context and runs the existing shutdown: resident
    plugins stop, the HTTP servers stop accepting connections and wait up to
-   30 seconds for in-flight requests, then playback cleanup runs. Stream
+   30 seconds for in-flight requests, then playback cleanup and library scans
+   canceled by the stop get up to 30 seconds together so those scans can hand
+   back their claimed titles and queue slots. Stream
    telemetry shutdown, stale session cleanup, stopping the heartbeat and
    session writers, watch-time saving and heartbeat removal follow, each with
    a fresh five-second deadline, so they still run when the HTTP drain uses
