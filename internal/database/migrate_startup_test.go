@@ -365,7 +365,9 @@ func TestEpisodeSpanUpgradeDuringMoveDB(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = p.Close() }()
-			if _, err := p.UpTo(t.Context(), 20261228181333); err != nil {
+			// Apply the concurrent index migration first, or it waits for the
+			// transaction this test holds open.
+			if _, err := p.UpTo(t.Context(), 20261229043156); err != nil {
 				t.Fatal(err)
 			}
 			seedEpisodeSpans(t, pool)
