@@ -104,13 +104,6 @@ func (h *AdminIntroHandler) nextItemRun(itemID string) (intromarkers.EpisodeMark
 	return run.running, true
 }
 
-// itemRunning reports whether marker work on itemID is running.
-func (h *AdminIntroHandler) itemRunning(itemID string) bool {
-	h.runsMu.Lock()
-	defer h.runsMu.Unlock()
-	return h.runs[itemID] != nil
-}
-
 func NewAdminIntroHandler(
 	analyzer IntroEpisodeAnalyzer,
 	eligibility MarkerItemEligibilityChecker,

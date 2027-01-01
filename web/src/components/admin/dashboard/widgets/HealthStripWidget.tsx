@@ -17,6 +17,15 @@ import { useT } from "@/i18n";
 const POSTGRES = "Postgres";
 const REDIS = "Redis";
 
+const STRIP_CARD_CLASS = "@container/health h-full py-3";
+const STRIP_GRID_CLASS =
+  "grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6";
+// Shared by the loaded cells and the placeholder ones, so a change to a line's
+// size changes both.
+const LABEL_CLASS = "text-[0.6875rem] font-medium";
+const VALUE_CLASS = "mt-1 text-[0.9375rem] leading-tight font-bold";
+const DETAIL_CLASS = "mt-1 text-[0.625rem]";
+
 /**
  * One-line deployment health.
  *
@@ -48,19 +57,22 @@ export function HealthStripWidget() {
   const healthyNodes = enabledNodes.filter((node) => node.healthy).length;
 
   if (statusQuery.isLoading) {
-    // Content-sized rows (narrow screens) need a minimum height. It is in rem
-    // and below the grid's fixed row (--admin-row-h in app.css), so it fits one
-    // row at any browser font size; a px minimum overflows the row when a small
-    // default font shrinks it.
-    return <Skeleton className="h-full min-h-23 rounded-2xl" />;
+    return (
+      <Card className={STRIP_CARD_CLASS} aria-busy="true">
+        <PlaceholderCells />
+      </Card>
+    );
   }
 
   if (statusQuery.error || !status) {
+    // Keeps the loading strip's height, so a failed request, or a retry after
+    // one, doesn't move the widgets below on narrow screens.
     return (
-      <Card className="h-full justify-center py-3">
-        <CardContent>
+      <Card className={cn(STRIP_CARD_CLASS, "relative")}>
+        <PlaceholderCells className="invisible" />
+        <div className="absolute inset-0 flex items-center justify-center px-6">
           <SectionError message={t("web.admin.dashboard.widgets.healthStrip.loadFailed")} />
-        </CardContent>
+        </div>
       </Card>
     );
   }
@@ -80,8 +92,8 @@ export function HealthStripWidget() {
     // edge. Because that second line can be out of view, a cell with a warning
     // or error moves ahead of the healthy ones there (see HealthCell), so the
     // visible line never looks healthy while a cell out of view has a warning or error.
-    <Card className="@container/health h-full py-3">
-      <CardContent className="grid min-h-0 flex-1 grid-cols-2 content-center gap-3 sm:grid-cols-3 @max-2xl/health:-my-3 @max-2xl/health:content-center-safe @max-2xl/health:overflow-y-auto @max-2xl/health:py-3 lg:min-[1024px]:@2xl/health:grid-cols-6">
+    <Card className={STRIP_CARD_CLASS}>
+      <CardContent className={STRIP_GRID_CLASS}>
         <HealthCell
           icon={Tag}
           label={t("web.admin.dashboard.widgets.healthStrip.version")}
@@ -143,6 +155,30 @@ export function HealthStripWidget() {
         />
       </CardContent>
     </Card>
+  );
+}
+
+/**
+ * Six empty cells in the loaded strip's grid. On narrow screens the rows are
+ * content-sized, so these reserve the height the loaded cells will need. Each
+ * bar holds a non-breaking space, which gives it the height of a line of the
+ * cell's own text at any browser font size. Version and Uptime usually have no
+ * detail line, so their cells have none here. `inert` keeps the empty cells away
+ * from screen readers, and the grid out of the tab order where it scrolls.
+ */
+function PlaceholderCells({ className }: { className?: string }) {
+  return (
+    <CardContent className={cn(STRIP_GRID_CLASS, className)} inert>
+      {[false, false, true, true, true, true].map((hasDetail, index) => (
+        <CellShell key={index}>
+          <Skeleton className={cn(LABEL_CLASS, "w-16 max-w-full")}>&nbsp;</Skeleton>
+          <Skeleton className={cn(VALUE_CLASS, "w-20 max-w-full")}>&nbsp;</Skeleton>
+          {hasDetail ? (
+            <Skeleton className={cn(DETAIL_CLASS, "w-14 max-w-full")}>&nbsp;</Skeleton>
+          ) : null}
+        </CellShell>
+      ))}
+    </CardContent>
   );
 }
 
@@ -215,7 +251,7 @@ function HealthCell({
   // cell taller than the one-row card, and the icon keeps its size.
   const body = (
     <>
-      <div className="text-muted-foreground flex items-center gap-1.5 text-[0.6875rem] font-medium">
+      <div className={cn("text-muted-foreground flex items-center gap-1.5", LABEL_CLASS)}>
         <Icon className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate" title={label}>
           {label}
@@ -223,7 +259,8 @@ function HealthCell({
       </div>
       <div
         className={cn(
-          "mt-1 truncate text-[0.9375rem] leading-tight font-bold tabular-nums",
+          "truncate tabular-nums",
+          VALUE_CLASS,
           tone === "error" && "text-destructive-label",
           tone === "warn" && "text-warning-label",
         )}
@@ -232,7 +269,7 @@ function HealthCell({
         {value}
       </div>
       {detail ? (
-        <div className="text-muted-foreground mt-1 truncate text-[0.625rem]">{detail}</div>
+        <div className={cn("text-muted-foreground truncate", DETAIL_CLASS)}>{detail}</div>
       ) : null}
     </>
   );

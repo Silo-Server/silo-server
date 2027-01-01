@@ -1,6 +1,7 @@
 package adminjob
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -447,6 +448,8 @@ type ItemRefreshExecutor struct {
 	// itemStatuses lets a complete refresh wait out a series match that
 	// another worker is still running; see SetItemStatusReader.
 	itemStatuses itemRefreshItemStatusReader
+	// seriesRoots wakes a complete refresh's series roots; see wakeSeriesRoots.
+	seriesRoots itemRefreshSeriesRootWaker
 }
 
 // A complete refresh resolves the rebuilt item from the files its scope links
@@ -561,7 +564,7 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// resets still names complete.
 	req.Mode = bookRefreshMode(req.RequestedType, req.Mode)
 	// An admin's refresh, reset or complete refresh reads the item's local
-	// artwork files again, including a copy a background worker already
+	// artwork again, including a copy a background worker already
 	// started. The scan above and the scheduled and library refreshes never
 	// carry this mark.
 	refreshCtx := metadata.WithExplicitReread(ctx)
@@ -588,6 +591,7 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		if err := e.prepareCompleteRefresh(ctx, folder, req); err != nil {
 			return nil, fmt.Errorf("prepare complete refresh: %w", err)
 		}
+		e.wakeSeriesRoots(ctx, req)
 	}
 
 	if progress != nil {
@@ -623,7 +627,7 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	case req.Mode == ItemRefreshModeQuick || audiobook:
 		scanCtx = scanner.WithAudiobookTagReread(scanCtx, req.RefreshContentID)
 	}
-	ingestResult, err := ingest(scanCtx, folder, req.ScanPath)
+	ingestResult, err := ingest(scanner.WithPodcastReread(scanCtx), folder, req.ScanPath)
 	stopScanHeartbeat()
 	if err != nil {
 		return nil, fmt.Errorf("scan scope: %w", failDirectScan(ctx, e.scanRuns, scanRun, err))
@@ -679,8 +683,11 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 			refreshTargetType = "item"
 		}
 	}
-	// The cache invalidation and events below run even when the audiobook
-	// refresh fails: the tag read (and a reset) are committed by then.
+	// The cache invalidation and events below run even when the refresh fails:
+	// it can commit the item's new values, or move it to another content ID,
+	// before a later write fails, and an audiobook's tag read (and a reset)
+	// are committed by then.
+	var refreshErr error
 	switch {
 	case audiobook && audiobookToken != "" && audiobookErr == nil:
 		audiobookErr = e.audiobooks.Refresh(refreshCtx, refreshContentID, audiobookToken)
@@ -697,12 +704,10 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 				return e.refresher.RebuildItemForLibrary(ctx, contentID, folderID)
 			}
 		}
-		if err := refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID); err != nil {
-			return nil, fmt.Errorf("refresh metadata: %w", err)
-		}
+		refreshErr = refreshTarget(refreshCtx, refreshTargetType, refreshContentID, req.ScanFolderID)
 	}
 	artworkWarning := ""
-	if cacheArtwork {
+	if cacheArtwork && refreshErr == nil {
 		if progress != nil {
 			progress(4, progressTotal, "Caching refreshed artwork")
 		}
@@ -758,8 +763,8 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 		})
 	}
 
-	if audiobookErr != nil {
-		return nil, fmt.Errorf("refresh metadata: %w", audiobookErr)
+	if err := cmp.Or(refreshErr, audiobookErr); err != nil {
+		return nil, fmt.Errorf("refresh metadata: %w", err)
 	}
 	return &ItemRefreshResult{
 		RequestedContentID:  req.RequestedContentID,
@@ -811,8 +816,8 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 			return fmt.Errorf("deleting group claims: %w", err)
 		}
 	}
-	// The podcast scanner finds a show by the files linked to it and rewrites
-	// the show and its episodes from their tags on every scan. Clearing those
+	// The podcast scanner finds a show by the files linked to it, and a refresh
+	// has it rewrite the show and its episodes from their tags. Clearing those
 	// links would make it mint new show and episode IDs, detaching favorites,
 	// progress and history, so a podcast keeps its links (issue #3405).
 	if librarykind.IsPodcast(folder.Type) {

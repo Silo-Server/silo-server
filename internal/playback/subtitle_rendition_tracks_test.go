@@ -104,7 +104,7 @@ type onDemandRealCue struct {
 // pipeline rendition, which demuxes from the seek point, drops a cue that is
 // already showing.
 var onDemandRealCues = [2][]onDemandRealCue{
-	{{1, 2.5, "Early A"}, {5, 7.2, "Boundary A"}, {21, 25, "Across A"}, {28, 29.5, "Late A"}},
+	{{1, 2.5, `{\an8}Early A`}, {5, 7.2, "Boundary A"}, {21, 25, "Across A"}, {28, 29.5, "Late A"}},
 	{{3, 4, "Uno B"}, {9.5, 12.5, "Dos B"}, {23, 23.8, "Tres B"}, {26, 29.9, "Final B"}},
 }
 
@@ -337,7 +337,7 @@ func TestOnDemandSegmentFailures(t *testing.T) {
 	}
 	planned := SubtitleRenditionSource{Size: info.Size(), ModTimeUnixNano: info.ModTime().UnixNano()}
 
-	// Segment 0 holds "Early A"; the converter can't run.
+	// Segment 0 holds "Early A", whose tag needs the converter, which can't run.
 	rr := httptest.NewRecorder()
 	session(filepath.Join(t.TempDir(), "missing-ffmpeg"), planned).ServeSubtitleSegment(rr,
 		httptest.NewRequest(http.MethodGet, "/segment/sub_0.vtt", nil), fmt.Sprintf("sub_%d_00000.vtt", numbers[0]))
@@ -363,4 +363,68 @@ func TestOnDemandSegmentFailures(t *testing.T) {
 	if body, err := live.subtitleTrackSegmentVTT(ctx, numbers[0], 15); !errors.Is(err, ErrSegmentNotFound) {
 		t.Fatalf("segment past the grid = %q, %v, want ErrSegmentNotFound", body, err)
 	}
+}
+
+// Windows of plain SubRip are written without FFmpeg, as FFmpeg would write
+// them. One with a line FFmpeg would change, or cues it would move, is left to
+// it, and fails here, where it is missing.
+func TestPlainSubRipConvertsWithoutFFmpeg(t *testing.T) {
+	type cue struct {
+		at, lasts time.Duration
+		text      string
+	}
+	window := func(start time.Duration, cues ...cue) *SubtitlePacketInput {
+		in := &SubtitlePacketInput{
+			Index: &embeddedsub.Index{Container: embeddedsub.ContainerMatroska, TimestampScale: int64(time.Millisecond)},
+			Track: &embeddedsub.Track{CodecID: "S_TEXT/UTF8", Enabled: true}, SourceStartTime: start,
+		}
+		for _, c := range cues {
+			in.Packets = append(in.Packets, embeddedsub.Packet{PTS: c.at, Duration: c.lasts, Data: []byte(c.text)})
+		}
+		return in
+	}
+	missing := filepath.Join(t.TempDir(), "missing-ffmpeg")
+	plain := window(1500*time.Millisecond,
+		cue{1500 * time.Millisecond, time.Second, "- Où?\r\n- 00:01, 日本語 ♪"},
+		cue{time.Hour, 2 * time.Second, "<i>Two\nlines</i> and <b>bold</b>"},
+		cue{time.Hour, 27 * time.Minute, "\u202bעברית\u202c"},
+		cue{27*time.Hour + 1501*time.Millisecond, time.Millisecond, "Late"})
+	const want = "WEBVTT\n" +
+		"\n00:00.000 --> 00:01.000\n- Où?\n- 00:01, 日本語 ♪\n" +
+		"\n59:58.500 --> 01:00:00.500\n<i>Two\nlines</i> and <b>bold</b>\n" +
+		"\n59:58.500 --> 01:26:58.500\n\u202bעברית\u202c\n" +
+		"\n27:00:00.001 --> 27:00:00.002\nLate\n"
+	if got, err := convertRenditionWindow(t.Context(), plain, missing); err != nil || string(got) != want {
+		t.Errorf("plain window = %q, %v, want %q", got, err, want)
+	}
+
+	second := func(text string) *SubtitlePacketInput { return window(0, cue{0, time.Second, text}) }
+	ass := second("0,0,Default,,0,0,0,,Text")
+	ass.Track.CodecID = "S_TEXT/ASS"
+	for name, in := range map[string]*SubtitlePacketInput{
+		"ASS event":         ass,
+		"override tag":      window(0, cue{0, time.Second, "fine"}, cue{time.Second, time.Second, `{\an8}top`}),
+		"tag left open":     second("<i>open"),
+		"control character": second("a\x00b"),
+		"invalid UTF-8":     second("caf\xe9"),
+		"blank line":        second("a\n\nb"),
+		"no duration":       window(0, cue{0, 0, "a"}),
+		"before the start":  window(time.Second, cue{0, 2 * time.Second, "a"}),
+		"before zero":       window(-100*time.Millisecond, cue{-90 * time.Millisecond, time.Second, "a"}),
+		"out of order":      window(0, cue{2 * time.Second, time.Second, "b"}, cue{time.Second, time.Second, "a"}),
+	} {
+		if got, err := convertRenditionWindow(t.Context(), in, missing); err == nil {
+			t.Errorf("%s: %q without FFmpeg", name, got)
+		}
+	}
+
+	t.Run("as FFmpeg", func(t *testing.T) {
+		ffmpeg, err := exec.LookPath("ffmpeg")
+		if err != nil {
+			t.Skip("ffmpeg is not installed")
+		}
+		if got, err := ExtractSubtitlePacketsWebVTT(t.Context(), plain, ffmpeg); err != nil || string(got) != want {
+			t.Errorf("FFmpeg's conversion = %q, %v, want %q", got, err, want)
+		}
+	})
 }

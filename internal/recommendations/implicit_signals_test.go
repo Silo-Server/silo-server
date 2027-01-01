@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // TestImplicitSignalsJoinAnItemsSources: an item's progress, reading and
@@ -54,5 +56,50 @@ func TestImplicitSignalsJoinAnItemsSources(t *testing.T) {
 	}
 	if want := map[string]struct{}{"movie": {}, "book": {}, "rewatched": {}, "series": {}}; !maps.Equal(completed, want) {
 		t.Errorf("completed = %v, want %v", completed, want)
+	}
+}
+
+// A player saves its position every few seconds, and each reported change
+// rebuilds the profile's recommendations. A save that changes nothing they are
+// built from must not count, and one that does must.
+func TestProgressChangesSignals(t *testing.T) {
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	const day = 24 * time.Hour
+	at := func(percent float64, ago time.Duration) userstore.WatchProgress {
+		return userstore.WatchProgress{
+			PositionSeconds: percent, DurationSeconds: 100, UpdatedAt: now.Add(-ago).Format(time.RFC3339Nano),
+		}
+	}
+	finished := func(ago time.Duration) userstore.WatchProgress {
+		wp := at(0, ago)
+		wp.Completed = true
+		return wp
+	}
+	var none userstore.WatchProgress // no progress yet
+	rewatched := at(5, 0)
+	rewatched.Completed = true
+
+	for _, tc := range []struct {
+		name   string
+		before userstore.WatchProgress
+		after  userstore.WatchProgress
+		want   bool
+	}{
+		{"a new title's first seconds", none, at(5, 0), false},
+		{"a position below half", at(20, 10*time.Second), at(45, 0), false},
+		{"reaching half", at(49, 10*time.Second), at(50, 0), true},
+		{"a position past half", at(60, 10*time.Second), at(61, 0), false},
+		{"seeking back below half", at(60, 10*time.Second), at(20, 0), true},
+		{"resuming past half days later", at(60, 2*day), at(61, 0), true},
+		{"finishing", at(89, 10*time.Second), finished(0), true},
+		{"finishing at the weight the credits already had", at(92, 10*time.Second), finished(0), true},
+		{"a repeated finish", finished(10 * time.Second), finished(0), false},
+		{"starting a title finished last year again", finished(365 * day), rewatched, true},
+		{"resuming an abandoned title", at(5, 20*day), at(6, 0), true},
+		{"syncing a title abandoned offline", none, at(5, 20*day), true},
+	} {
+		if got := ProgressChangesSignals(tc.before, tc.after, now); got != tc.want {
+			t.Errorf("%s: changes signals = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

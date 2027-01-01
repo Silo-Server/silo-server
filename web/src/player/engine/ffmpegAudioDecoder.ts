@@ -44,10 +44,6 @@ export function loadFFmpegAudioDecoders(
   return modulePromise;
 }
 
-export function resetFFmpegAudioDecodersForTests(): void {
-  modulePromise = null;
-}
-
 /**
  * A libavcodec audio decoder for the codecs WebCodecs does not offer. Calls are
  * synchronous: the module runs inside the engine's worker, never on the page.

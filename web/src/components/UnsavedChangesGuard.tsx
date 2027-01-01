@@ -11,7 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { useHasPendingSave, useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
 
 /**
@@ -31,6 +31,7 @@ import { useT } from "@/i18n";
 export function UnsavedChangesGuard() {
   const t = useT();
   const hasUnsavedChanges = useHasUnsavedChanges();
+  const saving = useHasPendingSave();
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
       // Search-only updates (a tab id, a filter) keep the form mounted, so they
@@ -42,12 +43,14 @@ export function UnsavedChangesGuard() {
   useEffect(() => {
     if (blocker.state !== "blocked") {
       proceeding.current = false;
+    } else if (saving) {
+      blocker.reset();
     }
-  }, [blocker.state]);
+  }, [blocker, saving]);
 
   return (
     <AlertDialog
-      open={blocker.state === "blocked"}
+      open={blocker.state === "blocked" && !saving}
       onOpenChange={(open) => {
         // Cancel, Escape and the overlay all close the dialog and mean "stay
         // here". Discard closes it too, but only after the navigation is

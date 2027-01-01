@@ -43,6 +43,9 @@ type Request struct {
 	// and leave the decoder at ffmpeg's default (see buildImageArgs). Zero
 	// leaves ffmpeg's default.
 	Threads int `json:"threads,omitempty"`
+	// Readers is how many ffmpeg processes a software Sheets list may be
+	// split between, sharing Threads (see sheets_split.go). Zero means one.
+	Readers int `json:"readers,omitempty"`
 	// VideoBitDepth is the bit depth of the input's first video stream, zero
 	// when unknown. A hardware attempt on VideoToolbox needs it to download
 	// the decoded surfaces, whose format follows the source's depth; an
@@ -76,6 +79,14 @@ type Window struct {
 	// keyframes over skipped pictures keeps its state whole. It is set only
 	// by the samples fallback, never sent to another node.
 	referencePictures bool
+	// verifyKeyframes checks the window that replaces an empty H.264 list
+	// against its packet times: a sample whose keyframe did not decode, or
+	// after whose keyframe a stretch without video packets starts before
+	// the sample, counts as filled. The window keeps the container's
+	// keyframe flags, since ffmpeg's parser clears the flag of a packet it
+	// cannot read. It is set only by the samples fallback, never sent to
+	// another node.
+	verifyKeyframes bool
 }
 
 // Samples decodes, for each time, the video keyframe at or before it, and
@@ -302,6 +313,9 @@ func (r Request) Validate() error {
 	}
 	if r.Threads < 0 || r.Threads > maxThreads {
 		return fmt.Errorf("threads %d is outside 0..%d", r.Threads, maxThreads)
+	}
+	if r.Readers < 0 || r.Readers > maxThreads {
+		return fmt.Errorf("readers %d is outside 0..%d", r.Readers, maxThreads)
 	}
 	if r.VideoBitDepth < 0 || r.VideoBitDepth > maxVideoBitDepth {
 		return fmt.Errorf("video bit depth %d is outside 0..%d", r.VideoBitDepth, maxVideoBitDepth)

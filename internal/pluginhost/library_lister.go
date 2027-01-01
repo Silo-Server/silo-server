@@ -9,14 +9,6 @@ type LibraryDataSource interface {
 	List(ctx context.Context, userID string) ([]LibraryRecord, error)
 }
 
-// LibraryDataSourceFunc adapts a plain function to LibraryDataSource so
-// callers can pass a closure without defining a struct.
-type LibraryDataSourceFunc func(ctx context.Context, userID string) ([]LibraryRecord, error)
-
-func (f LibraryDataSourceFunc) List(ctx context.Context, userID string) ([]LibraryRecord, error) {
-	return f(ctx, userID)
-}
-
 // libraryLister is the LibraryLister consumed by RuntimeHostServer. It just
 // forwards to the underlying data source; the value of this layer is the
 // interface boundary, which keeps RuntimeHostServer from depending on

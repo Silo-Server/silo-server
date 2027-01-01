@@ -19,9 +19,19 @@ initial availability seeding completes.
 Availability is recorded when a file links to an episode or item, which can
 happen long after the file arrived: a file can sit in the library unmatched
 until a parser fix or metadata correction. Content added more than 14 days
-before it became available is therefore recorded without a release event. The added time is the catalog's: `episode_libraries.first_seen_at`
-(taken from the earliest linked file) for episodes, and the earliest present
-file in the library for flat items. The window leaves room for new episodes
+before it became available is therefore recorded without a release event. The
+same holds for content already present when the library's first full scan ended,
+because that scan can end while titles it found are still waiting for a match.
+The scan stores when it ended (`notification_first_scans`) before it counts as
+completed, retries that write for up to a minute, and otherwise fails, so a later
+scan can't be taken for the first one. Two servers can finish full scans of one
+library at once; a lock per library stores their ends in order, and the earliest
+counts. Nothing is recorded before that. Libraries
+first scanned by an older build have no such time, and only the 14 days apply to
+them.
+The added time is the catalog's: `episode_libraries.first_seen_at` (taken from
+the earliest linked file) for episodes, and the earliest present file in the
+library for flat items. The window leaves room for new episodes
 whose metadata lands a few days after the file.
 
 The detector also stores that decision on the availability row: an episode's
@@ -31,7 +41,14 @@ matches. A profile that turns on `ui.next_up_new_releases_first` (off by
 default) gets Next Up ranked by the later of when it finished a series' previous episode and the `released_at` of
 the next episode (earliest availability row in the libraries the viewer can
 reach), so a caught-up series moves to the front when a new episode or season
-arrives. Changing what counts as a release changes that order too.
+arrives. Home's Returning Shows row also reads `released_at`: it lists series
+a profile has watched that got a season newer than any it watched, taking the
+season's arrival from its earliest `episode_availability` row in the libraries
+the viewer can reach. The season counts only if that row has `released_at` set
+and is inside the row's lookback (30 days by default), so a season already
+present at the library's first scan never counts and later episodes do not
+bring the series back. Changing what counts as a release changes Next Up's
+order and what Returning Shows lists.
 
 Event kinds:
 

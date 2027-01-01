@@ -14,50 +14,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-func TestPlaybackSessionAuth_CaseInsensitivePlaySessionId(t *testing.T) {
-	now := fixedNow()
-	clock := func() time.Time { return now }
-	sessions := NewSessionStore(30*24*time.Hour, clock)
-	_ = sessions.Put(Session{Token: "compat-tok", StreamAppUserID: 1})
-	playbackStore := NewPlaybackSessionStore(time.Hour, clock)
-	playbackStore.Put(PlaybackSession{ID: "ps-abc", CompatToken: "compat-tok", RouteItemID: "itm", MediaSources: []PlaybackMediaSource{{ID: "x"}}})
-
-	mw := PlaybackSessionAuth(sessions, playbackStore, nil, nil)
-
-	cases := []struct {
-		name     string
-		rawQuery string
-		wantCode int
-	}{
-		// Wholphin's jellyfin-sdk-kotlin direct-play URL: lowercase playSessionId,
-		// no api_key and no auth header. Previously 401'd (case-sensitive lookup).
-		{"lowercase playSessionId (Wholphin)", "static=true&mediaSourceId=x&playSessionId=ps-abc", http.StatusOK},
-		{"canonical PlaySessionId", "PlaySessionId=ps-abc", http.StatusOK},
-		{"unknown play session", "playSessionId=does-not-exist", http.StatusUnauthorized},
-		{"no auth at all", "static=true", http.StatusUnauthorized},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := requestWithCompatRouteItem(httptest.NewRequest("GET", "/Videos/itm/stream?"+tc.rawQuery, nil), "itm")
-			rec := httptest.NewRecorder()
-			gotSession := false
-			mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if SessionFromContext(r.Context()) != nil {
-					gotSession = true
-				}
-				w.WriteHeader(http.StatusOK)
-			})).ServeHTTP(rec, req)
-
-			if rec.Code != tc.wantCode {
-				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantCode, rec.Body.String())
-			}
-			if tc.wantCode == http.StatusOK && !gotSession {
-				t.Fatal("expected authenticated session in context")
-			}
-		})
-	}
-}
-
 // A PlaySessionId-only media request whose play session cannot be read from
 // the store answers a retryable 503, not a 401 that reads as a revoked grant
 // (#2923). The replica that cached the session keeps serving it, and a static

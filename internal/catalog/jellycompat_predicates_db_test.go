@@ -17,12 +17,17 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
-type listingCountTracer struct{ counts atomic.Int64 }
+type listingCountTracer struct {
+	counts atomic.Int64
+	// sent keeps each statement and its arguments, for EXPLAIN.
+	sent []pgx.TraceQueryStartData
+}
 
 func (t *listingCountTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	if strings.HasPrefix(data.SQL, "SELECT COUNT(*)") {
 		t.counts.Add(1)
 	}
+	t.sent = append(t.sent, data)
 	return ctx
 }
 
@@ -156,6 +161,20 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 		}
 		if result.Total != 0 || len(result.Items) != 0 {
 			t.Fatalf("denied result: %+v", result)
+		}
+	})
+	t.Run("subtitle facets merge playable tracks and ignore malformed sidecars", func(t *testing.T) {
+		exec(`INSERT INTO media_files(content_id, media_folder_id, file_path, subtitle_tracks, external_subtitles, missing_since) VALUES
+			($1, $2, $1 || '/both', '[{"language":"eng"}]', '[{"language":"EN"},{"language":"pt-br"}]', NULL),
+			($1, $2, $1 || '/embedded', '[{"language":"fr"}]', '{}', NULL),
+			($1, $2, $1 || '/sidecar', NULL, '[{"language":"zh-hant"},[{"language":"es"}],{}]', NULL),
+			($1, $2, $1 || '/missing', '[{"language":"de"}]', '[]', now()),
+			($1, $3, $1 || '/hidden', NULL, '[{"language":"it"}]', NULL)`, movieIDs[0], libraryID, disabledID)
+		got, err := browse.ListSubtitleLanguages(ctx, BrowseFilters{
+			ContentIDs: movieIDs[:1], LibraryIDs: []int{libraryID}, ScopeFacetFilesToAccess: true,
+		})
+		if err != nil || !slices.Equal(got, []string{"en", "fr", "pt-BR", "zh-Hant"}) {
+			t.Fatalf("subtitle languages = %v, %v", got, err)
 		}
 	})
 	t.Run("movie critic score sort and minimum", func(t *testing.T) {
@@ -458,6 +477,12 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			_, _ = pool.Exec(cleanup, `DELETE FROM people WHERE id=$1`, personID)
 		})
 		exec(`INSERT INTO item_people(id,content_id,person_id,kind) VALUES($1,$2,$1,1)`, personID, movieIDs[0])
+		// An unlisted episode shows only while a library holds its file.
+		filed, fileless := prefix+"-unlisted-filed", prefix+"-unlisted"
+		for i, id := range []string{filed, fileless} {
+			exec(`INSERT INTO episodes(content_id,series_id,season_number,episode_number,title,air_date,unlisted) VALUES($1,$2,9,$3,'Unlisted','2025-01-01',true)`, id, seriesID, 100+i)
+		}
+		exec(`INSERT INTO episode_libraries(episode_id,media_folder_id,first_seen_at) VALUES($1,$2,NOW())`, filed, libraryID)
 		for _, includeTotal := range []bool{true, false} {
 			tracer.counts.Store(0)
 			upcoming, total, err := NewEpisodeRepository(tracked).ListUpcoming(ctx, time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), seriesID, "", libraryID, 1, 1, access, includeTotal)
@@ -466,7 +491,7 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			}
 			wantTotal, wantQueries := 0, int64(0)
 			if includeTotal {
-				wantTotal, wantQueries = 5, 1
+				wantTotal, wantQueries = 6, 1
 			}
 			if total != wantTotal || tracer.counts.Load() != wantQueries || len(upcoming) != 1 || upcoming[0].ContentID != episodeIDs[0] {
 				t.Fatalf("upcoming includeTotal=%v total=%d counts=%d page=%v", includeTotal, total, tracer.counts.Load(), upcoming)
@@ -493,6 +518,107 @@ func TestJellycompatPredicatesPostgres(t *testing.T) {
 			}
 			if total != wantTotal || tracer.counts.Load() != wantQueries || len(page) != 1 || page[0].ContentID != episodeIDs[1] {
 				t.Fatalf("composed episode page includeTotal=%v total=%d counts=%d page=%v", includeTotal, total, tracer.counts.Load(), page)
+			}
+		}
+		tracer.sent = nil
+		upcoming, _, err := NewEpisodeRepository(tracked).ListUpcoming(ctx, time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC), seriesID, "", libraryID, 10, 0, access, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, len(upcoming))
+		for i, episode := range upcoming {
+			got[i] = episode.ContentID
+		}
+		if want := []string{episodeIDs[3], episodeIDs[0], episodeIDs[1], episodeIDs[2], episodeIDs[4], filed}; !slices.Equal(got, want) {
+			t.Fatalf("upcoming=%v want %v", got, want)
+		}
+		// With index scans off and fresh statistics, PostgreSQL hashes
+		// episode_libraries for an unfenced EXISTS on this fixture.
+		exec(`ANALYZE episode_libraries`)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SET LOCAL enable_indexscan = off; SET LOCAL enable_indexonlyscan = off; SET LOCAL enable_bitmapscan = off`); err != nil {
+			t.Fatal(err)
+		}
+		// The count and the page sent above.
+		if len(tracer.sent) != 2 {
+			t.Fatalf("captured %d upcoming statements, want 2", len(tracer.sent))
+		}
+		for _, sent := range tracer.sent {
+			if plan := explainText(t, tx, sent.SQL, sent.Args); !strings.Contains(plan, "episode_libraries") || strings.Contains(plan, "hashed SubPlan") {
+				t.Fatalf("upcoming plans a hashed subplan or no episode_libraries lookup:\n%s", plan)
+			}
+		}
+	})
+	t.Run("date sorts across series walk a date index", func(t *testing.T) {
+		tracer := &listingCountTracer{}
+		cfg := pool.Config()
+		cfg.ConnConfig.Tracer = tracer
+		tracked, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(tracked.Close)
+		// One date for every episode leaves the whole order to the tie-breaks.
+		exec(`DELETE FROM episodes WHERE series_id=$1 AND NOT content_id=ANY($2)`, seriesID, episodeIDs)
+		exec(`UPDATE episodes SET created_at='2024-01-01', air_date='2024-01-01' WHERE content_id=ANY($1)`, episodeIDs)
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		// A table this small is cheaper to scan and sort, which a server's
+		// episodes are not.
+		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan=off; SET LOCAL enable_bitmapscan=off; SET LOCAL enable_sort=off"); err != nil {
+			t.Fatal(err)
+		}
+		const added, aired = "idx_episodes_created_at_content", "idx_episodes_release_day"
+		for _, tt := range []struct {
+			name    string
+			filters BrowseFilters
+			walks   string // the index the page walks, if any
+			from    string // the index condition the walk starts at
+			want    []int
+		}{
+			{"oldest added", BrowseFilters{Sort: BrowseSortCreatedAt}, added, "", []int{0, 1, 2}},
+			{"newest added", BrowseFilters{Sort: BrowseSortCreatedAt, Order: BrowseOrderDescending}, added, "", []int{5, 4, 3}},
+			{"first aired", BrowseFilters{Sort: BrowseSortReleaseDate}, aired, "", []int{0, 1, 2}},
+			{"last aired", BrowseFilters{Sort: BrowseSortReleaseDate, Order: BrowseOrderDescending}, aired, "", []int{4, 3, 5}},
+			// Episodes announced after the date would otherwise use up the walk.
+			{"last aired by a date", BrowseFilters{Sort: BrowseSortReleaseDate, Order: BrowseOrderDescending, MaxPremiereDate: "2024-01-01"}, aired, "(air_date <= '2024-01-01'::date)", []int{4, 3, 5}},
+			{"first aired from a date", BrowseFilters{Sort: BrowseSortReleaseDate, MinPremiereDate: "2024-01-01"}, aired, "(air_date >= '2024-01-01'::date)", []int{0, 1, 2}},
+			{"before any date", BrowseFilters{Sort: BrowseSortReleaseDate, MaxPremiereDate: "0000-12-31"}, "", "", nil},
+			{"favorites", BrowseFilters{Sort: BrowseSortCreatedAt, IsFavorite: true}, "", "", []int{0, 1, 2}},
+			{"started", BrowseFilters{Sort: BrowseSortCreatedAt, IsResumable: true}, "", "", nil},
+			// A page past the walk sorts every match. Reading those in index order
+			// instead would check every episode on the server one at a time.
+			{"oldest past the walk", BrowseFilters{Sort: BrowseSortCreatedAt, Offset: episodeDateWalkListed}, "", "", nil},
+			{"newest past the walk", BrowseFilters{Sort: BrowseSortCreatedAt, Order: BrowseOrderDescending, Offset: episodeDateWalkListed}, "", "", nil},
+		} {
+			tracer.sent = nil
+			tt.filters.UserID, tt.filters.ProfileID, tt.filters.LibraryID, tt.filters.Limit = userID, profiles[0], libraryID, 3
+			items, _, err := NewEpisodeRepository(tracked).BrowseEpisodes(ctx, "", "", nil, "", tt.filters, access, false)
+			if err != nil {
+				t.Fatalf("%s: %v", tt.name, err)
+			}
+			var got []int
+			for _, item := range items {
+				got = append(got, slices.Index(episodeIDs, item.ContentID))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("%s = %v, want %v", tt.name, got, tt.want)
+			}
+			page := tracer.sent[len(tracer.sent)-1]
+			plan := explainText(t, tx, page.SQL, page.Args)
+			if tt.walks == "" {
+				if !strings.Contains(plan, "Sort Key: e.") {
+					t.Errorf("%s does not sort its matches:\n%s", tt.name, plan)
+				}
+			} else if !strings.Contains(plan, tt.walks) || !strings.Contains(plan, tt.from) {
+				t.Errorf("%s does not walk %s from %q:\n%s", tt.name, tt.walks, tt.from, plan)
 			}
 		}
 	})

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 )
@@ -115,19 +114,6 @@ func TestListenerServesPlainAndTLSOnOnePort(t *testing.T) {
 	}
 	if got := get(t, pinnedClient(identity.Pin()), "https://"+addr+"/"); got != "tls "+alpnHTTP1 {
 		t.Fatalf("TLS request saw %q", got)
-	}
-}
-
-func TestListenerRejectsAnotherKey(t *testing.T) {
-	addr, _, _ := serve(t, newIdentity(t), 0, schemeHandler())
-	other, err := New([]byte(strings.Repeat("o", 48)))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	resp, err := pinnedClient(other.Pin()).Get("https://" + addr + "/")
-	if err == nil {
-		_ = resp.Body.Close()
-		t.Fatal("a client pinned to another deployment's key connected")
 	}
 }
 

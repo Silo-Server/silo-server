@@ -167,14 +167,13 @@ func (r *RatingsRepo) Delete(ctx context.Context, userID int, profileID, mediaIt
 	return nil
 }
 
-// List returns all ratings for a user+profile with pagination.
 // ListPage is the keyset form of List for a viewer: the profile's ratings of
-// items the access filter admits, ordered by (rated_at DESC, media_item_id
+// listed items the access filter admits, ordered by (rated_at DESC, media_item_id
 // DESC), at most limit rows strictly after the key in that order (nil = from
 // the most recently rated row). The filter is applied in the page query with
-// the predicates EnsureAccessibleIDs uses, so a page of visible ratings is one
+// the predicates EnsureListedIDs uses, so a page of visible ratings is one
 // index-ordered read however many hidden ratings come before it, and a rating
-// of an item the catalog no longer has is left out. rated_at keeps the
+// of an item retained only for playback is left out. rated_at keeps the
 // column's own precision, so a key read back from a row compares equal to the
 // stored value.
 func (r *RatingsRepo) ListPage(ctx context.Context, userID int, profileID string, filter AccessFilter, after *RatingKey, limit int) ([]UserRating, error) {
@@ -201,8 +200,7 @@ func ratingsPageSQL(userID int, profileID string, filter AccessFilter, after *Ra
 		args = append(args, after.RatedAt, after.MediaItemID)
 		argIdx += 2
 	}
-	appendLibraryAccessConditions("mi.content_id", filter, &conditions, &args, &argIdx)
-	applyAccessFilter("mi", AccessFilter{MaturityLimits: filter.MaturityLimits, ExcludedMediaTypes: filter.ExcludedMediaTypes}, &conditions, &args, &argIdx)
+	conditions = append(conditions, listedItemAccessConditions(filter, &args, &argIdx)...)
 	args = append(args, limit)
 	return fmt.Sprintf(`
 		SELECT ur.user_id, ur.profile_id, ur.media_item_id, ur.rating, ur.rated_at
@@ -213,6 +211,7 @@ func ratingsPageSQL(userID int, profileID string, filter AccessFilter, after *Ra
 		LIMIT $%d`, strings.Join(conditions, " AND "), argIdx), args
 }
 
+// List returns all ratings for a user+profile with pagination.
 func (r *RatingsRepo) List(ctx context.Context, userID int, profileID string, limit, offset int) ([]UserRating, error) {
 	rows, err := r.pool.Query(ctx, `
 		SELECT user_id, profile_id, media_item_id, rating, rated_at

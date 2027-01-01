@@ -49,14 +49,6 @@ const (
 // 0.08, where the best count changes with any new title.
 const kmeansMinSilhouette = 0.1
 
-// kmeansCluster partitions items into k groups using k-means with k-means++
-// initialization, seeded by kmeansSeed. Returns a slice of length len(items)
-// mapping each item index to its assigned cluster index.
-func kmeansCluster(items []clusterItem, k int) []int {
-	assignments, _ := kmeansRun(items, k, kmeansSeed(items, k))
-	return assignments
-}
-
 // kmeansRestartSeed is the seed of restart r of k-means over items; restart 0
 // uses kmeansSeed itself.
 func kmeansRestartSeed(items []clusterItem, k, r int) int64 {
@@ -369,7 +361,7 @@ func clusterAssignments(items []clusterItem) []int {
 // bestSeeding partitions items into k clusters with restarts k-means++
 // seedings and returns the partition with the lowest inertia whose clusters
 // all hold kmeansMinClusterSize items, or nil when no seeding gives one, and
-// the first seeding's partition, which is kmeansCluster's.
+// the first seeding's partition.
 func bestSeeding(items []clusterItem, k, restarts int) (best, first []int) {
 	bestInertia := math.Inf(1)
 	for r := range restarts {
@@ -499,7 +491,7 @@ func buildTasteClusters(items []clusterItem) []TasteCluster {
 	// measured against.
 	profileGenres := make(map[string]int)
 	for _, item := range valid {
-		for _, g := range distinctGenres(item.genres) {
+		for _, g := range distinctStrings(item.genres) {
 			profileGenres[g]++
 		}
 	}
@@ -624,7 +616,7 @@ func clusterLabel(members []clusterItem, profileGenres map[string]int, profileTi
 	counts := make(map[string]int)
 	weights := make(map[string]float64)
 	for _, m := range members {
-		for _, g := range distinctGenres(m.genres) {
+		for _, g := range distinctStrings(m.genres) {
 			counts[g]++
 			weights[g] += m.weight
 		}

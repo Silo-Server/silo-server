@@ -1,0 +1,10 @@
+{
+  "next_number": "6",
+  "number": "5",
+  "used_by": [
+    {
+      "id": "ch-1",
+      "name": "One"
+    }
+  ]
+}

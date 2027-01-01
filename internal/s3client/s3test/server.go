@@ -37,8 +37,6 @@ type Server struct {
 	// maxPart is the largest multipart part received.
 	maxPart int64
 	parts   int
-	// listRequests counts ListObjectsV2 requests.
-	listRequests atomic.Int64
 	// getRequests and headRequests count object reads; bodyBytesSent counts
 	// object payload bytes (see BodyBytesSent).
 	getRequests   atomic.Int64
@@ -103,9 +101,6 @@ func (s *Server) Put(bucket, key string, data []byte) {
 	defer s.mu.Unlock()
 	s.buckets[bucket][key] = object{data: append([]byte(nil), data...), modified: time.Now()}
 }
-
-// ListRequests is the number of listing requests served so far.
-func (s *Server) ListRequests() int64 { return s.listRequests.Load() }
 
 // GetRequests is the number of object GET requests served so far.
 func (s *Server) GetRequests() int64 { return s.getRequests.Load() }
@@ -328,7 +323,6 @@ func (s *Server) list(w http.ResponseWriter, bucket, prefix, token, startAfter, 
 	if n, err := strconv.Atoi(maxKeys); err == nil && n > 0 && n < pageSize {
 		pageSize = n
 	}
-	s.listRequests.Add(1)
 	end := min(start+pageSize, len(keys))
 	type content struct {
 		Key          string `xml:"Key"`

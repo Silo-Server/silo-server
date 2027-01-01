@@ -85,6 +85,9 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		"unreadable backup.enabled": func(o *Options) {
 			o.Settings = unreadableSettings{&mapSettings{values: map[string]string{}}, config.BackupEnabledSettingKey}
 		},
+		"unreadable backup.before_upgrade": func(o *Options) {
+			o.Settings = unreadableSettings{&mapSettings{values: map[string]string{}}, config.BackupBeforeUpgradeSettingKey}
+		},
 		"unreadable key acknowledgement": func(o *Options) {
 			o.Settings = unreadableSettings{unconfirmedS3(o), config.BackupS3KeyAcknowledgedSettingKey}
 		},
@@ -118,6 +121,9 @@ func TestBeforeUpgradeFailsClosedOrSkipsDB(t *testing.T) {
 		SkipBeforeUpgradeEnv: func(_ *Options, u *UpgradeOptions) { u.Skip = true },
 		"backups off": func(o *Options, _ *UpgradeOptions) {
 			o.Settings = &mapSettings{values: map[string]string{config.BackupEnabledSettingKey: "false"}}
+		},
+		"backup before upgrades off": func(o *Options, _ *UpgradeOptions) {
+			o.Settings = &mapSettings{values: map[string]string{config.BackupBeforeUpgradeSettingKey: "false"}}
 		},
 		"SQLite user store":    func(o *Options, _ *UpgradeOptions) { o.UserStoreBackend = func() string { return "sqlite" } },
 		"no destination":       func(o *Options, _ *UpgradeOptions) { o.Destination = nil },
@@ -249,5 +255,21 @@ func TestBeforeUpgradeRetriesDB(t *testing.T) {
 				t.Fatalf("before-upgrade backups after the next upgrade = %d, want %d", got, want)
 			}
 		})
+	}
+}
+
+// A server can serve writes between two starts with the exact same
+// episode-sort migrations pending. The first dump no longer covers them.
+func TestDeferredEpisodeSortNeedsFreshBackup(t *testing.T) {
+	now := time.Now()
+	m := validTestManifest()
+	beforeUpgrade(&m)
+	m.AppliedMigrations = []int64{20261227083827}
+	for _, pending := range [][]int64{{20261228094857, 20261229182459}, {20261229182459}} {
+		m.Upgrade = &UpgradeRecord{Pending: pending}
+		previous := folder{id: m.ID, kind: m.Kind, at: now.Add(-time.Minute), manifest: &m, verified: true}
+		if got := earlierUpgradeBackup([]folder{previous}, m.Upgrade, m.AppliedMigrations, now); got != "" {
+			t.Errorf("reused %s after startup with %v deferred", got, pending)
+		}
 	}
 }

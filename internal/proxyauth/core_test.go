@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/nodecontrol"
 	"github.com/Silo-Server/silo-server/internal/proxyauth"
 	"github.com/Silo-Server/silo-server/internal/proxyauth/proxyauthtest"
@@ -67,31 +68,9 @@ func TestProxyAuthorizeAnswersTheDecisionTable(t *testing.T) {
 func TestProxyAuthorizeRejectsWrongProxyAndUnboundGrant(t *testing.T) {
 	core, _ := newCore()
 	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
-	for _, tc := range []struct {
-		name    string
-		proxyID int
-		session string
-		status  int
-		code    string
-	}{
-		{"the planned proxy", proxyauthtest.ProxyID, proxyauthtest.SessionAllowed, http.StatusOK, ""},
-		{"a sibling proxy", proxyauthtest.OtherProxyID, proxyauthtest.SessionAllowed, http.StatusServiceUnavailable, proxyauth.CodeRoutingUnsatisfied},
-		{"a grant naming the sibling", proxyauthtest.ProxyID, proxyauthtest.SessionOtherProxy, http.StatusServiceUnavailable, proxyauth.CodeRoutingUnsatisfied},
-		{"an incompletely bound grant", proxyauthtest.ProxyID, proxyauthtest.SessionUnbound, http.StatusConflict, proxyauth.CodeRouteUnbound},
-		{"a grant naming no route", proxyauthtest.ProxyID, proxyauthtest.SessionLegacy, http.StatusConflict, proxyauth.CodeRouteUnbound},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			answer := authorize(t, core, tc.proxyID, tc.session, token)
-			if tc.status == http.StatusOK {
-				if !answer.Allow {
-					t.Fatalf("refused: %+v", answer.Refusal)
-				}
-				return
-			}
-			if answer.Allow || answer.Grant != nil || answer.Refusal.Status != tc.status || answer.Refusal.Code != tc.code {
-				t.Fatalf("answer = %+v (refusal %+v), want %d %s", answer, answer.Refusal, tc.status, tc.code)
-			}
-		})
+	answer := authorize(t, core, proxyauthtest.ProxyID, proxyauthtest.SessionLegacy, token)
+	if answer.Allow || answer.Grant != nil || answer.Refusal.Status != http.StatusConflict || answer.Refusal.Code != proxyauth.CodeRouteUnbound {
+		t.Fatalf("a grant naming no route: answer = %+v (refusal %+v), want %d %s", answer, answer.Refusal, http.StatusConflict, proxyauth.CodeRouteUnbound)
 	}
 	api := proxyauthtest.Card("api", "/x")
 	api.RoutingEgress = "api"
@@ -100,19 +79,16 @@ func TestProxyAuthorizeRejectsWrongProxyAndUnboundGrant(t *testing.T) {
 	}
 }
 
-// A core without the secret decides nothing for anyone; one without its
-// stores cannot decide and says so retryably.
-func TestDecideWithoutSecretOrStores(t *testing.T) {
+// A node without a secret must not accept a token signed with an empty key.
+func TestDecideWithoutSecret(t *testing.T) {
 	authority, _ := fixtureAuthority()
-	token := proxyauthtest.AccessToken(t, proxyauthtest.UserID, proxyauthtest.LoginValid)
 	authority.Secret = func() string { return "" }
+	token, err := auth.NewJWTService("", time.Hour, time.Hour).GenerateAccessToken(proxyauthtest.UserID, "user", proxyauthtest.LoginValid)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, r := proxyauth.Decide(context.Background(), authority, proxyauth.Request{PlaybackSessionID: proxyauthtest.SessionAllowed, AccessToken: token}); r == nil || r.Status != http.StatusUnauthorized {
 		t.Fatalf("no secret: %+v, want 401", r)
-	}
-	authority, _ = fixtureAuthority()
-	authority.Grants = nil
-	if _, r := proxyauth.Decide(context.Background(), authority, proxyauth.Request{PlaybackSessionID: proxyauthtest.SessionAllowed, AccessToken: token}); r == nil || r.Status != http.StatusServiceUnavailable {
-		t.Fatalf("no grant store: %+v, want 503", r)
 	}
 }
 

@@ -268,9 +268,10 @@ func VulkanDownloadFilter(kind SourceKind, size VulkanSize) string {
 // the source peak comes from the frame's mastering, light level, or RPU
 // metadata, as it does in the silo_tonemap filters.
 //
-// Scaling on VAAPI first is the faster order, but SourceDolbyVision stays at
-// source resolution until libplacebo has applied the RPU and scales there, as
-// the silo_tonemap filters do.
+// Scaling on VAAPI first is the faster order. SourceDolbyVision stays at source
+// resolution until libplacebo has applied the RPU and scales there, as the
+// silo_tonemap filters do: its base isn't a picture until then. SourcePQWithRPU
+// scales on VAAPI, because its base is already HDR10 and the RPU only refines it.
 func vulkanToneMapFilter(kind SourceKind, size VulkanSize) string {
 	height := size.Height
 	vaapiSize, vulkanSize := "", ""
@@ -293,7 +294,7 @@ func vulkanToneMapFilter(kind SourceKind, size VulkanSize) string {
 // the reason gpuDolbyVisionOption sets apply_dovi: left at its default the
 // filter reshapes a standard base through any RPU.
 func vulkanDolbyVisionOption(kind SourceKind) string {
-	if kind == SourceDolbyVision {
+	if graphAppliesRPU(kind) {
 		return ":apply_dolbyvision=1"
 	}
 	return ":apply_dolbyvision=0"

@@ -95,12 +95,6 @@ export function formatShortDay(dateStr: string): {
   };
 }
 
-/** Returns the month + year label like "April 2026". */
-export function formatMonthYear(dateStr: string): string {
-  const d = parseDate(dateStr);
-  return d.toLocaleDateString(formatLocale(), { month: "long", year: "numeric" });
-}
-
 /** Compact range for a Mon–Sun week, e.g. "Apr 6 – 12, 2026" or spanning two months. */
 export function formatWeekRangeLabel(weekStart: string): string {
   const start = parseDate(weekStart);

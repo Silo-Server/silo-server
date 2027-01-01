@@ -3,7 +3,7 @@ package catalog
 import (
 	"context"
 	"errors"
-
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -85,5 +85,36 @@ func TestCoverageRefreshModelChangeWithFailedRecount(t *testing.T) {
 	}
 	if ready, _ := tr.CoverageReady(nil); ready {
 		t.Fatalf("a failed recount under a new model must not keep the old model's readiness")
+	}
+}
+
+// Titles without an embedding from the active model must stay in the total.
+// Dropping them reads as full coverage, and semantic search then answers while
+// most titles are still missing from it.
+func TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB(t *testing.T) {
+	ctx := t.Context()
+	tx, err := newBatchEquivTestPool(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	// A type of its own keeps other tests' titles out of the counts.
+	kind := fmt.Sprintf("coverage-%d", time.Now().UnixNano())
+	if _, err := tx.Exec(ctx, `INSERT INTO media_items (content_id, type, title, status)
+		SELECT $1 || item, $1, item, status
+		FROM (VALUES ('current', 'matched'), ('other', 'matched'), ('none', 'matched'), ('unmatched', 'pending')) AS i(item, status)`, kind); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO media_item_embeddings (media_item_id, embedding, model)
+		SELECT $1 || item, array_fill(0.1::real, ARRAY[3072])::vector, model
+		FROM (VALUES ('current', 'active'), ('other', 'old'), ('unmatched', 'active')) AS e(item, model)`, kind); err != nil {
+		t.Fatal(err)
+	}
+	got, err := catalogSemanticCoverageByType(ctx, tx, []string{kind}, "active")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (catalogTypeCoverage{Type: kind, Eligible: 3, Vectorized: 1}); len(got) != 1 || got[0] != want {
+		t.Fatalf("coverage = %+v, want [%+v]", got, want)
 	}
 }

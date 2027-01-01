@@ -16,6 +16,7 @@ type fakePluginMetadataClient struct {
 	imagesResponse *pluginv1.GetImagesResponse
 	seasonsResp    *pluginv1.GetSeasonsResponse
 	episodesResp   *pluginv1.GetEpisodesResponse
+	getEpisodesErr error
 	personResp     *pluginv1.GetPersonDetailResponse
 
 	searchReq      *pluginv1.SearchMetadataRequest
@@ -42,7 +43,7 @@ func (f *fakePluginMetadataClient) GetSeasons(_ context.Context, req *pluginv1.G
 
 func (f *fakePluginMetadataClient) GetEpisodes(_ context.Context, req *pluginv1.GetEpisodesRequest) (*pluginv1.GetEpisodesResponse, error) {
 	f.getEpisodesReq = req
-	return f.episodesResp, nil
+	return f.episodesResp, f.getEpisodesErr
 }
 
 func (f *fakePluginMetadataClient) GetImages(_ context.Context, req *pluginv1.GetImagesRequest) (*pluginv1.GetImagesResponse, error) {

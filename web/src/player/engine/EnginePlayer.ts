@@ -178,6 +178,10 @@ export class EnginePlayer {
   private endedValue = false;
   private seekingValue = false;
   private waitingValue = false;
+  /** The audio ran dry since the last start, so a stop the viewer hears is a wait. */
+  private audioDry = false;
+  /** Where the clock stood still at the last check. */
+  private heldAt = 0;
   private ready = 0;
   private loadedData = false;
   private volumeValue: number;
@@ -389,6 +393,7 @@ export class EnginePlayer {
     this.audio?.setPlaying(false);
     this.clock?.setRunning(false);
     this.waitingValue = false;
+    this.audioDry = false;
     this.updatePresence();
     this.dispatch("pause");
   }
@@ -714,7 +719,7 @@ export class EnginePlayer {
         this.clock.onAnchor(message);
         if (message.advancing && this.audioClockAt !== null) {
           this.audioClockAt = performance.now();
-          this.setWaiting(false);
+          this.syncWait(this.clock);
         }
         return;
       case "underrun":
@@ -723,7 +728,7 @@ export class EnginePlayer {
           mediaTime: message.mediaTime ?? this.clock.now(),
           advancing: false,
         });
-        if (!this.pausedValue && !this.seekingValue && !this.audioEnded) this.setWaiting(true);
+        if (!this.pausedValue && !this.seekingValue && !this.audioEnded) this.audioDry = true;
         return;
       case "drained":
         this.audioDrained = true;
@@ -797,6 +802,7 @@ export class EnginePlayer {
     this.videoEnded = false;
     this.audioEnded = false;
     this.audioDrained = false;
+    this.audioDry = false;
     this.audioClockAt = null;
     this.audioBuffered = false;
     this.clock?.reset(position);
@@ -1004,6 +1010,7 @@ export class EnginePlayer {
     if (steppedAt - this.lastAdvance > PAGE_SUSPENDED_MS) this.restartStallTimers();
     this.lastAdvance = steppedAt;
     if (this.audioClockAt !== null && this.audio?.context.state === "interrupted") return;
+    if (this.audioDry && !this.audioDrained) this.syncWait(clock);
     if (this.waitingValue && !this.pausedValue && !this.seekingValue) {
       this.waitingSince ??= performance.now();
       if (performance.now() - this.waitingSince > STALL_TIMEOUT_MS) {
@@ -1246,6 +1253,22 @@ export class EnginePlayer {
       void this.wakeLock.release();
       this.wakeLock = null;
     }
+  }
+
+  /**
+   * The player takes a position that moves after `waiting` as playback
+   * resuming, so a wait lasts exactly as long as the picture stands still.
+   */
+  private syncWait(clock: EngineClock): void {
+    const held = this.audioDry && clock.held;
+    if (held) {
+      const position = clock.now();
+      // A little audio can play and run dry again between two checks.
+      if (position > this.heldAt) this.setWaiting(false);
+      this.heldAt = position;
+    }
+    // A handler of `playing` may have paused or sought, which ends the wait.
+    this.setWaiting(held && this.audioDry);
   }
 
   private setWaiting(waiting: boolean): void {

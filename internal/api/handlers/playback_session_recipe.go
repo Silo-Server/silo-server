@@ -12,13 +12,24 @@ import (
 	"github.com/Silo-Server/silo-server/internal/streamtoken"
 )
 
-// A header-authenticated attempt publishes no stream token, so after a restart
-// (or on another API replica) nothing the client sends describes the session.
-// The API keeps the committed recipe card in SessionRecipeStore instead and
-// rebuilds the playback session from it for the session's owner, which is what
-// the token does for every other attempt. The durable v3 attempt row stays the
-// authority on whether the card may still be used: it must name the same plan,
-// belong to the caller and selected profile, and not be stopped.
+// The API keeps every native session's committed recipe card in
+// SessionRecipeStore, so a server that lost its copy of the session (a restart,
+// or another API replica) can rebuild it for the owner. Two requests need it:
+//
+//   - A media request of a header-authenticated attempt, which publishes no
+//     stream token, so nothing the client sends describes the session. Every
+//     other attempt's media request carries the card in its token.
+//   - A control ticket or handshake, which carries no token for any attempt. It
+//     can be the only request that reaches the API: a proxy serves the media, or
+//     the player already holds the whole file (restoreForControlV3).
+//
+// The durable v3 attempt row stays the authority on whether the card may still
+// be used: it must name the same plan, belong to the caller and selected
+// profile, and not be stopped.
+
+// sessionRecipeReadTimeoutV3 bounds a recipe read: a Redis that stops answering
+// must not hold a control ticket, or a replan and the locks it has taken.
+const sessionRecipeReadTimeoutV3 = 2 * time.Second
 
 // sessionRecipeStoreV3 is the session-recipe key space (*noderecipe.Store): a
 // recipe store whose reads also report when Redis could not be read, so an
@@ -28,20 +39,15 @@ type sessionRecipeStoreV3 interface {
 	Lookup(ctx context.Context, key string) (*playback.RecipeCard, bool, error)
 }
 
-// recordSessionRecipeV3 stores the recovery card of a header-authenticated
-// transport that has just committed under planID. The builders attach the base
-// card; the routing comes from the live session the commit produced, read under
-// its lifecycle lock, so a stop or an executor move that lands between the
+// recordSessionRecipeV3 stores the recovery card of a transport that has just
+// committed under planID. The builders attach the base card; the routing comes
+// from the live session the commit produced, read under its lifecycle lock, so a stop or an executor move that lands between the
 // commit and this write is not overwritten with the transport's earlier view.
-//
-// A proxy-served transport gets no card, and loses any earlier one: the proxy
-// serves it from its grant, and a playback session the API rebuilt for it
-// would be reaped on API-side activity alone while the proxy is still serving.
 //
 // Best effort, like the node recipe: a failed write only costs this session its
 // restart recovery, and the plan binding keeps the card it failed to replace
 // from rebuilding the superseded transport.
-func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID string, transport *preparedTransportV3, isReplan bool) {
+func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID string, transport *preparedTransportV3) {
 	if h == nil || transport == nil || transport.sessionRecipe == nil || planID == "" ||
 		h.SessionRecipeStore == nil || !h.SessionRecipeStore.Enabled() {
 		return
@@ -53,14 +59,8 @@ func (h *PlaybackHandler) recordSessionRecipeV3(ctx context.Context, planID stri
 	if err != nil || current.TranscodeTransportID != transport.transportID {
 		return
 	}
-	if current.RoutingEgress == string(noderouting.EgressProxy) {
-		if isReplan {
-			h.deleteSessionRecipeV3(ctx, card.SessionID)
-		}
-		return
-	}
 	card.PlanID = planID
-	card.RequireMediaAuthorization = true
+	card.RequireMediaAuthorization = current.RequireMediaAuthorization
 	card.RequestedMediaFileID = current.RequestedMediaFileID
 	card.DisableProgressPersistence = current.DisableProgressPersistence
 	stampLiveRouteV3(&card, current)
@@ -94,6 +94,7 @@ func sessionRecipeCardV3(card playback.RecipeCard, session *playback.Session, re
 	card.ClientUserAgent = session.ClientUserAgent
 	card.DeviceID = session.DeviceID
 	card.DevicePlatform = session.DevicePlatform
+	card.Origin = session.Origin
 	card.AdaptationReasons = result.AdaptationReasons
 	card.Subtitle = playback.SessionSubtitleFromPlanV3(result.Plan)
 	return &card
@@ -126,7 +127,9 @@ func (h *PlaybackHandler) reusedSessionRecipeV3(ctx context.Context, sessionID, 
 	if h == nil || h.SessionRecipeStore == nil || !h.SessionRecipeStore.Enabled() {
 		return nil
 	}
-	card, ok := h.SessionRecipeStore.Get(ctx, sessionID)
+	readCtx, cancel := context.WithTimeout(ctx, sessionRecipeReadTimeoutV3)
+	defer cancel()
+	card, ok := h.SessionRecipeStore.Get(readCtx, sessionID)
 	if !ok || card == nil || card.SessionID != sessionID || card.PlanID != currentPlanID {
 		return nil
 	}
@@ -149,14 +152,16 @@ func (h *PlaybackHandler) followSessionRecipeMoveV3(ctx context.Context, session
 	if err != nil || remoteTransportID(current) != moved.TranscodeTransportID {
 		return
 	}
-	stored, ok := h.SessionRecipeStore.Get(ctx, sessionID)
+	readCtx, cancel := context.WithTimeout(ctx, sessionRecipeReadTimeoutV3)
+	defer cancel()
+	stored, ok := h.SessionRecipeStore.Get(readCtx, sessionID)
 	if !ok || stored == nil || stored.TranscodeTransportID != moved.TranscodeTransportID {
 		return
 	}
 	next := moved
 	next.SessionID = sessionID
 	next.PlanID = stored.PlanID
-	next.RequireMediaAuthorization = true
+	next.RequireMediaAuthorization = stored.RequireMediaAuthorization
 	next.RequestedMediaFileID = stored.RequestedMediaFileID
 	next.DisableProgressPersistence = stored.DisableProgressPersistence
 	next.ClientName = stored.ClientName
@@ -166,6 +171,7 @@ func (h *PlaybackHandler) followSessionRecipeMoveV3(ctx context.Context, session
 	next.ClientUserAgent = stored.ClientUserAgent
 	next.DeviceID = stored.DeviceID
 	next.DevicePlatform = stored.DevicePlatform
+	next.Origin = stored.Origin
 	stampLiveRouteV3(&next, current)
 	h.putSessionRecipeV3(ctx, next)
 }
@@ -198,51 +204,64 @@ func deleteRecipeCardV3(ctx context.Context, store recipeCardStoreV3, key string
 	return store.Delete(deleteCtx, key)
 }
 
-// storedSessionRecipeV3 returns the recovery card for a header-authenticated
-// session this process has no live copy of, or nil. It answers only an
-// authenticated caller, and only while the durable attempt still names the
-// card's plan, belongs to that caller and selected profile, negotiated
-// header-authenticated media, has not expired, and has not been stopped.
-// Everything it checks happens before a session is registered or an executor
-// started. An error means Redis or the attempt row could not be read: the
-// caller answers a retryable failure rather than telling the client its session
-// is gone.
+// storedSessionRecipeV3 returns the recovery card a media request may rebuild a
+// header-authenticated session from, or nil. An attempt that negotiated stream
+// tokens must present one, so its card is not offered here. Neither is a
+// proxy-served one: the API does not serve that media.
 func storedSessionRecipeV3(ctx context.Context, recipes sessionRecipeStoreV3, attempts playback.PlanStoreV3, sessionID string, userID int) (*playback.RecipeCard, error) {
-	if userID == 0 || sessionID == "" || recipes == nil || !recipes.Enabled() || attempts == nil {
-		return nil, nil
-	}
-	card, ok, err := recipes.Lookup(ctx, sessionID)
-	if err != nil {
+	card, record, err := ownedSessionRecipeV3(ctx, recipes, attempts, sessionID, userID)
+	if err != nil || card == nil || !card.RequireMediaAuthorization ||
+		card.RoutingEgress == string(noderouting.EgressProxy) ||
+		!playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3) {
 		return nil, err
 	}
-	if !ok || card == nil || card.SessionID != sessionID || card.UserID != userID ||
-		!card.RequireMediaAuthorization || card.PlanID == "" {
-		return nil, nil
+	return card, nil
+}
+
+// ownedSessionRecipeV3 returns the recovery card of a session this process has
+// no live copy of, with the attempt it was checked against, or nil. It answers
+// only an authenticated caller, and only while the durable attempt still names
+// the card's plan, belongs to that caller and selected profile, has not
+// expired, and has not been stopped. Everything it checks happens before a
+// session is registered or an executor started. An error means Redis or the
+// attempt row could not be read: the caller answers a retryable failure rather
+// than telling the client its session is gone.
+func ownedSessionRecipeV3(ctx context.Context, recipes sessionRecipeStoreV3, attempts playback.PlanStoreV3, sessionID string, userID int) (*playback.RecipeCard, *playback.AttemptRecordV3, error) {
+	if userID == 0 || sessionID == "" || recipes == nil || !recipes.Enabled() || attempts == nil {
+		return nil, nil, nil
+	}
+	readCtx, cancel := context.WithTimeout(ctx, sessionRecipeReadTimeoutV3)
+	defer cancel()
+	card, ok, err := recipes.Lookup(readCtx, sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !ok || card == nil || card.SessionID != sessionID || card.UserID != userID || card.PlanID == "" {
+		return nil, nil, nil
 	}
 	record, err := attempts.GetAttempt(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, playback.ErrSessionNotFound) {
-			return nil, nil
+			return nil, nil, nil
 		}
 		slog.WarnContext(ctx, "could not read the playback attempt to recover its session",
 			"component", "api", "playback_session_id", sessionID, "error", err)
-		return nil, err
+		return nil, nil, err
 	}
 	if record == nil || record.StoppedAt != nil || record.CurrentPlanID != card.PlanID ||
 		record.UserID != userID || record.ProfileID != card.ProfileID ||
-		(!record.ExpiresAt.IsZero() && time.Now().After(record.ExpiresAt)) ||
-		!playback.HasFeatureV3(record.NormalizedRequest.ClientFeatures, playback.FeatureHeaderAuthenticatedMediaV3) {
-		return nil, nil
+		(!record.ExpiresAt.IsZero() && time.Now().After(record.ExpiresAt)) {
+		return nil, nil, nil
 	}
 	if profileID := apimw.GetProfileID(ctx); profileID != "" && profileID != record.ProfileID {
-		return nil, nil
+		return nil, nil, nil
 	}
 	// The card was frozen before the transport attached its sidecar, and an
 	// executor move rewrites it from the moved transport; the plan it is bound
 	// to says what the session shows.
 	card.PreparingParty = record.PartyPreparationRevision != 0
 	card.Subtitle = playback.SessionSubtitleFromPlanV3(&record.CurrentPlan)
-	return card, nil
+	return card, record, nil
 }
 
 func (h *PlaybackHandler) storedSessionRecipeV3(ctx context.Context, sessionID string, userID int) (*playback.RecipeCard, error) {

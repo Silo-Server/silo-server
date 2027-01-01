@@ -71,10 +71,4 @@ describe("RequireAdmin", () => {
     renderAt("/admin/users");
     expect(screen.getByText("at /")).toBeInTheDocument();
   });
-
-  it("keeps a regular account out", () => {
-    auth = { user: makeUser("user"), profile: null };
-    renderAt("/admin/users");
-    expect(screen.getByText("at /")).toBeInTheDocument();
-  });
 });

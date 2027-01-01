@@ -356,9 +356,3 @@ func (h *LibraryCollectionHandler) PatchAdminCollectionItems(ctx context.Context
 		UnmatchedSample: sample,
 	}, nil
 }
-
-// AdminCollectionExpectedRevisionForTest exposes the context revision for
-// cross-package tests.
-func AdminCollectionExpectedRevisionForTest(ctx context.Context) *int64 {
-	return adminCollectionExpectedRevision(ctx)
-}

@@ -13,6 +13,8 @@ import "github.com/Silo-Server/silo-server/internal/nodecontrol"
 //	proxyArtifactAuthority  proxy_aux.go         self/proxy/artifact-missing
 //	proxyBudgetAuthority    proxy_aux.go         self/proxy/download-budget
 //
+// The router adds the download service itself for self/proxy/download-transfers.
+//
 // A factory returns nil, the nil interface and never a nil pointer inside
 // one, when this server cannot serve its route; the route then answers 501.
 func (d Dependencies) proxyControlOptions() nodecontrol.ProxyOptions {

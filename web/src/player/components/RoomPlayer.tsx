@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import { PartyCountdown } from "@/components/watchtogether/PartyCountdown";
 import { useWatchDetail } from "@/hooks/queries/items";
 import { useT } from "@/i18n";
-import { formatEpisodeLabel } from "@/lib/episodeCardLabels";
+import { episodeName, formatEpisodeLabel } from "@/lib/episodeCardLabels";
 import type { PartyTransition } from "@/lib/watchTogether";
 import { usePlayingRoomActivity } from "@/pages/watchtogether/hooks/useRecentRooms";
 import { useWatchPlaybackController } from "@/playback/watchPlaybackContext";
@@ -60,6 +60,9 @@ export function RoomPlayer({
   const changingTitle = useRef<{ revision: number; contentId?: string } | null>(null);
   useEffect(() => {
     if (connection.replacementReason) return;
+    // A guest can receive a lobby snapshot before the socket negotiates
+    // countdown support. Keep the connection until the room confirms its state.
+    if (!connection.closedReason && room?.phase === "lobby" && room.preparation_pending) return;
     if (connection.closedReason || room?.phase === "lobby" || room?.phase === "ended") {
       if (!leaving.current) {
         leaving.current = true;
@@ -162,9 +165,11 @@ export function RoomPlayer({
   const transition = connection.replacementReason
     ? undefined
     : (room.up_next ?? (releaseAt ? held?.transition : undefined));
-  const title = matches ? props.title : next.data?.title;
   const series = matches ? props.seriesContext?.seriesTitle : next.data?.series_title;
   const ctx = matches ? props.seriesContext : null;
+  const title = matches
+    ? episodeName(t, ctx?.currentEpisode, props.title)
+    : episodeName(t, next.data?.episode_number, next.data?.title);
   const code = ctx
     ? formatEpisodeLabel({
         season_number: ctx.currentSeason,
@@ -201,7 +206,7 @@ export function RoomPlayer({
           key={transition.transition_id}
           connection={connection}
           transition={transition}
-          title={title ?? t("watchParty.next.preparing")}
+          title={title || t("watchParty.next.preparing")}
           subtitle={[series, code].filter(Boolean).join(" · ")}
           starting={!!releaseAt}
           onChangeTitle={() => {
