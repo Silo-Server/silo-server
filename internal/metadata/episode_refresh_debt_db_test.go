@@ -141,7 +141,7 @@ func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
 	debts := NewRefreshDebtRepository(pool)
 	f.service.refreshDebtRepo = debts
 	series, _, _ := insertRenumberTestSeries(t, pool, 760_000_000, "Custom episodes")
-	ids := seedEpisodeRows(t, f, series, "", "", "")
+	ids := seedEpisodeRows(t, f, series, "", "", "", "")
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE target_type = 'episode' AND content_id = ANY($1)`, ids)
 	})
@@ -174,7 +174,8 @@ func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
 	}}
 	root := t.TempDir()
 	paths := make(map[int][]string)
-	for number, data := range map[int]string{1: "<title>Local first</title>", 3: `<title>Third</title><uniqueid type="video">video-c</uniqueid>`} {
+	for number, data := range map[int]string{1: "<title>Local first</title>", 3: `<title>Third</title><uniqueid type="video">video-c</uniqueid>`,
+		4: `<title>Fourth</title><uniqueid type="sonarr" default="true">4</uniqueid>`} {
 		base := filepath.Join(root, fmt.Sprintf("Show S01E%02d", number))
 		paths[number] = []string{base + ".mkv"}
 		if err := os.WriteFile(base+".mkv", nil, 0o600); err != nil {
@@ -190,7 +191,7 @@ func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(results) != 3 || results[0].Title != "Local first" {
+	if len(results) != 4 || results[0].Title != "Local first" {
 		t.Fatalf("expected NFO-first results, got %+v", results)
 	}
 	item, err := f.items.GetByID(ctx, series)
@@ -219,6 +220,13 @@ func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
 	check(ids[0], false)
 	check(ids[1], true)
 	check(ids[2], false)
+	// Sonarr's row number names no provider here, so the plugin may still list
+	// the episode.
+	check(ids[3], true)
+	if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, ids[3]); err != nil {
+		t.Fatal(err)
+	}
+	results = results[:3]
 	results[1].Title = "Second"
 	refresh()
 	check(ids[1], false)

@@ -1065,10 +1065,8 @@ func (r *EpisodeRepository) GetByID(ctx context.Context, contentID string) (*mod
 	if err != nil {
 		return nil, err
 	}
-	if len(ep.CustomProviderIDs) != 0 {
-		if err := r.loadEpisodeMatchSources(ctx, []*models.Episode{ep}); err != nil {
-			return nil, err
-		}
+	if err := r.loadEpisodeMatchSources(ctx, []*models.Episode{ep}); err != nil {
+		return nil, err
 	}
 	return ep, nil
 }
@@ -2064,14 +2062,26 @@ func (r *EpisodeRepository) scanEpisodesForRefresh(ctx context.Context, rows pgx
 	return episodes, nil
 }
 
+// episodeMatchSource is one provider in the episode chain of a library that
+// holds some of the episodes.
+type episodeMatchSource struct {
+	Folder       int
+	Episodes     []string
+	Installation int
+	Slug         string
+	Builtin      bool
+	Manifest     []byte
+}
+
 // A series can span libraries with different episode chains. A custom match
 // counts only in a library holding this episode. Read the chains once for
-// the batch, and skip this query entirely for ordinary catalog IDs.
+// the batch. A standard catalog ID is a match by itself, so episodes that have
+// one skip this query even when an NFO also names another ID.
 func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episodes []*models.Episode) error {
 	var ids []string
 	byID := make(map[string]*models.Episode)
 	for _, ep := range episodes {
-		if len(ep.CustomProviderIDs) != 0 {
+		if len(ep.CustomProviderIDs) != 0 && ep.TmdbID == "" && ep.TvdbID == "" && ep.ImdbID == "" {
 			ids = append(ids, ep.ContentID)
 			byID[ep.ContentID] = ep
 		}
@@ -2090,31 +2100,43 @@ func (r *EpisodeRepository) loadEpisodeMatchSources(ctx context.Context, episode
 			-- its existing IDs in a library that still allows it.
 			SELECT id, kind FROM plugin_installations
 		), `+episodeProviderCandidates+`
-		SELECT f.episodes, c.installation, c.slug, c.builtin, c.metadata
+		SELECT f.id, f.episodes, c.installation, c.slug, c.builtin, c.metadata
 		FROM candidates c JOIN folders f ON f.id = c.folder`, ids)
 	if err != nil {
 		return fmt.Errorf("reading episode match sources: %w", err)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var held []string
-		var installation int
-		var slug string
-		var builtin bool
-		var manifest []byte
-		if err := rows.Scan(&held, &installation, &slug, &builtin, &manifest); err != nil {
-			return err
-		}
-		if builtin {
-			installation = 0
-		}
-		key := models.EpisodeProviderKey(installation, slug)
-		for _, id := range held {
-			ep := byID[id]
-			if len(ep.CustomProviderIDs[key]) > 0 {
-				ep.CustomMatchSources = append(ep.CustomMatchSources, manifest)
-			}
+	sources, err := pgx.CollectRows(rows, pgx.RowToStructByPos[episodeMatchSource])
+	if err != nil {
+		return fmt.Errorf("reading episode match sources: %w", err)
+	}
+	remote := make(map[int][]string)
+	for _, source := range sources {
+		if !source.Builtin {
+			remote[source.Folder] = append(remote[source.Folder], strings.ToLower(source.Slug))
 		}
 	}
-	return rows.Err()
+	for _, source := range sources {
+		installation := source.Installation
+		if source.Builtin {
+			installation = 0
+		}
+		key := models.EpisodeProviderKey(installation, source.Slug)
+		for _, id := range source.Episodes {
+			ep := byID[id]
+			supplied := ep.CustomProviderIDs[key]
+			if len(supplied) == 0 || (source.Builtin && !localIDSettles(supplied, remote[source.Folder])) {
+				continue
+			}
+			ep.CustomMatchSources = append(ep.CustomMatchSources, source.Manifest)
+		}
+	}
+	return nil
+}
+
+// localIDSettles reports whether the IDs an NFO names leave the library's
+// other providers nothing to add. An ID of one of them does, and so does any ID
+// when there are none. Sonarr writes its own row number into every episode NFO,
+// which says nothing about whether TMDB can still supply the episode.
+func localIDSettles(supplied map[string]string, remote []string) bool {
+	return len(remote) == 0 || slices.ContainsFunc(remote, func(slug string) bool { return supplied[slug] != "" })
 }
