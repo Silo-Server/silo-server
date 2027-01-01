@@ -271,7 +271,8 @@ func (g *PlexGuids) UnmarshalJSON(data []byte) error {
 
 	var single string
 	if err := json.Unmarshal(data, &single); err == nil {
-		single = strings.TrimSpace(single)
+		// The copy keeps a kept item from holding the padding it was not charged for.
+		single = strings.Clone(strings.TrimSpace(single))
 		if single == "" {
 			*g = nil
 			return nil

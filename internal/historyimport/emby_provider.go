@@ -55,6 +55,8 @@ type embySeriesLookup struct {
 	unfinished map[string]bool
 }
 
+// resolve returns the series of a page's episodes. The caller ends the page
+// with the cache's releasePage.
 func (l *embySeriesLookup) resolve(ctx context.Context, items []embyItem) (map[string]embyItem, []string, error) {
 	ids := make([]string, 0, len(items))
 	for _, item := range items {
@@ -62,9 +64,9 @@ func (l *embySeriesLookup) resolve(ctx context.Context, items []embyItem) (map[s
 			ids = append(ids, strings.TrimSpace(item.SeriesID))
 		}
 	}
-	result, pending := l.cache.split(ids)
-	if len(pending) == 0 || l.failed {
-		return result, nil, nil
+	result, pending, err := l.cache.startPage(ctx, ids)
+	if err != nil || len(pending) == 0 || l.failed {
+		return result, nil, err
 	}
 	seriesItems, err := l.provider.client.FetchItemsByIDs(ctx, l.provider.auth, pending, "Series")
 	if err != nil && isFatalListingError(ctx, err) {
@@ -75,14 +77,27 @@ func (l *embySeriesLookup) resolve(ctx context.Context, items []embyItem) (map[s
 		l.failed = true
 		return result, []string{warnEmbySeriesUnavailable}, nil
 	}
+	defer releaseItems(ctx, seriesItems)
 	for _, series := range seriesItems {
-		l.cache.put(series.ID, series)
-		result[series.ID] = series
-		if unplayed := series.UserData.UnplayedItemCount; unplayed != nil && *unplayed > 0 && len(l.unfinished) < maxTrackedSeries {
+		if err := l.cache.put(ctx, result, series.ID, series); err != nil {
+			return nil, nil, err
+		}
+		if unplayed := series.UserData.UnplayedItemCount; unplayed != nil && *unplayed > 0 && len(l.unfinished) < maxTrackedSeries && !l.unfinished[series.ID] {
+			if err := retainBytes(ctx, mapKeyBytes(series.ID)); err != nil {
+				return nil, nil, err
+			}
 			l.unfinished[series.ID] = true
 		}
 	}
 	return result, nil, nil
+}
+
+// release ends the lookup's charges once the stream is done with it.
+func (l *embySeriesLookup) release(ctx context.Context) {
+	l.cache.release(ctx)
+	for id := range l.unfinished {
+		releaseBytes(ctx, mapKeyBytes(id))
+	}
 }
 
 // Stream reads the short lists first (resumable items, the Continue Watching
@@ -117,11 +132,13 @@ func (p *EmbyProvider) Stream(ctx context.Context, from *StreamPosition, sink Re
 	defer held.release(ctx)
 	defer releaseItems(ctx, listed)
 
-	series := &embySeriesLookup{provider: p, cache: newLookupCache[embyItem](seriesLookupCacheEntries), unfinished: map[string]bool{}}
+	series := &embySeriesLookup{provider: p, cache: newLookupCache(seriesLookupCacheEntries, embyItem.retainedSize), unfinished: map[string]bool{}}
+	defer series.release(ctx)
 	listedSeries, lookupWarnings, err := series.resolve(ctx, listed)
 	if err != nil {
 		return err
 	}
+	defer series.cache.releasePage(ctx, listedSeries)
 	warnings = append(warnings, lookupWarnings...)
 	if len(warnings) > 0 {
 		if err := sink(RecordBatch{Warnings: warnings}); err != nil {
@@ -170,6 +187,7 @@ func (p *EmbyProvider) emitWatched(ctx context.Context, page []embyItem, held *h
 	if err != nil {
 		return err
 	}
+	defer series.cache.releasePage(ctx, meta)
 	records := make([]Record, 0, len(page))
 	for _, item := range page {
 		expanded := embyWatchedRecords(item, meta[item.SeriesID])
@@ -222,6 +240,7 @@ func (p *EmbyProvider) streamFavorites(ctx context.Context, from *StreamPosition
 		if err != nil {
 			return err
 		}
+		defer series.cache.releasePage(ctx, meta)
 		records := make([]Record, 0, len(page))
 		for _, item := range page {
 			record := normalizeEmbyItem(item, meta[item.SeriesID])
@@ -263,12 +282,13 @@ func embyWatchedRecords(item embyItem, series embyItem) []Record {
 // episodeRangeRecords expands a played episode record whose file covers
 // episodes first to last into one record per episode, splitting its runtime
 // evenly; the later ones carry itemID#E<n> and match by series identity and
-// number. Any other record comes back alone. Emby and Jellyfin both report a
-// multi-episode file as one item with IndexNumberEnd.
+// number. Any other record comes back alone, and so does one whose id is too
+// long to repeat. Emby and Jellyfin both report a multi-episode file as one item
+// with IndexNumberEnd.
 func episodeRangeRecords(record Record, itemID string, first, last int) []Record {
 	// The remote server supplies these numbers: bound them before subtracting,
 	// and loop over an offset so an end of math.MaxInt cannot wrap the counter.
-	if record.Kind != KindEpisode || !record.Played || first < 0 || last <= first || last-first >= maxEpisodeRange {
+	if record.Kind != KindEpisode || !record.Played || first < 0 || last <= first || last-first >= maxEpisodeRange || len(itemID) > maxRangeItemIDBytes {
 		return []Record{record}
 	}
 	count := last - first + 1
@@ -492,7 +512,7 @@ func mergeRecords(a, b Record) Record {
 func providerID(ids map[string]string, key string) string {
 	for k, v := range ids {
 		if strings.EqualFold(k, key) {
-			return strings.TrimSpace(v)
+			return usableProviderID(v)
 		}
 	}
 	return ""

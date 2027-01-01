@@ -187,6 +187,8 @@ func (c *JellyfinClient) forEachItemsPage(ctx context.Context, auth jellyfinLoca
 	return err
 }
 
+// FetchItemsByIDs looks items up by id, a chunk at a time. The items it returns
+// are charged to the run's retained budget; the caller releases them.
 func (c *JellyfinClient) FetchItemsByIDs(ctx context.Context, auth jellyfinLocalAuth, ids []string, includeItemTypes string) ([]jellyfinItem, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -208,15 +210,23 @@ func (c *JellyfinClient) FetchItemsByIDs(ctx context.Context, auth jellyfinLocal
 
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, auth.endpoint("/Items")+"?"+query.Encode(), nil)
 		if err != nil {
+			releaseItems(ctx, allItems)
 			return nil, err
 		}
 		setJellyfinAuthorizationHeader(req, jellyfinAuthorizationHeaderWithToken(auth.AccessToken))
 
 		var payload jellyfinItemsResponse
-		if err := c.doJSON(req, &payload); err != nil {
+		var found []jellyfinItem
+		err = c.doJSON(req, &payload)
+		if err == nil {
+			found = keepRequested(payload.Items, chunk, func(item jellyfinItem) string { return item.ID })
+			err = retainItems(ctx, found)
+		}
+		if err != nil {
+			releaseItems(ctx, allItems)
 			return nil, fmt.Errorf("fetching Jellyfin items by ids: %w", err)
 		}
-		allItems = append(allItems, keepRequested(payload.Items, chunk, func(item jellyfinItem) string { return item.ID })...)
+		allItems = append(allItems, found...)
 	}
 	return allItems, nil
 }
@@ -290,7 +300,7 @@ func (c *JellyfinClient) readPlayedSince(ctx context.Context, auth jellyfinLocal
 	var budget listingBudget
 	var previous *time.Time // the last dated play on the pages read so far
 	disordered := false     // some page read so far was not newest first
-	var lastPage map[string]struct{}
+	var lastPage map[uint64]struct{}
 	startIndex := 0
 	window := since.UTC().Format(time.RFC3339)
 	for {
@@ -298,12 +308,13 @@ func (c *JellyfinClient) readPlayedSince(ctx context.Context, auth jellyfinLocal
 		if err != nil {
 			return false, false, fmt.Errorf("fetching Jellyfin items played since %s: %w", window, err)
 		}
-		page := make(map[string]struct{}, len(payload.Items))
+		page := make(map[uint64]struct{}, len(payload.Items))
 		for _, item := range payload.Items {
-			if _, ok := lastPage[item.ID]; ok {
+			key := historySeenKey(item.ID)
+			if _, ok := lastPage[key]; ok {
 				return false, true, nil
 			}
-			page[item.ID] = struct{}{}
+			page[key] = struct{}{}
 		}
 		lastPage = page
 		var kept []jellyfinItem
