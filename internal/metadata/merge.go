@@ -531,15 +531,22 @@ func mergePeople(target *[]models.ItemPerson, source []models.ItemPerson, mode M
 func enrichPeople(target, source []models.ItemPerson) (unmatched []models.ItemPerson) {
 	targets, sources := indexPersonCredits(target), indexPersonCredits(source)
 	for _, sp := range source {
-		person := targets.match(sp, sources)
-		if person == nil {
+		people := targets.match(sp, sources)
+		if len(people) == 0 {
 			unmatched = append(unmatched, sp)
 			continue
 		}
+		var slots []int
+		for _, person := range people {
+			slots = append(slots, person.slots...)
+			// Another credit of this source person now matches by ID.
+			fillPersonIDs(&person.person, sp.Person)
+			targets.addIDs(person, creditGroup(sp.Kind))
+		}
 		// A character belongs to one credit: the one that names it, else the
 		// first that names none.
-		named := slices.ContainsFunc(person.slots, func(slot int) bool { return target[slot].Character == sp.Character })
-		for _, slot := range person.slots {
+		named := slices.ContainsFunc(slots, func(slot int) bool { return target[slot].Character == sp.Character })
+		for _, slot := range slots {
 			credit := sp
 			if named {
 				credit.Character = ""
@@ -547,9 +554,6 @@ func enrichPeople(target, source []models.ItemPerson) (unmatched []models.ItemPe
 			mergePersonFields(&target[slot], credit)
 			named = named || target[slot].Character == sp.Character
 		}
-		// Another credit of this source person now matches by ID.
-		fillPersonIDs(&person.person, sp.Person)
-		targets.addIDs(person, creditGroup(sp.Kind))
 	}
 	return unmatched
 }
@@ -629,16 +633,24 @@ func (idx *personCreditIndex) addIDs(person *creditedPerson, group models.Person
 	}
 }
 
-// match returns the indexed person sp credits: one sharing an ID with it, else
-// the only one of its name, provided sp's own list also has only one and their
-// IDs do not conflict. A sole namesake on each side of one title is taken to be
-// one person, even when each provider gives only its own ID.
-func (idx *personCreditIndex) match(sp models.ItemPerson, source *personCreditIndex) *creditedPerson {
+// match returns the indexed person sp credits: the one sharing an ID with it,
+// once per spelling of their name, else the only one of its name, provided sp's
+// own list also has only one and their IDs do not conflict. A sole namesake on
+// each side of one title is taken to be one person, even when each provider
+// gives only its own ID.
+func (idx *personCreditIndex) match(sp models.ItemPerson, source *personCreditIndex) []*creditedPerson {
 	for _, key := range personIDKeys(sp.Person, creditGroup(sp.Kind)) {
+		var people []*creditedPerson
 		for _, person := range idx.byID[key] {
-			if !catalog.ExternalIDsConflict(person.person, sp.Person) {
-				return person
+			conflicts := func(other *creditedPerson) bool {
+				return catalog.ExternalIDsConflict(person.person, other.person)
 			}
+			if !catalog.ExternalIDsConflict(person.person, sp.Person) && !slices.ContainsFunc(people, conflicts) {
+				people = append(people, person)
+			}
+		}
+		if len(people) > 0 {
+			return people
 		}
 	}
 	key := personNameKey(sp)
@@ -646,7 +658,7 @@ func (idx *personCreditIndex) match(sp models.ItemPerson, source *personCreditIn
 	if len(targets) != 1 || len(sources) != 1 || catalog.ExternalIDsConflict(targets[0].person, sources[0].person) {
 		return nil
 	}
-	return targets[0]
+	return targets
 }
 
 // personNameKey keys a credit by name and role group, or "" without a name.

@@ -231,7 +231,9 @@ func (b *personBatch) dropContestedIDs() {
 }
 
 // matchBatchByName resolves the remaining credits onto the oldest namesake
-// CanResolvePersonByName allows.
+// CanResolvePersonByName allows. It judges the namesakes as stored first, and
+// only then with the ids this batch's credits add: such an id may turn out to
+// be contested, and must not outrank one a namesake already holds.
 func (r *PersonRepository) matchBatchByName(ctx context.Context, b *personBatch) error {
 	wanted := map[string][]int{}
 	for u, p := range b.people {
@@ -249,12 +251,23 @@ func (r *PersonRepository) matchBatchByName(ctx context.Context, b *personBatch)
 	if err != nil {
 		return fmt.Errorf("batch lookup by name: %w", err)
 	}
-	for _, row := range rows {
-		for _, u := range wanted[strings.ToLower(row.Name)] {
-			if b.ids[u] == 0 && CanResolvePersonByName(b.people[u], *b.candidate(row)) {
-				b.resolve(u, row, b.people[u])
+	for _, asStored := range []bool{true, false} {
+		for _, row := range rows {
+			for _, u := range wanted[strings.ToLower(row.Name)] {
+				if b.ids[u] != 0 {
+					continue
+				}
+				credit, known := b.people[u], *b.candidate(row)
+				namesake := known
+				if asStored {
+					namesake = row
+				}
+				if CanResolvePersonByName(credit, namesake) && !ExternalIDsConflict(credit, known) {
+					b.resolve(u, row, credit)
+				}
 			}
 		}
+		b.dropContestedIDs()
 	}
 	return nil
 }
@@ -421,15 +434,21 @@ func (b *personBatch) checkTakenIDs() error {
 }
 
 // insertIdentifiedPeople creates the people a unique index guards. Where
-// another writer holds one of a person's ids, each of their credits resolves
-// through FindOrCreate instead: the id they shared may name the other person.
-func (r *PersonRepository) insertIdentifiedPeople(ctx context.Context, b *personBatch, pending []*pendingPersonInsert) error {
+// another writer holds one of a person's ids, the id their credits shared may
+// name someone else. It then reports errPersonChanged, or on the last attempt
+// resolves each credit through FindOrCreate.
+func (r *PersonRepository) insertIdentifiedPeople(ctx context.Context, b *personBatch, pending []*pendingPersonInsert, lastAttempt bool) error {
 	if len(pending) == 0 {
 		return nil
 	}
 	inserted, err := insertPeople(ctx, r.pool, pending)
 	if err != nil {
 		return err
+	}
+	if !lastAttempt && slices.ContainsFunc(pending, func(n *pendingPersonInsert) bool {
+		return !inserted[n.person.ID] && len(n.credits) > 1
+	}) {
+		return errPersonChanged
 	}
 	for _, n := range pending {
 		for _, u := range n.credits {

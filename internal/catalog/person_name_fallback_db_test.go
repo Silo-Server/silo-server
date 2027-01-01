@@ -525,6 +525,52 @@ func checkLostSharedIDs(t *testing.T, repo *PersonRepository, suffix string) {
 		t.Errorf("credits of two stored people naming one IMDb ID = %v, %v; want %v", got, err, []int64{older, newer, newer})
 	}
 
+	// The second claim on the IMDb ID comes from a credit matched by name.
+	jo := create(models.Person{Name: id("Jo"), TmdbID: id("tmdb-3"), TvdbID: id("tvdb-3")})
+	got, err = repo.BatchFindOrCreate(ctx, []models.Person{
+		{Name: id("Kim"), TmdbID: id("tmdb-1"), ImdbID: id("nm-late")},
+		{Name: id("Jo"), TvdbID: id("tvdb-3"), ImdbID: id("nm-late")},
+		{Name: id("Kim"), TvdbID: id("tvdb-2"), ImdbID: id("nm-late")},
+	})
+	if err != nil || !slices.Equal(got, []int64{older, jo, newer}) {
+		t.Errorf("credits naming one IMDb ID, one matched by name = %v, %v; want %v", got, err, []int64{older, jo, newer})
+	}
+
+	// Another writer gives the person a different IMDb ID.
+	pat := create(models.Person{Name: id("Pat"), TmdbID: id("tmdb-pat")})
+	got, err = behindUncommittedWriter(t, repo.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE people SET imdb_id = $2 WHERE id = $1`, pat, id("nm-theirs"))
+		return err
+	}, func() ([]int64, error) {
+		return repo.BatchFindOrCreate(ctx, []models.Person{
+			{Name: id("Pat"), TmdbID: id("tmdb-pat"), ImdbID: id("nm-pat")},
+			{Name: id("Alias"), ImdbID: id("nm-pat"), Bio: "alias bio"},
+		})
+	})
+	if err != nil || got[0] != pat || got[1] == pat {
+		t.Errorf("credits = %v, %v; want the second apart from person %d, who has another IMDb ID", got, err, pat)
+	}
+	if person, err := repo.Get(ctx, pat); err != nil || person.Bio != "" {
+		t.Errorf("person %d = %+v, %v; want no bio from the other credit", pat, person, err)
+	}
+
+	// Another writer creates the person from their IMDb ID alone: every credit
+	// that names one of their ids still ends on that row.
+	var sam int64
+	got, err = behindUncommittedWriter(t, repo.pool, func(tx pgx.Tx) (err error) {
+		sam, err = insertPerson(ctx, tx, models.Person{Name: id("Sam"), ImdbID: id("nm-sam")})
+		return err
+	}, func() ([]int64, error) {
+		return repo.BatchFindOrCreate(ctx, []models.Person{
+			{Name: id("Sam"), TmdbID: id("tmdb-sam"), TvdbID: id("tvdb-sam")},
+			{Name: id("Sam"), TmdbID: id("tmdb-sam"), ImdbID: id("nm-sam")},
+			{Name: id("Sam"), ImdbID: id("nm-sam")},
+		})
+	})
+	if err != nil || !slices.Equal(got, []int64{sam, sam, sam}) {
+		t.Errorf("one person's credits behind a writer who created them = %v, %v; want all on %d", got, err, sam)
+	}
+
 	for _, isStored := range []bool{true, false} {
 		name := func(value string) string { return fmt.Sprintf("%s %t", id(value), isStored) }
 		if isStored {

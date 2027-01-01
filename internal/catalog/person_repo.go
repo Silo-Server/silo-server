@@ -227,6 +227,8 @@ func buildBatchPersonEnrichmentQuery() string {
 			     resolved_tmdb_id, resolved_imdb_id, resolved_tvdb_id, resolved_plex_guid)
 		WHERE people.id = t.id
 		  AND NOT %[2]s
+		  AND (t.tmdb_id = '' OR COALESCE(people.tmdb_id, '') IN ('', t.tmdb_id))
+		  AND (t.imdb_id = '' OR COALESCE(people.imdb_id, '') IN ('', t.imdb_id))
 		  AND (
 			(COALESCE(people.tmdb_id, '') = '' AND t.tmdb_id <> '') OR
 			(COALESCE(people.imdb_id, '') = '' AND t.imdb_id <> '') OR
@@ -260,6 +262,12 @@ func (r *PersonRepository) writePersonEnrichment(ctx context.Context, fills []pe
 	for i := range fills {
 		fills[i].resolved = fills[i].stored
 		mergePersonFields(&fills[i].resolved, fills[i].incoming)
+		// An id the row already has is not filled, so what is left is gained.
+		for _, column := range []string{tmdbIDColumn, imdbIDColumn} {
+			if externalIDValue(fills[i].stored, column) != "" {
+				setExternalIDField(&fills[i].incoming, column, "")
+			}
+		}
 	}
 	for retried := false; ; retried = true {
 		if err := r.dropClaimedExternalIDs(ctx, fills, inserts); err != nil {
@@ -278,26 +286,29 @@ func (r *PersonRepository) writePersonEnrichment(ctx context.Context, fills []pe
 // confirmPersonFills reports errPersonChanged when a person the write meant to
 // give an id now conflicts with the credits that resolved to them, because
 // another writer filled that id first and the write's guard left the row alone.
-// A scan only fills empty ids, so no other fill can start a conflict.
+// So does a different id where this one was to go, since other credits may have
+// joined the person on it. A scan only fills empty ids, so no other fill can
+// start a conflict.
 func (r *PersonRepository) confirmPersonFills(ctx context.Context, fills []personEnrichment) error {
 	externalIDs := func(p models.Person) [4]string { return [4]string{p.TmdbID, p.ImdbID, p.TvdbID, p.PlexGUID} }
-	resolved := map[int64]models.Person{}
+	changed := map[int64]personEnrichment{}
 	for _, f := range fills {
 		if externalIDs(f.resolved) != externalIDs(f.stored) {
-			resolved[f.stored.ID] = f.resolved
+			changed[f.stored.ID] = f
 		}
 	}
-	if len(resolved) == 0 {
+	if len(changed) == 0 {
 		return nil
 	}
 	rows, err := queryPersonIdentities(ctx, r.pool,
 		"SELECT "+personIdentityColumns+" FROM people WHERE id = ANY($1::bigint[])",
-		slices.Collect(maps.Keys(resolved)))
+		slices.Collect(maps.Keys(changed)))
 	if err != nil {
 		return fmt.Errorf("check filled people: %w", err)
 	}
 	for _, row := range rows {
-		if ExternalIDsConflict(resolved[row.ID], row) {
+		f := changed[row.ID]
+		if ExternalIDsConflict(f.resolved, row) || !idsCompatible(f.incoming.TmdbID, row.TmdbID) || !idsCompatible(f.incoming.ImdbID, row.ImdbID) {
 			return errPersonChanged
 		}
 	}
@@ -478,16 +489,16 @@ func (r *PersonRepository) BatchFindOrCreate(ctx context.Context, people []model
 	if len(people) == 0 {
 		return nil, nil
 	}
-	ids, err := r.batchFindOrCreate(ctx, people)
+	ids, err := r.batchFindOrCreate(ctx, people, false)
 	// Another writer gave a resolved person a conflicting id. Resolving the
 	// whole batch again finds the rows already written and sees theirs.
 	if errors.Is(err, errPersonChanged) {
-		return r.batchFindOrCreate(ctx, people)
+		return r.batchFindOrCreate(ctx, people, true)
 	}
 	return ids, err
 }
 
-func (r *PersonRepository) batchFindOrCreate(ctx context.Context, people []models.Person) ([]int64, error) {
+func (r *PersonRepository) batchFindOrCreate(ctx context.Context, people []models.Person, lastAttempt bool) ([]int64, error) {
 	b := newPersonBatch(people)
 
 	for _, column := range []string{tmdbIDColumn, imdbIDColumn} {
@@ -518,7 +529,7 @@ func (r *PersonRepository) batchFindOrCreate(ctx context.Context, people []model
 	}
 
 	identified, unindexed = moveUnindexed(identified, unindexed)
-	if err := r.insertIdentifiedPeople(ctx, b, identified); err != nil {
+	if err := r.insertIdentifiedPeople(ctx, b, identified, lastAttempt); err != nil {
 		return nil, err
 	}
 	// Second, so that its lookup sees the rows just committed.
