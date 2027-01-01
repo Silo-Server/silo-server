@@ -1,0 +1,10 @@
+{
+  "groups": [
+    {
+      "name": "News",
+      "channel_count": 2,
+      "present_count": 2,
+      "enabled_count": 0
+    }
+  ]
+}

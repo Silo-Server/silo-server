@@ -79,6 +79,9 @@ type Server struct {
 	// artifactMiss reports a download artifact its origin node no longer
 	// has, from the client's download token. Nil reports none.
 	artifactMiss func(ctx context.Context, downloadToken string) error
+	// downloadSlots holds the slots of the account's download limits
+	// (SetDownloadSlots).
+	downloadSlots func(downloadToken string) downloads.TransferSlots
 	// grantAuthorizer decides the credential-free /stream/v3 routes: what to
 	// serve and whether the caller may still have it. Nil answers them 503.
 	grantAuthorizer GrantAuthorizer
@@ -926,13 +929,50 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	remoteArtifact := claims.DownloadArtifactID != "" && strings.TrimSpace(claims.TranscodeNode) != ""
-	attestedRemote := claims.PlayMethod == streamtoken.PlayMethodToneMapDownload
-	if (claims.PlayMethod != streamtoken.PlayMethodDownload && !attestedRemote) ||
+	attestedRemote := claims.AttestedDownload()
+	if !claims.AuthorizesDownload() ||
 		(strings.TrimSpace(claims.MediaPath) == "" && !remoteArtifact) ||
 		(attestedRemote && (!remoteArtifact || claims.DownloadArtifactSize <= 0 || strings.TrimSpace(claims.DownloadExecutionFingerprint) == "")) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	if claims.PlayMethod != streamtoken.PlayMethodHeldDownload {
+		s.serveDownloadClaims(w, r, claims, remoteArtifact)
+		return
+	}
+	if s.downloadSlots == nil {
+		http.Error(w, "download unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	// The proxy's listener has no write timeout, so without a deadline of its
+	// own a client that stopped reading would keep the slot.
+	err := downloads.SendHeld(r.Context(), httpstream.NewRollingDeadlineWriter(w), r, s.downloadSlots(chi.URLParam(r, "token")), func(w http.ResponseWriter) error {
+		s.serveDownloadClaims(w, r, claims, remoteArtifact)
+		return nil
+	})
+	if err == nil {
+		return
+	}
+	if errors.Is(err, downloads.ErrTransferSlotLost) {
+		// Part of the file went out. End the connection, so a response of
+		// unknown length does not read as complete.
+		panic(http.ErrAbortHandler)
+	}
+	// The slot was refused, so nothing is written yet.
+	if seconds := downloads.LimitRetryAfter(err); seconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		http.Error(w, "download limit reached", http.StatusTooManyRequests)
+		return
+	}
+	if r.Context().Err() == nil {
+		slog.WarnContext(r.Context(), "could not ask the core for a download's slot", "component", "proxy", "error", err)
+	}
+	w.Header().Set("Retry-After", "5")
+	http.Error(w, "download unavailable", http.StatusServiceUnavailable)
+}
+
+// serveDownloadClaims sends the file an authorized download token names.
+func (s *Server) serveDownloadClaims(w http.ResponseWriter, r *http.Request, claims *streamtoken.Claims, remoteArtifact bool) {
 	if !remoteArtifact {
 		attachTransfer(r.Context(), claims)
 	}
@@ -1025,7 +1065,7 @@ func (s *Server) relayDownloadArtifact(w http.ResponseWriter, r *http.Request, c
 		http.Error(w, "download unavailable", http.StatusBadGateway)
 		return
 	}
-	if claims.PlayMethod == streamtoken.PlayMethodToneMapDownload {
+	if claims.AttestedDownload() {
 		attestation, attestationErr := downloadprepare.ResultFromHeaders(resp.Header)
 		if attestationErr != nil || attestation.ExecutionFingerprint != claims.DownloadExecutionFingerprint || attestation.FileSize != claims.DownloadArtifactSize {
 			_ = s.reportArtifactMiss(r, downloadToken, claims)
@@ -1512,6 +1552,10 @@ func (s *Server) proxyToTranscodeNode(w http.ResponseWriter, r *http.Request, cl
 		playlist, recode, err := playback.RecodeRelayedManifest(r, resp)
 		if err != nil && wasRevoked() {
 			writeStreamDenied(w)
+			return
+		}
+		if errors.Is(err, playback.ErrManifestQueryTooLong) {
+			http.Error(w, "playlist request query too long", http.StatusBadRequest)
 			return
 		}
 		if err != nil {

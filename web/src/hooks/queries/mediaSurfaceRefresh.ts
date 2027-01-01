@@ -15,6 +15,7 @@ import {
   episodeKeys,
   favoriteKeys,
   historyKeys,
+  isTitlePageRecapKey,
   itemKeys,
   libraryCollectionKeys,
   personKeys,
@@ -150,6 +151,14 @@ export function cancelItemDetailQueries(queryClient: QueryClient, itemId: string
   return queryClient.cancelQueries({
     predicate: (query) => isItemDetailQueryKey(query.queryKey, itemId),
   });
+}
+
+// Invalidation alone joins an unfinished first read, which can still return
+// the list from before the series changed.
+export async function refreshUnlinkedEpisodeFiles(queryClient: QueryClient) {
+  const filters = { queryKey: adminKeys.unlinkedEpisodeFiles() };
+  await queryClient.cancelQueries(filters);
+  await queryClient.invalidateQueries(filters);
 }
 
 // dropInactiveWatchDetail drops a closed player's cached watch detail for an
@@ -458,6 +467,8 @@ function shouldInvalidateMediaSurfaceQuery(
     }
   }
 
+  // What the server supports does not change with a title.
+  if (queryKeyStartsWith(queryKey, personKeys.searchCapabilities())) return false;
   if (queryKeyStartsWith(queryKey, catalogKeys.all)) {
     return activeCatalogQueryMatchesLibrary(queryKey, options.libraryId);
   }
@@ -478,7 +489,10 @@ function shouldInvalidateMediaSurfaceQuery(
     return options.libraryId === undefined || queryKey[2] === options.libraryId;
   }
 
-  if (MEDIA_SURFACE_PREFIXES.some((prefix) => queryKeyStartsWith(queryKey, prefix))) {
+  if (
+    isTitlePageRecapKey(queryKey) ||
+    MEDIA_SURFACE_PREFIXES.some((prefix) => queryKeyStartsWith(queryKey, prefix))
+  ) {
     return true;
   }
 

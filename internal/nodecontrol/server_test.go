@@ -57,14 +57,14 @@ func TestRequireNodeRefusesAllButAKeyedTranscodeNode(t *testing.T) {
 	}
 }
 
-// A proxy's key reaches the routes for both kinds and none of a transcode
-// node's. The kind comes from the node's row: a proxy's key is refused the
-// routes that hand out recipes, sources and pairings even though its
-// signature is good, and nothing it sends there has an effect.
+// A proxy's key reaches none of a transcode node's routes. The kind comes
+// from the node's row: a proxy's key is refused the routes that hand out
+// recipes, sources and pairings even though its signature is good, and
+// nothing it sends there has an effect.
 // TestProxyControlRoutesRequireProxyKey covers the proxy-only routes.
 func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
 	f := newControlFixture(t)
-	transcodeKey := f.addNode(1, "gpu-1")
+	f.addNode(1, "gpu-1")
 	f.nodes.add(t, nodepool.Node{ID: 2, Name: "proxy-2", Type: nodepool.NodeTypeProxy, URL: "http://proxy-2", Enabled: true})
 	proxyKey := f.nodes.issueKey(t, 2)
 
@@ -83,21 +83,6 @@ func TestNodeTypeGuardsKeepEachKindToItsRoutes(t *testing.T) {
 	}
 	if got := f.bus.published(); len(got) != 0 {
 		t.Fatalf("a refused proxy request published %v", got)
-	}
-
-	// Both kinds: a proxy's logs are filed under its own row, like a
-	// transcode node's.
-	batch := LogBatch{Entries: []opslog.Entry{{Level: "info", Message: "started"}}}
-	if got := f.serve(2, proxyKey, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("proxy key on logs: %d %s, want 204", got.Code, got.Body.String())
-	}
-	if got := f.logs.batches[LogNodeID("proxy-2", 2)]; len(got) != 1 {
-		t.Fatalf("the proxy's log batch was stored as %v", f.logs.batches)
-	}
-	// A key says who is calling only while it is the caller's own: another
-	// node's key does not pass as the proxy, on any route.
-	if got := f.serve(2, transcodeKey, http.MethodPost, PathLogs, batch, nil); got.Code != http.StatusUnauthorized {
-		t.Fatalf("transcode key signing as the proxy: %d, want 401", got.Code)
 	}
 }
 

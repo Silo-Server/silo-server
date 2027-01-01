@@ -32,6 +32,8 @@ export interface AdminPlaybackHistoryParams {
   sourceVideoCodec?: string;
   subtitleBurnIn?: "all" | "true" | "false";
   streamLocation?: "all" | "local" | "remote";
+  /** `direct` lists only plays that used Silo Direct. */
+  mediaTransport?: "all" | "direct";
   adaptationReason?: string;
   libraryId?: number;
   startedAfter?: string;
@@ -78,6 +80,7 @@ function buildAdminPlaybackHistoryQuery(
   if (params.streamLocation === "local" || params.streamLocation === "remote") {
     query.stream_location = params.streamLocation;
   }
+  if (params.mediaTransport === "direct") query.media_transport = params.mediaTransport;
   if (params.adaptationReason?.trim()) query.adaptation_reason = params.adaptationReason.trim();
   if (params.libraryId) query.library_id = String(params.libraryId);
   if (params.startedAfter?.trim()) query.started_after = params.startedAfter.trim();

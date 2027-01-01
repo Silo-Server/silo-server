@@ -260,7 +260,7 @@ func registerNodePairingBinary(reg *Registry) {
 		"409": problem("This API server has another binary."),
 	}
 	RegisterRaw(reg, RawOperation{
-		Operation: Operation{Operation: binary, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: nodePairingBucket},
+		Operation: Operation{Operation: binary, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: nodePairingBucket, Untimed: true},
 		Protocol:  "node-binary",
 		Reason:    "A curl in Terminal downloads tens of megabytes of executable; bytes must not pass through JSON encoding, compression or response buffering.",
 	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

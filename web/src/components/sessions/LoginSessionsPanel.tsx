@@ -136,7 +136,7 @@ export function LoginSessionsPanel({
       <div
         className={cn(
           "flex flex-wrap items-start justify-between gap-3",
-          !adminUser && "page-header mb-8",
+          !adminUser && "page-header clear-activity-button mb-8",
         )}
       >
         <div className="min-w-0 space-y-2">
@@ -158,7 +158,7 @@ export function LoginSessionsPanel({
               : t("web.settings.sessions.description")}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex flex-wrap items-center gap-2", !adminUser && "ms-auto")}>
           <Button
             size="sm"
             variant="outline"

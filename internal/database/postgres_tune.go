@@ -29,19 +29,26 @@ const (
 
 	defaultPostgresTuneMemoryBudgetPercent = 50
 
-	// postgresTuneSharedBuffersMaxBytes is the ceiling on shared_buffers
-	// when the memory budget was detected. A quarter of the memory budget
-	// suits a database that is the only tenant of its host, but a media
-	// catalog's hot set (indexes and recently read rows) is usually far
-	// smaller than a large host's quarter, and pages in shared_buffers stay
-	// pinned in non-reclaimable shared memory while the operating system's
-	// page cache still holds whatever falls outside it reclaimably. The
-	// ceiling is fixed, not sized from the database: shared_buffers changes
-	// only at a restart, and the omnibus image writes it before the database
-	// has any content. A database that outgrows it (e.g. a very large catalog
-	// or large intro fingerprint store) is given more with
-	// POSTGRES_TUNE_MEMORY, which is not bounded.
-	postgresTuneSharedBuffersMaxBytes = 512 * sizeMB
+	// Tiered ceilings on shared_buffers when the memory budget was detected.
+	// A quarter of the memory budget suits a database that is the only tenant
+	// of its host, but a media catalog's hot set is far smaller than a host's
+	// quarter, and pages in shared_buffers stay pinned in non-reclaimable
+	// shared memory while the Linux page cache still caches whatever falls
+	// outside it reclaimably. On <=4 GB containers 64 MB avoids double-caching
+	// small catalogs across shmem and the page cache; 4-16 GB containers cap
+	// at 128 MB, and larger hosts keep the 512 MB cap. A database that
+	// outgrows the detected cap is given more with POSTGRES_TUNE_MEMORY, which
+	// is not bounded.
+	postgresTuneSmallContainerBytes         = 4 * sizeGB
+	postgresTuneMediumContainerBytes        = 16 * sizeGB
+	postgresTuneSharedBuffersSmallMaxBytes  = 64 * sizeMB
+	postgresTuneSharedBuffersMediumMaxBytes = 128 * sizeMB
+	postgresTuneSharedBuffersMaxBytes       = 512 * sizeMB
+
+	// postgresTuneLargeWALSharedBuffersThresholdBytes is the shared_buffers
+	// threshold (corresponding to POSTGRES_TUNE_MEMORY > 2GB) above which an
+	// explicit memory budget selects the 2GB-8GB WAL tier.
+	postgresTuneLargeWALSharedBuffersThresholdBytes = 512 * sizeMB
 
 	// maxPostgresTuneDetectedCPUs bounds a detected CPU count. A container
 	// without a CPU limit sees every core of its host, and spawning dozens of
@@ -109,8 +116,8 @@ type PostgresTuneOptions struct {
 	// explicit budget is the operator's, so the detected ceilings on
 	// shared_buffers, work_mem, maintenance_work_mem, and WAL sizing do not
 	// bound it (maintenance_work_mem keeps its 8GB cap, and WAL grows to
-	// 2GB-8GB only when the explicit budget exceeds the detected shared_buffers
-	// ceiling).
+	// 2GB-8GB when the explicit budget exceeds 2GB, i.e., shared_buffers >
+	// 512MB).
 	MemoryExplicit bool
 	CPUs           int
 	// DetectedCPUs is the machine's CPU count before it was bounded, or zero
@@ -256,7 +263,7 @@ func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersio
 	budgetQuarter := memoryBudgetKB / 4
 	sharedBuffers := budgetQuarter
 	if !opts.MemoryExplicit {
-		sharedBuffers = min(sharedBuffers, postgresTuneSharedBuffersMaxBytes/sizeKB)
+		sharedBuffers = min(sharedBuffers, detectedSharedBuffersMaxKB(opts))
 	}
 	// A planner hint, not an allocation: the page cache holds what
 	// shared_buffers does not, so it stays sized from the whole budget.
@@ -310,7 +317,7 @@ func RecommendPostgresOLTPSettings(opts PostgresTuneOptions, postgresMajorVersio
 	})
 
 	minWALSize, maxWALSize := "256MB", "2GB"
-	if opts.MemoryExplicit && sharedBuffers > postgresTuneSharedBuffersMaxBytes/sizeKB {
+	if opts.MemoryExplicit && sharedBuffers > postgresTuneLargeWALSharedBuffersThresholdBytes/sizeKB {
 		minWALSize, maxWALSize = "2GB", "8GB"
 	}
 	settings = append(settings,
@@ -555,6 +562,23 @@ func loadPostgresTuneConnections(appMaxConnections int) (int, error) {
 		connections = minConnections
 	}
 	return connections, nil
+}
+
+// detectedSharedBuffersMaxKB selects the detected shared_buffers cap from the
+// container/host memory tier (<=4 GB: 64 MB, 4-16 GB: 128 MB, >16 GB: 512 MB).
+func detectedSharedBuffersMaxKB(opts PostgresTuneOptions) int64 {
+	totalBytes := opts.DetectedMemoryBytes
+	if totalBytes <= 0 {
+		return postgresTuneSharedBuffersMaxBytes / sizeKB
+	}
+	switch {
+	case totalBytes <= postgresTuneSmallContainerBytes:
+		return postgresTuneSharedBuffersSmallMaxBytes / sizeKB
+	case totalBytes <= postgresTuneMediumContainerBytes:
+		return postgresTuneSharedBuffersMediumMaxBytes / sizeKB
+	default:
+		return postgresTuneSharedBuffersMaxBytes / sizeKB
+	}
 }
 
 func normalizePostgresTuneStorage(raw string) (string, error) {

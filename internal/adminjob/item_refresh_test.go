@@ -23,6 +23,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -212,6 +213,62 @@ func TestItemRefreshHoldsCuratorJobsToTheirLibraries(t *testing.T) {
 				t.Fatalf("Execute() error = %v, want refused=%v", err, tc.refused)
 			}
 		})
+	}
+}
+
+// A refresh can save the item, or move it to another content ID, and then fail
+// on a later write, such as a season. The cached rails and the open apps must
+// still drop what they show for it.
+func TestItemRefreshClearsCachedRailsWhenMetadataFails(t *testing.T) {
+	t.Parallel()
+
+	failed := errors.New("persist seasons and episodes")
+	bus := &libraryRefreshTestEventBus{}
+	executor := newItemRefreshTestExecutor(&itemRefreshTestIngester{}, &itemRefreshTestScanRuns{}, &itemRefreshTestRefresher{err: failed}, bus)
+	executor.realtimeHub = notifications.NewHub("node-a", nil)
+	changes, unsubscribe := executor.realtimeHub.Subscribe()
+	defer unsubscribe()
+	var evicted []string
+	executor.evictRails = func(ids ...string) { evicted = append(evicted, ids...) }
+
+	_, err := executor.Execute(t.Context(), ItemRefreshRequest{
+		RequestedContentID: "episode-1",
+		RefreshContentID:   "series-1",
+		ScanFolderID:       3,
+		ScanPath:           "/media/show",
+	}, nil)
+	if !errors.Is(err, failed) {
+		t.Fatalf("Execute() error = %v, want the refresh's error", err)
+	}
+	want := []string{"series-1", "episode-1"}
+	if !slices.Equal(evicted, want) {
+		t.Errorf("evicted on this node = %v, want %v", evicted, want)
+	}
+	var published []string
+	rotated := false
+	for _, event := range bus.events {
+		switch event.Type {
+		case cache.EventCatalogItemChanged:
+			published = append(published, event.Payload)
+		case cache.EventScanComplete:
+			rotated = event.Payload == "3"
+		}
+	}
+	// Evicting by content ID misses some Recently Added cards, such as the
+	// episodes that show a refreshed season's poster.
+	if !rotated {
+		t.Error("Recently Added was not refreshed")
+	}
+	if !slices.Equal(published, want) {
+		t.Errorf("evicted on other nodes = %v, want %v", published, want)
+	}
+	for told := false; !told; {
+		select {
+		case change := <-changes:
+			told = change.Type == notifications.TypeCatalogItemChanged && change.ContentID == "series-1"
+		case <-time.After(5 * time.Second):
+			t.Fatal("open apps were not told that series-1 changed")
+		}
 	}
 }
 
@@ -481,6 +538,84 @@ func TestCompleteItemRefreshKeepsEbookIDDB(t *testing.T) {
 	}
 	if progressRows != 1 || ebookItems != 1 {
 		t.Fatalf("after complete refresh: reader progress rows=%d ebook items=%d, want 1 and 1", progressRows, ebookItems)
+	}
+}
+
+// A scan skips a podcast show whose files did not change. An admin's refresh
+// still reads its tags again, and keeps the show and episode IDs.
+func TestItemRefreshRereadsUnchangedPodcastDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	base := t.TempDir()
+	root := filepath.Join(base, "podcasts")
+	if err := os.MkdirAll(filepath.Join(root, "Show"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ffprobe := filepath.Join(base, "ffprobe")
+	if err := os.WriteFile(ffprobe, []byte(`#!/bin/sh
+echo '{"format":{"format_name":"mp3","duration":"61","tags":{"album":"Tagged","title":"One","track":"1"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}]}'
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "Show", "01.mp3"), []byte("audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder := &models.MediaFolder{Type: "podcasts", Name: "Podcast refresh test", Enabled: true, Paths: []string{root}}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`, folder.Type, folder.Name,
+	).Scan(&folder.ID); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, folder.ID, root); err != nil {
+		t.Fatalf("seed folder path: %v", err)
+	}
+	fileRepo := scanner.NewFileRepository(pool)
+	scan := scanner.NewScanner(fileRepo, ffprobe, nil, 1, false, 0)
+	if _, err := scan.ScanFolder(ctx, folder); err != nil {
+		t.Fatalf("ScanFolder: %v", err)
+	}
+	load := func() (showID, episodeID, title, episode string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT mi.content_id, e.content_id, mi.title, e.title FROM media_files mf
+			JOIN media_items mi ON mi.content_id = mf.content_id JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1`, folder.ID).Scan(&showID, &episodeID, &title, &episode); err != nil {
+			t.Fatal(err)
+		}
+		return showID, episodeID, title, episode
+	}
+	showID, episodeID, _, _ := load()
+
+	resolver := NewItemRefreshResolver(catalog.NewItemRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewEpisodeRepository(pool), catalog.NewFolderRepository(pool), fileRepo)
+	executor := newItemRefreshDBExecutor(pool, scan, fileRepo, &itemRefreshTestRefresher{})
+	for _, mode := range []ItemRefreshMode{ItemRefreshModeQuick, ItemRefreshModeComplete} {
+		if _, err := pool.Exec(ctx, `WITH show AS (UPDATE media_items SET title = 'Old' WHERE content_id = $1)
+			UPDATE episodes SET title = 'Old' WHERE content_id = $2`, showID, episodeID); err != nil {
+			t.Fatal(err)
+		}
+		req, err := resolver.ResolveScope(ctx, showID, 0, mode)
+		if err != nil {
+			t.Fatalf("ResolveScope: %v", err)
+		}
+		if _, err := executor.Execute(ctx, *req, nil); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if gotShow, gotEpisode, title, episode := load(); gotShow != showID || gotEpisode != episodeID || title != "Tagged" || episode != "One" {
+			t.Fatalf("%s refresh: show %s %q, episode %s %q, want %s Tagged and %s One", mode, gotShow, title, gotEpisode, episode, showID, episodeID)
+		}
 	}
 }
 

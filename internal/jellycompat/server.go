@@ -186,8 +186,10 @@ type Dependencies struct {
 	Downloads         DownloadServer         // serves /Items/{id}/Download; nil refuses every download
 	UserStoreProvider userstore.UserStoreProvider
 	// AdminDefaults supplies the administrator's defaults for settings that
-	// declare admin_default, such as Next Up ordering (the node's shared
-	// *config.AdminDefaults). Nil uses the contract defaults.
+	// declare admin_default, such as Next Up ordering, and cached server-wide
+	// settings such as playback progress thresholds (the node's shared
+	// *config.AdminDefaults). Nil uses the contract defaults and falls back to
+	// SettingsRepo for progress thresholds.
 	AdminDefaults          settingsresolve.ServerSettings
 	WatchScrobbler         PlaybackWatchScrobbler
 	StableIdentityResolver watchsync.ScrobbleIdentityResolver
@@ -265,11 +267,6 @@ type Server struct {
 	deps    Dependencies
 }
 
-// NewServer creates a new Jellyfin-compatibility server.
-func NewServer(cfg *config.Config) *Server {
-	return NewServerWithDependencies(NewDependencies(cfg))
-}
-
 // NewServerWithDependencies creates a new Jellyfin-compatibility server using explicit dependencies.
 func NewServerWithDependencies(deps Dependencies) *Server {
 	deps = withDefaults(deps)
@@ -280,22 +277,12 @@ func NewServerWithDependencies(deps Dependencies) *Server {
 	}
 }
 
-// Handler returns the compat HTTP handler.
-func (s *Server) Handler() http.Handler {
-	return s.handler
-}
-
 // HTTPServer builds an http.Server using the compat listen address.
 func (s *Server) HTTPServer() *http.Server {
 	return &http.Server{
 		Addr:    s.cfg.JellyfinCompat.Listen,
 		Handler: s.handler,
 	}
-}
-
-// Dependencies returns the resolved dependency set.
-func (s *Server) Dependencies() Dependencies {
-	return s.deps
 }
 
 // SessionStore returns the compat session store for external revocation hooks.

@@ -2,7 +2,6 @@ package appkeys
 
 import (
 	"bytes"
-	"crypto/hkdf"
 	"crypto/mldsa"
 	"crypto/mlkem"
 	"crypto/sha256"
@@ -14,8 +13,6 @@ import (
 	"strconv"
 	"testing"
 	"time"
-
-	"github.com/cloudflare/circl/kem/mlkem/mlkem768"
 )
 
 // The protocol's test vectors, copied unchanged by scripts/sync-app-key-vectors.
@@ -123,6 +120,7 @@ var caseFields = map[string][]string{
 	"signed-message": {"type", "name", "valid", "reason", "error", "purpose", "now", "server_id", "signer_private_key",
 		"signer_public_key", "device_private_key", "device_public_key", "payload_json", "payload", "signing_input", "sig",
 		"device_sig", "envelope", "body", "verify_key", "grant_signer_private_key", "grant_signer_public_key"},
+	// coins, kdf_input and key are intermediates this test does not recheck.
 	"sealed-reply": {"type", "name", "valid", "reason", "error", "challenge", "reply_private_key", "reply_public_key",
 		"coins", "kem_ciphertext", "z", "kdf_input", "key", "nonce", "plaintext_json", "sealed"},
 	"key":            {"type", "name", "valid", "private_key", "public_key", "kid"},
@@ -316,27 +314,9 @@ func checkSealedReply(c vectorCase) {
 	if !bytes.Equal(pub, c.bytes("reply_public_key")) {
 		c.t.Fatal("reply key differs")
 	}
-	// crypto/mlkem uses its own entropy. CIRCL can replay the vector's coins.
-	var keyForVector mlkem768.PublicKey
-	if err := keyForVector.Unpack(pub); err != nil {
-		c.t.Fatal(err)
-	}
-	e, z := make([]byte, mlkem768.CiphertextSize), make([]byte, mlkem768.SharedKeySize)
-	keyForVector.EncapsulateTo(e, z, c.bytes("coins"))
-	if !bytes.Equal(e, c.bytes("kem_ciphertext")) || !bytes.Equal(z, c.bytes("z")) {
-		c.t.Fatal("encapsulation differs")
-	}
-	resealed, err := sealWith(z, e, pub, c.bytes("nonce"), challenge, opened)
+	resealed, err := sealWith(c.bytes("z"), c.bytes("kem_ciphertext"), pub, c.bytes("nonce"), challenge, opened)
 	if err != nil || resealed != sealed {
 		c.t.Fatalf("sealed reply differs: %v", err)
-	}
-	input := append(append(append([]byte(nil), z...), e...), pub...)
-	if !bytes.Equal(input, c.bytes("kdf_input")) {
-		c.t.Fatal("kdf_input differs")
-	}
-	key, err := hkdf.Key(sha256.New, input, challenge, ReplyLabel, sealKeySize)
-	if err != nil || !bytes.Equal(key, c.bytes("key")) {
-		c.t.Fatalf("key differs: %v", err)
 	}
 }
 

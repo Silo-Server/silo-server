@@ -91,7 +91,8 @@ when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).
 
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
 remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
-request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
+request, carries `keyframe_playlist: true` whatever the setting. So does any copy
+for a client whose hls delivery lists `hls_client_cache_v1`. Only H.264 and
 HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
 Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
 PMT. The assembler joins the groups in order. Moving a run onto
@@ -99,7 +100,7 @@ the session's timeline rewrites every PTS, DTS and PCR in place, modulo
 2^33. The group reader takes the muxer's fixed 10 s timestamp offset off each
 group's first video PTS before placing it; a source too long for the 2^33
 clock (over 26 hours) isn't planned. A planned H.264 MPEG-TS run adds
-`h264_metadata=aud=remove,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
+`filter_units=remove_types=9,dump_extra=freq=keyframe` after `h264_mp4toannexb`,
 so a segment that starts at an open-GOP keyframe still carries SPS and PPS,
 and the muxer puts its access unit delimiter in front of them. Each PID starts at counter 0 and ends at 15. The assembler repeats program
 tables and splits media packets to complete the counter cycle without changing
@@ -193,6 +194,16 @@ flag, and a move to another node sends it again, so a restart or a move keeps
 the playlist form. There is no echo. A node that predates the field ignores it
 and may still send `EXT-X-DEFINE` to a client without the feature, so update
 nodes together with the API server.
+
+## Playlist size limit
+
+`GET /transcode/{id}/master.m3u8` answers `400` when its query is longer than
+16 KiB, or when the playlist would be larger than 128 MiB with the query on
+every URI. The API server and the media proxy pass the `400` on, and don't
+treat it as a node failure. When they rewrite or re-encode a node's playlist
+they also refuse one past 128 MiB, so a node that predates the limit can't make
+them hold more. A node's playlist that needs no change is streamed through
+without a limit.
 
 ## Copied audio codec
 

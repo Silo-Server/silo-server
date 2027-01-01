@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/Silo-Server/silo-server/releases"><img alt="Latest GitHub release" src="https://img.shields.io/github/v/release/Silo-Server/silo-server?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat-square&amp;label=release"></a>
   <a href="https://github.com/orgs/Silo-Server/packages/container/package/silo-server"><img alt="Container image on GHCR" src="https://img.shields.io/badge/container-GHCR-2496ED?style=flat-square&amp;logo=docker&amp;logoColor=white"></a>
-  <a href="https://github.com/Silo-Server/silo-server/actions/workflows/ci.yml"><img alt="Continuous integration" src="https://img.shields.io/github/actions/workflow/status/Silo-Server/silo-server/ci.yml?branch=main&amp;style=flat-square&amp;label=CI"></a>
+  <a href="https://github.com/Silo-Server/silo-server/actions/workflows/docker.yml"><img alt="Continuous integration" src="https://img.shields.io/github/actions/workflow/status/Silo-Server/silo-server/docker.yml?branch=main&amp;style=flat-square&amp;label=CI"></a>
   <img alt="Go 1.27" src="https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&amp;logo=go&amp;logoColor=white">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&amp;logo=react&amp;logoColor=white">
   <a href="LICENSE"><img alt="AGPL-3.0-or-later license" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-555555?style=flat-square"></a>
@@ -105,9 +105,10 @@ docker compose up -d
 
 Open <http://localhost:8090> and complete onboarding.
 
-Hardware transcoding (VA-API or NVIDIA) and PostgreSQL and Redis access for
-proxy nodes on other hosts are commented out in `docker-compose.yml`; uncomment
-the lines you need. Transcode nodes reach the server on its web port.
+Hardware transcoding (VA-API or NVIDIA) and the PostgreSQL and Redis ports for
+another Silo server are commented out in `docker-compose.yml`; uncomment the
+lines you need. Proxy and transcode nodes reach the server on its web port and
+need neither PostgreSQL nor Redis.
 
 ### Updating an install from before the omnibus image
 
@@ -129,9 +130,10 @@ transcode nodes, PostgreSQL tuning, backups, and updates.
 
 ## Builds and releases
 
-Until the first release, default-branch images carry an ordered `build-N` tag
-and the full commit SHA alongside `latest`. Build numbers order published images;
-they are not release versions. [Release versioning](docs/release-versioning.md)
+`latest` is the newest release (until the first release, it follows every
+`main` build), and `dev` follows every `main` build. Each
+release also gets its own version tag, such as `0.24.0`, to pin. Every build
+carries an ordered `build-N` tag and its full commit SHA. [Release versioning](docs/release-versioning.md)
 defines each tag and the SemVer contract.
 
 ## Documentation

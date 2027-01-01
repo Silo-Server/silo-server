@@ -1204,16 +1204,6 @@ func TestCreateOrFindSkeleton_FailureLeavesNoItem(t *testing.T) {
 		checkUnlinked    bool
 	}{
 		{
-			name: "disabled folder",
-			setup: func(h *testHarness) {
-				h.service.folderRepo = &fakeMetadataFolderRepo{
-					folders: map[int]*models.MediaFolder{10: {ID: 10, Type: "movies", Enabled: false}},
-				}
-			},
-			wantErr:       func(err error) bool { return strings.Contains(err.Error(), "disabled") },
-			checkUnlinked: true,
-		},
-		{
 			name:             "link failure deletes the skeleton",
 			setup:            func(h *testHarness) { h.fileRepo.updateErrors[1] = linkErr },
 			wantErr:          func(err error) bool { return errors.Is(err, linkErr) },

@@ -2,7 +2,6 @@ import {
   ArrowDownUp,
   Bell,
   Bookmark,
-  Cast,
   Clapperboard,
   Clock,
   Cloud,
@@ -13,6 +12,7 @@ import {
   MonitorSmartphone,
   PanelTop,
   Play,
+  Plug,
   Server,
   ShieldCheck,
   Sparkles,
@@ -21,16 +21,18 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
+import type { SettingsSearchEntry } from "@/components/settings/settingsSearch";
 import { appIntl, englishText, t, type MessageKey } from "@/i18n";
 
 export interface UserSettingsNavItem {
   path: string;
+  href: string;
   label: string;
   icon: LucideIcon;
   description: string;
   keywords?: readonly string[];
   /** Every control on the page, by its visible label, so search can find it. */
-  settings?: readonly { label: string; description?: string; keywords?: readonly string[] }[];
+  settings?: readonly SettingsSearchEntry[];
   primaryOrAdmin?: boolean;
   /** Listed only while the server has requests turned on. */
   requiresRequests?: boolean;
@@ -51,7 +53,7 @@ interface UserSettingsNavSource {
   description: MessageKey;
   /** English search terms; they match in every language. */
   keywords?: readonly string[];
-  /** Every control on the page, by the id of its visible label, so search can find it. */
+  /** Every control on the page, by the id of its visible label and in page order, so search can find it. */
   settings?: readonly MessageKey[];
   primaryOrAdmin?: boolean;
   requiresRequests?: boolean;
@@ -80,6 +82,7 @@ function englishTerms(...ids: MessageKey[]): string[] {
 function navItem(group: MessageKey, source: UserSettingsNavSource): UserSettingsNavItem {
   return {
     path: source.path,
+    href: userSettingsHref(source.path),
     icon: source.icon,
     label: t(source.label),
     description: t(source.description),
@@ -87,10 +90,11 @@ function navItem(group: MessageKey, source: UserSettingsNavSource): UserSettings
       ...(source.keywords ?? []),
       ...englishTerms(group, source.label, source.description),
     ],
-    settings: source.settings?.map((id) => {
-      const keywords = englishTerms(id);
-      return keywords.length > 0 ? { label: t(id), keywords } : { label: t(id) };
-    }),
+    settings: source.settings?.map((id) => ({
+      id,
+      label: t(id),
+      englishLabel: englishTerms(id)[0],
+    })),
     primaryOrAdmin: source.primaryOrAdmin,
     requiresRequests: source.requiresRequests,
     requiresApiKeys: source.requiresApiKeys,
@@ -140,15 +144,22 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
         settings: [
           "settingsManifest.playback.preferred_quality.label",
           "settingsManifest.playback.max_bitrate_kbps.label",
+          "settingsManifest.playback.buffering_quality_mode.label",
+          "web.settings.playbackConnection.speed",
           "settingsManifest.playback.intro_skip_mode.label",
+          "settingsManifest.playback.show_marker_confidence.label",
+          "settingsManifest.playback.show_marker_source.label",
           "settingsManifest.playback.auto_skip_recap.label",
           "settingsManifest.playback.auto_skip_credits.label",
           "settings.nextUp.title",
           "settingsManifest.playback.auto_play_next.label",
+          "settingsManifest.player.passout_threshold.label",
           "web.settings.playback.seek.title",
           "web.settings.playback.seek.rewindInterval",
           "web.settings.playback.seek.forwardInterval",
           "web.settings.playback.legacy.title",
+          "web.settings.playback.browser.decodeLabel",
+          "web.settings.playback.browser.diskBufferLabel",
         ],
       },
       {
@@ -182,11 +193,15 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.metadataLanguage.label",
           "web.settings.metadataLanguage.addException",
           "web.settings.subtitleAppearance.subtitles.languageLabel",
+          "settingsManifest.playback.subtitle_fallback_language.label",
           "web.settings.subtitleAppearance.subtitles.behaviorLabel",
           "settingsManifest.playback.show_forced_subtitles.label",
           "web.settings.subtitleAppearance.preview.title",
           "web.settings.subtitleAppearance.preview.save",
           "web.settings.subtitleAppearance.preview.discard",
+          "web.settings.subtitleAppearance.brightness.sdrLabel",
+          "web.settings.subtitleAppearance.brightness.hdrLabel",
+          "web.settings.subtitleAppearance.brightness.dolbyVisionLabel",
           "web.settings.subtitleAppearance.text.fontSize",
           "web.settings.subtitleAppearance.text.fontFamily",
           "web.settings.subtitleAppearance.text.fontColor",
@@ -197,9 +212,6 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.subtitleAppearance.background.opacity",
           "web.settings.subtitleAppearance.background.color",
           "web.settings.subtitleAppearance.background.position",
-          "web.settings.subtitleAppearance.brightness.sdrLabel",
-          "web.settings.subtitleAppearance.brightness.hdrLabel",
-          "web.settings.subtitleAppearance.brightness.dolbyVisionLabel",
           "web.settings.subtitleAppearance.timing.offset",
         ],
       },
@@ -232,24 +244,25 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.profileLaunch.ask",
           "web.settings.device.useProfileSettings",
           "web.settings.device.forget",
-          "settingsManifest.playback.preferred_quality.label",
           "settingsManifest.playback.max_bitrate_kbps.label",
           "settingsManifest.player.hdr_enabled.label",
           "settingsManifest.player.dolby_vision_enabled.label",
           "settingsManifest.player.dv_profile7_hdr10_fallback.label",
           "settingsManifest.player.match_frame_rate.label",
+          "settingsManifest.playback.preferred_quality.label",
           "settingsManifest.player.video_gravity.label",
           "settingsManifest.player.orientation_mode.label",
           "settingsManifest.playback.audio_language.label",
           "settingsManifest.ui.theme_music_enabled.label",
           "settingsManifest.player.audio_sync_ms.label",
           "settingsManifest.player.playback_speed.label",
-          "settingsManifest.playback.subtitle_language.label",
           "settingsManifest.playback.subtitle_appearance.label",
           "settingsManifest.playback.subtitle_brightness.label",
+          "settingsManifest.playback.subtitle_fallback_language.label",
+          "settingsManifest.playback.subtitle_language.label",
           "settingsManifest.player.subtitle_sync_ms.label",
-          "settingsManifest.playback.intro_skip_mode.label",
           "settingsManifest.playback.auto_play_next.label",
+          "settingsManifest.playback.intro_skip_mode.label",
           "settingsManifest.player.sleep_timer_default_minutes.label",
           "settingsManifest.ui.title_art.label",
         ],
@@ -291,10 +304,10 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.cardOverlay.showBadges",
           "settingsManifest.ui.card_unstarted_episode_counts.label",
           "web.settings.cardOverlay.style",
-          "web.settings.nav.setting.mediaInfo",
-          "web.settings.nav.setting.ratingsCertifications",
-          "web.settings.nav.setting.contentMetadata",
-          "web.settings.nav.setting.statusAwards",
+          "web.settings.overlays.category.tech.title",
+          "web.settings.overlays.category.ratings.title",
+          "web.settings.overlays.category.metadata.title",
+          "web.settings.overlays.category.ribbons.title",
           "web.settings.cardOverlay.adjust",
           "web.settings.nav.setting.corner",
           "web.settings.cardOverlay.color",
@@ -348,6 +361,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "12-hour",
         ],
         settings: [
+          "web.settings.accessibility.appLanguage",
           "web.settings.accessibility.textSize",
           "web.settings.accessibility.textWeight",
           "web.settings.accessibility.contrast",
@@ -379,15 +393,16 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
         ],
         settings: [
           "web.settings.nav.setting.homeRows",
-          "web.settings.nav.setting.addRow",
-          "settingsManifest.home.hide_watched_items.label",
-          "settingsManifest.ui.next_up_mode.label",
-          "web.settings.homeScreen.export",
-          "web.settings.homeScreen.import",
-          "web.settings.nav.setting.resetHome",
+          "web.home.addRow.addRow",
           "web.settings.nav.setting.continueWatching",
           "web.settings.nav.setting.nextUp",
           "web.settings.nav.setting.recentlyAdded",
+          "web.home.preferences.nextUpLabel",
+          "web.home.preferences.newReleasesFirstLabel",
+          "web.settings.homeScreen.export",
+          "web.settings.homeScreen.import",
+          "web.settings.nav.setting.resetHome",
+          "web.home.preferences.hideWatchedLabel",
         ],
       },
       {
@@ -411,6 +426,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "settingsManifest.ui.library_order.label",
           "web.settings.library.spokenLanguage",
           "web.settings.library.subtitleLanguage",
+          "settingsManifest.playback.subtitle_fallback_language.label",
           "web.settings.library.subtitleBehavior",
           "web.settings.library.forcedSubtitles",
           "web.settings.nav.setting.playbackPreferences",
@@ -456,7 +472,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
       {
         path: "connect-apps",
         label: "web.settings.connectApps.title",
-        icon: Cast,
+        icon: Plug,
         description: "web.settings.nav.connectApps.description",
         keywords: [
           "jellyfin",
@@ -537,11 +553,11 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
         keywords: ["plex", "emby", "jellyfin", "webhook", "progress", "watched", "live"],
         settings: [
           "web.settings.webhooks.add.title",
-          "web.settings.webhooks.servers.title",
-          "web.settings.webhooks.detail.webhookUrl",
           "web.settings.webhooks.defaultProfile",
+          "web.settings.webhooks.servers.title",
           "web.settings.webhooks.mapping.title",
           "web.settings.webhooks.deliveries.title",
+          "web.settings.webhooks.detail.webhookUrl",
         ],
         primaryOrAdmin: true,
       },
@@ -638,6 +654,7 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "web.settings.account.password.current",
           "web.settings.account.password.new",
           "web.settings.account.password.confirm",
+          "web.settings.account.password.signOutOthers",
           "web.settings.account.password.change",
           "web.settings.accountSignIn.title",
           "web.settings.accountSignIn.connect",
@@ -662,10 +679,9 @@ const USER_SETTINGS_GROUPS: UserSettingsNavGroupSource[] = [
           "security",
         ],
         settings: [
-          "web.settings.nav.setting.activeSignIns",
-          "web.settings.nav.setting.thisBrowser",
-          "web.settings.nav.setting.otherSessions",
-          "web.settings.nav.setting.signOutEverywhere",
+          "web.settings.sessions.current.title",
+          "web.settings.sessions.others.title",
+          "web.settings.appKeys.title",
         ],
       },
     ],
@@ -708,7 +724,15 @@ export function visibleUserSettingsGroups({
           (!item.requiresRequests || requestsEnabled) &&
           (!item.requiresApiKeys || apiKeysListed),
       )
-      .map((item) => navItem(group.label, item)),
+      .map((item) => {
+        const page = navItem(group.label, item);
+        if (item.requiresApiKeys && !apiKeys.userKeysEnabled) {
+          page.settings = page.settings?.filter(
+            ({ id }) => id !== "web.settings.apiKeys.createKey",
+          );
+        }
+        return page;
+      }),
   })).filter((group) => group.items.length > 0);
 }
 

@@ -188,12 +188,15 @@ func (c *Collector) collectOne(ctx context.Context, stats *CollectStats) (bool, 
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
+	// Order by not_before alone, as blob_gc_queue_due_idx does. Thousands of
+	// prefixes can share one not_before, and a tie-break would sort them all
+	// again for every claim (#5551).
 	var prefix string
 	var attempts int
 	err = tx.QueryRow(ctx, `
 		SELECT prefix, attempts FROM public.blob_gc_queue
 		WHERE not_before <= now()
-		ORDER BY not_before, prefix
+		ORDER BY not_before
 		LIMIT 1
 		FOR UPDATE SKIP LOCKED`).Scan(&prefix, &attempts)
 	if errors.Is(err, pgx.ErrNoRows) {

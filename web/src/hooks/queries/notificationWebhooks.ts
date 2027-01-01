@@ -1,4 +1,4 @@
-import { v2, v2ErrorText } from "@/api/v2/request";
+import { readableErrorText, v2, v2ErrorText } from "@/api/v2/request";
 import { requireNotificationAuthority } from "@/api/v2/notifications";
 import { useRef } from "react";
 import { testNotificationDestination } from "@/api/v2/notificationDestinationTests";
@@ -21,12 +21,12 @@ import { notificationKeys } from "./keys";
 import { toast } from "sonner";
 import { t } from "@/i18n";
 
-export function useNotificationCapability() {
+export function useNotificationCapability(enabled = true) {
   const context = captureProfileRequestContext();
   return useQuery({
     queryKey: [...notificationKeys.capability(), notificationScope(context)],
     queryFn: () => notificationCapabilities(context ?? captureNotificationAuthority()),
-    enabled: context !== null,
+    enabled: enabled && context !== null,
     retry: false,
     staleTime: 5 * 60_000,
   });
@@ -117,9 +117,7 @@ export function useUpdateNotificationWebhook() {
         return;
       }
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t("web.common.toast.notificationWebhooks.updateFailed"),
+        readableErrorText(error, t("web.common.toast.notificationWebhooks.updateFailed")),
       );
     },
   });

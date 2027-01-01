@@ -61,6 +61,11 @@ func attachCompatStream(ctx context.Context, session *Session, play *PlaybackSes
 	}
 	attachment.SessionID = play.UpstreamSessionID
 	attachment.PlayMethod = play.UpstreamPlayMethod
+	// An HLS copy plays over the transcode route but its session is a remux,
+	// which is what playback_sessions_sync says and parity compares.
+	if source := boundMediaSource(play); source != nil && play.UpstreamPlayMethod != "" {
+		attachment.PlayMethod = string(compatSessionMethod(play.UpstreamPlayMethod, *source))
+	}
 	if !play.CreatedAt.IsZero() {
 		// P0a established the top-level compat CreatedAt as the source of
 		// truth for a compat session's start time.

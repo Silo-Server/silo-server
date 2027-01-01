@@ -45,26 +45,16 @@ interface CarouselSlide {
   node: ReactNode;
 }
 
-interface MediaCarouselProps {
-  title: string;
-  titleHref?: string;
+interface MediaCarouselTrackProps {
   loading?: boolean;
   children: ReactNode;
   skeletonCount?: number;
   skeletonAspect?: string;
-  onViewAll?: () => void;
-  /** Renders "Explore all" as a link to this page. Takes precedence over onViewAll. */
-  viewAllHref?: string;
   /**
    * The slide to show, such as the item the page is about. The carousel jumps
    * to it again whenever it changes, as when the page moves to another item.
    */
   startSlide?: number;
-  /**
-   * Optional actions rendered after the title (e.g. pin button). They follow
-   * the title's last word, or start the next line when they don't fit there.
-   */
-  headerActions?: ReactNode;
   /**
    * When true (default) the carousel applies its own page-edge horizontal
    * padding, so it sits correctly on full-bleed pages (Home, Library). Set to
@@ -84,6 +74,19 @@ interface MediaCarouselProps {
    * row that loads more of itself; it may fire again as the row scrolls.
    */
   onNearEnd?: () => void;
+}
+
+interface MediaCarouselProps extends MediaCarouselTrackProps {
+  title: string;
+  titleHref?: string;
+  onViewAll?: () => void;
+  /** Renders "Explore all" as a link to this page. Takes precedence over onViewAll. */
+  viewAllHref?: string;
+  /**
+   * Optional actions rendered after the title (e.g. pin button). They follow
+   * the title's last word, or start the next line when they don't fit there.
+   */
+  headerActions?: ReactNode;
   /**
    * The CSS height the row will have. Browsers lay a row out at this height
    * until they first render it, so a wrong one moves the rows below.
@@ -247,19 +250,13 @@ const CarouselSlideList = memo(function CarouselSlideList({
 export default function MediaCarousel({
   title,
   titleHref,
-  loading = false,
-  children,
-  skeletonCount = 7,
-  skeletonAspect = "aspect-[2/3]",
   onViewAll,
   viewAllHref,
-  startSlide,
   headerActions,
   edgePadding = true,
   compact = false,
-  windowing,
-  onNearEnd,
   intrinsicHeight,
+  ...track
 }: MediaCarouselProps) {
   const t = useT();
   // "Explore all" keeps its one-line width beside a wrapping heading, up to half
@@ -267,22 +264,10 @@ export default function MediaCarousel({
   // there instead of crushing the heading, but never below its longest word.
   const viewAllClass =
     "text-muted-foreground hover:text-primary max-w-1/2 min-w-min shrink-0 text-[0.75rem] font-semibold tracking-[0.16em] uppercase transition-all active:scale-[0.98]";
-  const { emblaApi, emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } =
-    useCarouselEmbla();
-  useEffect(() => {
-    if (!emblaApi || startSlide === undefined) return;
-    // Slides scroll in groups, so jump to the snap whose group holds the slide.
-    const snap = emblaApi
-      .internalEngine()
-      .slideRegistry.findIndex((slides) => slides.includes(startSlide));
-    if (snap >= 0) emblaApi.scrollTo(snap, true);
-  }, [emblaApi, startSlide]);
   const { cardPresentation } = useUICustomization();
   // Page-edge padding is opt-out so the carousel can also be embedded in an
   // already-padded container without double-padding the header and cards.
   const headerPadX = edgePadding ? " px-4 sm:px-6 lg:px-10 xl:px-12" : "";
-  const viewportPadX = edgePadding ? " pe-4 sm:pe-6 lg:pe-10 xl:pe-12" : "";
-  const containerPadX = edgePadding ? " ps-4 sm:ps-6 lg:ps-10 xl:ps-12" : "";
   const titleSize = compact ? "text-[0.6875rem]" : "text-xl";
   // With actions, the heading stacks above them so the pin's enlarged tap area
   // can't take taps on heading text when the pin starts the next line. A word
@@ -292,27 +277,6 @@ export default function MediaCarousel({
   }`;
   const hasExploreAll = Boolean(viewAllHref || onViewAll);
   const headerGap = compact ? "mb-2" : "mb-5";
-  const slideGap = compact ? "gap-3" : "gap-4 lg:gap-5";
-  const listClassName = `embla__container flex cursor-grab list-none ${slideGap}${containerPadX}`;
-  // Memoized on the children so the carousel's own state (the scroll arrows
-  // flipping after Embla initializes) does not re-render every slide.
-  const slides = useMemo(
-    () =>
-      loading
-        ? Array.from({ length: skeletonCount }, (_, i) => ({
-            key: `skeleton:${i}`,
-            node: (
-              <div className="w-[130px] sm:w-[150px] lg:w-[178px]">
-                <Skeleton className={`w-full ${skeletonAspect} rounded-lg`} />
-                <Skeleton className="mt-2 h-4 w-3/4 rounded" />
-                <Skeleton className="mt-1 h-3 w-1/2 rounded" />
-              </div>
-            ),
-          }))
-        : collectSlides(children),
-    [children, loading, skeletonAspect, skeletonCount],
-  );
-
   return (
     // `.media-carousel`'s content-visibility clips paint and hit testing at
     // the section's edge, and the header sits on its top edge. The padding,
@@ -328,7 +292,7 @@ export default function MediaCarousel({
       }
     >
       <div
-        className={`${headerGap} flex flex-wrap items-end justify-end gap-x-4 gap-y-2${headerPadX}`}
+        className={`carousel-header ${headerGap} flex flex-wrap items-end justify-end gap-x-4 gap-y-2${headerPadX}`}
       >
         {/* Inline flow puts the actions right after the heading's last word, or
             at the start of the next line when they don't fit; in a flex row, a
@@ -389,67 +353,118 @@ export default function MediaCarousel({
         ) : null}
       </div>
 
-      <div className="relative">
-        {/* Start edge gradient */}
-        {canScrollPrev && (
-          <div className="from-background/80 pointer-events-none absolute start-0 top-0 bottom-0 z-[5] w-10 bg-gradient-to-r to-transparent rtl:bg-gradient-to-l" />
-        )}
-
-        {/* Previous arrow */}
-        {canScrollPrev && (
-          <button
-            type="button"
-            onClick={scrollPrev}
-            className="from-background/80 absolute start-0 top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:opacity-100 focus-visible:opacity-100 rtl:bg-gradient-to-l"
-            aria-label={t("web.catalog.carousel.scrollLeft")}
-          >
-            <ChevronLeft className="text-foreground h-6 w-6" />
-          </button>
-        )}
-
-        <div
-          ref={emblaRef}
-          className={`embla__viewport -mt-1 overflow-hidden pt-1${viewportPadX}`}
-          tabIndex={0}
-          aria-label={t("web.catalog.carousel.label")}
-          data-nav-group
-          onKeyDown={(e) => {
-            // Only the row itself pages; with a card focused, the arrows move
-            // between cards (see spatialNavigation) and Embla follows focus.
-            // The arrow the row pages with is claimed, so focus stays put.
-            if (e.target !== e.currentTarget) return;
-            const key = readingArrowKey(e);
-            if (key === "ArrowLeft") {
-              e.preventDefault();
-              scrollPrev();
-            } else if (key === "ArrowRight") {
-              e.preventDefault();
-              scrollNext();
-            }
-          }}
-        >
-          <CarouselSlideList
-            emblaApi={emblaApi}
-            slides={slides}
-            className={listClassName}
-            windowInitialCount={windowing?.initialCount}
-            windowPlaceholderClassName={windowing?.placeholderClassName}
-            onNearEnd={onNearEnd}
-          />
-        </div>
-
-        {/* Next arrow */}
-        {canScrollNext && (
-          <button
-            type="button"
-            onClick={scrollNext}
-            className="from-background/80 absolute end-0 top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center bg-gradient-to-l to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:opacity-100 focus-visible:opacity-100 rtl:bg-gradient-to-r"
-            aria-label={t("web.catalog.carousel.scrollRight")}
-          >
-            <ChevronRight className="text-foreground h-6 w-6" />
-          </button>
-        )}
-      </div>
+      <MediaCarouselTrack {...track} edgePadding={edgePadding} compact={compact} />
     </section>
+  );
+}
+
+/** The shared draggable row for carousels with different headers. */
+export function MediaCarouselTrack({
+  loading = false,
+  children,
+  skeletonCount = 7,
+  skeletonAspect = "aspect-[2/3]",
+  startSlide,
+  windowing,
+  onNearEnd,
+  edgePadding = true,
+  compact = false,
+}: MediaCarouselTrackProps) {
+  const t = useT();
+  const { emblaApi, emblaRef, canScrollPrev, canScrollNext, scrollPrev, scrollNext } =
+    useCarouselEmbla();
+  useEffect(() => {
+    if (!emblaApi || startSlide === undefined) return;
+    // Slides scroll in groups, so jump to the snap whose group holds the slide.
+    const snap = emblaApi
+      .internalEngine()
+      .slideRegistry.findIndex((slides) => slides.includes(startSlide));
+    if (snap >= 0) emblaApi.scrollTo(snap, true);
+  }, [emblaApi, startSlide]);
+  const viewportPadX = edgePadding ? " row-edge-fade pe-4 sm:pe-6 lg:pe-10 xl:pe-12" : "";
+  const containerPadX = edgePadding ? " ps-4 sm:ps-6 lg:ps-10 xl:ps-12" : "";
+  const slideGap = compact ? "gap-3" : "gap-4 lg:gap-5";
+  const listClassName = `embla__container flex cursor-grab list-none ${slideGap}${containerPadX}`;
+  // Memoized on the children so the carousel's own state (the scroll arrows
+  // flipping after Embla initializes) does not re-render every slide.
+  const slides = useMemo(
+    () =>
+      loading
+        ? Array.from({ length: skeletonCount }, (_, i) => ({
+            key: `skeleton:${i}`,
+            node: (
+              <div className="w-[130px] sm:w-[150px] lg:w-[178px]">
+                <Skeleton className={`w-full ${skeletonAspect} rounded-lg`} />
+                <Skeleton className="mt-2 h-4 w-3/4 rounded" />
+                <Skeleton className="mt-1 h-3 w-1/2 rounded" />
+              </div>
+            ),
+          }))
+        : collectSlides(children),
+    [children, loading, skeletonAspect, skeletonCount],
+  );
+
+  return (
+    <div className="relative">
+      {/* Start edge gradient */}
+      {canScrollPrev && (
+        <div className="from-background/80 pointer-events-none absolute start-0 top-0 bottom-0 z-[5] w-10 bg-gradient-to-r to-transparent rtl:bg-gradient-to-l" />
+      )}
+
+      {/* Previous arrow */}
+      {canScrollPrev && (
+        <button
+          type="button"
+          onClick={scrollPrev}
+          className="from-background/80 absolute start-0 top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center bg-gradient-to-r to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:opacity-100 focus-visible:opacity-100 rtl:bg-gradient-to-l"
+          aria-label={t("web.catalog.carousel.scrollLeft")}
+        >
+          <ChevronLeft className="text-foreground h-6 w-6" />
+        </button>
+      )}
+
+      <div
+        ref={emblaRef}
+        className={`embla__viewport -mt-1 overflow-hidden pt-1${viewportPadX}`}
+        tabIndex={0}
+        aria-label={t("web.catalog.carousel.label")}
+        data-nav-group
+        onKeyDown={(e) => {
+          // Only the row itself pages; with a card focused, the arrows move
+          // between cards (see spatialNavigation) and Embla follows focus.
+          // The arrow the row pages with is claimed, so focus stays put.
+          if (e.target !== e.currentTarget) return;
+          const key = readingArrowKey(e);
+          if (key === "ArrowLeft") {
+            e.preventDefault();
+            scrollPrev();
+          } else if (key === "ArrowRight") {
+            e.preventDefault();
+            scrollNext();
+          }
+        }}
+      >
+        <CarouselSlideList
+          emblaApi={emblaApi}
+          slides={slides}
+          className={listClassName}
+          windowInitialCount={windowing?.initialCount}
+          windowPlaceholderClassName={windowing?.placeholderClassName}
+          onNearEnd={onNearEnd}
+        />
+      </div>
+
+      {/* Next arrow */}
+      {canScrollNext && (
+        <button
+          type="button"
+          onClick={scrollNext}
+          className="from-background/80 absolute end-0 top-0 bottom-0 z-10 flex h-11 w-11 items-center justify-center self-center bg-gradient-to-l to-transparent opacity-0 transition-opacity duration-(--duration-fast) group-hover/carousel:opacity-100 focus-visible:opacity-100 rtl:bg-gradient-to-r"
+          aria-label={t("web.catalog.carousel.scrollRight")}
+        >
+          <ChevronRight className="text-foreground h-6 w-6" />
+        </button>
+      )}
+    </div>
   );
 }

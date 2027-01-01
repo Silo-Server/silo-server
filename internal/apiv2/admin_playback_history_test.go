@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 type fakeAdminPlaybackHistory struct {
@@ -60,6 +61,7 @@ func (f *fakeAdminPlaybackHistory) ReadAdminPlaybackHistoryEntry(ctx context.Con
 	row.SourceHDR = new(true)
 	row.SourceVideoRangeType = new("HDR10")
 	row.StreamLocation = new("remote")
+	row.MediaTransport = new(playback.MediaTransportDirectV3)
 	row.ReportingNode = new("api-1")
 	row.LibraryID = new(1)
 	row.LibraryName = new("Movies")

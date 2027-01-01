@@ -155,6 +155,35 @@ export async function fetchAdminItemOrderSnapshot(id: string) {
   });
   return { ...body, etag };
 }
+/** How many titles one read names, which keeps its URL short enough for a proxy. */
+const TITLES_PER_READ = 50;
+/** Titles by ID as an administrator reads them, whatever the acting profile has watched. */
+export async function fetchAdminTitles(ids: readonly string[], signal?: AbortSignal) {
+  const titles: components["schemas"]["AdminCatalogItem"][] = [];
+  for (let start = 0; start < ids.length; start += TITLES_PER_READ) {
+    const page = await v2("GET /api/v2/admin/catalog/items", {
+      query: { content_ids: ids.slice(start, start + TITLES_PER_READ), limit: TITLES_PER_READ },
+      signal,
+    });
+    titles.push(...page.items);
+  }
+  return titles;
+}
+/** The ID of every title a Manual collection holds. */
+export async function fetchAdminMemberIds(collectionId: string, signal?: AbortSignal) {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const { items, page } = await v2("GET /api/v2/admin/collections/{id}/items", {
+      path: { id: collectionId },
+      query: { limit: 200, cursor },
+      signal,
+    });
+    ids.push(...items.map((item) => item.media_item_id));
+    cursor = page?.has_more ? page.next_cursor : undefined;
+  } while (cursor);
+  return ids;
+}
 /** Read before opening the confirmation, with at most four requests in flight. */
 export type AdminCollectionDeleteSnapshot = {
   id: string;

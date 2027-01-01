@@ -19,6 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
@@ -143,7 +145,7 @@ func checkCopySource(ctx context.Context, path, expected string) error {
 		return err
 	}
 	if revision != expected {
-		return fmt.Errorf("%w: the source file changed", ErrKeyframePlanChanged)
+		return fmt.Errorf("%w: %w", ErrKeyframePlanChanged, errCopySourceChanged)
 	}
 	return nil
 }
@@ -207,6 +209,57 @@ func planCopySegments(ctx context.Context, opts TranscodeOpts) (*copySegmentPlan
 		return nil, nil
 	}
 	return planFromKeyframeIndex(ctx, opts)
+}
+
+const (
+	// plannedCopyWait is how long a start waits to learn whether its source
+	// can be planned. An index usually reads in well under a second.
+	plannedCopyWait = 5 * time.Second
+	// maxPlannedCopyReads bounds the reads a stalled mount can hold, since a
+	// blocked file system call outlives its context.
+	maxPlannedCopyReads = 8
+)
+
+var (
+	plannedCopyReads singleflight.Group
+	plannedCopySlots = make(chan struct{}, maxPlannedCopyReads)
+)
+
+// PlannedCopySeconds is how long the planned playlist of a copy with opts
+// would run, or 0 when it would serve none. An index that cannot be read, or
+// not soon enough, counts as none.
+func PlannedCopySeconds(ctx context.Context, opts TranscodeOpts) float64 {
+	return plannedCopySeconds(ctx, opts, plannedCopyWait, planCopySegments)
+}
+
+func plannedCopySeconds(ctx context.Context, opts TranscodeOpts, wait time.Duration, plan func(context.Context, TranscodeOpts) (*copySegmentPlan, error)) float64 {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	key := fmt.Sprintf("%s\x00%s\x00%t\x00%g", opts.InputPath, opts.SourceVideoCodec, opts.CopyVideoMPEGTS, opts.TotalDuration)
+	answer := plannedCopyReads.DoChan(key, func() (any, error) {
+		select {
+		case plannedCopySlots <- struct{}{}:
+			defer func() { <-plannedCopySlots }()
+		default:
+			return 0.0, nil
+		}
+		// Shared by every start waiting on this source, so one leaving does
+		// not end the read for the others.
+		readCtx, cancelRead := context.WithTimeout(context.WithoutCancel(ctx), wait)
+		defer cancelRead()
+		planned, err := plan(readCtx, opts)
+		if err != nil || planned == nil {
+			return 0.0, nil
+		}
+		return planned.seconds(), nil
+	})
+	select {
+	case result := <-answer:
+		seconds, _ := result.Val.(float64)
+		return seconds
+	case <-ctx.Done():
+		return 0
+	}
 }
 
 // copyContainerPlannable reports whether a copy's packaging can be assembled
@@ -839,7 +892,7 @@ func (s *TranscodeSession) plannedManifestWhenReady() ([]byte, error) {
 	start, head, _, _ := s.copyGroups.progress()
 	if !s.copyGroups.refused() && head >= min(start+startupSegmentRequirement(opts)-1, len(s.copyPlan.durations)-1) &&
 		s.copyGroups.firstSegmentReady() == nil && s.copyGroups.segmentFileReady(start) {
-		return s.copyPlan.manifest(opts, "", ""), nil
+		return s.copyPlan.manifest(opts, "", "")
 	}
 	if !running && !restarting && waitErr != nil {
 		if stderr != "" {
@@ -876,8 +929,13 @@ func (s *TranscodeSession) KeyframePlanSeconds() float64 {
 	if s.copyPlan == nil {
 		return 0
 	}
+	return s.copyPlan.seconds()
+}
+
+// seconds is how long the plan's playlist runs.
+func (p *copySegmentPlan) seconds() float64 {
 	var total float64
-	for _, d := range s.copyPlan.durations {
+	for _, d := range p.durations {
 		total += d
 	}
 	return total
@@ -895,9 +953,12 @@ func (s *TranscodeSession) notePlannedSegmentRequest(segNum int) {
 }
 
 // manifest returns the plan as a complete VOD playlist for the session's
-// segment files, in the same shape as GenerateFullManifest.
-func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery string) []byte {
-	queryDefinition, suffix, queryVersion := syntheticManifestQuery(len(p.durations), rawQuery, opts.HLSVariableSubstitution)
+// segment files, in the same shape as GenerateFullManifest and with its error.
+func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery string) ([]byte, error) {
+	queryDefinition, suffix, queryVersion, err := syntheticManifestQuery(len(p.durations), rawQuery, opts.HLSVariableSubstitution)
+	if err != nil {
+		return nil, err
+	}
 	segExt := hlsSegmentExtension(opts)
 	fmp4 := videoUsesFMP4(opts)
 	hlsVersion := 3
@@ -914,6 +975,7 @@ func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery strin
 	}
 
 	var buf bytes.Buffer
+	buf.Grow(len(p.durations) * (manifestSegmentBytes + len(suffix)))
 	buf.WriteString("#EXTM3U\n")
 	fmt.Fprintf(&buf, "#EXT-X-VERSION:%d\n", hlsVersion)
 	buf.WriteString(queryDefinition)
@@ -928,5 +990,5 @@ func (p *copySegmentPlan) manifest(opts TranscodeOpts, segPrefix, rawQuery strin
 		fmt.Fprintf(&buf, "%sseg_%05d%s%s\n", segPrefix, i, segExt, suffix)
 	}
 	buf.WriteString("#EXT-X-ENDLIST\n")
-	return buf.Bytes()
+	return buf.Bytes(), nil
 }

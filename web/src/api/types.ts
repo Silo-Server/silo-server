@@ -2,60 +2,11 @@ import { getDefaultQuerySortOrder, normalizeQuerySortField } from "@/lib/querySo
 import type { SchemaOption } from "@/components/admin/plugins/schemaFormUtils";
 import type { components as V2Components } from "@/api/v2/schema";
 
-// Auth
-export interface LoginRequest {
-  username: string;
-  password: string;
-  provider?: string;
-}
-
 export interface LoginResponse {
   access_token: string;
   refresh_token: string;
   expires_in: number;
   user: User;
-}
-
-export interface DeviceLoginStartResponse {
-  device_code: string;
-  user_code: string;
-  match_code: string;
-  verification_uri: string;
-  verification_uri_complete: string;
-  expires_at: string;
-  expires_in: number;
-  interval: number;
-  device_name: string;
-  device_platform: string;
-}
-
-export interface DeviceLoginLookupResponse {
-  status: "pending" | "approved" | "denied" | "expired" | "consumed";
-  user_code?: string;
-  match_code?: string;
-  device_name?: string;
-  device_platform?: string;
-  ip_address_hint?: string;
-  expires_at?: string;
-}
-
-export interface DeviceLoginPollResponse {
-  status: "pending" | "approved" | "denied" | "expired" | "consumed";
-  poll_after: number;
-  access_token?: string;
-  refresh_token?: string;
-  expires_in?: number;
-  user?: User;
-}
-
-export interface RefreshRequest {
-  refresh_token: string;
-}
-
-export interface RefreshResponse {
-  access_token: string;
-  refresh_token: string;
-  expires_in: number;
 }
 
 export interface AccountPasswordCapability {
@@ -73,18 +24,6 @@ export interface AuthProviderOption {
   default: boolean;
   icon_url?: string;
   installation_id?: number;
-}
-
-export interface SetupStatusResponse {
-  needs_setup: boolean;
-}
-
-export interface SetupRequest {
-  username: string;
-  email: string;
-  password: string;
-  create_default_profile?: boolean;
-  default_profile_name?: string;
 }
 
 export interface SignupRequest {
@@ -112,15 +51,6 @@ export interface User {
   /** The account holds a temporary password: until it is changed, the session may only change it. */
   password_change_required?: boolean;
   impersonation?: ImpersonationInfo | null;
-}
-
-export interface AuthSession {
-  id: string;
-  device_name: string;
-  ip_address: string;
-  created_at: string;
-  expires_at: string;
-  revoked_at: string | null;
 }
 
 export type JellyfinCompatWebState =
@@ -295,23 +225,6 @@ export interface PlexPinResponse {
   expires_at: string;
 }
 
-export interface PlexCheckRequest {
-  session_id: string;
-}
-
-export interface PlexCheckResponse {
-  authenticated: boolean;
-  servers?: PlexServer[];
-}
-
-export interface PlexServer {
-  name: string;
-  client_identifier: string;
-  owned: boolean;
-  has_remote_url: boolean;
-  has_local_url: boolean;
-}
-
 export interface WebhookSyncConnection {
   id: string;
   user_id?: number;
@@ -358,12 +271,6 @@ export interface WebhookSyncDiscoveredUser {
   external_user_name: string;
 }
 
-export interface WebhookSyncProfileMappingsResponse {
-  mappings: WebhookSyncProfileMapping[];
-  discovered_users?: WebhookSyncDiscoveredUser[];
-  account_discovery_available?: boolean;
-}
-
 export type CreateWebhookSyncConnectionRequest =
   | {
       provider: "plex";
@@ -378,15 +285,6 @@ export type CreateWebhookSyncConnectionRequest =
       server_name: string;
       default_profile_id: string;
     };
-
-export interface CreateWebhookSyncConnectionResponse {
-  connection: WebhookSyncConnection;
-  webhook_url: string;
-}
-
-export interface RotateWebhookSyncWebhookResponse {
-  webhook_url: string;
-}
 
 export interface UpdateWebhookSyncConnectionRequest {
   server_name?: string;
@@ -542,12 +440,6 @@ export interface UpdateHistoryImportMappingRequest {
   expected_profile_name?: string;
   silo_user_id?: number;
   silo_profile_id?: string;
-}
-
-export interface AdminHistoryImportBulkRunResult {
-  runs: HistoryImportRun[];
-  skipped: number;
-  errors: number;
 }
 
 // Person
@@ -773,9 +665,6 @@ export interface SeasonsResponse {
 export interface SeasonDetailResponse {
   season: Season;
 }
-
-// Keep legacy alias for backwards compatibility
-export type SeasonSummary = Season;
 
 // Overlay summary from media file analysis
 export interface OverlaySummary {
@@ -1177,10 +1066,6 @@ export interface MarkerEditAuditEntry {
   created_at: string;
 }
 
-export interface MarkerEditAuditResponse {
-  history: MarkerEditAuditEntry[];
-}
-
 /** A single segment in a set-markers request: object to set, null to clear. */
 export type MarkerSegmentInput = { start?: number | null; end?: number | null };
 
@@ -1335,6 +1220,7 @@ export interface ItemDetail {
   recap?: TimeRange | null;
   preview?: TimeRange | null;
   effective_subtitle_language?: string;
+  effective_subtitle_fallback_language?: string;
   effective_subtitle_mode?: string;
   effective_show_forced_subtitles?: boolean;
   effective_subtitle_track_signature?: SubtitleTrackSignature;
@@ -1370,6 +1256,7 @@ export interface WatchDetail {
   season_number?: number;
   episode_number?: number;
   effective_subtitle_language?: string;
+  effective_subtitle_fallback_language?: string;
   effective_subtitle_mode?: string;
   effective_show_forced_subtitles?: boolean;
   effective_subtitle_track_signature?: SubtitleTrackSignature;
@@ -1494,26 +1381,6 @@ export interface Collection {
   contains?: boolean;
   created_at: string;
   updated_at: string;
-}
-
-export interface ServerVisibleUserCollection {
-  id: string;
-  creator_profile_id: string;
-  name: string;
-  description?: string;
-  collection_type: UserCollectionType;
-  item_count: number;
-  poster_url?: string;
-  poster_thumbhash?: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface CollectionItem {
-  collection_id: string;
-  media_item_id: string;
-  position: number;
-  added_at: string;
 }
 
 export interface CollectionsListResponse {
@@ -1674,6 +1541,8 @@ export interface LibraryCollection {
   sort_order: number;
   group_id?: string | null;
   featured: boolean;
+  /** Each profile sees the collection without the titles it has watched. */
+  hide_watched?: boolean;
   poster_url: string;
   backdrop_url: string;
   poster_thumbhash?: string;
@@ -1713,26 +1582,6 @@ export interface LibraryCollectionGroup {
   sort_order: number;
 }
 
-export interface LibraryCollectionsListResponse {
-  collections: LibraryCollection[];
-  groups?: LibraryCollectionGroup[];
-}
-
-export interface LibraryCollectionSyncRun {
-  id: string;
-  collection_id: string;
-  status: "running" | "success" | "failed" | "warning";
-  message: string;
-  items_added: number;
-  items_removed: number;
-  items_matched: number;
-  items_unmatched: number;
-  warnings: string[];
-  started_at?: string;
-  completed_at?: string;
-  created_at: string;
-}
-
 export interface CreateLibraryCollectionRequest {
   library_id?: number;
   library_ids?: number[];
@@ -1744,6 +1593,8 @@ export interface CreateLibraryCollectionRequest {
   sort_order?: number;
   group_id?: string | null;
   featured?: boolean;
+  /** Each profile sees the collection without the titles it has watched (/api/v2 only). */
+  hide_watched?: boolean;
   poster_url?: string;
   backdrop_url?: string;
   poster_source_url?: string;
@@ -1824,18 +1675,6 @@ export interface ImportMDBListCollectionRequest {
   sort_config?: CollectionSortConfig;
 }
 
-export interface ImportMDBListCollectionResponse {
-  collection: LibraryCollection;
-  sync_run?: LibraryCollectionSyncRun;
-}
-
-/**
- * Imports a public TMDB list. `url` is the list page
- * (https://www.themoviedb.org/list/{id}-{slug}) or its numeric ID; the body is
- * otherwise the same as an MDBList import.
- */
-export type ImportTMDBListCollectionRequest = ImportMDBListCollectionRequest;
-
 export interface ImportTMDBCollectionRequest {
   library_id?: number;
   library_ids?: number[];
@@ -1862,11 +1701,6 @@ export interface ImportTMDBCollectionRequest {
   management_key?: string;
   /** Default order viewers land on; `{}` keeps the source list's own order. */
   sort_config?: CollectionSortConfig;
-}
-
-export interface ImportTMDBCollectionResponse {
-  collection: LibraryCollection;
-  sync_run?: LibraryCollectionSyncRun;
 }
 
 // User-facing imports omit library_ids / featured / visibility (server-wide
@@ -2115,18 +1949,6 @@ export interface DiscoverBrandCard {
   series_supported?: boolean;
 }
 
-export interface DiscoverStudiosResponse {
-  studios: DiscoverBrandCard[];
-}
-
-export interface DiscoverNetworksResponse {
-  networks: DiscoverBrandCard[];
-}
-
-export interface DiscoverGenresResponse {
-  genres: DiscoverBrandCard[];
-}
-
 export type DiscoverBrowseKind = "studio" | "network" | "genre";
 
 export interface DiscoverBrowseResponse {
@@ -2221,14 +2043,6 @@ export interface MediaRequest {
   completed_at?: string;
 }
 
-export interface MediaRequestsListResponse {
-  requests: MediaRequest[];
-}
-
-export interface RequestFeatureStatus {
-  requests_enabled: boolean;
-}
-
 export interface RequestSettings {
   /** Validator captured when this editor representation was loaded. */
   etag?: string;
@@ -2281,12 +2095,6 @@ export interface RequestIntegration {
 
 export type RequestIntegrationOptions = Record<string, SchemaOption[]>;
 
-export interface RequestIntegrationValidationError {
-  error: "validation_failed";
-  field_errors?: Record<string, string>;
-  form_error?: string;
-}
-
 export interface LoadRequestIntegrationOptionsRequest {
   // Vestigial: the backend resolves the plugin via installation_id +
   // plugin_config and ignores this. Optional and no longer sent by the client.
@@ -2299,10 +2107,6 @@ export interface LoadRequestIntegrationOptionsRequest {
   capability_id?: string;
   installation_id?: number;
   plugin_config?: Record<string, unknown>;
-}
-
-export interface RequestIntegrationsResponse {
-  integrations: RequestIntegration[];
 }
 
 // --- Autoscan v2 types (matched to autoscan.go handler DTOs) ---
@@ -2328,10 +2132,6 @@ export interface AutoscanConnectionInput {
   base_url?: string;
   api_key_ref?: string;
   request_integration_id?: string | null;
-}
-
-export interface AutoscanConnectionsResponse {
-  connections: AutoscanConnection[];
 }
 
 export interface AutoscanPathRewrite {
@@ -2374,10 +2174,6 @@ export interface AutoscanSourceInput {
   label?: string;
 }
 
-export interface AutoscanSourcesResponse {
-  sources: AutoscanSource[];
-}
-
 /** Whether a scan source needs upstream credentials to reach its provider. */
 export type AutoscanConnectionRequirement = "none" | "optional" | "required";
 
@@ -2408,10 +2204,6 @@ export interface AutoscanAvailableSource {
   description?: string;
   /** Optional: an older server omits it, and descriptorFor falls back. */
   descriptor?: AutoscanScanSourceDescriptor;
-}
-
-export interface AutoscanAvailableSourcesResponse {
-  plugins: AutoscanAvailableSource[];
 }
 
 export interface AutoscanSourceCreateInput {
@@ -2565,13 +2357,6 @@ export interface AutoscanEvent {
   changes_truncated: boolean;
 }
 
-export interface AutoscanEventsResponse {
-  events: AutoscanEvent[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
 export type AutoscanScanStatus = "accepted" | "running" | "completed" | "failed" | "cancelled";
 
 export interface AutoscanScan {
@@ -2594,13 +2379,6 @@ export interface AutoscanScan {
   result?: AutoscanScanResult;
 }
 
-export interface AutoscanScansResponse {
-  scans: AutoscanScan[];
-  total: number;
-  limit: number;
-  offset: number;
-}
-
 export interface RequestListParams {
   status?: MediaRequestStatus | "all";
   outcome?: MediaRequestOutcome | "all";
@@ -2620,6 +2398,7 @@ export interface AccessGroup {
   transcode_allowed: boolean;
   audio_transcode_allowed: boolean;
   max_streams: number;
+  conditional_live_streams: number;
   max_transcodes: number;
   max_remote_stream_bitrate_kbps: number;
   max_local_stream_bitrate_kbps: number;
@@ -2643,6 +2422,7 @@ export interface AccessGroupInput {
   transcode_allowed?: boolean;
   audio_transcode_allowed?: boolean;
   max_streams?: number;
+  conditional_live_streams?: number;
   max_transcodes?: number;
   max_remote_stream_bitrate_kbps?: number;
   max_local_stream_bitrate_kbps?: number;
@@ -2659,6 +2439,7 @@ export interface AdminUserEffectivePolicy {
   library_ids: number[] | null;
   max_playback_quality: string;
   max_streams: number;
+  conditional_live_streams: number;
   max_transcodes: number;
   max_remote_stream_bitrate_kbps: number;
   max_local_stream_bitrate_kbps: number;
@@ -2690,6 +2471,9 @@ export interface AdminUser {
   access_group_id: number | null;
   max_playback_quality: string | null;
   max_streams: number | null;
+  conditional_live_streams: number | null;
+  reserved_live_streams: number;
+  live_stream_priority: number;
   max_transcodes: number | null;
   max_remote_stream_bitrate_kbps: number | null;
   max_local_stream_bitrate_kbps: number | null;
@@ -2737,6 +2521,7 @@ export interface CreateUserRequest {
   library_ids?: number[] | null;
   max_playback_quality?: string;
   max_streams?: number;
+  conditional_live_streams?: number;
   max_transcodes?: number;
   max_remote_stream_bitrate_kbps?: number;
   max_local_stream_bitrate_kbps?: number;
@@ -2766,6 +2551,9 @@ export interface UpdateUserRequest {
   access_group_id?: number | null;
   max_playback_quality?: string | null;
   max_streams?: number | null;
+  conditional_live_streams?: number | null;
+  reserved_live_streams?: number;
+  live_stream_priority?: number;
   max_transcodes?: number | null;
   max_remote_stream_bitrate_kbps?: number | null;
   max_local_stream_bitrate_kbps?: number | null;
@@ -2903,11 +2691,16 @@ export interface AdminSession {
   adaptation_reasons?: string[];
   /** Server-side identification of Jellyfin-ecosystem clients (the JF pill). */
   is_jellyfin_client?: boolean;
+  /** Where the client said the play came from: a TV channel or the library. */
+  origin?: "library" | "tv";
   /** Resolved playback workload and route. Node IDs/names are omitted when
    * that phase runs on the integrated API process (or direct play has no
    * executor). */
   /** Empty means default network; absent means unknown (older session). */
   routing_network_provider?: string;
+  /** Path the current plan's media uses: `direct` is Silo Direct, not direct
+   * play. Absent when unknown. */
+  media_transport?: "regular" | "direct";
   routing_workload?: string;
   routing_execution?: string;
   routing_execution_node_id?: number;
@@ -3080,11 +2873,6 @@ export interface DiagnosticReportListResponse {
   next_cursor?: string;
 }
 
-export interface DiagnosticDownloadResponse {
-  download_url: string;
-  expires_at: string;
-}
-
 export type AdminLogStream = "app" | "audit";
 
 export interface AdminLogSnapshotMessage {
@@ -3124,7 +2912,9 @@ export type EventChannel =
   // Admin-only changes to the offline-download preparation queue.
   | "download_preparations"
   // Admin-only download.changed for managed device downloads.
-  | "downloads";
+  | "downloads"
+  // The profile's TV lineup or guide changed. Profile-bound, like notifications.
+  | "tv";
 
 export interface NotificationReasonFlags {
   // episode.available reasons
@@ -3179,16 +2969,6 @@ export interface AppNotification {
 export interface NotificationListResponse {
   notifications: AppNotification[];
   next_cursor?: string;
-}
-
-export interface NotificationSyncResponse {
-  notifications: AppNotification[];
-  next_cursor?: string;
-  unread_count: number;
-}
-
-export interface NotificationUnreadCountResponse {
-  count: number;
 }
 
 export interface NotificationPreferences {
@@ -3281,23 +3061,6 @@ export interface ServerNotificationChannelInput {
   notify_request_fulfilled?: boolean;
 }
 
-/** An account-level digest channel (email, Discord DMs). */
-export interface NotificationAccountChannelCapability {
-  available: boolean;
-  modes: string[];
-  digest_hour: number;
-}
-
-export interface NotificationCapability {
-  in_app: { enabled: boolean };
-  apple_push: { available: boolean; provider: string; supported_modes: string[] };
-  android_push: { available: boolean; provider: string; supported_modes: string[] };
-  web_push: { available: boolean; public_key?: string };
-  webhooks: { available: boolean; max_per_profile: number; supported_types: string[] };
-  email: NotificationAccountChannelCapability;
-  discord: NotificationAccountChannelCapability;
-}
-
 export type NotificationChannelMode =
   | "off"
   | "per_episode"
@@ -3326,19 +3089,6 @@ export interface NotificationEmailPreferencesUpdate {
   mode: NotificationEmailMode;
 }
 
-/** Account-level Discord DM channel: link state, mode, and delivery health. */
-export interface NotificationDiscordPreferences {
-  linked: boolean;
-  discord_username?: string;
-  mode: NotificationDiscordMode;
-  /** Last DM delivery failure, surfaced as link health. Empty when healthy. */
-  link_failure?: string;
-}
-
-export interface NotificationDiscordLinkInit {
-  url: string;
-}
-
 export interface WebPushSubscriptionView {
   id: string;
   endpoint: string;
@@ -3364,12 +3114,6 @@ export interface EventsHelloMessage {
   required_action: "subscribe" | "none";
 }
 
-export interface EventsSubscribeMessage {
-  type: "subscribe";
-  request_id?: string;
-  channels: EventChannel[];
-}
-
 export interface EventsRejectedChannel {
   channel: EventChannel;
   code: string;
@@ -3378,6 +3122,7 @@ export interface EventsRejectedChannel {
 
 export interface EventsSubscribedMessage {
   type: "subscribed";
+  user_state_marker?: string;
   request_id?: string;
   channels: EventChannel[];
   rejected?: EventsRejectedChannel[];
@@ -3487,8 +3232,12 @@ export interface AdminPlaybackHistoryItem {
   adaptation_reasons?: string[];
   reporting_node?: string | null;
   stream_location?: "local" | "remote" | null;
+  /** `direct` is Silo Direct, not direct play. Absent when unknown. */
+  media_transport?: "regular" | "direct" | null;
   compat_origin?: boolean | null;
   is_jellyfin_client?: boolean;
+  /** Where the client said the play came from: a TV channel or the library. */
+  origin?: "library" | "tv";
   routing_execution?: string | null;
   routing_execution_node_id?: number | null;
   routing_execution_node_name?: string | null;
@@ -3513,11 +3262,6 @@ export interface AdminUserProfile {
   name: string;
 }
 
-export interface AdminSettingEntry {
-  key: string;
-  value: string;
-}
-
 export interface AdminDeviceProfileSummary {
   profile_id: string;
   profile_name: string;
@@ -3540,10 +3284,6 @@ export interface UserDevice {
   is_current_device: boolean;
   /** How many settings this (profile, device) pair overrides. */
   changed_count: number;
-}
-
-export interface UserDeviceListResponse {
-  devices: UserDevice[];
 }
 
 export interface AdminDeviceSummary {
@@ -3588,14 +3328,6 @@ export interface AdminDeviceDetail {
   }[];
 }
 
-export interface UnmatchedFile {
-  id: number;
-  media_folder_id: number;
-  file_path: string;
-  file_size: number;
-  container: string;
-}
-
 // Libraries
 export interface Library {
   id: number;
@@ -3614,6 +3346,8 @@ export interface Library {
   trickplay_generate?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
+  /** Send the library's subtitle text to the server's AI text provider for Understory. Absent from servers without recaps. */
+  dialogue_processing_enabled?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
   box_sets_enabled?: boolean;
   /** The fewest of a collection's movies that form a box set. */
@@ -3749,6 +3483,19 @@ export interface DeleteLibraryRootOverrideRequest {
   root_path: string;
 }
 
+/** A file that belongs to a series but to no episode. */
+export interface UnlinkedEpisodeFile {
+  file_id: string;
+  library_id: string;
+  /** The series the file belongs to. */
+  content_id: string;
+  title: string;
+  /** 0 when unknown. */
+  year: number;
+  library_name: string;
+  file_path: string;
+}
+
 export interface StaleMediaID {
   content_id: string;
   library_id: number;
@@ -3776,6 +3523,8 @@ export interface CreateLibraryRequest {
   trickplay_enabled?: boolean;
   /** Sent only when it changes, so a server without sidecar import never sees it. */
   trickplay_generate?: boolean;
+  /** Sent only when it changes, so a server without recaps never sees it. */
+  dialogue_processing_enabled?: boolean;
   /** The box set settings are sent only when they change, like trickplay_enabled. */
   box_sets_enabled?: boolean;
   box_set_min_movies?: number;
@@ -3825,17 +3574,6 @@ export interface LibraryRealtimeMonitoring {
   libraries: LibraryRealtimeMonitoringEntry[];
 }
 
-export interface ScanRequest {
-  library_id?: number;
-  path?: string;
-}
-
-export interface ScanResponse {
-  status: "accepted";
-  mode: "library" | "subtree" | "file";
-  library_id: number;
-}
-
 export interface CatalogPathRewrite {
   from: string;
   to: string;
@@ -3874,27 +3612,6 @@ export interface CatalogSeedImportSource {
   last_modified?: string;
 }
 
-export interface CatalogSeedImportSourcesResponse {
-  sources: CatalogSeedImportSource[];
-}
-
-export interface CatalogSeedImportResponse {
-  libraries_created: number;
-  libraries_matched: number;
-  items_created: number;
-  items_updated: number;
-  seasons_created: number;
-  seasons_updated: number;
-  episodes_created: number;
-  episodes_updated: number;
-  files_created: number;
-  files_updated: number;
-  links_created: number;
-  credits_replaced: number;
-  skipped: number;
-  unmatched_roots?: string[];
-}
-
 export type AdminJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 
 export type StorageTransitionPhase =
@@ -3916,11 +3633,20 @@ export type StorageTransitionFailureCategory =
   | "commit_failed"
   | "unknown";
 
+export type StorageTransitionFailureReason =
+  | "not_writable"
+  | "read_only"
+  | "storage_full"
+  | "unreachable"
+  | "access_denied"
+  | "bucket_not_found";
+
 export interface StorageTransitionJobResult {
   manual_restart_required?: boolean;
   phase?: StorageTransitionPhase;
   verified_objects?: number;
   failure_category?: StorageTransitionFailureCategory;
+  failure_reason?: StorageTransitionFailureReason;
 }
 
 export interface LibraryRefreshJobRequest {
@@ -3971,10 +3697,6 @@ export interface AdminJob {
   published_at?: string;
   download_url?: string;
   download_expires_at?: string;
-}
-
-export interface AdminJobsResponse {
-  jobs: AdminJob[];
 }
 
 // Library Provider Chain
@@ -4502,7 +4224,7 @@ export interface NodePathMapping {
 
 /** A node's build identity as reported on its health response. */
 export interface NodeBuildInfo {
-  /** Short revision, `+dirty` when built from a modified tree, or "unavailable". */
+  /** Release version on a release image, otherwise the short revision; `+dirty` when built from a modified tree, or "unavailable". */
   display?: string;
   revision?: string;
   dirty?: boolean;
@@ -4699,12 +4421,6 @@ export interface UpdateNodeRequest {
   path_mappings?: NodePathMapping[] | null;
 }
 
-export interface CheckNodeResponse {
-  healthy: boolean;
-  active_jobs: number;
-  egress_kbps: number;
-}
-
 /**
  * Answer to POST /admin/nodes/{id}/reprobe. The call is always 200: a node that
  * refused or could not be reached is reported as `status: "error"` here rather
@@ -4854,10 +4570,6 @@ export interface ResolvedSection extends SectionTitleKey {
   library_id?: number;
 }
 
-export interface SectionsResponse {
-  sections: ResolvedSection[];
-}
-
 export interface ResolvedSectionLayout extends SectionTitleKey {
   id: string;
   section_type: string;
@@ -4870,6 +4582,8 @@ export interface ResolvedSectionLayout extends SectionTitleKey {
 
 export interface HomeLayoutResponse {
   sections: ResolvedSectionLayout[];
+  /** Opaque response header for the initial user_state subscription. */
+  userStateMarker?: string;
 }
 
 export interface LibraryLayoutResponse {
@@ -4896,16 +4610,6 @@ export interface HomeSectionItemsResponse {
   shownAt?: number;
 }
 
-export interface CollectionSectionConfig {
-  library_collection_id: string;
-}
-
-export function isFilterSectionConfig(
-  config: Record<string, unknown>,
-): config is FilterConfig & Record<string, unknown> {
-  return config != null && "match" in config && "groups" in config;
-}
-
 export interface PageSectionConfig extends SectionTitleKey {
   id: string;
   scope: string;
@@ -4921,10 +4625,6 @@ export interface PageSectionConfig extends SectionTitleKey {
   web_only?: boolean;
   created_at: string;
   updated_at: string;
-}
-
-export interface PageSectionListResponse {
-  sections: PageSectionConfig[];
 }
 
 export interface FilterRule {
@@ -5113,10 +4813,6 @@ export interface SignupRequest {
   invite_code: string;
 }
 
-export interface SignupStatusResponse {
-  enabled: boolean;
-}
-
 // Invite Codes
 export interface InviteCode {
   id: number;
@@ -5186,14 +4882,6 @@ export interface OnboardingFlow {
   steps: OnboardingStep[];
 }
 
-export interface OnboardingState {
-  tour_id: string;
-  last_step?: string;
-  completed_at?: string;
-  skipped_at?: string;
-  done: boolean;
-}
-
 // Rate Limiting
 export interface RateLimitTierConfig {
   requests_per_second: number;
@@ -5230,11 +4918,6 @@ export interface RateLimitConfig {
 }
 
 export type RateLimitSessionQuota = V2Components["schemas"]["AdminRateLimitSessionQuota"];
-
-export interface RateLimitUpdateResponse {
-  status: string;
-  restart_required?: boolean;
-}
 
 /** Response of PUT /admin/settings/{key}. */
 export interface AdminSettingUpdateResponse {
@@ -5321,6 +5004,8 @@ export interface AdminServerStatus {
 export interface AdminArtworkStorageStatus {
   backend?: string;
   locked: boolean;
+  /** False when the lock state could not be read; then `locked: false` permits nothing. */
+  status_known?: boolean;
   private_locked?: boolean;
 }
 
@@ -5448,14 +5133,6 @@ export interface AdminDownloadsStats {
   top_users: AdminDownloadsUser[];
 }
 
-// IP visibility
-export interface UserIPEntry {
-  client_ip: string;
-  first_seen: string;
-  last_seen: string;
-  request_count: number;
-}
-
 export interface IPUserEntry {
   user_id: number;
   username: string;
@@ -5552,29 +5229,6 @@ export interface AdminDownloadedSubtitle {
   file_path: string;
 }
 
-export interface AdminDownloadedSubtitlesResponse {
-  subtitles: AdminDownloadedSubtitle[];
-  total: number;
-  uploads: number;
-  provider_downloads: number;
-}
-
-export interface AdminDownloadedSubtitlesFilters {
-  provider?: string;
-  language?: string;
-  userId?: number;
-  mediaFileId?: number;
-  q?: string;
-  limit?: number;
-  offset?: number;
-}
-
-export interface AdminUpdateDownloadedSubtitleRequest {
-  language?: string;
-  release_name?: string;
-  hearing_impaired?: boolean;
-}
-
 export interface SubtitleProviderConfig {
   provider_name: string;
   enabled: boolean;
@@ -5583,24 +5237,11 @@ export interface SubtitleProviderConfig {
   updated_at: string;
 }
 
-export interface SubtitleProviderUpdateRequest {
-  enabled: boolean;
-  api_key?: string;
-  username?: string;
-  password?: string;
-  clear_credentials?: boolean;
-}
-
 export interface SubtitleProviderTestRequest {
   enabled?: boolean;
   api_key?: string;
   username?: string;
   password?: string;
-}
-
-export interface SubtitleProviderTestResponse {
-  success: boolean;
-  error?: string;
 }
 
 // --- Marker Providers ---
@@ -5617,10 +5258,6 @@ export interface MarkerProviderUpdateRequest {
   contribute_min_confidence?: number;
 }
 
-export interface MarkerProviderListResponse {
-  providers: MarkerProviderConfig[];
-}
-
 export interface MarkerUserStats {
   total: number;
   accepted: number;
@@ -5631,16 +5268,9 @@ export interface MarkerUserStats {
   best_streak: number;
 }
 
-export interface MarkerProviderValidationResponse {
-  valid: boolean;
-  stats?: MarkerUserStats;
-  error?: string;
-}
-
 // --- Task Framework ---
 
 export type TaskInfo = import("@/api/v2/schema").components["schemas"]["AdminTask"];
-export type TaskState = TaskInfo["state"];
 export type TaskCategory = TaskInfo["category"];
 export type TriggerConfig = import("@/api/v2/schema").components["schemas"]["AdminTaskTrigger"];
 export type TriggerType = TriggerConfig["type"];
@@ -5675,51 +5305,13 @@ export interface ItemMatchSearchRequest {
   library_id?: number;
 }
 
-export interface ItemMatchSearchResponse {
-  candidates: MatchCandidate[];
-}
-
-export interface ItemMatchApplyRequest {
-  provider_ids: Record<string, string>;
-  library_id?: number;
-}
-
 // Split/merge (wrong version-grouping repair) types
 
 export type ItemFile = import("@/api/v2/schema").components["schemas"]["AdminItemFile"];
 
-export interface ItemFilesResponse {
-  files: ItemFile[];
-}
-
 export type SplitHistoryMode = "evidence" | "keep" | "move_all";
 
-export interface ItemSplitTarget {
-  provider_ids?: Record<string, string>;
-  content_id?: string;
-  unmatched?: boolean;
-  title?: string;
-  year?: number;
-}
-
 export type ItemSplitRequest = import("@/api/v2/schema").components["schemas"]["AdminSplitRequest"];
-
-export interface ReattributionReport {
-  playback_session_log: number;
-  downloads: number;
-  progress_moved: number;
-  progress_conflicts: number;
-  history_moved: number;
-  history_stayed: number;
-  history_ambiguous: number;
-  intent_moved: number;
-  episode_pairs_moved: number;
-  ambiguous_history?: {
-    user_id: number;
-    profile_id: string;
-    watched_at: string;
-  }[];
-}
 
 export type ItemSplitResponse = import("@/api/v2/schema").components["schemas"]["AdminSplitResult"];
 
@@ -5737,14 +5329,6 @@ export interface ApplyItemImageRequest {
   original_url: string;
   type: string;
   provider_id: string;
-}
-
-export interface ApplyItemImageResponse {
-  content_id: string;
-  stored_path: string;
-  thumbhash: string;
-  image_url?: string;
-  revision?: string;
 }
 
 export interface UnmatchedLibraryItem {
@@ -5768,13 +5352,4 @@ export interface FilesystemBrowseResponse {
   path: string;
   parent: string;
   entries: FilesystemBrowseEntry[];
-}
-
-// --- Policy Engine ---
-
-export interface PolicyCapability {
-  enabled: boolean;
-  editor_available: boolean;
-  decision_types: string[];
-  generation: number;
 }

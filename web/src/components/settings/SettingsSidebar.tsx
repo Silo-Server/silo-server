@@ -1,12 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import { SideNavItem, SideNavSection } from "@/components/SideNav";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { SettingsSearchInput } from "@/components/settings/SettingsSearchInput";
+import {
+  SettingsSearchResults,
+  type UserSettingsSearchResult,
+} from "@/components/settings/SettingsSearchResults";
 import type { SidebarSwap } from "@/hooks/useSidebarSwap";
-import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const DESKTOP_MEDIA_QUERY = "(min-width: 64rem)";
@@ -28,14 +31,13 @@ export interface SettingsSidebarProps {
   title: string;
   backTo: string;
   backLabel: string;
-  /** Placed at the end of the back link's row, e.g. the server activity button. */
-  backAction?: ReactNode;
-  /** Groups to list, already narrowed by `search`. */
   groups: readonly SettingsSidebarGroup[];
+  /** What answers `search`, shown instead of `groups`; null while nothing is typed. */
+  results: readonly UserSettingsSearchResult[] | null;
   activeId: string | null;
   search: string;
   onSearchChange: (value: string) => void;
-  resultCount: number;
+  onSearchSubmit?: () => void;
   /** See `SettingsSearchInput`; off where another surface owns ⌘K. */
   captureShortcut?: boolean;
   /** Prefix for group heading ids, so two settings areas never collide. */
@@ -57,19 +59,24 @@ export function SettingsSidebar({
   title,
   backTo,
   backLabel,
-  backAction,
   groups,
+  results,
   activeId,
   search,
   onSearchChange,
-  resultCount,
+  onSearchSubmit,
   captureShortcut,
   idPrefix,
   scope,
   entrance,
   className,
 }: SettingsSidebarProps) {
-  const t = useT();
+  const navRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // Enter opens the best match, even after scrolling down an earlier list.
+    if (navRef.current) navRef.current.scrollTop = 0;
+  }, [results]);
+
   return (
     <aside
       data-settings-sidebar=""
@@ -80,20 +87,14 @@ export function SettingsSidebar({
       )}
     >
       <div className="space-y-4 px-3 pt-6 pb-4">
-        <div className="flex items-center justify-between gap-2">
-          <ViewTransitionLink
-            to={backTo}
-            up
-            className="text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 flex w-fit min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{backLabel}</span>
-          </ViewTransitionLink>
-          {/* A 36px button in a shorter row: the negative margin keeps the
-              row's height, and a long translated label is cut short rather
-              than wrapped, so the title doesn't move when the action appears. */}
-          {backAction ? <div className="-my-1 shrink-0">{backAction}</div> : null}
-        </div>
+        <ViewTransitionLink
+          to={backTo}
+          up
+          className="text-muted-foreground hover:text-foreground hover:bg-accent/70 focus-visible:ring-ring/60 flex w-fit items-center gap-2 rounded-lg px-2 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-[3px] focus-visible:outline-none"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          {backLabel}
+        </ViewTransitionLink>
         <p className="px-2 text-[1.375rem] leading-tight font-extrabold tracking-[-0.03em]">
           {title}
         </p>
@@ -101,7 +102,8 @@ export function SettingsSidebar({
         <SettingsSearchInput
           value={search}
           onChange={onSearchChange}
-          resultCount={resultCount}
+          onSubmit={onSearchSubmit}
+          resultCount={results?.length ?? 0}
           captureShortcut={captureShortcut}
           // The shells keep this sidebar mounted but hidden below lg, where the
           // page's own search box is the one on screen.
@@ -109,8 +111,13 @@ export function SettingsSidebar({
         />
       </div>
 
-      <nav aria-label={title} className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6">
-        {groups.map((group, index) => (
+      <nav
+        ref={navRef}
+        aria-label={title}
+        className="sidebar-scroll flex-1 space-y-5 overflow-y-auto px-3 pb-6"
+      >
+        {results ? <SettingsSearchResults results={results} /> : null}
+        {(results ? [] : groups).map((group, index) => (
           // The groups carry no id; the position only has to be unique in this render.
           <SideNavSection
             key={group.label}
@@ -129,9 +136,6 @@ export function SettingsSidebar({
             ))}
           </SideNavSection>
         ))}
-        {groups.length === 0 ? (
-          <p className="text-muted-foreground px-2 text-sm">{t("web.settings.search.noMatches")}</p>
-        ) : null}
       </nav>
     </aside>
   );

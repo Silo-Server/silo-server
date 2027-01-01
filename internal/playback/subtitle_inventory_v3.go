@@ -313,24 +313,6 @@ func SubtitleSidecarExtV3(codec, source string, clientFeatures []string) string 
 	return SubtitleURLExtV3(codec)
 }
 
-// SubtitleFeaturesForPlanV3 returns clientFeatures with subrip_sidecar_v1 set to
-// match the SRT representation an already published inventory used, or
-// unchanged when the inventory published no external or downloaded SRT URL.
-// Re-scoping a plan with the result reproduces the URLs its client already
-// holds, even when the attempt's features were negotiated by a server that
-// did not know the feature.
-func SubtitleFeaturesForPlanV3(inventory []SubtitleInventoryItemV3, clientFeatures []string) []string {
-	published, original := PublishedSubRipRepresentationV3(inventory)
-	if !published {
-		return clientFeatures
-	}
-	features := WithoutFeatureV3(clientFeatures, FeatureSubripSidecarV3)
-	if original {
-		features = append(features, FeatureSubripSidecarV3)
-	}
-	return features
-}
-
 // PublishedSubRipRepresentationV3 reports how an inventory published its
 // external and downloaded SRT tracks: published is false when it has none with
 // a URL, and original tells .srt?original=1 apart from the WebVTT conversion.

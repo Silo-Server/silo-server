@@ -35,7 +35,7 @@ import {
 import { isFFmpegAudioCodec } from "./codecs";
 import { avcLengthSize } from "./h264";
 import { type HevcPreparation, prepareHevcAccessUnit, prepareHevcTrack } from "./hevc";
-import { createMeteredFetch } from "./mediaFetch";
+import { createMeteredFetch, createStockFetch } from "./mediaFetch";
 import { IMPORT_COLOR_TAG, pictureColorOf } from "./pictureColor";
 import {
   ENGINE_READ_FAILED,
@@ -186,7 +186,7 @@ async function open(spec: EngineSourceSpec): Promise<void> {
     if (!ranged) reader = null;
     input = new Input({
       formats: ALL_FORMATS,
-      source: ranged ?? new UrlSource(spec.url, { ...options, fetchFn: metered.fetch }),
+      source: ranged ?? new UrlSource(spec.url, { ...options, fetchFn: createStockFetch(metered) }),
     });
     // The server plans from the first video stream in file order. The
     // demuxer's preferred stream can be a different angle or Dolby Vision layer.

@@ -2,6 +2,7 @@ package httpstream
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -91,7 +92,12 @@ func (c *coding) get(dst io.Writer) encoder {
 	return e
 }
 
-func (c *coding) put(e encoder) { c.pool.Put(e) }
+func (c *coding) put(e encoder) {
+	// Detach the previous destination (such as an http.ResponseWriter or held
+	// buffer) before pooling so an idle encoder does not keep it reachable.
+	e.Reset(io.Discard)
+	c.pool.Put(e)
+}
 
 // codingIndex returns the index in codings of the coding with this name (or
 // alias), or -1.
@@ -130,9 +136,6 @@ func EncodeBody(codingName string, body []byte) ([]byte, error) {
 	if closeErr := enc.Close(); err == nil {
 		err = closeErr
 	}
-	// Point the pooled encoder away from out so it does not keep the
-	// caller's result reachable until its next use.
-	enc.Reset(io.Discard)
 	c.put(enc)
 	if err != nil {
 		return nil, err
@@ -140,11 +143,16 @@ func EncodeBody(codingName string, body []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// ErrDecodedBodyTooLarge reports a body that decodes to more than DecodeBody's
+// limit.
+var ErrDecodedBodyTooLarge = errors.New("httpstream: decoded body too large")
+
 // DecodeBody returns body decoded from a content coding EncodeBody produces
 // (zstd, br or gzip). "" and "identity" return body itself. It is for a relay
 // that holds a whole upstream body and must encode it again; any other coding
-// is an error.
-func DecodeBody(codingName string, body []byte) ([]byte, error) {
+// is an error. Decoding stops with ErrDecodedBodyTooLarge past limit bytes,
+// since a small body can decode to a huge one.
+func DecodeBody(codingName string, body []byte, limit int64) ([]byte, error) {
 	if isIdentity(codingName) {
 		return body, nil
 	}
@@ -153,6 +161,7 @@ func DecodeBody(codingName string, body []byte) ([]byte, error) {
 		return nil, unsupportedCoding(codingName)
 	}
 	src := bytes.NewReader(body)
+	var decoder io.Reader
 	switch codings[i].name {
 	case codingZstd:
 		dec, err := zstd.NewReader(src, zstd.WithDecoderConcurrency(1))
@@ -160,16 +169,24 @@ func DecodeBody(codingName string, body []byte) ([]byte, error) {
 			return nil, err
 		}
 		defer dec.Close()
-		return io.ReadAll(dec)
+		decoder = dec
 	case codingBrotli:
-		return io.ReadAll(brotli.NewReader(src))
+		decoder = brotli.NewReader(src)
 	default:
 		dec, err := gzip.NewReader(src)
 		if err != nil {
 			return nil, err
 		}
-		return io.ReadAll(dec)
+		decoder = dec
 	}
+	decoded, err := io.ReadAll(io.LimitReader(decoder, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(decoded)) > limit {
+		return nil, ErrDecodedBodyTooLarge
+	}
+	return decoded, nil
 }
 
 // ImmutableBody serves one body that never changes, such as an embedded

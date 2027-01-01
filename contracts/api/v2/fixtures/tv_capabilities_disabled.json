@@ -1,0 +1,13 @@
+{
+  "revision": "1c478acd96969873ed427a5eaaf49d84926b6c398cbfb7daa019ea91522c23e2",
+  "state": "disabled",
+  "allowed": false,
+  "supported_modes": [
+    "scheduled"
+  ],
+  "timeshift_window_seconds": 1800,
+  "home_rows": false,
+  "live_stall_reports": false,
+  "live_quick_start": false,
+  "live_hevc": false
+}
