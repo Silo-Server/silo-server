@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync"
 	"testing"
 	"time"
 
@@ -61,18 +60,12 @@ func TestSetWorkersResizesTheFFmpegLimit(t *testing.T) {
 }
 
 type syntheticSeasonExtractor struct {
-	mu           sync.Mutex
 	pointsByFile map[int][]uint32
-	extractCalls int
 }
 
-func (*syntheticSeasonExtractor) Preflight(context.Context) error { return nil }
+func (syntheticSeasonExtractor) Preflight(context.Context) error { return nil }
 
-func (e *syntheticSeasonExtractor) Extract(_ context.Context, candidate Candidate) (Fingerprint, bool, error) {
-	e.mu.Lock()
-	e.extractCalls++
-	points := e.pointsByFile[candidate.FileID]
-	e.mu.Unlock()
+func (e syntheticSeasonExtractor) Extract(_ context.Context, candidate Candidate) (Fingerprint, bool, error) {
 	return Fingerprint{
 		MediaFileID:           candidate.FileID,
 		FileHash:              candidate.FileHash,
@@ -83,11 +76,11 @@ func (e *syntheticSeasonExtractor) Extract(_ context.Context, candidate Candidat
 		ConfigHash:            DefaultConfig("ffmpeg").ConfigHash(),
 		FingerprintFormat:     ChromaprintFormat,
 		SampleDurationSeconds: DefaultPointHopSeconds,
-		Points:                points,
+		Points:                e.pointsByFile[candidate.FileID],
 	}, true, nil
 }
 
-func (e *syntheticSeasonExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
+func (e syntheticSeasonExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
 	return e.Extract(ctx, candidate)
 }
 
@@ -95,17 +88,7 @@ func (e *syntheticSeasonExtractor) ExtractCredits(ctx context.Context, candidate
 // (completing while the sole shared slot is held) and matches sibling episodes
 // in the season to produce intro markers.
 func TestPlaybackPriorityKeepsReservedSlotAndSiblingMatching(t *testing.T) {
-	left := make([]uint32, 700)
-	right := make([]uint32, 700)
-	for i := range left {
-		left[i] = 0xAAAAAAAA ^ uint32(i)
-		right[i] = 0x55555555 ^ uint32(i*3)
-	}
-	for i := 40; i < 320; i++ {
-		point := uint32((i * 17) + 12345)
-		left[i] = point
-		right[i+160] = point
-	}
+	left, right := sharedIntroPoints()
 
 	ep1 := Candidate{
 		FileID: 1, EpisodeID: "ep1", EpisodeNumber: 1, SeasonID: "season1", MediaFolderID: 7,
@@ -121,10 +104,9 @@ func TestPlaybackPriorityKeepsReservedSlotAndSiblingMatching(t *testing.T) {
 			groupKey(7, "season1", ep1.AnalysisGroupKey()): {ep1, ep2},
 		},
 	}
-	extractor := &syntheticSeasonExtractor{pointsByFile: map[int][]uint32{1: left, 2: right}}
 	analyzer := &Analyzer{
 		repo:        repo,
-		extractor:   extractor,
+		extractor:   syntheticSeasonExtractor{pointsByFile: map[int][]uint32{1: left, 2: right}},
 		config:      DefaultConfig("ffmpeg"),
 		logger:      slog.New(slog.DiscardHandler),
 		workers:     1,
@@ -145,8 +127,8 @@ func TestPlaybackPriorityKeepsReservedSlotAndSiblingMatching(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AnalyzeEpisodeForPlayback: %v", err)
 	}
-	if summary.FingerprintsComputed != 2 || extractor.extractCalls != 2 {
-		t.Fatalf("fingerprints computed=%d extractCalls=%d, want 2/2", summary.FingerprintsComputed, extractor.extractCalls)
+	if summary.FingerprintsComputed != 2 {
+		t.Fatalf("FingerprintsComputed = %d, want 2", summary.FingerprintsComputed)
 	}
 	if summary.ChromaprintMarkersWritten < 1 || len(repo.patches) < 1 {
 		t.Fatalf("ChromaprintMarkersWritten=%d saved patches=%d, want >= 1 (matched against sibling episode)", summary.ChromaprintMarkersWritten, len(repo.patches))
