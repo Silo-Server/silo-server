@@ -1867,17 +1867,16 @@ func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event 
 			AND (rate_limited_until IS NULL OR rate_limited_until <= now())
 			-- A reconnect may reuse the connection ID. Never route later
 			-- playback to a different account, or overwrite an active lease
-			-- with an asynchronous pause or resume. An episode spanned by a
-			-- play goes to the account of that play.
+			-- with an asynchronous pause or resume.
 			AND NOT EXISTS (
 				SELECT 1 FROM watch_provider_scrobble_sessions p
-				WHERE p.playback_session_id IN ($3, $5) AND p.connection_id=c.id AND (
+				WHERE p.playback_session_id=$3 AND p.connection_id=c.id AND (
 					p.party_provider_account_id<>c.provider_account_id OR p.last_action='party_stop_abandoned'
-					OR (NOT $4 AND p.playback_session_id=$3 AND p.last_action IN (`+reservedScrobbleActions+`))
+					OR (NOT $4 AND p.last_action IN (`+reservedScrobbleActions+`))
 				)
 			)
 		ORDER BY provider
-	`, event.UserID, event.ProfileID, event.PlaybackSessionID, confirm, event.SpannedBy)
+	`, event.UserID, event.ProfileID, event.PlaybackSessionID, confirm)
 	if err != nil {
 		return nil, fmt.Errorf("list scrobble connections: %w", err)
 	}
@@ -1927,6 +1926,7 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 		VALUES (
 			$1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10,
 			$11, $12, $13, $14, $15, $16, $17, $18, $19, '',
+			-- A spanned episode goes only to its play's Watch Party account.
 			(SELECT party_provider_account_id FROM watch_provider_scrobble_sessions
 				WHERE playback_session_id = $20 AND connection_id = $2::uuid)
 		)
