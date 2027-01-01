@@ -465,6 +465,9 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 	if !receipt.PlayedAt.Equal(moved) {
 		t.Fatalf("stop is ordered at %v, want the last play at %v", receipt.PlayedAt, moved)
 	}
+	if receipt.Previous == nil || receipt.Previous.Position != 200 {
+		t.Fatalf("stop replaced %+v, want the report at 200", receipt.Previous)
+	}
 
 	ctx, _, store, session = newLifecycleAttemptDB(t)
 	attempt, err := store.GetAttempt(ctx, session)

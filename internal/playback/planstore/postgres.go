@@ -758,6 +758,7 @@ func (s *Postgres) StopAttempt(ctx context.Context, sessionID, stopID string, fi
 		    stop_receipt = jsonb_strip_nulls(jsonb_build_object(
 		        'stop_id', $2::uuid::text, 'unplayed', party_preparation_revision IS NOT NULL,
 		        'accepted', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN $4::jsonb ELSE last_sample END,
+		        'previous', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN last_sample END,
 		        'accepted_sample_at', CASE WHEN party_preparation_revision IS NULL AND $3::bigint > last_sequence THEN to_jsonb(clock_timestamp()) ELSE last_sample->'accepted_at' END,
 		        'played_at', COALESCE(last_sample->'accepted_at', to_jsonb(created_at)))),
 		    updated_at = NOW()

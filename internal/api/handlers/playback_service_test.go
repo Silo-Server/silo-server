@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -296,6 +297,114 @@ func TestStopPlaybackV2WithoutLiveSessionStillStopsTheRow(t *testing.T) {
 	}
 	if !row.Watch.Measured || row.Watch.StartPosition != 0 || row.Watch.PlayedSeconds != 900 || !row.Watch.Since.Equal(saved.Since) {
 		t.Fatalf("admin watch = %+v, want the saved measurement through the final 900 s", row.Watch)
+	}
+}
+
+// TestDetachedStopJudgesReportsWhenTheyArrived covers a stop finalized from
+// the attempt row after the live copy went away (a restart, or a copy on
+// another server). The measurement comes from the copy's last save, so a
+// report accepted since then is judged at the time it arrived, not at the stop,
+// where a seek would pass as watch time.
+func TestDetachedStopJudgesReportsWhenTheyArrived(t *testing.T) {
+	const stopAfter = 10 * time.Minute
+	for _, tc := range []struct {
+		name string
+		// save is the copy's last measurement, made saveAfter the report.
+		save      func(w *playback.WatchTime)
+		saveAfter time.Duration
+		report    PlaybackProgressCommand
+		final     *float64
+		// takeover: the server that took the stop died before finishing it.
+		takeover       bool
+		played, paused float64
+	}{
+		{
+			name:   "a seek, then play to the stop's own sample",
+			save:   func(w *playback.WatchTime) { w.Observe(100, false, time.Now()) },
+			report: PlaybackProgressCommand{Position: 400},
+			final:  new(1000.0),
+			played: 600,
+		},
+		{
+			name:     "the same stop, finished after its server died",
+			save:     func(w *playback.WatchTime) { w.Observe(100, false, time.Now()) },
+			report:   PlaybackProgressCommand{Position: 400},
+			final:    new(1000.0),
+			takeover: true,
+			played:   600,
+		},
+		{
+			name:   "a seek, then a stop without a sample",
+			save:   func(w *playback.WatchTime) { w.Observe(100, false, time.Now()) },
+			report: PlaybackProgressCommand{Position: 400},
+		},
+		{
+			name:   "a paused player stays paused until the stop",
+			save:   func(w *playback.WatchTime) { w.Observe(100, true, time.Now()) },
+			report: PlaybackProgressCommand{Position: 100, IsPaused: true},
+			paused: 605,
+		},
+		{
+			// A seek back that a replan saved without a progress report.
+			name:      "a report the save is already past",
+			save:      func(w *playback.WatchTime) { w.Observe(100, false, time.Now()) },
+			saveAfter: time.Second,
+			report:    PlaybackProgressCommand{Position: 160},
+		},
+		{
+			name: "a pause confirmed after the report",
+			save: func(w *playback.WatchTime) {
+				w.Observe(100, false, time.Now())
+				w.Pause(time.Now().Add(10 * time.Second))
+			},
+			report: PlaybackProgressCommand{Position: 105},
+			played: 5,
+			paused: 595,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newPlaybackServiceFixture(t)
+				admin := &savedWatchAdminStore{}
+				f.handler.AdminStore = admin
+				f.handler.fileResolver = testPlaybackFileResolver{file: &models.MediaFile{ID: 100, ContentID: "movie-1", Duration: 3600}}
+				if err := f.manager.StopSession(f.session.ID); err != nil {
+					t.Fatal(err)
+				}
+				if tc.saveAfter == 0 {
+					tc.save(&admin.watch)
+					time.Sleep(5 * time.Second) //nolint:forbidigo // advances the synctest clock from the save to the report
+				}
+				tc.report.Sequence = 1
+				if _, err := f.handler.ApplyProgressV2(f.ctx, f.caller, f.session.ID, tc.report); err != nil {
+					t.Fatal(err)
+				}
+				if tc.saveAfter > 0 {
+					time.Sleep(tc.saveAfter) //nolint:forbidigo // advances the synctest clock from the report to the save
+					tc.save(&admin.watch)
+				}
+				time.Sleep(stopAfter) //nolint:forbidigo // advances the synctest clock to the late stop
+				command := PlaybackStopCommand{StopID: uuid.NewString()}
+				if tc.final != nil {
+					command.Sequence, command.Position = 2, tc.final
+				}
+				if tc.takeover {
+					if _, _, err := f.handler.PlanStoreV3.(playback.ProgressStoreV3).StopAttempt(f.ctx, f.session.ID, command.StopID, &playback.ProgressSampleV3{Sequence: 2, Position: *tc.final}); err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(time.Minute) //nolint:forbidigo // advances the synctest clock to the client's retry
+				}
+				if _, err := f.handler.StopPlaybackV2(f.ctx, f.caller, f.session.ID, command); err != nil {
+					t.Fatal(err)
+				}
+				if len(admin.history) != 1 {
+					t.Fatalf("admin history = %+v, want one row", admin.history)
+				}
+				if got := admin.history[0].Watch; got.PlayedSeconds != tc.played || got.PausedSeconds != tc.paused {
+					t.Fatalf("played %v s, paused %v s; want %v and %v", got.PlayedSeconds, got.PausedSeconds, tc.played, tc.paused)
+				}
+			})
+		})
 	}
 }
 

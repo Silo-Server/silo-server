@@ -221,13 +221,22 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	session.Watch = carried
 	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
 	fromRemovedCopy := carried.Measured && session.Watch.Until.Equal(carried.Until)
-	if accepted != nil && (accepted.Sequence > record.LastSequence || !fromRemovedCopy) {
-		// The latest accepted sample: the stop's own, or, when the
-		// measurement was restored from the last save rather than handed
-		// over by the copy this end removed, progress accepted since that
-		// save. Progress does not trigger a save, so the saved measurement
-		// can predate it. A sample it already holds credits nothing.
-		observeEndSample(session, time.Now())
+	if accepted != nil && !fromRemovedCopy {
+		// A measurement restored from the last save, rather than handed over
+		// by the copy this end removed, can predate progress accepted since:
+		// progress does not trigger a save. Judge each sample at the time the
+		// row accepted it, so a seek before the stop is not credited as watch
+		// time. A sample the measurement already holds credits nothing.
+		if receipt.Previous != nil {
+			observeEndSample(session, receipt.Previous.Position, receipt.Previous.IsPaused, receipt.PlayedAt)
+		}
+		at := receipt.AcceptedSampleAt
+		if at.IsZero() { // Accepted by an older server.
+			at = time.Now()
+		}
+		observeEndSample(session, accepted.Position, accepted.IsPaused, at)
+		// A player that was paused then was paused until the stop.
+		session.Watch.Close(time.Now())
 	}
 	if record.CurrentPlanID != "" {
 		// The attempt holds the plan and frozen recipe the last replan
