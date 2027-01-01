@@ -31,7 +31,7 @@ var queueQueries = []struct{ name, sql string }{
 	// row its sending process left in flight waits only for retention.
 	{"native_push_delivery", `SELECT 'queued', count(*), min(created_at) FROM push_delivery_attempts WHERE outcome IN ('pending','retrying') AND trigger_type <> 'profile_set'`},
 }
-var queueDepthDesc = prometheus.NewDesc("silo_queue_items", "Shared durable queue items; aggregate replicas with max, not sum. Queued includes delayed retries, except for images where due rows are queued and future retries are deferred.", []string{labelQueue, "state"}, nil)
+var queueDepthDesc = prometheus.NewDesc("silo_queue_items", "Shared durable queue items; aggregate replicas with max, not sum. Queued includes delayed retries, except for images where due rows are queued and future-scheduled jobs (discovery holds and retries) are deferred.", []string{labelQueue, "state"}, nil)
 var queueOldestDesc = prometheus.NewDesc("silo_queue_oldest_requested_timestamp_seconds", "Oldest request timestamp by shared queue state (oldest due timestamp for queued images); absent when empty, nothing is due, deferred, or unavailable.", []string{labelQueue, "state"}, nil)
 var queueSampleDesc = prometheus.NewDesc("silo_queue_sample_timestamp_seconds", "Last successful shared queue sample. Samples older than 90 seconds are omitted.", []string{labelQueue}, nil)
 var queueAvailableDesc = prometheus.NewDesc("silo_queue_sample_available", "Whether the last queue query succeeded and its sample is fresh.", []string{labelQueue}, nil)
@@ -91,9 +91,6 @@ func (s *QueueSampler) sample(ctx context.Context) {
 		begin := time.Now()
 		queryCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		states := map[string]queueState{stateQueued: {}, stateRunning: {}}
-		if query.name == workloadImages {
-			states[stateDeferred] = queueState{}
-		}
 		rows, err := s.pool.Query(queryCtx, query.sql)
 		if err == nil {
 			for rows.Next() {

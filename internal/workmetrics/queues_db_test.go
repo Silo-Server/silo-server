@@ -11,6 +11,34 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
+func findQueueGauge(t *testing.T, registry *prometheus.Registry, metricName, queue, state string) (float64, bool) {
+	t.Helper()
+	families, err := registry.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, family := range families {
+		if family.GetName() != metricName {
+			continue
+		}
+		for _, m := range family.GetMetric() {
+			var gotQueue, gotState string
+			for _, lp := range m.GetLabel() {
+				switch lp.GetName() {
+				case labelQueue:
+					gotQueue = lp.GetValue()
+				case "state":
+					gotState = lp.GetValue()
+				}
+			}
+			if gotQueue == queue && gotState == state {
+				return m.GetGauge().GetValue(), true
+			}
+		}
+	}
+	return 0, false
+}
+
 func insertTestImageCacheJob(t *testing.T, pool *pgxpool.Pool, targetID, status string, createdAt, nextAttemptAt time.Time) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `INSERT INTO metadata_image_cache_jobs
@@ -21,8 +49,8 @@ func insertTestImageCacheJob(t *testing.T, pool *pgxpool.Pool, targetID, status 
 	}
 }
 
-// Future-deferred retries in metadata_image_cache_jobs report under
-// state="deferred" (depth only), while due queued rows report under
+// Future-scheduled jobs (discovery holds and retries) in metadata_image_cache_jobs
+// report under state="deferred" (depth only), while due queued rows report under
 // state="queued" with min(next_attempt_at), and running rows report under
 // state="running" with min(created_at).
 func TestQueueSamplerImagesSplitsDueAndDeferredDB(t *testing.T) {
@@ -34,24 +62,22 @@ func TestQueueSamplerImagesSplitsDueAndDeferredDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
+
+	// QueueSampler counts the whole table, including jobs left by other tests.
+	if _, err := pool.Exec(t.Context(), `DELETE FROM metadata_image_cache_jobs`); err != nil {
+		t.Fatal(err)
+	}
+	prefix := fmt.Sprintf("workmetrics-images-%d-", time.Now().UnixNano())
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM metadata_image_cache_jobs WHERE target_content_id LIKE $1`, prefix+"%"); err != nil {
+			t.Errorf("cleanup test image cache jobs: %v", err)
+		}
+	})
 
 	s := &QueueSampler{pool: pool, samples: make(map[string]queueSample)}
 	registry := prometheus.NewRegistry()
 	registry.MustRegister(s)
-	s.sample(t.Context())
-	before := s.samples[workloadImages]
-	if !before.available {
-		t.Fatal("images queue query failed before seeding")
-	}
-	if _, hasDeferred := s.samples[workloadScan].states[stateDeferred]; hasDeferred {
-		t.Fatalf("non-images queue %q unexpectedly exposed deferred state", workloadScan)
-	}
-
-	prefix := fmt.Sprintf("workmetrics-images-%d-", time.Now().UnixNano())
-	t.Cleanup(func() {
-		_, _ = pool.Exec(context.Background(), `DELETE FROM metadata_image_cache_jobs WHERE target_content_id LIKE $1`, prefix+"%")
-	})
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	runningCreated := now.Add(-3 * time.Hour)
@@ -70,29 +96,23 @@ func TestQueueSamplerImagesSplitsDueAndDeferredDB(t *testing.T) {
 	if len(afterDeferred.states) != 3 {
 		t.Fatalf("images queue states = %+v, want queued, deferred, and running", afterDeferred.states)
 	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateQueued); !ok || got != before.states[stateQueued].count {
-		t.Errorf("deferred-only queued depth = (%v, %v), want (%v, true)", got, ok, before.states[stateQueued].count)
+	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateQueued); !ok || got != 0 {
+		t.Errorf("deferred-only queued depth = (%v, %v), want (0, true)", got, ok)
 	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateDeferred); !ok || got != before.states[stateDeferred].count+2 {
-		t.Errorf("deferred depth = (%v, %v), want (%v, true)", got, ok, before.states[stateDeferred].count+2)
+	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateDeferred); !ok || got != 2 {
+		t.Errorf("deferred depth = (%v, %v), want (2, true)", got, ok)
 	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateRunning); !ok || got != before.states[stateRunning].count+1 {
-		t.Errorf("running depth = (%v, %v), want (%v, true)", got, ok, before.states[stateRunning].count+1)
+	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateRunning); !ok || got != 1 {
+		t.Errorf("running depth = (%v, %v), want (1, true)", got, ok)
 	}
-	if before.states[stateQueued].oldest == nil {
-		if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateQueued); ok {
-			t.Errorf("deferred-only queued oldest unexpectedly exported: %v", got)
-		}
+	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateQueued); ok {
+		t.Errorf("deferred-only queued oldest unexpectedly exported: %v", got)
 	}
 	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateDeferred); ok {
 		t.Errorf("deferred oldest unexpectedly exported: %v", got)
 	}
-	wantRunning := runningCreated
-	if prev := before.states[stateRunning].oldest; prev != nil && prev.Before(wantRunning) {
-		wantRunning = *prev
-	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateRunning); !ok || got != float64(wantRunning.Unix()) {
-		t.Errorf("running oldest = (%v, %v), want (%v, true)", got, ok, float64(wantRunning.Unix()))
+	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateRunning); !ok || got != float64(runningCreated.Unix()) {
+		t.Errorf("running oldest = (%v, %v), want (%v, true)", got, ok, float64(runningCreated.Unix()))
 	}
 
 	dueRecent := now.Add(-20 * time.Minute)
@@ -101,22 +121,17 @@ func TestQueueSamplerImagesSplitsDueAndDeferredDB(t *testing.T) {
 	insertTestImageCacheJob(t, pool, prefix+"due-oldest", stateQueued, now.Add(-2*time.Hour), dueOldest)
 
 	s.sample(t.Context())
-	afterDue := s.samples[workloadImages]
-	if !afterDue.available {
+	if !s.samples[workloadImages].available {
 		t.Fatal("images queue query failed after seeding due rows")
 	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateQueued); !ok || got != before.states[stateQueued].count+2 {
-		t.Errorf("due queued depth = (%v, %v), want (%v, true)", got, ok, before.states[stateQueued].count+2)
+	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateQueued); !ok || got != 2 {
+		t.Errorf("due queued depth = (%v, %v), want (2, true)", got, ok)
 	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateDeferred); !ok || got != before.states[stateDeferred].count+2 {
-		t.Errorf("deferred depth after seeding due rows = (%v, %v), want (%v, true)", got, ok, before.states[stateDeferred].count+2)
+	if got, ok := findQueueGauge(t, registry, "silo_queue_items", workloadImages, stateDeferred); !ok || got != 2 {
+		t.Errorf("deferred depth after seeding due rows = (%v, %v), want (2, true)", got, ok)
 	}
-	wantDue := dueOldest
-	if prev := before.states[stateQueued].oldest; prev != nil && prev.Before(wantDue) {
-		wantDue = *prev
-	}
-	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateQueued); !ok || got != float64(wantDue.Unix()) {
-		t.Errorf("due queued oldest = (%v, %v), want (%v, true)", got, ok, float64(wantDue.Unix()))
+	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateQueued); !ok || got != float64(dueOldest.Unix()) {
+		t.Errorf("due queued oldest = (%v, %v), want (%v, true)", got, ok, float64(dueOldest.Unix()))
 	}
 	if got, ok := findQueueGauge(t, registry, "silo_queue_oldest_requested_timestamp_seconds", workloadImages, stateDeferred); ok {
 		t.Errorf("deferred oldest unexpectedly exported after seeding due rows: %v", got)

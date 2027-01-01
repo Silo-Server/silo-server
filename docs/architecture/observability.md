@@ -454,9 +454,7 @@ and execution boundary. Attempt counters belong to the executing process and
 are summed across replicas. Shared database queue gauges are sampled by each API
 process and use `max by (cluster, queue, state)`, never a replica sum. Queue depth
 and age include retry backoff for most queues, not only immediately runnable work;
-the `images` queue is the exception, reporting due rows under `state="queued"`
-(with oldest due `next_attempt_at`), future-deferred retries under
-`state="deferred"` (depth only), and in-flight rows under `state="running"`.
+the `images` queue is the exception (see [the workload catalog](workload-metrics.md)).
 A recent aggregate progress update cannot establish progress for every concurrent
 job. Use the administrator job state when investigating a specific stall.
 
