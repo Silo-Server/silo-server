@@ -13,8 +13,10 @@ import (
 // resolvePostgresTargets checks an anchor directly, then tries the latest
 // resumable episode, first unwatched episode, and first available episode.
 // Each branch returns at most one ID. COALESCE stops after a winner, so a valid
-// anchor avoids reading the rest of a long-running series entirely.
-func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, args []any, fileConditions, keysByOrd []string, progress string) (map[string]PlayableTarget, error) {
+// anchor avoids reading the rest of a long-running series entirely. With a
+// rewatch, a finished card resumes a paused replay, or plays the episode after
+// the last one replayed.
+func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, args []any, fileConditions, keysByOrd []string, progress string, rewatch rewatchSQL) (map[string]PlayableTarget, error) {
 	fileSQL := strings.Join(fileConditions, " AND ")
 	availableSQL := fmt.Sprintf(`EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %s)`, fileSQL)
 	// An episode whose ID carries its series' prefix finds a completed row in
@@ -51,6 +53,14 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 			THEN episode.content_id = ANY (SELECT unnest((SELECT array_agg(completed.media_item_id) FROM completed_progress completed WHERE completed.completed)))
 			ELSE %s END
 			THEN false ELSE %s END`, completedSetBytesPerID, pointCompletedSQL, availableSQL)
+	resumableSQL, rewatchNextSQL := "progress.position_seconds > 0 AND NOT progress.completed", ""
+	if rewatch.user != "" {
+		resumableSQL = fmt.Sprintf(`progress.position_seconds > 0
+			  AND (NOT progress.completed OR NOT %s AND NOT %s)`, rewatch.superseded("episode", "progress.updated_at"), rewatch.unfinished())
+		rewatchNextSQL = fmt.Sprintf(`
+				(SELECT next_ep.content_id FROM `+cardScopesSQL+` scope
+				 CROSS JOIN LATERAL (%s) next_ep LIMIT 1),`, rewatch.next(playableRewatchAnchorSQL(rewatch)))
+	}
 	query := fmt.Sprintf(`
 		WITH requested AS (
 			SELECT content_id, media_type, series_id, season_number, preferred_content_id, ord
@@ -107,7 +117,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 			JOIN episodes episode ON episode.series_id = scope.series_id
 			  AND (scope.season_number IS NULL OR episode.season_number = scope.season_number)
 			JOIN %[2]s progress ON progress.media_item_id = episode.content_id
-			WHERE progress.position_seconds > 0 AND NOT progress.completed
+			WHERE %[7]s
 			  AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %[1]s)
 			ORDER BY scope.ord, progress.updated_at DESC,
 			  CASE WHEN episode.season_number = 0 THEN 1 ELSE 0 END,
@@ -130,7 +140,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 				 WHERE episode.content_id = requested.preferred_content_id
 				   AND EXISTS (SELECT 1 FROM media_files mf WHERE mf.episode_id = episode.content_id AND %[1]s)
 				 LIMIT 1),
-				(SELECT resumable.content_id FROM resumable WHERE resumable.ord = requested.ord),
+				(SELECT resumable.content_id FROM resumable WHERE resumable.ord = requested.ord),%[8]s
 				CASE WHEN requested.media_type = 'series' AND EXISTS (
 					SELECT 1 FROM sparse WHERE sparse.series_key = requested.content_id
 				) THEN (
@@ -156,7 +166,7 @@ func (r *PlayableTargetResolver) resolvePostgresTargets(ctx context.Context, arg
 		-- One primary-key probe per winner, not per candidate.
 		LEFT JOIN episodes target_episode ON target_episode.content_id = target.play_content_id
 		WHERE target.play_content_id IS NOT NULL
-	`, fileSQL, progress, firstPlayableEpisodeSQL(unwatchedSQL), firstPlayableEpisodeSQL(availableSQL), availableSQL, pointCompletedSQL)
+	`, fileSQL, progress, firstPlayableEpisodeSQL(unwatchedSQL), firstPlayableEpisodeSQL(availableSQL), availableSQL, pointCompletedSQL, resumableSQL, rewatchNextSQL)
 
 	result := make(map[string]PlayableTarget, len(keysByOrd))
 	// queryPlayableTargets keeps one generic plan per connection. Planning
@@ -220,6 +230,29 @@ func firstPlayableEpisodeSQL(episodeSQL string) string {
 			LIMIT 1)`, seasonSQL, episodeSQL)
 	}
 	return "COALESCE(" + first("episode.season_number IS DISTINCT FROM 0") + ", " + first("episode.season_number = 0") + ")"
+}
+
+// playableRewatchSQL is the rewatch rules for a card's scope, in a query that
+// binds the user and profile from userArg on.
+func playableRewatchSQL(userArg int, file string) rewatchSQL {
+	return rewatchSQL{
+		user: fmt.Sprintf("$%d", userArg), profile: fmt.Sprintf("$%d", userArg+1), series: "scope.series_id", file: file,
+		inScope: func(alias string) string {
+			return alias + `.season_number BETWEEN GREATEST(COALESCE(scope.season_number, 1), 1) AND COALESCE(scope.season_number, 2147483647)`
+		},
+	}
+}
+
+// playableRewatchAnchorSQL is the scope's newest finished episode, the later
+// one of two finished together, as Next Up's walk chooses it.
+func playableRewatchAnchorSQL(rewatch rewatchSQL) string {
+	return fmt.Sprintf(`(
+				SELECT ep.content_id, ep.season_number, ep.episode_number
+				FROM episodes ep CROSS JOIN LATERAL %s
+				WHERE ep.series_id = scope.series_id AND %s
+				ORDER BY done.updated_at DESC, ep.season_number DESC, ep.episode_number DESC
+				LIMIT 1
+			)`, rewatch.finished("ep.content_id"), rewatch.inScope("ep"))
 }
 
 // cardScopesSQL derives one card's episode scopes from its requested row: a

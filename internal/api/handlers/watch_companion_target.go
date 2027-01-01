@@ -107,10 +107,10 @@ func (h *WatchCompanionHandler) playStarts(ctx context.Context, v ItemViewer, in
 		return catalog.PlayableTarget{}, nil
 	}
 	store, _, _ := h.items.viewerUserStore(ctx, v)
-	targets, err := h.items.playableTargets.ResolveTargets(ctx, catalog.PlayableTargetQuery{
+	targets, err := h.items.playTargets(ctx, catalog.PlayableTargetQuery{
 		UserID: v.accountID(ctx), ProfileID: v.ProfileID, Access: v.Access,
 		Items: []catalog.PlayableTargetInput{input}, ProgressStore: store,
-	})
+	}, store)
 	if err != nil {
 		return catalog.PlayableTarget{}, h.failure(ctx, "resolve what Play starts", err)
 	}

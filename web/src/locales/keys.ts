@@ -698,6 +698,8 @@ export type MessageKey =
   | "settingsManifest.ui.next_up_mode.option.separate"
   | "settingsManifest.ui.next_up_new_releases_first.description"
   | "settingsManifest.ui.next_up_new_releases_first.label"
+  | "settingsManifest.ui.next_up_rewatch.description"
+  | "settingsManifest.ui.next_up_rewatch.label"
   | "settingsManifest.ui.remember_library_page_state.description"
   | "settingsManifest.ui.remember_library_page_state.label"
   | "settingsManifest.ui.sidebar_pins.description"

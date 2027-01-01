@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
@@ -119,5 +120,45 @@ func TestNextUpOutOfScopeSeriesKeepTheRowFullPostgres(t *testing.T) {
 				t.Fatalf("Next Up with limit 2 = %v, want %v", got, want)
 			}
 		})
+	}
+
+	// Hiding an episode on the first watch must not hide it from a rewatch.
+	// Hiding it during the rewatch does.
+	series := prefix + "-series-1"
+	hidden := series + "-e2"
+	hide := func(at time.Time) {
+		t.Helper()
+		if err := store.UpsertHomeDismissal(ctx, userstore.HomeItemDismissal{
+			ProfileID: profileID, Surface: userstore.HomeSurfaceNextUp, MediaItemID: hidden, DismissedAt: at.Format(time.RFC3339),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	offered := func() bool {
+		t.Helper()
+		items, _, err := fetcher.fetchNextUpItems(ctx, userID, profileID, &libraryA, nil, catalog.AccessFilter{}, 5, nil, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(items, func(item *models.MediaItem) bool { return item.ContentID == hidden })
+	}
+	hide(start)
+	if offered() {
+		t.Error("Next Up offers an episode hidden before it was watched")
+	}
+	exec(`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,completed,updated_at) VALUES ($1,$2,$3,0,true,$4)`,
+		userID, profileID, hidden, start.Add(time.Hour))
+	exec(`UPDATE user_watch_progress SET updated_at=$4 WHERE user_id=$1 AND profile_id=$2 AND media_item_id=$3`,
+		userID, profileID, series+"-e1", start.Add(2*time.Hour))
+	for i, at := range []time.Time{start, start.Add(2 * time.Hour)} {
+		exec(`INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,duration_seconds,completed,source) VALUES ($1,$2,$3,$4,$5,1800,true,'playback')`,
+			fmt.Sprintf("%s-play-%d", prefix, i), userID, profileID, series+"-e1", at)
+	}
+	if !offered() {
+		t.Error("an old dismissal hides the next episode of a rewatch")
+	}
+	hide(start.Add(3 * time.Hour))
+	if offered() {
+		t.Error("Next Up offers an episode hidden during the rewatch")
 	}
 }

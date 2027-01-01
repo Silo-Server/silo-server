@@ -25,6 +25,8 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/overlays"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
+	"github.com/Silo-Server/silo-server/internal/sections"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
 	"github.com/Silo-Server/silo-server/internal/watchsync"
@@ -116,7 +118,8 @@ type ItemsHandler struct {
 	ebookReadStateStore      EbookReadStateStore
 	EventsHub                *evt.Hub
 	UserRepo                 *auth.UserRepository
-	AccessGroups             access.GroupPolicyProvider // optional; resolves inherited library access when no scope is in context
+	AccessGroups             access.GroupPolicyProvider     // optional; resolves inherited library access when no scope is in context
+	AdminDefaults            settingsresolve.ServerSettings // optional; the administrator's default for ui.next_up_rewatch
 	MarkerPopulation         MarkerPopulationService
 	MarkerFileResolver       FilePathResolver
 	MarkerImageURLs          interface {
@@ -625,11 +628,18 @@ func (h *ItemsHandler) resolvePlayableTargets(ctx context.Context, v ItemViewer,
 	return h.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
 		UserID: v.accountID(ctx), ProfileID: v.ProfileID, LibraryIDs: libraryIDs,
 		Access: filter, Items: inputs, ProgressStore: store,
-	})
+	}, store)
 }
 
-func (h *ItemsHandler) optionalPlayableTargets(ctx context.Context, query catalog.PlayableTargetQuery) map[string]catalog.PlayableTarget {
-	targets, err := h.playableTargets.ResolveTargets(ctx, query)
+// playTargets resolves query as every item page does, following the profile's
+// ui.next_up_rewatch.
+func (h *ItemsHandler) playTargets(ctx context.Context, query catalog.PlayableTargetQuery, store userstore.UserStore) (map[string]catalog.PlayableTarget, error) {
+	query.EnableRewatching = sections.NextUpRewatch(ctx, store, h.AdminDefaults, query.ProfileID)
+	return h.playableTargets.ResolveTargets(ctx, query)
+}
+
+func (h *ItemsHandler) optionalPlayableTargets(ctx context.Context, query catalog.PlayableTargetQuery, store userstore.UserStore) map[string]catalog.PlayableTarget {
+	targets, err := h.playTargets(ctx, query, store)
 	if err != nil {
 		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "resolving playable poster targets", "component", "api", "error", err)
 		return map[string]catalog.PlayableTarget{}

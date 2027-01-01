@@ -11,18 +11,25 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { useAdminServerSettings, useUpdateServerSetting } from "@/hooks/queries/admin/settings";
+import {
+  settingsCapabilitiesSupportKey,
+  useSettingsCapabilities,
+} from "@/hooks/queries/settingValues";
 import { adminDefaultServerKey, storedAdminDefault } from "@/lib/settingsAdminDefaults";
 import { optionsFor } from "@/lib/settingsDisplay";
 import { SETTING_DEFINITIONS, SETTING_KEYS } from "@/lib/settingsContract";
+import { settingDescription, settingLabel } from "@/lib/settingsText";
 import { nextUpModeLabel } from "./nextUpModeLabel";
 
 const NEXT_UP_MODE = SETTING_DEFINITIONS[SETTING_KEYS.UI_NEXT_UP_MODE];
 const NEXT_UP_MODES = optionsFor(NEXT_UP_MODE);
+const NEXT_UP_REWATCH = SETTING_DEFINITIONS[SETTING_KEYS.UI_NEXT_UP_REWATCH];
 
 const NEXT_UP_MODE_DEFAULT_KEY = adminDefaultServerKey(SETTING_KEYS.UI_NEXT_UP_MODE);
 const NEW_RELEASES_FIRST_DEFAULT_KEY = adminDefaultServerKey(
   SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
 );
+const REWATCH_DEFAULT_KEY = adminDefaultServerKey(SETTING_KEYS.UI_NEXT_UP_REWATCH);
 
 /**
  * Admin > Home Sections, under the list: the server-wide Next Up defaults. Profiles
@@ -33,6 +40,12 @@ export function AdminNextUpDefaultsCard() {
   const t = useT();
   const nextUpId = useId();
   const newReleasesFirstId = useId();
+  const rewatchId = useId();
+  const settingsCapabilities = useSettingsCapabilities();
+  const supportsRewatchNextUp = settingsCapabilitiesSupportKey(
+    settingsCapabilities.data,
+    SETTING_KEYS.UI_NEXT_UP_REWATCH,
+  );
   const settings = useAdminServerSettings();
   const update = useUpdateServerSetting(settings.data);
 
@@ -44,6 +57,9 @@ export function AdminNextUpDefaultsCard() {
       SETTING_KEYS.UI_NEXT_UP_NEW_RELEASES_FIRST,
       settings.data?.[NEW_RELEASES_FIRST_DEFAULT_KEY],
     ) === true;
+  const rewatch =
+    storedAdminDefault(SETTING_KEYS.UI_NEXT_UP_REWATCH, settings.data?.[REWATCH_DEFAULT_KEY]) ===
+    true;
   // One save at a time: each write carries the settings version it read.
   const disabled = !settings.data || update.isPending;
 
@@ -120,6 +136,28 @@ export function AdminNextUpDefaultsCard() {
           onCheckedChange={(next) => save(NEW_RELEASES_FIRST_DEFAULT_KEY, next === true)}
         />
       </div>
+      {supportsRewatchNextUp ? (
+        <div className="flex items-center justify-between gap-4 py-5">
+          <div className="min-w-0 space-y-1">
+            <label htmlFor={rewatchId} className="text-sm font-semibold">
+              {settingLabel(NEXT_UP_REWATCH)}
+            </label>
+            <p
+              id={`${rewatchId}-help`}
+              className="text-muted-foreground text-[0.8125rem] leading-relaxed"
+            >
+              {settingDescription(NEXT_UP_REWATCH)}
+            </p>
+          </div>
+          <Switch
+            id={rewatchId}
+            aria-describedby={`${rewatchId}-help`}
+            checked={rewatch}
+            disabled={disabled}
+            onCheckedChange={(next) => save(REWATCH_DEFAULT_KEY, next === true)}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

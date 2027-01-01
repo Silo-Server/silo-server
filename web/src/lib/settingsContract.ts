@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 40;
+export const SETTINGS_REVISION = 41;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -347,6 +347,8 @@ export const SETTING_KEYS = {
   UI_NEXT_UP_MODE: "ui.next_up_mode",
   /** Show new episodes first */
   UI_NEXT_UP_NEW_RELEASES_FIRST: "ui.next_up_new_releases_first",
+  /** Show rewatches in Next Up */
+  UI_NEXT_UP_REWATCH: "ui.next_up_rewatch",
   /** Remember library view */
   UI_REMEMBER_LIBRARY_PAGE_STATE: "ui.remember_library_page_state",
   /** Pinned sidebar items */
@@ -575,8 +577,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: false,
     label: "Hide watched items from Home",
-    description:
-      "Remove watched items from ordinary Home sections while keeping Featured and watch-history sections unchanged.",
+    description: "Remove watched items from ordinary Home sections while keeping Featured and watch-history sections unchanged.",
     category: "navigation",
     control: "switch",
     platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
@@ -606,7 +607,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopes: ["profile"],
     scopeIntroducedIn: [5],
     resolutionOrder: ["profile", "default"],
-    defaultValue: { items: [] },
+    defaultValue: { "items": [] },
     serverLocal: true,
     label: "Navigation shortcuts",
     description: "Libraries, sections, and collections pinned for use across navigation surfaces.",
@@ -639,8 +640,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_series", "profile_library", "profile_device", "profile", "default"],
     defaultValue: null,
     label: "Preferred audio language",
-    description:
-      "Choose which spoken language Silo plays first. Original language picks the language each title was made in.",
+    description: "Choose which spoken language Silo plays first. Original language picks the language each title was made in.",
     category: "playback",
     control: "select",
     suggestedOptions: "playback_audio_languages",
@@ -718,7 +718,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: false,
     label: "Auto-skip recaps",
-    description: 'Skip "previously on" recaps automatically when Silo can detect them.',
+    description: "Skip \"previously on\" recaps automatically when Silo can detect them.",
     category: "playback",
     control: "switch",
   },
@@ -733,8 +733,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: "always",
     label: "Lower quality when buffering",
-    description:
-      "What Silo does on Auto when playback keeps buffering. Silo always asks before lowering a quality you picked.",
+    description: "What Silo does on Auto when playback keeps buffering. Silo always asks before lowering a quality you picked.",
     category: "playback",
     control: "select",
     values: [
@@ -818,8 +817,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: "ask",
     label: "Skip intros",
-    description:
-      "What Silo does when an intro starts: leave it alone, offer a Skip Intro button, or skip it and offer an undo.",
+    description: "What Silo does when an intro starts: leave it alone, offer a Skip Intro button, or skip it and offer an undo.",
     category: "playback",
     control: "select",
     values: [
@@ -839,8 +837,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: null,
     label: "Maximum bitrate",
-    description:
-      "Cap how much bandwidth playback may use. No cap means Silo picks for the chosen resolution.",
+    description: "Cap how much bandwidth playback may use. No cap means Silo picks for the chosen resolution.",
     category: "playback",
     control: "select",
     unit: "kbps",
@@ -931,8 +928,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: false,
     label: "Show marker confidence",
-    description:
-      "Show how confident the source is above the Skip Intro button. Each source rates on its own scale, so the percentage is only comparable within one source; turn the source line on to see which one it is.",
+    description: "Show how confident the source is above the Skip Intro button. Each source rates on its own scale, so the percentage is only comparable within one source; turn the source line on to see which one it is.",
     category: "playback",
     control: "switch",
   },
@@ -947,8 +943,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: false,
     label: "Show marker source",
-    description:
-      "Show where the skip came from above the Skip Intro button: Silo's own detection, a person, or the provider that supplied the marker.",
+    description: "Show where the skip came from above the Skip Intro button: Silo's own detection, a person, or the provider that supplied the marker.",
     category: "playback",
     control: "switch",
   },
@@ -962,17 +957,17 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopeIntroducedIn: [1, 1],
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: {
-      fontSize: "large",
-      fontFamily: "sans-serif",
-      fontColor: "#ffffff",
-      backgroundColor: "#000000",
-      backgroundStyle: "box",
-      backgroundOpacity: 75,
-      textOpacity: 100,
-      textOutline: false,
-      textOutlineColor: "#000000",
-      position: "bottom",
-    },
+        "fontSize": "large",
+        "fontFamily": "sans-serif",
+        "fontColor": "#ffffff",
+        "backgroundColor": "#000000",
+        "backgroundStyle": "box",
+        "backgroundOpacity": 75,
+        "textOpacity": 100,
+        "textOutline": false,
+        "textOutlineColor": "#000000",
+        "position": "bottom"
+      },
     label: "Subtitle appearance",
     description: "How subtitles are drawn during playback.",
     category: "playback",
@@ -987,7 +982,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopes: ["profile", "profile_device"],
     scopeIntroducedIn: [32, 32],
     resolutionOrder: ["profile_device", "profile", "default"],
-    defaultValue: { sdr: 100, hdr: 100, dolbyVision: 100 },
+    defaultValue: { "sdr": 100, "hdr": 100, "dolbyVision": 100 },
     label: "Subtitle brightness",
     description: "Set separate subtitle brightness for SDR, HDR, and Dolby Vision playback.",
     category: "playback",
@@ -1078,8 +1073,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: 10,
     label: "Audiobook rewind interval",
-    description:
-      "Seconds to skip back in audiobook playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
+    description: "Seconds to skip back in audiobook playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
     category: "player",
     control: "select",
     unit: "seconds",
@@ -1105,8 +1099,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: 30,
     label: "Audiobook fast-forward interval",
-    description:
-      "Seconds to skip forward in audiobook playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
+    description: "Seconds to skip forward in audiobook playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
     category: "player",
     control: "select",
     unit: "seconds",
@@ -1216,8 +1209,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["client_local", "default"],
     defaultValue: 3,
     label: "Still watching prompt",
-    description:
-      "How many episodes auto-play before Silo asks whether you are still watching. 0 never asks.",
+    description: "How many episodes auto-play before Silo asks whether you are still watching. 0 never asks.",
     category: "player",
     control: "stepper",
     unit: "episodes",
@@ -1272,8 +1264,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["client_local", "default"],
     defaultValue: 7,
     label: "Rewind on resume",
-    description:
-      "Skip back this far when resuming a partly watched item, to re-establish context. 0 turns it off.",
+    description: "Skip back this far when resuming a partly watched item, to re-establish context. 0 turns it off.",
     category: "player",
     control: "stepper",
     unit: "seconds",
@@ -1325,8 +1316,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: 0,
     label: "Subtitle sync offset",
-    description:
-      "Shift subtitles earlier or later for this profile. A device can keep its own offset.",
+    description: "Shift subtitles earlier or later for this profile. A device can keep its own offset.",
     category: "player",
     control: "slider",
     unit: "milliseconds",
@@ -1365,8 +1355,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: 10,
     label: "Video rewind interval",
-    description:
-      "Seconds to skip back in video playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
+    description: "Seconds to skip back in video playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
     category: "player",
     control: "select",
     unit: "seconds",
@@ -1392,8 +1381,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: 30,
     label: "Video fast-forward interval",
-    description:
-      "Seconds to skip forward in video playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
+    description: "Seconds to skip forward in video playback. Applies to buttons, keyboard shortcuts, gestures, and supported media controls.",
     category: "player",
     control: "select",
     unit: "seconds",
@@ -1419,8 +1407,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: true,
     label: "Request titles I add to my watchlist",
-    description:
-      "When you add a title that is not in the library to your watchlist, also request it.",
+    description: "When you add a title that is not in the library to your watchlist, also request it.",
     category: "requests",
     control: "switch",
   },
@@ -1486,8 +1473,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: 0,
     adminDefault: true,
     label: "Live TV buffer",
-    description:
-      "Add extra buffer so playback stalls less on unstable channels. Channels take longer to open and play further behind live.",
+    description: "Add extra buffer so playback stalls less on unstable channels. Channels take longer to open and play further behind live.",
     category: "tv",
     control: "select",
     values: [
@@ -1507,8 +1493,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: true,
     label: "Channel logos on screen",
-    description:
-      "Show a channel's logo in the corner of the picture. Turn it off if you are worried about screen burn-in.",
+    description: "Show a channel's logo in the corner of the picture. Turn it off if you are worried about screen burn-in.",
     category: "tv",
     control: "switch",
   },
@@ -1538,8 +1523,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile_device", "profile", "default"],
     defaultValue: null,
     label: "App language",
-    description:
-      "Language of the app's menus, buttons and messages. Separate from the audio, subtitle and metadata languages.",
+    description: "Language of the app's menus, buttons and messages. Separate from the audio, subtitle and metadata languages.",
     category: "appearance",
     control: "select",
     suggestedOptions: "app_languages",
@@ -1586,7 +1570,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     scopes: ["profile", "profile_client", "profile_device"],
     scopeIntroducedIn: [5, 5, 5],
     resolutionOrder: ["profile_device", "profile_client", "profile", "default"],
-    defaultValue: { poster_size: "standard", caption: "title_metadata" },
+    defaultValue: { "poster_size": "standard", "caption": "title_metadata" },
     label: "Media cards",
     description: "Poster size used by media cards.",
     category: "appearance",
@@ -1641,8 +1625,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: false,
     label: "Episode counts on unstarted shows",
-    description:
-      "Show how many episodes a series or season has on its poster before you start watching it.",
+    description: "Show how many episodes a series or season has on its poster before you start watching it.",
     category: "appearance",
     control: "switch",
     platforms: ["web"],
@@ -1811,8 +1794,23 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: false,
     adminDefault: true,
     label: "Show new episodes first",
-    description:
-      "Move a show you've caught up on to the front of Continue Watching and Next Up when a new episode or season arrives.",
+    description: "Move a show you've caught up on to the front of Continue Watching and Next Up when a new episode or season arrives.",
+    category: "navigation",
+    control: "switch",
+  },
+  "ui.next_up_rewatch": {
+    key: "ui.next_up_rewatch",
+    type: "boolean",
+    nullable: false,
+    persistence: "remote",
+    introducedIn: 41,
+    scopes: ["profile"],
+    scopeIntroducedIn: [41],
+    resolutionOrder: ["profile", "default"],
+    defaultValue: false,
+    adminDefault: true,
+    label: "Show rewatches in Next Up",
+    description: "Keep advancing episodes in Continue Watching and Next Up when you rewatch a completed show.",
     category: "navigation",
     control: "switch",
   },
@@ -1978,8 +1976,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     defaultValue: true,
     adminDefault: true,
     label: "Show title art",
-    description:
-      "Use a title's logo artwork as its name on detail pages when one is available. When off, the name is always shown as text.",
+    description: "Use a title's logo artwork as its name on detail pages when one is available. When off, the name is always shown as text.",
     category: "appearance",
     control: "switch",
     platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
@@ -1995,8 +1992,7 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     resolutionOrder: ["profile", "default"],
     defaultValue: "host_only",
     label: "Watch Party playback controls",
-    description:
-      "Who can play and pause in Watch Parties you host. Changing it in a party saves it for your next one.",
+    description: "Who can play and pause in Watch Parties you host. Changing it in a party saves it for your next one.",
     category: "watch_party",
     control: "select",
     values: [

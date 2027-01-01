@@ -28,6 +28,8 @@ type ViewerPreferences struct {
 	// NextUpNewReleasesFirst is ui.next_up_new_releases_first, carried for the
 	// same reason.
 	NextUpNewReleasesFirst bool
+	// NextUpRewatch is ui.next_up_rewatch, carried for the same reason.
+	NextUpRewatch bool
 	// HideWatchedItemsOnHome is home.hide_watched_items, carried so Home
 	// requests read it from the scope too.
 	HideWatchedItemsOnHome bool
@@ -79,6 +81,7 @@ var viewerPreferenceKeys = []string{
 	settingskeys.CatalogMetadataLanguageOverrides,
 	settingskeys.UiNextUpMode,
 	settingskeys.UiNextUpNewReleasesFirst,
+	settingskeys.UiNextUpRewatch,
 	settingskeys.HomeHideWatchedItems,
 	settingskeys.UiCardOverlays,
 	settingskeys.UiCardOverlaysEnabled,
@@ -146,6 +149,8 @@ func ResolveViewerPreferencesStrict(
 			}
 		case settingskeys.UiNextUpNewReleasesFirst:
 			_ = json.Unmarshal(value.Value, &out.NextUpNewReleasesFirst)
+		case settingskeys.UiNextUpRewatch:
+			_ = json.Unmarshal(value.Value, &out.NextUpRewatch)
 		case settingskeys.HomeHideWatchedItems:
 			_ = json.Unmarshal(value.Value, &out.HideWatchedItemsOnHome)
 		case settingskeys.UiCardOverlays:

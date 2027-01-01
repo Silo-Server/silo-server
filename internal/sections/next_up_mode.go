@@ -60,3 +60,16 @@ func NextUpNewReleasesFirst(ctx context.Context, store userstore.UserStore, admi
 	}
 	return access.ResolveViewerPreferences(ctx, store, adminDefaults, profileID).NextUpNewReleasesFirst
 }
+
+// NextUpRewatch reports whether the acting profile includes completed-series
+// rewatches in Next Up (ui.next_up_rewatch), answering from a resolved access
+// scope like NextUpMode. A failed read degrades to the default, off.
+func NextUpRewatch(ctx context.Context, store userstore.UserStore, adminDefaults settingsresolve.ServerSettings, profileID string) bool {
+	if profileID == "" {
+		return false
+	}
+	if scope, ok := access.GetScope(ctx); ok && scope.ProfileID == profileID && scope.NextUpMode != "" {
+		return scope.NextUpRewatch
+	}
+	return access.ResolveViewerPreferences(ctx, store, adminDefaults, profileID).NextUpRewatch
+}

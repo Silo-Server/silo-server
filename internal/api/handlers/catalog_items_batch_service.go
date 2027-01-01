@@ -174,7 +174,7 @@ func (h *CatalogResourceHandler) resolveBatchCardState(ctx context.Context, v It
 	if len(parents) > 0 {
 		targets := h.items.optionalPlayableTargets(ctx, catalog.PlayableTargetQuery{
 			UserID: userID, ProfileID: v.ProfileID, Access: v.Access, Items: parents, ProgressStore: store,
-		})
+		}, store)
 		for _, parent := range parents {
 			target := targets[parent.Key()]
 			d := details[parent.ContentID]

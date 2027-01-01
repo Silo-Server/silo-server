@@ -68,6 +68,10 @@ type PlayableTargetQuery struct {
 	Access        AccessFilter
 	Items         []PlayableTargetInput
 	ProgressStore PlayableTargetProgressStore
+	// EnableRewatching follows a finished series or season the profile is
+	// replaying (its ui.next_up_rewatch), as Next Up does. Only progress kept
+	// in PostgreSQL supports it, which is all Next Up reads.
+	EnableRewatching bool
 }
 
 // PlayableTargetProgressStore is the backend-neutral progress capability used
@@ -111,7 +115,8 @@ func NewPlayableTargetResolverForItems(repo *ItemRepository) *PlayableTargetReso
 // displaying the same item resolve independently. A card's PreferredContentID
 // hint wins when it still satisfies this profile's file conditions; otherwise
 // series and seasons prefer the newest in-progress episode, then the first
-// unwatched episode, then the first available episode.
+// unwatched episode, then the first available episode. EnableRewatching puts the
+// episode a replay reached ahead of starting a finished show over.
 // MaxContentRating and AllowedContentIDs are intentionally not reapplied to
 // candidate episodes: the displayed item has already passed those content
 // access filters, and episodes inherit the parent series rating. File-library
@@ -205,7 +210,11 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	if store, ok := q.ProgressStore.(userstore.CatalogProgressRelationStore); ok &&
 		(slices.Contains(types, playableTypeSeries) || slices.Contains(types, playableTypeSeason)) {
 		if progress, progressArgs, ok := store.CatalogProgressRelation(r.pool, q.UserID, q.ProfileID, len(args)+1); ok {
-			return r.resolvePostgresTargets(ctx, append(args, progressArgs...), fileConditions, keysByOrd, progress)
+			rewatch := rewatchSQL{}
+			if q.EnableRewatching {
+				rewatch = playableRewatchSQL(len(args)+1, strings.Join(fileConditions, " AND "))
+			}
+			return r.resolvePostgresTargets(ctx, append(args, progressArgs...), fileConditions, keysByOrd, progress, rewatch)
 		}
 	}
 

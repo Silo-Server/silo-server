@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
+import { SETTINGS_API_VERSION, SETTINGS_REVISION } from "@/lib/settingsContract";
 import AdminHomeRows from "./AdminHomeRows";
 
 /** A stored admin row as the fake `v2` answers it. */
@@ -67,7 +68,7 @@ function pageRows(rows: Row[], args: Args) {
 }
 
 /**
- * Answers the reads Home rows makes from `rows`, listing `here` (by default the
+ * Answers the reads Home rows and its Next Up defaults make from `rows`, listing `here` (by default the
  * requested page's rows). Returns undefined for any other operation.
  */
 export function readSections(
@@ -79,6 +80,8 @@ export function readSections(
   switch (operation) {
     case "GET /api/v2/admin/sections/capabilities":
       return { available: true, reset_profiles: resetProfiles, preview };
+    case "GET /api/v2/settings/contract/capabilities":
+      return { api_version: SETTINGS_API_VERSION, manifest_revision: SETTINGS_REVISION };
     case "GET /api/v2/admin/sections/order":
       return {
         scope: args.query?.scope ?? "home",

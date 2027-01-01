@@ -1016,7 +1016,12 @@ Watching merges in-progress cards with next-up episodes, keeps one card per
 series, orders the cards by most recent activity, and returns at most the row's
 `item_limit` cards. A next-up card's activity is when the profile finished the
 previous episode; with `ui.next_up_new_releases_first` on, it is when the next
-episode was released to the server if that came later. With `separate`, the row holds only in-progress cards and
+episode was released to the server if that came later. With `ui.next_up_rewatch`
+on (default off), a series the profile has finished follows its rewatch:
+replaying an episode offers the one after it, and series and season
+`play_content_id` targets name the same episode. A series with a regular episode
+left to watch keeps offering that one, and specials never start a rewatch.
+Shared Watch Party suggestions stay unwatched-only. With `separate`, the row holds only in-progress cards and
 Next Up is its own row.
 
 The server inserts that Next Up row (`system-next-up`, type `next_up`) after

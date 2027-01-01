@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 40
+const Revision = 41
 
 // Setting keys, one constant per definition.
 const (
@@ -167,6 +167,8 @@ const (
 	UiNextUpMode = "ui.next_up_mode"
 	// Show new episodes first
 	UiNextUpNewReleasesFirst = "ui.next_up_new_releases_first"
+	// Show rewatches in Next Up
+	UiNextUpRewatch = "ui.next_up_rewatch"
 	// Remember library view
 	UiRememberLibraryPageState = "ui.remember_library_page_state"
 	// Pinned sidebar items
@@ -259,6 +261,7 @@ var Remote = []string{
 	UiLibraryPageState,
 	UiNextUpMode,
 	UiNextUpNewReleasesFirst,
+	UiNextUpRewatch,
 	UiRememberLibraryPageState,
 	UiSidebarPins,
 	UiTextScale,
