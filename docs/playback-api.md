@@ -297,20 +297,21 @@ of the library or live session behind the picture.
 
 **Sync.** While a channel plays, send `session_id`, `channel_id` and `paused`,
 and list `channels` in `features`. Leave out `content_id`, `position`,
-`sampled_at_ms` and the tracks. A sync with a value other than empty or zero in
-one of them gets a 422, and so does one without `channels`. Report a viewing once its picture shows, until the
-server has answered the stop of its session. Report none after that, or when
-the app goes to the background. In the snapshot, such a device has `session_id`,
-`channel_id`, `channel_name`, `paused` and, if the channel has one,
-`channel_number`, with `position` 0 and no `content_id` or `file_id`.
+`sampled_at_ms` and the tracks. With `channel_id`, a non-empty or non-zero
+value in any of them gets a 422, and so does omitting `channels`. Report a
+viewing once its picture shows, until the server has answered the stop of its
+session. Report none after that, or when the app goes to the background. In the
+snapshot, such a device has `session_id`, `channel_id`, `channel_name`,
+`paused` and, if the channel has one, `channel_number`, with `position` 0 and
+no `content_id` or `file_id`.
 
 **Requests.** `launch` takes `channel_id` instead of `content_id` and
 `file_id`, without a position or tracks. `move`, `add`, `remove`, `only`,
 `stop_all`, `play` and `pause` work as they do for a title. `seek` gets a 422.
 A sync or a request gets a 404 if the profile cannot see the `channel_id` it
-carries. The other requests do not check the channel again. The screen that
-receives it tunes for itself and is refused there. A request gets a 409 if a
-target does not list `channels`.
+carries. Other requests do not check channel visibility again; a receiving
+screen tunes the channel itself and is refused there. A request gets a 409 if
+a target does not list `channels`.
 
 **Commands.** Each carries `channel_id`. Answer them as for a title, except:
 
@@ -329,12 +330,11 @@ target does not list `channels`.
 server uses the screen's latest sync. After a `yield` or `stop`, no viewing
 counts as `ended`, but only if the sync's `revision` is from a snapshot that
 carried the command, so send the last `revision` with every sync. After a
-`start` or `restore`, the viewing ID and `channel_id` from the command count as
-`started`. A screen that reports no
-viewing after its `start` gets a `stop` for that viewing ID. Once that screen
-lets go, the source of a `move` is restored. If that screen left the list or
-says nothing more, the source stays off, because the channel may be playing out
-of reach.
+`start` or `restore`, the viewing ID and `channel_id` from the command count
+as `started`. A screen that reports no viewing after its `start` gets a `stop`
+for that viewing ID. Once that screen lets go, the source of a `move` is
+restored. If that screen left the list or says nothing more, the source stays
+off, because the channel may be playing out of reach.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.
