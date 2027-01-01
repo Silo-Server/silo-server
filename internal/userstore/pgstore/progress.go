@@ -1220,12 +1220,19 @@ func (s *PostgresUserStore) ListCompletedProgressSince(ctx context.Context, prof
 	return s.queryProgressRows(ctx, query, s.userID, profileID, nextSecond(since), nextSecond(until), limit)
 }
 
+// progressPageSecond is updated_at at the whole-second precision a progress
+// cursor carries. idx_uwp_profile_page_order indexes this expression; change
+// both together or every page sorts the whole profile. UTC is spelled out
+// because truncating a timestamptz depends on the session's time zone, which
+// an index expression cannot.
+const progressPageSecond = "date_trunc('second', updated_at AT TIME ZONE 'UTC')"
+
 // ListProgressPage pages by keyset. The column keeps microseconds but the
 // WatchProgress.UpdatedAt string the key is built from is whole seconds
 // (timeToString), so both the sort and the comparison run on
-// date_trunc('second', updated_at): the key then round-trips exactly and a
-// sub-second neighbor is never skipped or repeated. Ties within a second are
-// broken by media_item_id, which the primary key makes unique per profile.
+// progressPageSecond: the key then round-trips exactly and a sub-second
+// neighbor is never skipped or repeated. Ties within a second are broken by
+// media_item_id, which the primary key makes unique per profile.
 func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, status string, after *userstore.ProgressKey, limit int) ([]userstore.WatchProgress, error) {
 	args := []any{s.userID, profileID}
 	query := progressListSelect + progressStatusPredicate(status)
@@ -1236,12 +1243,12 @@ func (s *PostgresUserStore) ListProgressPage(ctx context.Context, profileID, sta
 		}
 		args = append(args, updatedAt, after.MediaItemID)
 		query += fmt.Sprintf(`
-		  AND (date_trunc('second', updated_at), media_item_id) < ($%d::timestamptz, $%d)`, len(args)-1, len(args))
+		  AND (%s, media_item_id) < ($%d::timestamptz AT TIME ZONE 'UTC', $%d)`, progressPageSecond, len(args)-1, len(args))
 	}
 	args = append(args, limit)
 	query += fmt.Sprintf(`
-		ORDER BY date_trunc('second', updated_at) DESC, media_item_id DESC
-		LIMIT $%d`, len(args))
+		ORDER BY %s DESC, media_item_id DESC
+		LIMIT $%d`, progressPageSecond, len(args))
 	return s.queryProgressRows(ctx, query, args...)
 }
 

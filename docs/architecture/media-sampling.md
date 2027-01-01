@@ -341,6 +341,16 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   converting in software with `tonemap.SoftwareConversionFilter` (no HDR
   side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
   lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- `ToneMap.Profile81RPU` marks a `SourcePQ` input that carries a Dolby Vision
+  Profile 8.1 RPU. The `silo_tonemap` filters then apply it, for images and
+  sheets; every other filter converts the base layer. Sheets, and software and
+  OpenCL images with a `Width`, scale frames down before the filter. CUDA and
+  VideoToolbox images, and images without a `Width`, convert at source size.
+  Scaled to 320x180 first, four scenes of Dolby's sample measured 46 to 53 dB
+  luma PSNR against a full-size conversion with the RPU, and 32 to 46 dB without
+  it. A node that predates the field ignores it and converts the base layer.
+  When a chapter image fails on the GPU and software tone mapping is off,
+  `chapterthumbs.ExtractFrame` tries the GPU once more on the base layer.
 - A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
   An older core talking to a newer transcode node during a rolling upgrade
   sends no `Source`, and the current core sends none for an HDR file whose
@@ -689,6 +699,39 @@ Open-GOP HEVC with an 8-bit count falls back once its listed keyframes lie
 more than about 5 seconds apart, which covers x265's default 10-second GOP at
 either interval; it then reads what it did before, plus the few entries read
 before the fallback.
+
+### Parallel readers
+
+A keyframes-only read gains almost nothing from a second decoder thread, since
+one ffmpeg demuxes, decodes, scales, and writes its keyframes mostly one after
+another. `Request.Readers` lets a software Sheets list be split between several
+ffmpeg processes (`sheets_split.go`), no more than it has `Threads` for. Each
+reads a consecutive run of at least 8 list entries with its share of `Threads`,
+and their frames are merged before the repairs. Hardware attempts, windows, and
+repairs keep one process.
+
+- Only a list whose every entry starts at a known keyframe is split, so the
+  input is a Matroska file with usable Cues and no sample before its first
+  keyframe. Which frame a sample-time entry gives, and the time ffmpeg writes
+  on it, depend on the entries around it: a shorter list can miss a repair or
+  show a frame from after the sample. MP4 files, and open-GOP files that fall
+  back to sample-time entries, therefore keep one process.
+- A keyframe list falls back to sample-time entries on the same signs as a
+  single read, as soon as any reader shows one.
+- One process reads the whole list again when a reader fails or more than a
+  tenth of the entries get no frame. Every reader's fresh decoder keeps its
+  first keyframe, so without this an open-GOP H.264 list that decodes almost
+  nothing could pass as whole after the repairs instead of falling back to a
+  window. When at most a tenth of the entries are missing, the merged result
+  goes to the repairs as after a single read.
+
+With two threads, two readers took 37 to 52% less time than one on six of
+eleven Matroska files over NFS (H.264, HDR10, HDR10+, and Dolby Vision Profiles
+5 and 7), with byte-identical sheets and about the same CPU time. 4K SDR HEVC,
+10-bit H.264, and AV1 took about the same time, and two open-GOP Dolby Vision
+Profile 8 files fell back and kept one process. In an open-GOP file with
+irregular keyframes, a split can finish where a single read would have met
+decoder disorder and fallen back; its cells then show their own keyframes.
 
 ### Repairs
 
