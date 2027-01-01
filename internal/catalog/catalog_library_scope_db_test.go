@@ -299,6 +299,15 @@ func TestSingleLibraryCursorPagesStayInLibraryDB(t *testing.T) {
 				break
 			}
 		}
+		// A first page that lists every title reports its own length, so
+		// check the count itself too.
+		count, err := l.executor.Count(t.Context(), l.def, l.access)
+		if err != nil {
+			t.Fatalf("%s: %v", l.name, err)
+		}
+		if count != len(l.want) {
+			t.Errorf("%s: count %d, want %d", l.name, count, len(l.want))
+		}
 		slices.Sort(got)
 		if !slices.Equal(got, l.want) {
 			t.Errorf("%s: titles %v, want %v", l.name, got, l.want)
