@@ -2936,6 +2936,8 @@ literal `remux-dv-v1` segment for every audio mode, taking precedence over
 acting on it and copy Dolby Vision to a client that rejected it; its router has
 no handler for this segment, so the request fails instead. Current handlers
 reject a strip session on any other path and any other session on this one.
+An ordinary HEVC copy for a client that requires the `hvc1` sample entry uses
+`remux-hvc1-v1` in the same way, because an older binary would tag it `hev1`.
 
 A remote start carrying source-channel facts is valid only for the exact AAC
 stereo shape and must echo the current recipe version (4) after FFmpeg reaches readiness. The

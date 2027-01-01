@@ -149,6 +149,10 @@ type PlaybackMediaSource struct {
 	// clients whose Dolby Vision decoder requires MPEG-TS.
 	HLSRemux       bool
 	HLSRemuxMPEGTS bool
+	// HLSRemuxHVC1 records that an ordinary HEVC copy was negotiated for a
+	// client that requires the hvc1 sample entry, so every start of the play
+	// writes it. Other ordinary HEVC copies keep FFmpeg's hev1.
+	HLSRemuxHVC1 bool
 	// KeyframePlaylist records, for the life of the play session, that an
 	// HLS copy stream is served from a keyframe-planned playlist
 	// (playback.copy_keyframe_playlist when the session started).

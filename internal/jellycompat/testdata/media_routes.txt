@@ -147,6 +147,10 @@ GET /Videos/{id}/remux-dv-v1/hls/{playlistId}/stream.m3u8	media	manifest	viewer_
 GET /Videos/{id}/remux-dv-v1/hls/{playlistId}/{segmentId}.{segmentContainer}	media	playback	viewer_egress	true	true
 GET /Videos/{id}/remux-dv-v1/master.m3u8	media	manifest	viewer_egress	true	true
 HEAD /Videos/{id}/remux-dv-v1/master.m3u8	media	manifest	viewer_egress	true	true
+GET /Videos/{id}/remux-hvc1-v1/hls/{playlistId}/stream.m3u8	media	manifest	viewer_egress	true	true
+GET /Videos/{id}/remux-hvc1-v1/hls/{playlistId}/{segmentId}.{segmentContainer}	media	playback	viewer_egress	true	true
+GET /Videos/{id}/remux-hvc1-v1/master.m3u8	media	manifest	viewer_egress	true	true
+HEAD /Videos/{id}/remux-hvc1-v1/master.m3u8	media	manifest	viewer_egress	true	true
 GET /Videos/{id}/remux-ts-v1/hls/{playlistId}/stream.m3u8	media	manifest	viewer_egress	true	true
 GET /Videos/{id}/remux-ts-v1/hls/{playlistId}/{segmentId}.{segmentContainer}	media	playback	viewer_egress	true	true
 GET /Videos/{id}/remux-ts-v1/master.m3u8	media	manifest	viewer_egress	true	true
@@ -325,6 +329,10 @@ GET /Videos/{id}/remux-dv-v1/hls/{playlistId}/stream.m3u8	media	manifest	viewer_
 GET /Videos/{id}/remux-dv-v1/hls/{playlistId}/{segmentId}.{segmentContainer}	media	playback	viewer_egress	true	true
 GET /Videos/{id}/remux-dv-v1/master.m3u8	media	manifest	viewer_egress	true	true
 HEAD /Videos/{id}/remux-dv-v1/master.m3u8	media	manifest	viewer_egress	true	true
+GET /Videos/{id}/remux-hvc1-v1/hls/{playlistId}/stream.m3u8	media	manifest	viewer_egress	true	true
+GET /Videos/{id}/remux-hvc1-v1/hls/{playlistId}/{segmentId}.{segmentContainer}	media	playback	viewer_egress	true	true
+GET /Videos/{id}/remux-hvc1-v1/master.m3u8	media	manifest	viewer_egress	true	true
+HEAD /Videos/{id}/remux-hvc1-v1/master.m3u8	media	manifest	viewer_egress	true	true
 GET /Videos/{id}/remux-ts-v1/hls/{playlistId}/stream.m3u8	media	manifest	viewer_egress	true	true
 GET /Videos/{id}/remux-ts-v1/hls/{playlistId}/{segmentId}.{segmentContainer}	media	playback	viewer_egress	true	true
 GET /Videos/{id}/remux-ts-v1/master.m3u8	media	manifest	viewer_egress	true	true

@@ -264,11 +264,15 @@ func (h *PlaybackHandler) compatDVStripRouting(
 }
 
 // compatCopyVideoRecipe returns the sample entry and bitstream filter for a
-// copy-video HLS session: the HDR10 strip tags the base layer hvc1, and an
+// copy-video HLS session: the HDR10 strip tags the base layer hvc1, an
+// ordinary HEVC copy is tagged hvc1 when the client requires it, and an
 // unstripped Dolby Vision copy keeps its dvh1 entry.
 func compatCopyVideoRecipe(source PlaybackMediaSource, dvProfile int) (sampleEntry, bitstreamFilter string) {
 	if source.DVStripToHDR10 {
 		return playback.VideoSampleEntryHVC1, playback.DV7ToHDR10BitstreamFilter
+	}
+	if source.HLSRemuxHVC1 {
+		return playback.VideoSampleEntryHVC1, ""
 	}
 	return playback.VideoSampleEntryForDVCopy(dvProfile), ""
 }

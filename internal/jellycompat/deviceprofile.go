@@ -38,7 +38,8 @@ type DeviceProfile struct {
 
 	// hlsRemuxSampleEntry, when set, is the sample entry a copy-video HLS remux
 	// will write, overriding the one derived from the source's Dolby Vision
-	// profile. The HDR10 strip sets it because its output is always hvc1.
+	// profile. The HDR10 strip sets it because its output is always hvc1, and
+	// planning sets it for an ordinary HEVC copy the client takes only as hvc1.
 	hlsRemuxSampleEntry string
 }
 

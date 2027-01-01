@@ -157,19 +157,21 @@ func (h *PlaybackHandler) requireCompatChildHLSRoute(w http.ResponseWriter, play
 // than the native global playback default so the first requested HLS chunk and
 // the near-head follow-up segments arrive quickly enough for browser playback.
 const (
-	compatSegmentDuration      = 2
-	compatHLSPathSegment       = "hls"
-	compatAudioV2PathSegment   = "audio-v2"
-	compatRemuxV1PathSegment   = "remux-v1"
-	compatRemuxTSV1PathSegment = "remux-ts-v1"
-	compatRemuxDVV1PathSegment = "remux-dv-v1"
-	compatHEVCV1PathSegment    = "hevc-v1"
+	compatSegmentDuration        = 2
+	compatHLSPathSegment         = "hls"
+	compatAudioV2PathSegment     = "audio-v2"
+	compatRemuxV1PathSegment     = "remux-v1"
+	compatRemuxTSV1PathSegment   = "remux-ts-v1"
+	compatRemuxDVV1PathSegment   = "remux-dv-v1"
+	compatRemuxHVC1V1PathSegment = "remux-hvc1-v1"
+	compatHEVCV1PathSegment      = "hevc-v1"
 )
 
 type compatAudioV2RouteContextKey struct{}
 type compatRemuxV1RouteContextKey struct{}
 type compatRemuxTSV1RouteContextKey struct{}
 type compatRemuxDVV1RouteContextKey struct{}
+type compatRemuxHVC1V1RouteContextKey struct{}
 type compatHEVCV1RouteContextKey struct{}
 
 func withCompatAudioV2Route(r *http.Request) *http.Request {
@@ -208,6 +210,15 @@ func isCompatRemuxDVV1Route(r *http.Request) bool {
 	return marked
 }
 
+func withCompatRemuxHVC1V1Route(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), compatRemuxHVC1V1RouteContextKey{}, true))
+}
+
+func isCompatRemuxHVC1V1Route(r *http.Request) bool {
+	marked, _ := r.Context().Value(compatRemuxHVC1V1RouteContextKey{}).(bool)
+	return marked
+}
+
 func withCompatHEVCV1Route(r *http.Request) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), compatHEVCV1RouteContextKey{}, true))
 }
@@ -224,6 +235,7 @@ func validateCompatHLSRoute(w http.ResponseWriter, r *http.Request, source Playb
 		isCompatAudioV2Route(r) == compatHLSUsesAudioV2Route(source) &&
 		isCompatRemuxV1Route(r) == compatHLSUsesRemuxV1Route(source) &&
 		isCompatRemuxDVV1Route(r) == compatHLSUsesRemuxDVV1Route(source) &&
+		isCompatRemuxHVC1V1Route(r) == compatHLSUsesRemuxHVC1V1Route(source) &&
 		isCompatRemuxTSV1Route(r) == compatHLSUsesRemuxTSV1Route(source) {
 		return true
 	}
@@ -282,6 +294,9 @@ func compatHLSRoutePathSegment(source PlaybackMediaSource) string {
 	if compatHLSUsesRemuxDVV1Route(source) {
 		return compatRemuxDVV1PathSegment
 	}
+	if compatHLSUsesRemuxHVC1V1Route(source) {
+		return compatRemuxHVC1V1PathSegment
+	}
 	if compatHLSUsesRemuxTSV1Route(source) {
 		return compatRemuxTSV1PathSegment
 	}
@@ -295,7 +310,8 @@ func compatHLSRoutePathSegment(source PlaybackMediaSource) string {
 }
 
 func compatHLSUsesAudioV2Route(source PlaybackMediaSource) bool {
-	return !source.HLSRemuxMPEGTS && !compatHLSUsesRemuxDVV1Route(source) && !compatHLSUsesHEVCV1Route(source) && compatHLSRequiresAudioV2(source)
+	return !source.HLSRemuxMPEGTS && !compatHLSUsesRemuxDVV1Route(source) && !compatHLSUsesRemuxHVC1V1Route(source) &&
+		!compatHLSUsesHEVCV1Route(source) && compatHLSRequiresAudioV2(source)
 }
 
 func compatHLSUsesRemuxTSV1Route(source PlaybackMediaSource) bool {
@@ -310,7 +326,7 @@ func compatHLSUsesHEVCV1Route(source PlaybackMediaSource) bool {
 }
 
 func compatHLSUsesRemuxV1Route(source PlaybackMediaSource) bool {
-	return !source.HLSRemuxMPEGTS && !compatHLSUsesRemuxDVV1Route(source) && compatHLSUsesAudioCopyV1(source)
+	return !source.HLSRemuxMPEGTS && !compatHLSUsesRemuxDVV1Route(source) && !compatHLSUsesRemuxHVC1V1Route(source) && compatHLSUsesAudioCopyV1(source)
 }
 
 // compatHLSUsesRemuxDVV1Route gives the Dolby Vision strip its own route. A
@@ -320,6 +336,13 @@ func compatHLSUsesRemuxV1Route(source PlaybackMediaSource) bool {
 // audio-v2, which every binary serving it also implements.
 func compatHLSUsesRemuxDVV1Route(source PlaybackMediaSource) bool {
 	return source.DVStripToHDR10 && compatHLSCopiesVideo(source)
+}
+
+// compatHLSUsesRemuxHVC1V1Route gives a copy the client takes only as hvc1 its
+// own route for the same reason: a binary that predates HLSRemuxHVC1 would copy
+// it as hev1. The segment also subsumes remux-v1 and audio-v2.
+func compatHLSUsesRemuxHVC1V1Route(source PlaybackMediaSource) bool {
+	return source.HLSRemuxHVC1 && compatHLSCopiesVideo(source)
 }
 
 func compatHLSCopiesVideo(source PlaybackMediaSource) bool {
@@ -407,6 +430,13 @@ func compatRecipeFileID(playSession *PlaybackSession, source PlaybackMediaSource
 	return fileID
 }
 
+// compatSampleEntryMatches reports whether a running or recorded copy has the
+// hvc1 entry its client requires. A server older than HLSRemuxHVC1 starts the
+// copy without it.
+func compatSampleEntryMatches(entry string, source PlaybackMediaSource) bool {
+	return !source.HLSRemuxHVC1 || entry == playback.VideoSampleEntryHVC1
+}
+
 func compatRecipeMatchesSource(recipe *playback.RecipeCard, source PlaybackMediaSource) bool {
 	return recipe != nil &&
 		recipe.MediaFileID == source.FileID &&
@@ -416,6 +446,7 @@ func compatRecipeMatchesSource(recipe *playback.RecipeCard, source PlaybackMedia
 		recipe.SourceAudioChannels == compatHLSRecipeSourceAudioChannels(source) &&
 		recipe.CopyVideoMPEGTS == source.HLSRemuxMPEGTS &&
 		(!compatHLSCopiesVideo(source) || recipe.KeyframePlaylist == source.KeyframePlaylist) &&
+		compatSampleEntryMatches(recipe.VideoSampleEntry, source) &&
 		recipe.SubtitleBurnIn == source.SubtitleBurnIn && (!source.SubtitleBurnIn || (recipe.SubtitleTrackIndex == source.SubtitleTrackIndex && recipe.SubtitleCodec == source.SubtitleCodec)) &&
 		(source.TargetBitrateKbps == 0 || recipe.TargetBitrateKbps == source.TargetBitrateKbps) &&
 		(source.TargetResolution == "" || recipe.TargetResolution == source.TargetResolution)
@@ -490,6 +521,18 @@ func (h *PlaybackHandler) HandleRemuxDVV1HLSManifest(w http.ResponseWriter, r *h
 
 func (h *PlaybackHandler) HandleRemuxDVV1HLSSegment(w http.ResponseWriter, r *http.Request) {
 	h.HandleHLSSegment(w, withCompatRemuxDVV1Route(r))
+}
+
+func (h *PlaybackHandler) HandleRemuxHVC1V1MasterManifest(w http.ResponseWriter, r *http.Request) {
+	h.HandleMasterManifest(w, withCompatRemuxHVC1V1Route(r))
+}
+
+func (h *PlaybackHandler) HandleRemuxHVC1V1HLSManifest(w http.ResponseWriter, r *http.Request) {
+	h.HandleHLSManifest(w, withCompatRemuxHVC1V1Route(r))
+}
+
+func (h *PlaybackHandler) HandleRemuxHVC1V1HLSSegment(w http.ResponseWriter, r *http.Request) {
+	h.HandleHLSSegment(w, withCompatRemuxHVC1V1Route(r))
 }
 
 func (h *PlaybackHandler) HandleHEVCV1MasterManifest(w http.ResponseWriter, r *http.Request) {
@@ -3891,6 +3934,7 @@ func compatLiveTranscodeMatchesAudioSource(transcodeSession *playback.TranscodeS
 		opts.SourceAudioChannels == compatHLSRecipeSourceAudioChannels(source) &&
 		opts.CopyVideoMPEGTS == source.HLSRemuxMPEGTS &&
 		(!compatHLSCopiesVideo(source) || opts.KeyframePlaylist == source.KeyframePlaylist) &&
+		compatSampleEntryMatches(opts.VideoSampleEntry, source) &&
 		opts.SubtitleBurnIn == source.SubtitleBurnIn && (!source.SubtitleBurnIn || (opts.SubtitleTrackIndex == source.SubtitleTrackIndex && opts.SubtitleCodec == source.SubtitleCodec)) &&
 		(source.TargetBitrateKbps == 0 || opts.TargetBitrateKbps == source.TargetBitrateKbps) &&
 		(source.TargetResolution == "" || opts.TargetResolution == source.TargetResolution)

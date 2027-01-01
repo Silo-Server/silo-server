@@ -958,7 +958,7 @@ returning a `PlaySessionId` it could not store, since other API servers could
 not resolve it.
 
 The HLS master playlist (`/Videos/{id}/master.m3u8` and its `audio-v2`,
-`hevc-v1`, `remux-v1`, `remux-ts-v1` and `remux-dv-v1` forms) answers HEAD as
+`hevc-v1`, `remux-v1`, `remux-ts-v1`, `remux-dv-v1` and `remux-hvc1-v1` forms) answers HEAD as
 well as GET, as Jellyfin does for its master playlists; DLNA controllers check
 a `TranscodingUrl` with HEAD before handing it to a TV. A HEAD answers `200`
 with the playlist content type and no body, `404` when the media file is gone,
@@ -1030,6 +1030,13 @@ Vision bitstream. Explicit exclusions and all other codec, audio, sample-entry,
 resolution, and level constraints remain enforced. HDR10-only clients do not
 gain this Dolby Vision-preserving route. Original-file direct play is unchanged.
 
+HEVC without Dolby Vision is copied into HLS fMP4 under FFmpeg's default `hev1`
+sample entry. When a client's conditions allow no such copy but accept
+`VideoCodecTag` `hvc1`, as Apple players require, `PlaybackInfo` offers the
+same copy tagged `hvc1`, and every restart of that play keeps the tag. Under
+`hvc1` FFmpeg keeps parameter sets only in the init segment, so other clients
+stay on `hev1`. An MPEG-TS copy never meets a required `VideoCodecTag`.
+
 When a client's `VideoRangeType` conditions reject a Dolby Vision stream with
 an HDR10 base layer (HEVC profile 7, or profile 8 with compatibility ID 1) but
 accept HDR10, `PlaybackInfo` offers an HLS remux that strips the Dolby Vision
@@ -1088,7 +1095,7 @@ session's HLS route. MPEG-TS segments (encoded H.264, `remux-ts-v1`, and
 copied MPEG-2 video) carry the muxer's shift of twice `-max_delay` (10 s): with
 `CopyTimestamps=true` the map is `MPEGTS:900000`, as in Jellyfin, and otherwise
 the start position plus that shift. fMP4 segments (`remux-v1`, `remux-dv-v1`,
-`hevc-v1`, and other copied-video routes) keep the source clock, so the map is
+`remux-hvc1-v1`, `hevc-v1`, and other copied-video routes) keep the source clock, so the map is
 `MPEGTS:0` or the start position. Direct play and progressive remux have no
 HLS segments and get the same map as fMP4. JSON track events apply the same clipping and timestamp
 rebasing; an empty timing window returns `TrackEvents: []`. Raw ASS requests requiring conversion or time-window rewriting
