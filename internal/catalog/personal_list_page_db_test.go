@@ -501,9 +501,8 @@ func (*personalPageSQLCapture) TraceQueryEnd(context.Context, *pgx.Conn, pgx.Tra
 // average profile, when this profile's list and history are far longer. Each
 // member's added_at comes from its own joined row rather than a scan of the
 // list per member, and each episode's completion is one key lookup rather
-// than a pass over the profile's completed progress. Hidden plays, few enough
-// on the whole server to scan at once, are not read again for each episode of
-// a profile that has hidden one.
+// than a pass over the profile's completed progress. The server's hidden plays,
+// few enough for the planner to scan whole, are not read again for each episode.
 func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -559,7 +558,8 @@ func TestWatchlistCursorPageGenericPlanDB(t *testing.T) {
 			SELECT 2, 'other-' || p, 'movie-1', now() FROM generate_series(1, {others}) p;
 		INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, completed, updated_at)
 			SELECT 2, 'other-' || p, 'series-done-e1', TRUE, now() FROM generate_series(1, {others}) p;
-		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before) VALUES (1, 'p1', 'movie-1', now());
+		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
+			SELECT 1, 'p1', 'hidden-' || n, now() FROM generate_series(1, 200) n;
 		INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before)
 			SELECT 2, 'other-' || p, 'series-done-e1', now() FROM generate_series(1, 60) p;
 		ANALYZE media_folders; ANALYZE media_items; ANALYZE media_item_libraries; ANALYZE episodes; ANALYZE episode_libraries;
