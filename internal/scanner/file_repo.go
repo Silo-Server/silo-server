@@ -3686,10 +3686,9 @@ func findExtraParentsForStem(ctx context.Context, db rowsQueryer, folderID int, 
 	for i, base := range bases {
 		lower[i], upper[i] = base+".", base+string('.'+1)
 	}
-	from, args := extraRows("extra_path, base, lower_bound, upper_bound", len(excludePaths), extraPaths, bases, lower, upper)
 	parents, err := queryExtraParents(ctx, db, `
 		SELECT x.extra_path, owners.*
-		FROM `+from+`
+		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS x(extra_path, base, lower_bound, upper_bound)
 		CROSS JOIN LATERAL (
 			WITH candidates AS (
 				SELECT `+extraParentID+` AS owner,
@@ -3704,7 +3703,7 @@ func findExtraParentsForStem(ctx context.Context, db rowsQueryer, folderID int, 
 			FROM candidates WHERE strpos(suffix, '/') = 0
 			GROUP BY strpos(suffix, '.') = 0
 			ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1
-		) owners`, slices.Concat([]any{folderID}, args, []any{excludePaths})...)
+		) owners`, folderID, extraPaths, bases, lower, upper, excludePaths)
 	if err != nil {
 		return nil, fmt.Errorf("finding extra parents by stem: %w", err)
 	}
@@ -3728,11 +3727,10 @@ func findExtraParentsForDir(ctx context.Context, db rowsQueryer, folderID int, e
 	for i, dir := range dirs {
 		lower[i], upper[i] = pathscope.DescendantRange(dir)
 	}
-	from, args := extraRows("extra_path, lower_bound, upper_bound", len(excludePaths), extraPaths, lower, upper)
 	// Three distinct rows suffice for two known owners plus a possible NULL.
 	parents, err := queryExtraParents(ctx, db, `
 		SELECT x.extra_path, owners.*
-		FROM `+from+`
+		FROM unnest($2::text[], $3::text[], $4::text[]) AS x(extra_path, lower_bound, upper_bound)
 		CROSS JOIN LATERAL (
 			WITH candidates AS (
 				SELECT DISTINCT `+extraParentID+` AS owner
@@ -3750,37 +3748,11 @@ func findExtraParentsForDir(ctx context.Context, db rowsQueryer, folderID int, e
 			)
 			SELECT `+extraParentSelection+`
 			FROM candidates
-		) owners`, slices.Concat([]any{folderID}, args, []any{excludePaths})...)
+		) owners`, folderID, extraPaths, lower, upper, excludePaths)
 	if err != nil {
 		return nil, fmt.Errorf("finding extra parents by dir: %w", err)
 	}
 	return parents, nil
-}
-
-// maxKeptPlanExclusions is how many excluded paths a lookup with a kept plan may
-// have. Such a plan compares each file with all of them, while a plan made for
-// the values can look a long list up.
-const maxKeptPlanExclusions = 100
-
-// extraRows returns the rows x(names...) of an owner lookup, one for each extra,
-// and their arguments, which are $2 and up. values holds a list for each name.
-//
-// A single extra comes as plain values, so that PostgreSQL keeps the plan of its
-// lookup. It expects ten rows from arrays it doesn't know, and plans every lookup
-// of one again, which costs far more than running it. OFFSET 0 hides the values
-// from the planner, which in a large library would prefer a plan made for them.
-func extraRows(names string, exclusions int, values ...[]string) (from string, args []any) {
-	params := make([]string, len(values))
-	if len(values[0]) == 1 && exclusions <= maxKeptPlanExclusions {
-		for i, list := range values {
-			params[i], args = fmt.Sprintf("$%d::text", i+2), append(args, list[0])
-		}
-		return "(VALUES (" + strings.Join(params, ", ") + ") OFFSET 0) AS x(" + names + ")", args
-	}
-	for i, list := range values {
-		params[i], args = fmt.Sprintf("$%d::text[]", i+2), append(args, list)
-	}
-	return "unnest(" + strings.Join(params, ", ") + ") AS x(" + names + ")", args
 }
 
 func queryExtraParents(ctx context.Context, db rowsQueryer, sql string, args ...any) (map[string]extraParent, error) {

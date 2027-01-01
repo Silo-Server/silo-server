@@ -167,9 +167,6 @@
 # it on their indexes instead of reading every file in the library.
 ./internal/scanner TestScopedPathRangesMatchLiteralPathsWithGenericPlans
 
-# PostgreSQL keeps the plan of the owner lookup that a first scan runs for each extra.
-./internal/scanner TestExtraOwnerLookupsKeepTheirPlanDB
-
 # Book scans (beta): unchanged files skip without per-file or literary-works
 # queries.
 ./internal/scanner TestEbookScanBatchesSkipQueries

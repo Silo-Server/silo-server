@@ -783,9 +783,9 @@ const extraBatchSize = 500
 // others, which need no write: the file is unchanged, and the item that owns it
 // now, its kind and its title are the stored ones. The owner is looked up on
 // every scan, because a rematch moves the title an extra belongs to, and the
-// scan's clean-up deletes the extras of an item that lost its files. New and
-// changed files come first, since probing them takes time and the owners found
-// before it could be out of date by then.
+// scan's clean-up deletes the extras of an item that lost its files. Extras
+// without a stored link always need work and come first, since probing them
+// takes time and what was found before it could be out of date by then.
 func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []extraCandidate, existingByPath map[string]*scanStateFile, rootSet map[string]bool, batchByLookupDir map[string][]string, stillDirs *extraStillDirs, stats *extrasScanStats) iter.Seq[extraCandidate] {
 	// Only an extra that still has a row as a primary file can count toward
 	// an owner. Naming all of them would make each lookup compare every row
@@ -799,20 +799,20 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 		}
 	}
 	return func(yield func(extraCandidate) bool) {
-		var sameFile []extraParentLookup
+		var linked []extraParentLookup
 		for _, candidate := range extras {
 			if ctx.Err() != nil {
 				return
 			}
-			if linkedExtraFileUnchanged(candidate.Path, existingByPath[candidate.Path]) {
-				sameFile = append(sameFile, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
+			if existing := existingByPath[candidate.Path]; existing != nil && existing.ExtraID != "" {
+				linked = append(linked, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
 			} else if !yield(candidate) {
 				return
 			}
 		}
-		for batch := range slices.Chunk(sameFile, extraBatchSize) {
-			// Storing a picture takes time, so do that before looking up the
-			// owners.
+		for batch := range slices.Chunk(linked, extraBatchSize) {
+			// Storing a picture takes time, so do that before looking at the
+			// files and their owners.
 			if s.imageCacher != nil {
 				stored := s.storedExtras(ctx, folderID, batch, existingByPath)
 				for _, lookup := range batch {
@@ -825,9 +825,17 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 					}
 				}
 			}
-			// Writing the changed ones takes time too, so check the rest again
+			// Handling the changed ones takes time too, so check the rest again
 			// after it.
 			for len(batch) > 0 {
+				sameFile := make([]bool, len(batch))
+				for i, lookup := range batch {
+					if ctx.Err() != nil {
+						return
+					}
+					path := lookup.candidate.Path
+					sameFile[i] = linkedExtraFileUnchanged(ctx, path, existingByPath[path])
+				}
 				// In this order, a rematch in between shows as a new owner.
 				stored := s.storedExtras(ctx, folderID, batch, existingByPath)
 				parents, err := resolveExtraParents(ctx, s.fileRepo.pool, batch)
@@ -835,12 +843,12 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 					slog.WarnContext(ctx, "scanner: looking up the owners of extras failed", "component", "scanner", "folder_id", folderID, "error", err)
 				}
 				var unchanged []extraParentLookup
-				for _, lookup := range batch {
+				for i, lookup := range batch {
 					if ctx.Err() != nil {
 						return
 					}
 					path := lookup.candidate.Path
-					if storedAsScanned(lookup.candidate, parents[path], existingByPath[path], stored) {
+					if sameFile[i] && storedAsScanned(lookup.candidate, parents[path], existingByPath[path], stored) {
 						unchanged = append(unchanged, lookup)
 					} else if !yield(lookup.candidate) {
 						return
@@ -856,13 +864,10 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 	}
 }
 
-// linkedExtraFileUnchanged reports whether the row of the file at path already
-// belongs to an extra and describes the file on disk.
-func linkedExtraFileUnchanged(path string, existing *scanStateFile) bool {
-	if existing == nil || existing.ExtraID == "" {
-		return false
-	}
-	info, err := fspath.Stat(path)
+// linkedExtraFileUnchanged reports whether existing, the row of the extra at
+// path, describes the file on disk.
+func linkedExtraFileUnchanged(ctx context.Context, path string, existing *scanStateFile) bool {
+	info, err := fspath.StatContext(ctx, path)
 	return err == nil && extraFileUnchanged(existing, existing.ExtraID, info.Size(), normalizeFileModifiedAt(info.ModTime()))
 }
 
