@@ -326,6 +326,11 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 		return err
 	}
 	report.Downloads += downloads
+	// An episode's entry names its series as content, so this settles the
+	// device that has both episodes.
+	if err := dropDuplicateDownloads(ctx, tx, "episode_id", "content_id", fromIDs, toIDs); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `
 		UPDATE downloads t SET episode_id = p.to_id, updated_at = NOW()
 		FROM `+pairsCTE+` WHERE t.episode_id = p.from_id
@@ -387,6 +392,23 @@ func movePairs(ctx context.Context, tx pgx.Tx, pairs []IDPair, report *Report) (
 // later rename onto it (see silo_rename_content_ids) deletes a colliding row.
 // Registry reads and confirmations need only the device and download IDs.
 func MoveDownloadTitles(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string) (int, error) {
+	if err := dropDuplicateDownloads(ctx, tx, "content_id", "episode_id", fromIDs, toIDs); err != nil {
+		return 0, err
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE downloads t SET content_id = p.to_id, updated_at = NOW()
+		FROM `+pairsCTE+` WHERE t.content_id = p.from_id
+	`, fromIDs, toIDs)
+	if err != nil {
+		return 0, fmt.Errorf("reattribute: downloads content pairs: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// dropDuplicateDownloads settles, by the rules of MoveDownloadTitles, which
+// entry a device keeps when it has both IDs of a pair in idColumn and the same
+// ID in otherColumn.
+func dropDuplicateDownloads(ctx context.Context, tx pgx.Tx, idColumn, otherColumn string, fromIDs, toIDs []string) error {
 	// Lock both rows before choosing so a concurrent status change or
 	// revocation cannot change the winner before the move.
 	if _, err := tx.Exec(ctx, `
@@ -399,11 +421,11 @@ func MoveDownloadTitles(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string)
 				ELSE src.id
 			END AS yields_id
 			FROM downloads src
-			JOIN `+pairsCTE+` ON src.content_id = p.from_id
-			JOIN downloads dest ON dest.content_id = p.to_id
+			JOIN `+pairsCTE+` ON src.`+idColumn+` = p.from_id
+			JOIN downloads dest ON dest.`+idColumn+` = p.to_id
 			  AND dest.device_id = src.device_id
 			  AND dest.user_id = src.user_id AND dest.profile_id = src.profile_id
-			  AND COALESCE(dest.episode_id, '') = COALESCE(src.episode_id, '')
+			  AND COALESCE(dest.`+otherColumn+`, '') = COALESCE(src.`+otherColumn+`, '')
 			WHERE src.device_id IS NOT NULL
 			ORDER BY src.id FOR UPDATE OF src, dest
 		), removed AS (
@@ -412,16 +434,9 @@ func MoveDownloadTitles(ctx context.Context, tx pgx.Tx, fromIDs, toIDs []string)
 		UPDATE downloads d SET content_id = d.id, updated_at = NOW()
 		FROM conflicts c WHERE d.id = c.yields_id AND c.revoked
 	`, fromIDs, toIDs); err != nil {
-		return 0, fmt.Errorf("reattribute: deduplicate managed downloads: %w", err)
+		return fmt.Errorf("reattribute: deduplicate managed downloads: %w", err)
 	}
-	tag, err := tx.Exec(ctx, `
-		UPDATE downloads t SET content_id = p.to_id, updated_at = NOW()
-		FROM `+pairsCTE+` WHERE t.content_id = p.from_id
-	`, fromIDs, toIDs)
-	if err != nil {
-		return 0, fmt.Errorf("reattribute: downloads content pairs: %w", err)
-	}
-	return int(tag.RowsAffected()), nil
+	return nil
 }
 
 // moveDroppedSeriesPairs moves profile drops to the destination series. When

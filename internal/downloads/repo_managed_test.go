@@ -30,6 +30,36 @@ func TestMergeDuplicateDeviceDownloadsDB(t *testing.T) {
 			f.checkMovieMerge(t, dest, tc.source, tc.destination, tc.wantID)
 		})
 	}
+	// Both episodes are entries of one series.
+	t.Run("episodes of one series", func(t *testing.T) {
+		ctx := t.Context()
+		tx, err := f.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+		for id, status := range map[string]string{"old-episode": StatusReady, "new-episode": StatusCompleted} {
+			d := f.fenceDownload(f.contentID+"-"+id, f.fileID, f.contentID, true)
+			d.Status = status
+			if status == StatusCompleted {
+				d.CompletedAt = &d.CreatedAt
+			}
+			if tag, err := tx.Exec(ctx, insertDownloadSQL, downloadInsertArgs(d)...); err != nil || tag.RowsAffected() != 1 {
+				t.Fatalf("insert %s: %s, %v", id, tag, err)
+			}
+			if _, err := tx.Exec(ctx, `UPDATE downloads SET episode_id = $2 WHERE id = $1`, d.ID, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := reattribute.MovePairs(ctx, tx, []reattribute.IDPair{{From: "old-episode", To: "new-episode"}}); err != nil {
+			t.Fatal(err)
+		}
+		var kept string
+		if err := tx.QueryRow(ctx, `SELECT string_agg(id, ',') FROM downloads WHERE user_id = $1 AND episode_id IN ('old-episode', 'new-episode')`,
+			f.userID).Scan(&kept); err != nil || kept != f.contentID+"-new-episode" {
+			t.Fatalf("want only the finished copy, got %q: %v", kept, err)
+		}
+	})
 }
 
 func (f managedFixture) checkMovieMerge(t *testing.T, dest, fromStatus, toStatus, wantID string) {

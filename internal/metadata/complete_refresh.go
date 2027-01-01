@@ -18,58 +18,86 @@ import (
 // the refresh ending a Complete Refresh runs. Its scan unlinks every file and
 // links it again, so after the library switches providers a file named by date
 // can land on the new provider's episode while its watch state stays on the
-// old provider's, which the pass then hides.
+// old provider's, which the pass then unlists: the show no longer has it.
 type completeRefreshMoves struct {
 	folderID   int
 	roots      []string
 	structures *providerStructures
 }
 
-// moveState moves the user state of each hidden episode without a file to the
+// moveState moves the user state of each unlisted episode without a file to the
 // listed episode of the same air date that has it now, and returns how many
 // episodes it moved.
 //
 // Nothing records which file an episode had, so a retry or a later Complete
-// Refresh finds state an earlier one left behind just as well. The pair needs
-// evidence beyond the date: this refresh moved the file (relinked), a profile
-// last played on the old episode a file the new one has, or both have the same
-// title. State on the wrong episode is worse than state out of sight, so an
-// episode that matches several keeps its state, and so do two of one provider
-// that match the same one. So does one whose file is only missing: the file
-// comes back to it.
+// Refresh finds state an earlier one left behind just as well. Instead the pair
+// needs evidence beyond the date, one of:
+//   - this refresh moved the file (relinked);
+//   - both have the same title, and a provider ID shows that they come from two
+//     providers and not from one that lists two uploads;
+//   - a file played on the old episode is now on the new one, the only episode
+//     of that date with a file.
+//
+// State on the wrong episode is worse than state out of sight. So an episode
+// keeps its state when it matches several, when two of one provider match the
+// same one, when a file played on it is now on another, and when its file is
+// only missing, since that file comes back to it.
 func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesID string, relinked map[string]string) (int, error) {
 	if m == nil {
 		return 0, nil
 	}
 	rows, err := tx.Query(ctx, `
-		SELECT old.content_id, old.title, old.tvdb_id <> '', old.tmdb_id <> '', new.content_id, new.title,
-		       EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = new.content_id),
-		       EXISTS (SELECT 1 FROM user_watch_progress p JOIN media_files f ON f.id = p.last_file_id
-		               WHERE p.media_item_id = old.content_id AND f.episode_id = new.content_id)
-		FROM episodes old
-		JOIN episodes new ON new.series_id = old.series_id AND new.air_date = old.air_date AND NOT new.unlisted
-		WHERE old.series_id = $1 AND old.unlisted
-		  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = old.content_id)
+		WITH old AS (
+			SELECT content_id, title, air_date, tvdb_id, tmdb_id, imdb_id FROM episodes e
+			WHERE series_id = $1 AND unlisted AND air_date IS NOT NULL
+			  AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.episode_id = e.content_id)
+			  AND NOT EXISTS (`+catalog.SpanningFilesSQL("e.content_id")+`)
+		), new AS (
+			SELECT content_id, title, air_date, tvdb_id, tmdb_id, imdb_id,
+			       EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id = e.content_id) AS has_file
+			FROM episodes e WHERE series_id = $1 AND NOT unlisted AND air_date IS NOT NULL
+		), played AS (
+			SELECT old.content_id, p.last_file_id AS file_id FROM old
+			JOIN user_watch_progress p ON p.media_item_id = old.content_id
+			UNION
+			SELECT old.content_id, h.media_file_id FROM old
+			JOIN admin_playback_history h ON h.media_item_id = old.content_id
+		), plays AS (
+			-- A multi-episode file is linked to its first episode only, so its
+			-- link says nothing about the others.
+			SELECT played.content_id, f.episode_id FROM played JOIN media_files f ON f.id = played.file_id
+			WHERE (f.multi_episode_end > f.multi_episode_start) IS NOT TRUE
+		)
+		SELECT old.content_id, old.title, old.tvdb_id <> '', old.tmdb_id <> '', new.content_id, new.title, new.has_file,
+		       CONCAT(old.tvdb_id, old.tmdb_id, new.tvdb_id, new.tmdb_id) <> '',
+		       EXISTS (SELECT 1 FROM plays WHERE plays.content_id = old.content_id AND plays.episode_id = new.content_id)
+		         AND (SELECT count(*) = 1 FROM new AS day WHERE day.air_date = old.air_date AND day.has_file)
+		FROM old JOIN new USING (air_date)
+		WHERE NOT (old.tvdb_id <> '' AND new.tvdb_id <> '')
+		  AND NOT (old.tmdb_id <> '' AND new.tmdb_id <> '')
+		  AND NOT (old.imdb_id <> '' AND new.imdb_id <> '')
+		  AND NOT EXISTS (SELECT 1 FROM plays WHERE plays.content_id = old.content_id AND plays.episode_id <> new.content_id)
 		ORDER BY old.content_id, new.content_id`, seriesID)
 	if err != nil {
-		return 0, fmt.Errorf("finding hidden episodes of %s: %w", seriesID, err)
+		return 0, fmt.Errorf("finding episodes of %s without a file: %w", seriesID, err)
 	}
 	type match struct {
 		from, fromTitle, to, toTitle string
-		tvdb, tmdb, hasFile, played  bool
+		tvdb, tmdb, hasFile          bool
+		twoProviders, played         bool
 	}
 	matches, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (match, error) {
 		var old match
-		err := row.Scan(&old.from, &old.fromTitle, &old.tvdb, &old.tmdb, &old.to, &old.toTitle, &old.hasFile, &old.played)
+		err := row.Scan(&old.from, &old.fromTitle, &old.tvdb, &old.tmdb, &old.to, &old.toTitle, &old.hasFile, &old.twoProviders, &old.played)
 		return old, err
 	})
 	if err != nil {
-		return 0, fmt.Errorf("finding hidden episodes of %s: %w", seriesID, err)
+		return 0, fmt.Errorf("finding episodes of %s without a file: %w", seriesID, err)
 	}
 	targets := make(map[string]int)
 	sources := make(map[string][]match)
 	for _, old := range matches {
-		if relinked[old.from] == old.to || old.played || sameEpisodeTitle(old.fromTitle, old.toTitle) {
+		if relinked[old.from] == old.to || old.played || (old.twoProviders && sameEpisodeTitle(old.fromTitle, old.toTitle)) {
 			targets[old.from]++
 			sources[old.to] = append(sources[old.to], old)
 		}
@@ -80,9 +108,9 @@ func (m *completeRefreshMoves) moveState(ctx context.Context, tx pgx.Tx, seriesI
 	moved := 0
 	for _, to := range slices.Sorted(maps.Keys(sources)) {
 		olds := sources[to]
-		twoUploads := len(olds) > 2 ||
-			(len(olds) == 2 && (olds[0].tvdb == olds[1].tvdb || olds[0].tmdb == olds[1].tmdb))
-		if twoUploads || !olds[0].hasFile || slices.ContainsFunc(olds, func(old match) bool { return targets[old.from] > 1 }) {
+		tvdbAndTMDB := len(olds) == 2 && olds[0].tvdb != olds[0].tmdb &&
+			olds[1].tvdb != olds[1].tmdb && olds[0].tvdb != olds[1].tvdb
+		if (len(olds) > 1 && !tvdbAndTMDB) || !olds[0].hasFile || slices.ContainsFunc(olds, func(old match) bool { return targets[old.from] > 1 }) {
 			continue
 		}
 		for i, old := range olds {
@@ -113,8 +141,9 @@ var uploadID = regexp.MustCompile(` +\[[a-zA-Z0-9_-]{11}\]$`)
 // prefers, and returns the episodes it moved a file between. Moving a file
 // needs more than moving state: an admin switched the provider off in the only
 // library with the show (an outage or an uninstalled plugin is not a switch),
-// one other remote provider is left, and the file and that provider's upload
-// are each the only one of their date and have the same title.
+// one remote provider other than those two is left, and the file and that
+// provider's upload are each the only one of their date and have the same
+// title. Otherwise the file and its watch state stay together where they are.
 func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, seriesID string, listing defaultOrderListing) (map[string]string, error) {
 	if m == nil || listing.shownSeasons == nil || isEpisodeOrderProvider(listing.provider) {
 		return nil, nil
@@ -199,6 +228,14 @@ func (m *completeRefreshMoves) relinkFiles(ctx context.Context, tx pgx.Tx, serie
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("finding files on switched-off episodes of %s: %w", seriesID, err)
+	}
+	if len(relinks) == 0 {
+		return nil, nil
+	}
+	// The relink locks the series row, which every episode writer locks after
+	// its episodes.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM episodes WHERE series_id = $1 ORDER BY content_id FOR NO KEY UPDATE`, seriesID); err != nil {
+		return nil, fmt.Errorf("locking the episodes of %s: %w", seriesID, err)
 	}
 	return relinked, applyFileRelinks(ctx, tx, seriesID, relinks)
 }

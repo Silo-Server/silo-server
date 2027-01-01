@@ -8410,7 +8410,9 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		if !isCanonicalWrite {
 			err = s.unlistCreatedEpisodes(ctx, seriesID, createdIDs, structure.defaultListing)
 		} else if listing := structure.canonicalListing(); listing != nil {
-			err = s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
+			err = catalog.RetryOnDeadlock(ctx, func() error {
+				return s.reconcileDefaultOrderListing(ctx, seriesID, *listing, false)
+			})
 		}
 		if err != nil {
 			// The admin has to run a Complete Refresh again, or the watch

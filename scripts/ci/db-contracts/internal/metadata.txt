@@ -9,6 +9,8 @@
 # After a library switches providers, a Complete Refresh leaves viewers'
 # progress, history and ratings on the old provider's hidden episode.
 ./internal/metadata TestCompleteRefreshDatedEpisodeDB
+# The same refresh gives one upload's progress to another with the same title.
+./internal/metadata TestCompleteRefreshStateNeedsEvidenceDB
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB

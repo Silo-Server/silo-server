@@ -475,8 +475,8 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 		}
 		return err
 	}
-	// A Complete Refresh moves files first, so the marks hide the episodes they
-	// leave, and then the watch state of the hidden ones.
+	// A Complete Refresh moves files first, so the marks unlist the episodes
+	// they leave, and then the watch state of the unlisted ones.
 	moves := episodeStructureOf(ctx).moves
 	relinked, err := moves.relinkFiles(ctx, tx, seriesID, listing)
 	if err != nil {
