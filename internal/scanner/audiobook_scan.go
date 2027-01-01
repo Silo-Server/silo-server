@@ -105,112 +105,12 @@ var audiobookDuplicateCandidateSQL = `
 	LIMIT 25
 `
 
-// audiobookDiskFile is the on-disk projection used by audiobookFolderUnchanged.
+// audiobookDiskFile is the on-disk projection used by audiobookSkipFilesMatch.
 // Path is the absolute file path; Size and ModTime come from os.Stat.
 type audiobookDiskFile struct {
 	Path    string
 	Size    int64
 	ModTime time.Time
-}
-
-// audiobookFolderUnchanged reports whether the audio files on disk match the
-// existing media_files rows for the same folder one-for-one on path, size,
-// and mtime. A new file, removed file, or any byte-level / mtime drift returns
-// false so the caller falls through to a full reconcile.
-//
-// Comparison uses sameFileModifiedAt for mtime to absorb sub-second precision
-// differences between filesystem reads.
-//
-// Every part of a multi-file book carries the chapter the scanner synthesized
-// for it. Earlier builds let playback's probe repair erase those, so a part
-// without chapters is reprocessed to restore them. A part probed before
-// per-file audio details were stored, or before the probe's current
-// models.AudioFileDetailsVersion, is reprocessed once to record them.
-func audiobookFolderUnchanged(existing []*models.MediaFile, onDisk []audiobookDiskFile) bool {
-	if len(existing) != len(onDisk) {
-		return false
-	}
-	byPath := make(map[string]*models.MediaFile, len(existing))
-	for _, mf := range existing {
-		if mf == nil || mf.HasLegacyAttachedPictureVideo() || mf.AudioDetails == nil || mf.AudioDetails.Version < models.AudioFileDetailsVersion {
-			return false
-		}
-		if len(existing) > 1 && len(mf.Chapters) == 0 {
-			return false
-		}
-		byPath[mf.FilePath] = mf
-	}
-	for _, d := range onDisk {
-		mf, ok := byPath[d.Path]
-		if !ok {
-			return false
-		}
-		if mf.FileSize != d.Size {
-			return false
-		}
-		if mf.FileModifiedAt == nil || !sameFileModifiedAt(mf.FileModifiedAt, d.ModTime) {
-			return false
-		}
-	}
-	return true
-}
-
-// audiobookSkipFilesUnchanged is the scalar-projection equivalent of
-// audiobookFolderUnchanged used by batched skip checks.
-func audiobookSkipFilesUnchanged(existing []audiobookSkipFile, onDisk []audiobookDiskFile) bool {
-	if len(existing) != len(onDisk) {
-		return false
-	}
-	byPath := make(map[string]audiobookSkipFile, len(existing))
-	for _, mf := range existing {
-		if mf.hasLegacyAttachedPictureVideo() || mf.audioDetailsVersion < models.AudioFileDetailsVersion {
-			return false
-		}
-		if len(existing) > 1 && !mf.hasChapters {
-			return false
-		}
-		byPath[mf.filePath] = mf
-	}
-	for _, d := range onDisk {
-		mf, ok := byPath[d.Path]
-		if !ok {
-			return false
-		}
-		if mf.fileSize != d.Size {
-			return false
-		}
-		if mf.fileModifiedAt == nil || !sameFileModifiedAt(mf.fileModifiedAt, d.ModTime) {
-			return false
-		}
-	}
-	return true
-}
-
-// audiobookFullFilesMatchSkip re-verifies full MediaFile rows loaded for an
-// info-only metadata update so concurrent file changes cannot feed stale rows
-// into unchangedAudiobook.audiobook.
-func audiobookFullFilesMatchSkip(existing []*models.MediaFile, physical, contentID string, onDisk []audiobookDiskFile) bool {
-	if len(existing) == 0 || contentID == "" {
-		return false
-	}
-	for _, file := range existing {
-		if file == nil || file.CanonicalRootPath != physical || file.ContentID != contentID {
-			return false
-		}
-	}
-	if !audiobookFolderUnchanged(existing, onDisk) {
-		return false
-	}
-	for _, file := range existing {
-		if len(existing) == 1 {
-			if file.PresentationKind != "" || file.EditionKey != "" {
-				return false
-			}
-		} else if file.PresentationKind != audiobookMultipartKind || file.PresentationPartTotal != len(existing) {
-			return false
-		}
-	}
-	return true
 }
 
 // unchangedAudiobook is an indexed book whose audio files on disk are the ones
@@ -230,10 +130,6 @@ type unchangedAudiobook struct {
 // nil is returned. A book of which only the info files changed is returned with
 // infoChanged set.
 //
-// skipState, when non-nil, carries prefetched scalar skip rows for a batch of
-// observed_root_path values. A nil skipState falls back to loading folderPath
-// alone and is never treated as an empty folder.
-//
 // Errors are returned but the worker loop treats them as "do not skip".
 //
 // Audio files ffprobe already rejected are left out of the comparison and
@@ -244,13 +140,6 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 	}
 
 	// A book with no rows cannot be unchanged, so its files are not read.
-	if skipState == nil {
-		var err error
-		skipState, err = s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, []string{folderPath})
-		if err != nil {
-			return nil, fmt.Errorf("list existing files: %w", err)
-		}
-	}
 	existing := skipState[folderPath]
 	if len(existing) == 0 {
 		return nil, nil
@@ -275,33 +164,9 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 	if err != nil || len(onDisk) == 0 {
 		return nil, err
 	}
-	if !audiobookSkipFilesUnchanged(existing, onDisk) {
+	contentID, ok := audiobookSkipFilesMatch(existing, physical, onDisk)
+	if !ok {
 		return nil, nil
-	}
-	// A previous scan may have retired an ignored part without rebuilding the
-	// remaining files' presentation. Matching sizes and mtimes do not make that
-	// incomplete multipart book safe to skip. A single-file book carries no
-	// presentation or edition; earlier builds' filename variant pass could
-	// leave both behind, so rebuild such a book once.
-	for _, file := range existing {
-		if len(existing) == 1 {
-			if file.presentationKind != "" || file.editionKey != "" {
-				return nil, nil
-			}
-		} else if file.presentationKind != audiobookMultipartKind || file.presentationPartTotal != len(existing) {
-			return nil, nil
-		}
-	}
-
-	contentID := existing[0].contentID
-	if contentID == "" {
-		return nil, nil
-	}
-	// All files must share the same content_id; fragmented folders need reconcile.
-	for _, mf := range existing[1:] {
-		if mf.contentID != contentID {
-			return nil, nil
-		}
 	}
 	if audiobookTagRereadRequested(ctx, contentID) {
 		return nil, nil
@@ -332,11 +197,17 @@ func (s *Scanner) audiobookFolderShouldSkip(ctx context.Context, folder *models.
 			if err != nil {
 				return nil, fmt.Errorf("list existing files for info update: %w", err)
 			}
-			if !audiobookFullFilesMatchSkip(fullFiles, physical, contentID, onDisk) {
+			reloaded := make([]audiobookSkipFile, 0, len(fullFiles))
+			for _, mf := range fullFiles {
+				if mf == nil {
+					return nil, nil
+				}
+				reloaded = append(reloaded, skipFileFromMediaFile(mf))
+			}
+			if reloadedID, ok := audiobookSkipFilesMatch(reloaded, physical, onDisk); !ok || reloadedID != contentID {
 				return nil, nil
 			}
 			book.files = fullFiles
-			book.fileCount = len(fullFiles)
 			book.infoChanged = true
 			return book, nil
 		}
@@ -1097,42 +968,33 @@ func (s *Scanner) reconcileAudiobookCandidates(ctx context.Context, folder *mode
 		reportProgress(ctx, progress())
 	}()
 
-	var loadErr error
-	for start := 0; start < len(candidates); start += audiobookSkipBatchSize {
-		if ctx.Err() != nil {
-			break
-		}
-		batch := candidates[start:min(start+audiobookSkipBatchSize, len(candidates))]
-		var skipState audiobookSkipState
-		if s.fileRepo != nil && s.itemRepo != nil {
-			batchRoots := make([]string, 0, len(batch))
-			for _, book := range batch {
-				batchRoots = append(batchRoots, book.aliases...)
+	loadErr := func() error {
+		for start := 0; start < len(candidates); start += audiobookSkipBatchSize {
+			if err := ctx.Err(); err != nil {
+				return err
 			}
-			var err error
-			skipState, err = s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, batchRoots)
-			if err != nil {
-				if ctx.Err() == nil {
-					loadErr = fmt.Errorf("preload audiobook skip state: %w", err)
+			batch := candidates[start:min(start+audiobookSkipBatchSize, len(candidates))]
+			var skipState audiobookSkipState
+			if s.fileRepo != nil && s.itemRepo != nil {
+				batchRoots := make([]string, 0, len(batch))
+				for _, book := range batch {
+					batchRoots = append(batchRoots, book.aliases...)
 				}
-				break
+				var err error
+				if skipState, err = s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, batchRoots); err != nil {
+					return err
+				}
+			}
+			for _, p := range batch {
+				select {
+				case ch <- audiobookScanJob{book: p, skipState: skipState}:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
 			}
 		}
-		canceled := false
-		for _, p := range batch {
-			select {
-			case ch <- audiobookScanJob{book: p, skipState: skipState}:
-			case <-ctx.Done():
-				canceled = true
-			}
-			if canceled {
-				break
-			}
-		}
-		if canceled {
-			break
-		}
-	}
+		return nil
+	}()
 	close(ch)
 	wg.Wait()
 	if err := cmp.Or(ctx.Err(), cancelErr, loadErr); err != nil {
@@ -1348,7 +1210,7 @@ func (s *Scanner) readAudiobook(ctx context.Context, folder *models.MediaFolder,
 		if home, err = s.settleAudiobook(ctx, s.fileRepo.Pool(), folder, inventory.probes, folderPath, physical, files, nil); err != nil {
 			return err
 		}
-		if unchanged != nil && len(unchanged.files) > 0 && home.last != nil && home.last.tags != nil {
+		if unchanged != nil && home.last != nil && home.last.tags != nil {
 			book = unchanged.audiobook(*home.last.tags)
 		} else if book, err = parseAudiobookParts(ctx, s.ffprobePath, folderPath, parts); err != nil {
 			return err

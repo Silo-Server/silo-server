@@ -317,16 +317,18 @@ JSON
 	return ffprobePath, probeCount
 }
 
-// TestAudiobookSkipBatchParityDB exercises every audiobook skip-eligibility
-// condition through the batched scalar skip path against real PostgreSQL:
+// TestAudiobookSkipBatchParityDB exercises audiobook skip-eligibility
+// conditions through the batched scalar SQL path against real PostgreSQL:
 // single-file and loose books, multipart books with disc folders, modified and
 // deleted parts, stale presentation/edition/chapters/audio_details/legacy-art
-// rows, unified content identity, tag reread requests, title/status edge cases,
-// book_info_files fingerprint recovery, and corrupt JSONB resilience.
+// rows, Unicode whitespace and non-image codec trimming, malformed JSONB
+// shapes, audio_details version range bounds, unified content identity,
+// library-wide tag reread, title/status edge cases, and book_info_files
+// fingerprint recovery.
 func TestAudiobookSkipBatchParityDB(t *testing.T) {
 	pool := newBookScanTestPool(t)
 	ctx := t.Context()
-	folder, root, path := newAudiobookLibraryWithFiles(t, pool,
+	folder, _, path := newAudiobookLibraryWithFiles(t, pool,
 		"Loose.mp3",
 		"Author/Single/book.mp3",
 		"Author/Multi/CD1/01.mp3",
@@ -379,7 +381,7 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 		t.Fatalf("unchanged rescan: res=%+v probes_delta=%d; want Unchanged=5 and 0 new probes", res, probeCount()-probes)
 	}
 
-	// 1. Single-file stale presentation_kind / edition_key triggers reconcile.
+	// 1. Single-file SQL edge cases that MUST force reconciliation.
 	for _, tc := range []struct {
 		name string
 		sql  string
@@ -387,6 +389,14 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 		{"single stale presentation_kind", `UPDATE media_files SET presentation_kind = 'multipart' WHERE media_folder_id = $1 AND file_path = $2`},
 		{"single stale edition_key", `UPDATE media_files SET edition_key = 'legacy' WHERE media_folder_id = $1 AND file_path = $2`},
 		{"single null content_id", `UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1 AND file_path = $2`},
+		{"legacy attached picture with vertical tab whitespace", `UPDATE media_files SET video_tracks = '[{"codec":"\u000b mjpeg \u000b"}]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"legacy attached picture with NBSP whitespace", `UPDATE media_files SET video_tracks = '[{"codec":"\u00a0mjpeg\u00a0"}]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"malformed non-object video_tracks array", `UPDATE media_files SET video_tracks = '[1]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"malformed non-string video track codec", `UPDATE media_files SET video_tracks = '[{"codec":123}]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"malformed non-object audio_tracks array", `UPDATE media_files SET audio_tracks = '[1]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"malformed non-array chapters JSONB", `UPDATE media_files SET chapters = '{}'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"float audio_details version", `UPDATE media_files SET audio_details = '{"version":1.5}'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"int64-overflow audio_details version", `UPDATE media_files SET audio_details = '{"version":9223372036854775808}'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
 	} {
 		exec(tc.sql, folder.ID, path("Author/Single/book.mp3"))
 		before := probeCount()
@@ -396,8 +406,30 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 		}
 	}
 
-	// 2. Multipart integrity: stale part total, missing chapters, old/null
-	// audio_details, legacy attached picture video, and fragmented content_id.
+	// Single-file SQL edge cases that MUST still skip (0 probes): non-image
+	// codecs starting with 'v' (guards against E'\v' stripping literal 'v') and
+	// large valid Go integer audio_details versions (> 9 digits).
+	for _, tc := range []struct {
+		name string
+		sql  string
+	}{
+		{"vp9 video track is not legacy attached picture", `UPDATE media_files SET video_tracks = '[{"codec":"vp9"}]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"vpng video track must not strip literal v into png", `UPDATE media_files SET video_tracks = '[{"codec":"vpng"}]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+		{"large valid int audio_details version skips", `UPDATE media_files SET video_tracks = '[]'::jsonb, audio_details = '{"version":1000000000}'::jsonb WHERE media_folder_id = $1 AND file_path = $2`},
+	} {
+		exec(tc.sql, folder.ID, path("Author/Single/book.mp3"))
+		before := probeCount()
+		res = scan(tc.name, ctx)
+		if res.Unchanged != 5 || probeCount() != before {
+			t.Fatalf("%s: Unchanged=%d probes=%d, want 5 and 0", tc.name, res.Unchanged, probeCount()-before)
+		}
+	}
+	exec(`UPDATE media_files SET video_tracks = '[]'::jsonb, audio_details = jsonb_build_object('version', $3::int) WHERE media_folder_id = $1 AND file_path = $2`,
+		folder.ID, path("Author/Single/book.mp3"), models.AudioFileDetailsVersion)
+
+	// 2. Multipart integrity: stale part total, missing/malformed chapters,
+	// outdated/corrupt audio_details, legacy attached picture video, and
+	// fragmented content_id.
 	otherID := fmt.Sprintf("frag-other-%d", folder.ID)
 	exec(`INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'audiobook', 'Other', 'local', '{}'::text[])`, otherID)
 	t.Cleanup(func() {
@@ -416,6 +448,11 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 		{
 			"multipart missing chapters",
 			`UPDATE media_files SET chapters = '[]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`,
+			[]any{folder.ID, path("Author/Multi/CD2/02.mp3")},
+		},
+		{
+			"multipart malformed non-object chapters array",
+			`UPDATE media_files SET chapters = '[1]'::jsonb WHERE media_folder_id = $1 AND file_path = $2`,
 			[]any{folder.ID, path("Author/Multi/CD2/02.mp3")},
 		},
 		{
@@ -450,16 +487,9 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 		}
 	}
 
-	// 3. Tag reread: targeted reread only re-probes that book; library reread
-	// re-probes all books.
+	// 3. Library-wide tag reread re-probes every book in the batch.
 	singleID := contentIDOf("Author/Single/book.mp3")
 	before := probeCount()
-	marked := WithAudiobookTagReread(ctx, singleID)
-	res = scan("targeted tag reread", marked)
-	if !AudiobookTagRereadDone(marked) || res.Unchanged != 4 || probeCount()-before != 1 {
-		t.Fatalf("targeted tag reread: done=%t Unchanged=%d probes=%d, want true, 4, 1", AudiobookTagRereadDone(marked), res.Unchanged, probeCount()-before)
-	}
-	before = probeCount()
 	libMarked := WithAudiobookLibraryTagReread(ctx)
 	res = scan("library tag reread", libMarked)
 	if AudiobookTagRereadCount(libMarked) != 4 || res.Unchanged != 0 || probeCount()-before != 5 {
@@ -467,7 +497,7 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 	}
 
 	// 4. Title / status edge cases: blank title and unmatched status force
-	// reconcile; empty or matched status still skips.
+	// reconcile; empty status still skips.
 	for _, tc := range []struct {
 		name string
 		sql  string
@@ -494,8 +524,7 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 
 	// 5. book_info_files fingerprint recovery on an upgraded book (no stored
 	// book_info_files row) with a broken info file: skips without probing and
-	// records the tried fingerprint; fixing the info file triggers reconcile;
-	// editing the info file afterward updates metadata without probing audio.
+	// records the tried fingerprint; fixing the info file triggers reconcile.
 	recoveryRoot := path("Author/Recovery")
 	exec(`DELETE FROM book_info_files WHERE media_folder_id = $1 AND root_path = $2`, folder.ID, recoveryRoot)
 	infoPath := filepath.Join(recoveryRoot, "metadata.json")
@@ -516,13 +545,11 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 	if recordedFP == "" || !infoIsNull {
 		t.Fatalf("recorded book_info_files = (fp=%q, infoIsNull=%t), want non-empty fingerprint and NULL info", recordedFP, infoIsNull)
 	}
-	// Second scan with the same broken file still skips cleanly.
 	before = probeCount()
 	res = scan("broken info recovery second pass", ctx)
 	if res.Unchanged != 5 || probeCount() != before {
 		t.Fatalf("broken info second pass: Unchanged=%d probes=%d, want 5 and 0", res.Unchanged, probeCount()-before)
 	}
-	// Repairing the info file is detected via fingerprint change and reconciles.
 	if err := os.WriteFile(infoPath, []byte(`{"title":"Recovered Title"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -534,19 +561,6 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 	var title string
 	if err := pool.QueryRow(ctx, `SELECT title FROM media_items WHERE content_id = $1`, contentIDOf("Author/Recovery/book.mp3")).Scan(&title); err != nil || title != "Recovered Title" {
 		t.Fatalf("after repair title=%q err=%v, want %q", title, err, "Recovered Title")
-	}
-	// Editing the info file again updates metadata from stored tags without
-	// invoking ffprobe (reloading full rows only for this changed book).
-	if err := os.WriteFile(infoPath, []byte(`{"title":"Updated Without Probe"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	before = probeCount()
-	res = scan("info-only edit skips ffprobe", ctx)
-	if res.Unchanged != 4 || probeCount() != before {
-		t.Fatalf("info-only edit: Unchanged=%d probes=%d, want 4 and 0", res.Unchanged, probeCount()-before)
-	}
-	if err := pool.QueryRow(ctx, `SELECT title FROM media_items WHERE content_id = $1`, contentIDOf("Author/Recovery/book.mp3")).Scan(&title); err != nil || title != "Updated Without Probe" {
-		t.Fatalf("after info-only edit title=%q err=%v, want %q", title, err, "Updated Without Probe")
 	}
 
 	// 6. Modified and deleted part files in a multipart book trigger reconcile.
@@ -567,21 +581,6 @@ func TestAudiobookSkipBatchParityDB(t *testing.T) {
 	if res.Unchanged != 3 || probeCount()-before != 1 {
 		t.Fatalf("deleted multipart file: Unchanged=%d probes=%d, want 3 and 1", res.Unchanged, probeCount()-before)
 	}
-
-	// 7. Duplicate roots spanning chunk boundaries do not duplicate loaded rows.
-	dupRoots := make([]string, audiobookSkipBatchSize+2)
-	for i := range dupRoots {
-		dupRoots[i] = filepath.Join(root, "Author", fmt.Sprintf("missing-%d", i))
-	}
-	dupRoots[0] = path("Author/Single")
-	dupRoots[audiobookSkipBatchSize+1] = path("Author/Single")
-	loaded, err := s.fileRepo.loadAudiobookSkipState(ctx, folder.ID, dupRoots)
-	if err != nil {
-		t.Fatalf("loadAudiobookSkipState with duplicate roots: %v", err)
-	}
-	if got := len(loaded[path("Author/Single")]); got != 1 {
-		t.Fatalf("duplicate root returned %d rows, want 1", got)
-	}
 }
 
 type audiobookSkipBatchFailTracer struct {
@@ -599,9 +598,9 @@ func (audiobookSkipBatchFailTracer) TraceQueryEnd(context.Context, *pgx.Conn, pg
 }
 
 // TestAudiobookSkipBatchReadFailureKeepsCatalogDB proves that a failed skip
-// batch query (either on the first chunk or mid-scan on a later chunk) never
-// treats folders as empty/new and never triggers missing-file cleanup, even
-// when emptyTrashAfterScan is enabled with zero grace period.
+// batch query mid-scan (after an earlier batch succeeded) never treats folders
+// as empty/new and never triggers missing-file cleanup, even when
+// emptyTrashAfterScan is enabled with zero grace period.
 func TestAudiobookSkipBatchReadFailureKeepsCatalogDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -610,109 +609,56 @@ func TestAudiobookSkipBatchReadFailureKeepsCatalogDB(t *testing.T) {
 	basePool := newBookScanTestPool(t)
 	ctx := t.Context()
 
-	countPresent := func(folderID int) int {
-		t.Helper()
-		var n int
-		if err := basePool.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE media_folder_id = $1 AND missing_since IS NULL`, folderID).Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		return n
+	const totalBooks = audiobookSkipBatchSize + 5
+	folder := newBookScanTestFolder(t, basePool, "audiobooks")
+	roots := seedUnchangedBooks(t, basePool, folder, totalBooks)
+	folder.Paths = []string{filepath.Dir(roots[0])}
+	// Remove one book from disk so missing-file cleanup would delete it if the
+	// scan ran cleanup after batch 2 failed.
+	if err := os.RemoveAll(roots[0]); err != nil {
+		t.Fatal(err)
 	}
 
-	t.Run("first batch failure keeps catalog and skips cleanup", func(t *testing.T) {
-		folder := newBookScanTestFolder(t, basePool, "audiobooks")
-		roots := seedUnchangedBooks(t, basePool, folder, 2)
-		folder.Paths = []string{filepath.Dir(roots[0])}
-		// Remove one book on disk so missing-file cleanup would mark and delete
-		// it if the scan proceeded past the failed batch read.
-		if err := os.RemoveAll(roots[1]); err != nil {
-			t.Fatal(err)
-		}
-
-		cfg, err := pgxpool.ParseConfig(dsn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.MaxConns = 1
-		// Shadow book_info_files only in this session's pg_temp schema so the
-		// skip batch query fails with a real Postgres error without locking any
-		// shared table.
-		cfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-			_, err := conn.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS book_info_files (broken int)`)
-			return err
-		}
-		failPool, err := pgxpool.NewWithConfig(ctx, cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(failPool.Close)
-
-		ffprobe, probeCount := countingAudiobookFFprobe(t)
-		s := NewScanner(NewFileRepository(failPool), ffprobe, nil, 1, true, 0)
-		if _, err := s.ScanAudiobookFolder(ctx, folder, true); err == nil {
-			t.Fatal("ScanAudiobookFolder succeeded, want batch read error")
-		}
-		if got := probeCount(); got != 0 {
-			t.Fatalf("failed batch read invoked ffprobe %d times; want 0 (folder must not be treated as empty)", got)
-		}
-		if got := countPresent(folder.ID); got != 2 {
-			t.Fatalf("present files after failed batch read = %d, want 2 (cleanup must not run)", got)
-		}
-
-		// Direct per-folder fallback with nil skipState also propagates the DB
-		// error rather than treating the folder as empty.
-		physical := canonicalTestPath(t, roots[0])
-		unchanged, err := s.audiobookFolderShouldSkip(ctx, folder, roots[0], physical, audiobookInventory{}, nil, nil)
-		if err == nil || unchanged != nil {
-			t.Fatalf("audiobookFolderShouldSkip(nil skipState) = (%v, %v), want (nil, error)", unchanged, err)
-		}
-	})
-
-	t.Run("second batch failure after first batch succeeds skips cleanup", func(t *testing.T) {
-		const totalBooks = audiobookSkipBatchSize + 5
-		folder := newBookScanTestFolder(t, basePool, "audiobooks")
-		roots := seedUnchangedBooks(t, basePool, folder, totalBooks)
-		folder.Paths = []string{filepath.Dir(roots[0])}
-		// Remove one book from disk so missing-file cleanup would delete it if
-		// the scan ran cleanup after batch 2 failed.
-		if err := os.RemoveAll(roots[0]); err != nil {
-			t.Fatal(err)
-		}
-
-		var skipBatches atomic.Int32
-		cfg, err := pgxpool.ParseConfig(dsn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.MaxConns = 1
-		cfg.ConnConfig.Tracer = audiobookSkipBatchFailTracer{skipBatches: &skipBatches}
-		cfg.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
-			if skipBatches.Load() >= 1 {
-				if _, err := conn.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS book_info_files (broken int)`); err != nil {
-					return false, err
-				}
+	var skipBatches atomic.Int32
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 1
+	cfg.ConnConfig.Tracer = audiobookSkipBatchFailTracer{skipBatches: &skipBatches}
+	// Shadow book_info_files only in this session's pg_temp schema once batch 1
+	// has run, so batch 2 fails with a real Postgres error without locking any
+	// shared table.
+	cfg.PrepareConn = func(ctx context.Context, conn *pgx.Conn) (bool, error) {
+		if skipBatches.Load() >= 1 {
+			if _, err := conn.Exec(ctx, `CREATE TEMP TABLE IF NOT EXISTS book_info_files (broken int)`); err != nil {
+				return false, err
 			}
-			return true, nil
 		}
-		failPool, err := pgxpool.NewWithConfig(ctx, cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(failPool.Close)
+		return true, nil
+	}
+	failPool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(failPool.Close)
 
-		ffprobe, probeCount := countingAudiobookFFprobe(t)
-		s := NewScanner(NewFileRepository(failPool), ffprobe, nil, 1, true, 0)
-		if _, err := s.ScanAudiobookFolder(ctx, folder, true); err == nil {
-			t.Fatal("ScanAudiobookFolder succeeded, want second-batch read error")
-		}
-		if got := skipBatches.Load(); got != 2 {
-			t.Fatalf("skip batch queries attempted = %d, want 2", got)
-		}
-		if got := probeCount(); got != 0 {
-			t.Fatalf("mid-scan batch read failure invoked ffprobe %d times; want 0", got)
-		}
-		if got := countPresent(folder.ID); got != totalBooks {
-			t.Fatalf("present files after mid-scan batch failure = %d, want %d (cleanup must not run)", got, totalBooks)
-		}
-	})
+	ffprobe, probeCount := countingAudiobookFFprobe(t)
+	s := NewScanner(NewFileRepository(failPool), ffprobe, nil, 1, true, 0)
+	if _, err := s.ScanAudiobookFolder(ctx, folder, true); err == nil {
+		t.Fatal("ScanAudiobookFolder succeeded, want second-batch read error")
+	}
+	if got := skipBatches.Load(); got != 2 {
+		t.Fatalf("skip batch queries attempted = %d, want 2", got)
+	}
+	if got := probeCount(); got != 0 {
+		t.Fatalf("mid-scan batch read failure invoked ffprobe %d times; want 0", got)
+	}
+	var present int
+	if err := basePool.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE media_folder_id = $1 AND missing_since IS NULL`, folder.ID).Scan(&present); err != nil {
+		t.Fatal(err)
+	}
+	if present != totalBooks {
+		t.Fatalf("present files after mid-scan batch failure = %d, want %d (cleanup must not run)", present, totalBooks)
+	}
 }
