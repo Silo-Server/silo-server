@@ -39,12 +39,14 @@ import {
   invalidateAdminDeviceOverrideCounts,
 } from "./userKeys";
 import { useAdminUserDevices } from "./userActivity";
+import { isDefinitiveSettingMutationRejection } from "../settingValues";
 import { refusedOffline, toastSettingWriteError } from "../settingWriteOffline";
 import {
   adminDeviceSettingDeleteKey,
   adminSettingWriteOptions,
   deleteAdminSettingValue,
   setAdminSettingValue,
+  setAdminSettingValues,
   type AdminDeviceSettingTarget,
 } from "./adminSettingWrites";
 import { useAdminUserProfiles } from "./history";
@@ -206,6 +208,24 @@ function invalidateAfterPreferenceWrite(
   } else {
     queryClient.invalidateQueries({ queryKey: adminUserSettingValuesKey(authority, userId) });
   }
+}
+
+/**
+ * Puts saved rows in the cached settings list before the save settles, so the
+ * next edit can't start from the old ones: the refetch may be slow, skipped
+ * (the list isn't on screen) or fail.
+ */
+async function storeAdminSettingRows(
+  queryClient: ReturnType<typeof useQueryClient>,
+  authority: ReturnType<typeof captureAdminSettingAuthority>,
+  userId: number,
+  stored: readonly AdminSettingValueRow[],
+) {
+  const settingsKey = adminUserSettingValuesKey(authority, userId);
+  await queryClient.cancelQueries({ queryKey: settingsKey });
+  queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
+    rows ? stored.reduce(withSavedSettingRow, rows) : rows,
+  );
 }
 
 // A 404 (removed elsewhere first) succeeds like a 204: only while the sending profile is active.
@@ -429,8 +449,9 @@ export function useUpdateAdminUserSetting() {
       value: string;
     }) =>
       setAdminSettingValue(userId, key, identity, settingValueFromString(key, value), authority),
-    onSuccess: (_data, variables) => {
+    onSuccess: async (stored, variables) => {
       toast.success(t("web.admin.common.users.settingUpdated"));
+      await storeAdminSettingRows(queryClient, authority, variables.userId, [stored]);
       invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
     },
     onError: (err) => {
@@ -567,15 +588,9 @@ export function useUpdateAdminUserDeviceSetting() {
       ),
     onSuccess: async (stored, variables) => {
       toast.success(t("web.admin.common.users.deviceOverrideUpdated"));
-      // Put the stored row in the cached list before the save settles: the
-      // subtitle appearance editor builds each save on that row, and a
-      // reopened editor starts from it, so it can't wait on a refetch that may
-      // be slow, skipped (the list isn't on screen) or fail.
-      const settingsKey = adminUserSettingValuesKey(authority, variables.userId);
-      await queryClient.cancelQueries({ queryKey: settingsKey });
-      queryClient.setQueryData<AdminSettingValueRow[]>(settingsKey, (rows) =>
-        rows ? withSavedSettingRow(rows, stored) : rows,
-      );
+      // The subtitle appearance editor builds each save on this row, and a
+      // reopened editor starts from it.
+      await storeAdminSettingRows(queryClient, authority, variables.userId, [stored]);
       invalidateAdminDeviceCaches(queryClient, variables.userId, authority);
       queryClient.invalidateQueries({
         queryKey: adminKeys.deviceDetail(variables.userId, variables.deviceId),
@@ -583,6 +598,50 @@ export function useUpdateAdminUserDeviceSetting() {
     },
     onError: (err) => {
       toastSettingWriteError(err, t("web.admin.common.users.deviceOverrideSaveFailed"));
+    },
+  });
+}
+
+/** Save Always on and its subtitle language at one level of an account, both or neither. */
+export function useChooseAlwaysOnForAdminUser() {
+  const queryClient = useQueryClient();
+  const authority = captureAdminSettingAuthority();
+  return useMutation({
+    ...adminSettingWriteOptions,
+    mutationFn: async ({
+      userId,
+      identity,
+      language,
+    }: {
+      userId: number;
+      identity: AdminSettingIdentity;
+      language: string;
+    }) =>
+      setAdminSettingValues(
+        userId,
+        identity,
+        {
+          [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]: language,
+          [SETTING_KEYS.PLAYBACK_SUBTITLE_MODE]: "always",
+        },
+        authority,
+      ),
+    onSuccess: async (stored, variables) => {
+      toast.success(t("web.admin.common.users.settingUpdated"));
+      await storeAdminSettingRows(queryClient, authority, variables.userId, stored);
+      invalidateAfterPreferenceWrite(queryClient, authority, variables.userId, variables.identity);
+    },
+    onError: (err, variables) => {
+      toastSettingWriteError(err, t("web.admin.common.users.settingSaveFailed"));
+      // It may have saved, so show what the server holds.
+      if (!isDefinitiveSettingMutationRejection(err)) {
+        invalidateAfterPreferenceWrite(
+          queryClient,
+          authority,
+          variables.userId,
+          variables.identity,
+        );
+      }
     },
   });
 }

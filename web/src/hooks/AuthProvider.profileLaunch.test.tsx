@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/impersonationSession";
 import { queryClient } from "@/lib/query-client";
 import { setProfileLaunchMode } from "@/lib/profileLaunch";
+import { markCriticalContentLoaded, useCriticalContentLoaded } from "@/lib/startupPriority";
 import { rereadProfileChoice, storage } from "@/utils/storage";
 import { AuthProvider, useAuth } from "./useAuth";
 
@@ -213,6 +214,16 @@ describe("AuthProvider profile at launch", () => {
     setAccessToken(null);
     setProfileToken(null);
     vi.unstubAllGlobals();
+  });
+
+  it("holds background reads when the only unlocked profile skips the picker", async () => {
+    vi.stubGlobal("fetch", createServer([v2Profile("parent", false)]).fetch);
+    markCriticalContentLoaded(); // The sign-in screen outlasted the fallback.
+    const { result } = renderHook(useCriticalContentLoaded);
+    launch();
+    await waitFor(() => expect(screen.getByTestId("auth")).toHaveTextContent(/:parent$/));
+    expect(result.current).toBe(false);
+    act(() => markCriticalContentLoaded());
   });
 
   it("keeps an open tab on its profile when another tab picks one, also after a reload", async () => {

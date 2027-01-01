@@ -19,6 +19,11 @@ probes. `/Branding/Css` and `/Branding/Css.css` return 200 with an empty
 Jellyfin Web custom CSS: its own custom CSS styles Silo's web client, so it is
 not served here.
 
+`GET` and `HEAD` on `/` and `/web` redirect to `/web/` with a 302, as Jellyfin
+does. The Jellyfin Xbox app sends `HEAD` to the address a person types and
+strips `/web/` from the final URL to get the API base; without the redirect, a
+bare address leads it to request `//System/Info/Public` and reject the server.
+
 Authenticated `GET /System/Configuration/encoding` returns
 `{"EnableFallbackFont":false,"EnableSubtitleExtraction":true}`. Jellyfin Web
 loads it before drawing ASS/SSA subtitles and draws nothing when the request
@@ -231,6 +236,25 @@ only to break ties, preferring embedded tracks over external and downloaded
 files. A file's default-flagged track therefore beats an external file in
 `Default` mode, and an external file is still chosen when nothing embedded is
 flagged. An unset subtitle language matches any language.
+
+When the viewer has a [fallback subtitle language](settings-api.md#fallback-subtitle-language),
+Silo settles on one language first and then applies the rules above to it. It tries the preferred
+language, then its other regional variants (`pt-PT` for `pt-BR`), then the fallback language.
+Preferred tracks Silo can't deliver don't hold back the fallback. When the preferred language has
+only forced tracks, a full fallback track replaces them. In `Default`, only an external or
+default-flagged one does. In `Smart`:
+
+- Audio in the fallback language gets full subtitles only in the preferred language. If that has
+  only forced tracks, the forced one stays.
+- Audio in the preferred language follows Jellyfin's rule, where `pt-BR` matches only that exact tag.
+- When Silo settles on a language other than the stored preference, a track remembered for the
+  series wins over these rules if the file has an exact match. It doesn't if Silo can't deliver that
+  track, or if it's forced and the viewer hides forced subtitles. Otherwise only `Always` applies
+  remembered tracks.
+
+Without a fallback, a regional preference such as `pt-BR` matches only that exact tag. Jellyfin's
+user configuration has no field for the fallback, so viewers set it in Silo.
+
 In `Always` mode, Silo's per-series remembered subtitle track is applied first,
 as on item details. An explicit `SubtitleStreamIndex` in the request still wins.
 
@@ -554,7 +578,7 @@ serves.
 | `GET /Videos/{id}/AdditionalParts` | An empty `QueryResult`. Silo lists each file as a version, not as an additional part. |
 | `GET /Movies/Recommendations` | The profile's cached recommendation rows, filtered for the session and kept to movies, in Jellyfin's category shape. Only rows a Jellyfin heading describes truthfully are sent: up to two Because You Watched rows anchored on a movie as `SimilarToRecentlyPlayed` with the watched title as `BaselineItemName`, then taste-cluster rows as `SimilarToLikedItem` with the cluster's genre label (jellyfin-web shows "Because you watched {0}" and "Because you like {0}"). A library `ParentId` (jellyfin-web sends the movie library it shows suggestions for) keeps the titles and watched titles to that library; a library the session cannot browse, or any other parent, gets `[]`. A row whose watched title is a series or one the session cannot see, the main For You row, an unlabeled cluster, Similar Users and the server-wide rows are left out; a profile without such rows gets `[]`. A title appears in the first category that holds it, each category has its own `CategoryId`, and `categoryLimit` (default 5) and `itemLimit` (default 8) apply. |
 | `GET /Items/{id}/Similar`, `/Movies/{id}/Similar`, `/Shows/{id}/Similar` | With recommendations enabled, the item's nearest titles by embedding and co-watch, in that order, keeping those the session may see; otherwise, or when none is left, the top-rated titles of the same type in the item's first genre. An item the session cannot see answers an empty list. |
-| `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. A `SearchTerm` treats punctuation literally and matches anywhere in the name, except that a one- or two-character term matches only the start of the name or of a word after a space; a Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese term of that length still matches anywhere, since those names run together without spaces. Search pages walk the matches in person ID order, not alphabetically, and each page is sorted by name. Identical requests return the same page, so paging through an unchanged catalog reaches every match once. A search is never counted, unlike Jellyfin's full count: when the client asks for a total (`EnableTotalRecordCount`, on by default), `TotalRecordCount` is `StartIndex` plus the page length, plus one when more matches follow so clients request the next page. A page that returns people and holds the last match, full or short, gives the exact total; a page past the last result returns no people and `StartIndex` as the total. A search under a movie, series or episode `ParentId` matches anywhere in the name, keeps name order and counts exactly. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
+| `GET /Persons`, `/Persons/{name}` | People with a credit on a movie, series, or episode visible to the current profile, under the native person-detail rule: an episode credit counts when the profile can see the parent series. `/Persons` accepts Jellyfin 12's `StartIndex`, `NameStartsWith`, `NameLessThan`, and `NameStartsWithOrGreater` (lowercased name comparisons) and a library, movie, series, or episode `ParentId`; a series parent includes its episodes' guest stars, a library parent includes the guest stars of its series, and other parents match nobody. Pages without `SearchTerm` hold up to 100 people; searches stay capped at 20. A `SearchTerm` treats punctuation literally and matches anywhere in the name, except that a one- or two-character term matches only the start of the name or of a word after a space; a Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese term of that length still matches anywhere, since those names run together without spaces. Search pages walk the matches in person ID order, not alphabetically, and each page is sorted by name. Identical requests return the same page, so paging through an unchanged catalog reaches every match once. A search is never counted, unlike Jellyfin's full count: when the client asks for a total (`EnableTotalRecordCount`, on by default), `TotalRecordCount` is `StartIndex` plus the page length, plus one when more matches follow so clients request the next page. A page that returns people and holds the last match, full or short, gives the exact total; a page past the last result returns no people and `StartIndex` as the total. A search under a movie, series or episode `ParentId` matches anywhere in the name, keeps name order and counts exactly. When a `SearchTerm` search outside an item finds nobody at all and none of `NameStartsWith`, `NameLessThan`, or `NameStartsWithOrGreater` is set, the native people search answers instead, ignoring accents and forgiving typos, best match first. Paging and `TotalRecordCount` work as for other searches, and results end after 1,000 people. Person photo tags are signed and appear only in responses that passed this visibility check. `GET /Items/{personId}/Images/Primary` accepts a matching signed `tag` without authentication, as Jellyfin Web sends image requests without credentials; otherwise the session must see a credit for the person. Either check runs before cached artwork is used. |
 
 `GET /Items/{id}` and its older alias `GET /Users/{userId}/Items/{id}` accept
 `/Genres` and `/Studios` IDs, returning `Id`, `Type` (`Genre` or `Studio`),
