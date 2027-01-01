@@ -12,7 +12,10 @@ first.
 ## Rules
 
 1. An **access group** has all channels, only its chosen ones, or none
-   (`access_groups.live_access`). A new group has all, as it has every library.
+   (`access_groups.live_access`). A new group starts with every virtual channel
+   and no tuner or playlist (`access.GroupStore.Create`). Its libraries still
+   decide what plays on a virtual channel. Nothing else decides who watches a
+   live source, so an administrator adds those.
 2. An **account** follows its group, or has its own setting, which replaces the
    group's (`users.live_access`, null to follow). Nothing adds up. An account
    with neither has no channels. An administrator has all.
