@@ -2,14 +2,12 @@ package catalog
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The Jellyfin API pages by StartIndex alone, and OFFSET reads and sorts every
@@ -155,19 +153,24 @@ func (l *bookmarkedList) remember(more bool) {
 	})
 }
 
-// total returns the list's row count, which countSQL reads. more says that rows
+// knownTotal returns the remembered total, or 0 when there is none.
+func (l *bookmarkedList) knownTotal() int {
+	if l == nil {
+		return 0
+	}
+	return l.known.total
+}
+
+// total returns the list's row count, which count reads. more says that rows
 // follow the page. Only then, and short of the remembered total, is that total
 // used: clients stop, or ask again, by what the list's end reports.
-func (l *bookmarkedList) total(ctx context.Context, pool *pgxpool.Pool, more bool, countSQL string, args []any) (int, error) {
+func (l *bookmarkedList) total(more bool, count func() (int, error)) (int, error) {
 	if l != nil && more && l.known.total > l.offset+l.limit {
 		return l.known.total, nil
 	}
-	var total int
-	if err := pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
-		return 0, err
-	}
-	if l == nil || !more {
-		return total, nil
+	total, err := count()
+	if err != nil || l == nil || !more {
+		return total, err
 	}
 	// Rows removed behind the reader can leave the count short of its place.
 	total = max(total, l.offset+l.limit+1)
