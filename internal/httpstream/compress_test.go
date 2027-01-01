@@ -277,8 +277,10 @@ func TestCodingPutDetachesDestination(t *testing.T) {
 			}
 			runtime.KeepAlive(enc)
 
-			// Verify reusing the same encoder after put's Reset(io.Discard)
-			// produces clean, valid compressed output with no corruption.
+			// Verify reusing the same encoder directly after put's
+			// Reset(io.Discard) produces clean, valid compressed output.
+			// Direct reuse is safe because c is an isolated test pool with no
+			// concurrent borrowers; do not put enc a second time.
 			var reused bytes.Buffer
 			enc.Reset(&reused)
 			if _, err := io.WriteString(enc, secondPayload); err != nil {
@@ -292,7 +294,6 @@ func TestCodingPutDetachesDestination(t *testing.T) {
 			if err := enc.Close(); err != nil {
 				t.Fatalf("second Close: %v", err)
 			}
-			c.put(enc)
 
 			decoded, err := decodeBody(tc.coding, reused.Bytes())
 			if err != nil || decoded != secondPayload {

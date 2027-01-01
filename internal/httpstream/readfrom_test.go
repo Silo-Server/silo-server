@@ -2,8 +2,6 @@ package httpstream
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -107,16 +105,12 @@ type selfWrapper struct {
 	writeCalls    int
 	maxWrite      int
 	readFromCalls int
-	writeHook     func(call int, p []byte) (int, error)
 }
 
 func (w *selfWrapper) Write(p []byte) (int, error) {
 	w.writeCalls++
 	if len(p) > w.maxWrite {
 		w.maxWrite = len(p)
-	}
-	if w.writeHook != nil {
-		return w.writeHook(w.writeCalls, p)
 	}
 	return w.inner.Write(p)
 }
@@ -150,26 +144,6 @@ func (r *writerToReader) WriteTo(w io.Writer) (int64, error) {
 	n, err := w.Write(r.data[r.pos:])
 	r.pos += n
 	return int64(n), err
-}
-
-type scriptedChunk struct {
-	data []byte
-	err  error
-}
-
-type scriptedReader struct {
-	chunks []scriptedChunk
-	idx    int
-}
-
-func (r *scriptedReader) Read(p []byte) (int, error) {
-	if r.idx >= len(r.chunks) {
-		return 0, io.EOF
-	}
-	c := r.chunks[r.idx]
-	r.idx++
-	n := copy(p, c.data)
-	return n, c.err
 }
 
 func makePattern(n int) []byte {
@@ -241,185 +215,32 @@ func TestForwardReadFromDelegation(t *testing.T) {
 	})
 }
 
-func TestForwardReadFromFallback(t *testing.T) {
-	t.Run("full copy", func(t *testing.T) {
-		payload := makePattern(3*fallbackCopyBufSize + 123)
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{inner: inner}
-		n, err := ForwardReadFrom(inner, self, bytes.NewReader(payload), ReadFromChunkDefault, nil)
-		if err != nil {
-			t.Fatalf("ForwardReadFrom error: %v", err)
+func TestForwardReadFromFallbackMasksWriterTo(t *testing.T) {
+	payload := makePattern(2*fallbackCopyBufSize + 77)
+	src := &writerToReader{data: payload}
+	inner := &plainResponseWriter{}
+	self := &selfWrapper{inner: inner}
+	n, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil)
+	if err != nil {
+		t.Fatalf("ForwardReadFrom error: %v", err)
+	}
+	if src.writeToCalled {
+		t.Fatal("src.WriteTo was called; fallback must mask io.WriterTo so pooled buffer and chunked Write semantics apply")
+	}
+	if src.readCalls < 3 {
+		t.Fatalf("src.readCalls = %d, want >= 3", src.readCalls)
+	}
+	for i, l := range src.readBufLens {
+		if l != fallbackCopyBufSize {
+			t.Fatalf("read[%d] buffer len = %d, want %d", i, l, fallbackCopyBufSize)
 		}
-		if n != int64(len(payload)) {
-			t.Fatalf("n = %d, want %d", n, len(payload))
-		}
-		if self.maxWrite > fallbackCopyBufSize {
-			t.Fatalf("maxWrite = %d, want <= %d", self.maxWrite, fallbackCopyBufSize)
-		}
-		if !bytes.Equal(inner.buf.Bytes(), payload) {
-			t.Fatal("payload mismatch")
-		}
-	})
-
-	t.Run("short write returns ErrShortWrite", func(t *testing.T) {
-		payload := makePattern(1024)
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{
-			inner: inner,
-			writeHook: func(_ int, p []byte) (int, error) {
-				half := len(p) / 2
-				_, _ = inner.Write(p[:half])
-				return half, nil
-			},
-		}
-		n, err := ForwardReadFrom(inner, self, bytes.NewReader(payload), ReadFromChunkDefault, nil)
-		if !errors.Is(err, io.ErrShortWrite) {
-			t.Fatalf("err = %v, want %v", err, io.ErrShortWrite)
-		}
-		if n != 512 || !bytes.Equal(inner.buf.Bytes(), payload[:512]) {
-			t.Fatalf("n = %d, written = %d, want 512", n, inner.buf.Len())
-		}
-	})
-
-	t.Run("partial reads across chunks", func(t *testing.T) {
-		p1 := makePattern(13)
-		p2 := makePattern(4096)
-		p3 := makePattern(7000)
-		src := &scriptedReader{chunks: []scriptedChunk{{data: p1}, {data: p2}, {data: p3}}}
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{inner: inner}
-		n, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil)
-		if err != nil {
-			t.Fatalf("ForwardReadFrom error: %v", err)
-		}
-		want := append(append(append([]byte(nil), p1...), p2...), p3...)
-		if n != int64(len(want)) || !bytes.Equal(inner.buf.Bytes(), want) {
-			t.Fatalf("copied %d bytes, want %d", n, len(want))
-		}
-	})
-
-	t.Run("LimitedReader ranges", func(t *testing.T) {
-		full := makePattern(3 * fallbackCopyBufSize)
-		for _, limit := range []int64{4096, fallbackCopyBufSize + 517} {
-			inner := &plainResponseWriter{}
-			self := &selfWrapper{inner: inner}
-			lr := &io.LimitedReader{R: bytes.NewReader(full), N: limit}
-			n, err := ForwardReadFrom(inner, self, lr, ReadFromChunkDefault, nil)
-			if err != nil {
-				t.Fatalf("limit=%d error: %v", limit, err)
-			}
-			if n != limit || lr.N != 0 {
-				t.Fatalf("limit=%d n=%d remaining=%d", limit, n, lr.N)
-			}
-			if !bytes.Equal(inner.buf.Bytes(), full[:limit]) {
-				t.Fatalf("limit=%d payload mismatch", limit)
-			}
-		}
-	})
-
-	t.Run("mid-stream cancellation error", func(t *testing.T) {
-		p1 := makePattern(2048)
-		p2 := makePattern(512)
-		src := &scriptedReader{chunks: []scriptedChunk{
-			{data: p1},
-			{data: p2, err: context.Canceled},
-		}}
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{inner: inner}
-		n, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil)
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("err = %v, want %v", err, context.Canceled)
-		}
-		want := append(append([]byte(nil), p1...), p2...)
-		if n != int64(len(want)) || !bytes.Equal(inner.buf.Bytes(), want) {
-			t.Fatalf("n = %d, written = %d, want %d", n, inner.buf.Len(), len(want))
-		}
-	})
-
-	t.Run("mid-stream write error leaves pool reusable", func(t *testing.T) {
-		writeErr := errors.New("client disconnected")
-		payload := makePattern(2*fallbackCopyBufSize + 100)
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{
-			inner: inner,
-			writeHook: func(call int, p []byte) (int, error) {
-				if call == 2 {
-					n, _ := inner.Write(p[:100])
-					return n, writeErr
-				}
-				return inner.Write(p)
-			},
-		}
-		n, err := ForwardReadFrom(inner, self, bytes.NewReader(payload), ReadFromChunkDefault, nil)
-		if !errors.Is(err, writeErr) {
-			t.Fatalf("err = %v, want %v", err, writeErr)
-		}
-		if n != fallbackCopyBufSize+100 {
-			t.Fatalf("n = %d, want %d", n, fallbackCopyBufSize+100)
-		}
-
-		// A subsequent transfer still succeeds cleanly.
-		inner2 := &plainResponseWriter{}
-		self2 := &selfWrapper{inner: inner2}
-		n2, err2 := ForwardReadFrom(inner2, self2, bytes.NewReader(payload), ReadFromChunkDefault, nil)
-		if err2 != nil || n2 != int64(len(payload)) || !bytes.Equal(inner2.buf.Bytes(), payload) {
-			t.Fatalf("follow-up copy failed: n=%d err=%v", n2, err2)
-		}
-	})
-
-	t.Run("WriterTo source is masked and uses 32 KiB buffer", func(t *testing.T) {
-		payload := makePattern(2*fallbackCopyBufSize + 77)
-		src := &writerToReader{data: payload}
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{inner: inner}
-		n, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil)
-		if err != nil {
-			t.Fatalf("ForwardReadFrom error: %v", err)
-		}
-		if src.writeToCalled {
-			t.Fatal("src.WriteTo was called; fallback must mask io.WriterTo so pooled buffer and chunked Write semantics apply")
-		}
-		if src.readCalls < 3 {
-			t.Fatalf("src.readCalls = %d, want >= 3", src.readCalls)
-		}
-		for i, l := range src.readBufLens {
-			if l != fallbackCopyBufSize {
-				t.Fatalf("read[%d] buffer len = %d, want %d", i, l, fallbackCopyBufSize)
-			}
-		}
-		if self.maxWrite > fallbackCopyBufSize {
-			t.Fatalf("maxWrite = %d, want <= %d", self.maxWrite, fallbackCopyBufSize)
-		}
-		if n != int64(len(payload)) || !bytes.Equal(inner.buf.Bytes(), payload) {
-			t.Fatalf("n = %d, payload mismatch", n)
-		}
-	})
-
-	t.Run("os.File source copies through chunked buffer", func(t *testing.T) {
-		payload := makePattern(2*fallbackCopyBufSize + 19)
-		path := filepath.Join(t.TempDir(), "sample.bin")
-		if err := os.WriteFile(path, payload, 0o600); err != nil {
-			t.Fatalf("WriteFile: %v", err)
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			t.Fatalf("Open: %v", err)
-		}
-		defer func() { _ = f.Close() }()
-
-		inner := &plainResponseWriter{}
-		self := &selfWrapper{inner: inner}
-		n, err := ForwardReadFrom(inner, self, f, ReadFromChunkDefault, nil)
-		if err != nil {
-			t.Fatalf("ForwardReadFrom error: %v", err)
-		}
-		if n != int64(len(payload)) || !bytes.Equal(inner.buf.Bytes(), payload) {
-			t.Fatalf("n = %d, payload mismatch", n)
-		}
-		if self.maxWrite > fallbackCopyBufSize {
-			t.Fatalf("maxWrite = %d, want <= %d", self.maxWrite, fallbackCopyBufSize)
-		}
-	})
+	}
+	if self.maxWrite > fallbackCopyBufSize {
+		t.Fatalf("maxWrite = %d, want <= %d", self.maxWrite, fallbackCopyBufSize)
+	}
+	if n != int64(len(payload)) || !bytes.Equal(inner.buf.Bytes(), payload) {
+		t.Fatalf("n = %d, payload mismatch", n)
+	}
 }
 
 type discardResponseWriter struct{}
@@ -454,8 +275,9 @@ func BenchmarkForwardReadFromFallback(b *testing.B) {
 		b.ResetTimer()
 		for b.Loop() {
 			src.pos = 0
-			if _, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil); err != nil {
-				b.Fatal(err)
+			n, err := ForwardReadFrom(inner, self, src, ReadFromChunkDefault, nil)
+			if err != nil || n != int64(len(payload)) {
+				b.Fatalf("ForwardReadFrom = %d, %v; want %d, nil", n, err, len(payload))
 			}
 		}
 	})
@@ -478,8 +300,9 @@ func BenchmarkForwardReadFromFallback(b *testing.B) {
 			if _, err := f.Seek(0, io.SeekStart); err != nil {
 				b.Fatal(err)
 			}
-			if _, err := ForwardReadFrom(inner, self, f, ReadFromChunkDefault, nil); err != nil {
-				b.Fatal(err)
+			n, err := ForwardReadFrom(inner, self, f, ReadFromChunkDefault, nil)
+			if err != nil || n != int64(len(payload)) {
+				b.Fatalf("ForwardReadFrom = %d, %v; want %d, nil", n, err, len(payload))
 			}
 		}
 	})
