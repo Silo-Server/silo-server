@@ -39,12 +39,14 @@ ladder and Jellyfin's `ResolutionNormalizer`.
   any evidence tier takes its frame. If the smallest class is still too large,
   the frame shrinks further within it. A client that lists no H.264 limits gets
   no device bound. A decoder's highest H.264 level also bounds the frame, its
-  macroblock rate and the bitrate. An unknown or implausible source frame rate
-  never tightens a limit. As for downloads, a decoder takes a class only when its
-  bitrate limit earns that class, and hardware decoders are preferred only when
-  one takes the source's frame rate. A reported rate holds at the decoder's
-  largest size, so a smaller class may exceed it within the same pixel rate:
-  a 4K30 decoder takes 1080p60, and a 1080p30 decoder takes 720p60.
+  macroblock rate and the bitrate, except for `platform_attested` hardware. An
+  unknown or implausible source frame rate never tightens a limit. As for
+  downloads, a decoder takes a class only when its bitrate limit earns that
+  class, and hardware decoders (not distinguished from software on `declared`)
+  are preferred only when one takes the source's frame rate. A reported rate
+  holds at the decoder's largest size, so a smaller class may exceed it within
+  the same pixel rate: a 4K30 decoder takes 1080p60, and a 1080p30 decoder takes
+  720p60.
 - **Transcodes stop at 2160p.** A source taller than the top class that keeps
   its own frame on the original route is fitted into the 2160p box when it has
   to be re-encoded.
