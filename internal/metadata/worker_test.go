@@ -431,6 +431,35 @@ func TestDrainMatchJobsLeavesNothingLeased(t *testing.T) {
 	}
 }
 
+// A claim can wait for a busy database. A title that fails meanwhile ends the
+// drain at once, and its error is the one reported.
+func TestDrainMatchJobsFailedTitleStopsAWaitingClaim(t *testing.T) {
+	broken := errors.New("title is broken")
+	waiting := make(chan struct{})
+	claims := 0
+	_, _, err := drainMatchJobs(t.Context(), 2, 100, func(ctx context.Context, _ int) ([]int, error) {
+		if claims++; claims == 1 {
+			return []int{1, 2}, nil
+		}
+		close(waiting)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil, errors.New("the claim was not stopped")
+		}
+	}, func(context.Context, []int) {}, func(_ context.Context, job int, _ *sync.Map) (int, error) {
+		if job == 2 {
+			<-waiting
+			return 0, broken
+		}
+		return 1, nil
+	})
+	if !errors.Is(err, broken) {
+		t.Errorf("error %v, want %v", err, broken)
+	}
+}
+
 func TestWorkerProcessAllByFolderAndPathPrefix_MovieQueueFailureDoesNotStopLaterClaims(t *testing.T) {
 	h := newTestHarness()
 	ctx := context.Background()

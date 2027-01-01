@@ -21,9 +21,9 @@ const (
 	seriesRootQueueQuietWindow = 10 * time.Second
 	seriesRootQueueRetryDelay  = 30 * time.Second
 
-	// A claim contains at most one job per available worker. Keep the lease long
-	// enough that a second server does not reclaim a healthy provider call; a
-	// crashed process can strand only that worker-sized in-flight window.
+	// A claim contains at most one job per worker. Keep the lease long enough
+	// that a second server does not reclaim a healthy provider call; a crashed
+	// process strands the jobs its workers had started and at most one claim more.
 	// Workers explicitly release unfinished leases on healthy cancellation.
 	matchQueueClaimLease = 2 * time.Hour
 

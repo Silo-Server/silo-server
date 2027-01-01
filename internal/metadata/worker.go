@@ -686,20 +686,28 @@ func drainMatchJobs[J any](
 	defer cancel()
 	var (
 		wg      sync.WaitGroup
-		mu      sync.Mutex // guards the rest and the results
+		failed  sync.Once
+		mu      sync.Mutex // guards the rest and the counts
 		last    *batch
 		waiting []J // jobs of last that no worker has taken
 		empty   bool
 	)
+	// A failure ends the drain. It must not wait for mu: a claim holds it, and
+	// stops only when ctx ends.
+	fail := func(cause error) {
+		failed.Do(func() {
+			err = cause
+			cancel()
+		})
+	}
 	next := func() (job J, from *batch) {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(waiting) == 0 && !empty && claimed < limit && ctx.Err() == nil {
 			want := min(workers, limit-claimed)
 			jobs, claimErr := claim(ctx, want)
-			if claimErr != nil && err == nil {
-				err = claimErr
-				cancel()
+			if claimErr != nil {
+				fail(claimErr)
 			}
 			empty = len(jobs) < want
 			claimed += len(jobs)
@@ -714,12 +722,11 @@ func drainMatchJobs[J any](
 	work := func(job J, from *batch) {
 		for from != nil {
 			n, matchErr := match(ctx, job, &from.folders)
+			if matchErr != nil {
+				fail(matchErr)
+			}
 			mu.Lock()
 			processed += n
-			if matchErr != nil && err == nil {
-				err = matchErr
-				cancel()
-			}
 			from.left--
 			done := from.left == 0
 			mu.Unlock()
@@ -749,9 +756,9 @@ func drainMatchJobs[J any](
 // drainMovies matches up to limit queued films. See drainMatchJobs.
 func (w *MatchWorker) drainMovies(ctx context.Context, limit int, claim func(context.Context, int) ([]models.MovieMatchJob, error)) (claimed, processed int, err error) {
 	// The drain's titles share one lookup of the catalog's search provider.
-	return drainMatchJobs(catalog.WithSearchIndexProviderMemo(ctx), w.workerCount(), limit, claim, w.releaseMovieLeases,
+	return drainMatchJobs(w.withSearchIndexProvider(ctx), w.workerCount(), limit, claim, w.releaseMovieLeases,
 		func(ctx context.Context, job models.MovieMatchJob, folders *sync.Map) (int, error) {
-			if w.processQueuedMovieFile(w.withSearchIndexProvider(ctx), job, folders) {
+			if w.processQueuedMovieFile(ctx, job, folders) {
 				return 1, nil
 			}
 			return 0, nil
@@ -760,10 +767,7 @@ func (w *MatchWorker) drainMovies(ctx context.Context, limit int, claim func(con
 
 // drainSeries matches up to limit queued shows. See drainMatchJobs.
 func (w *MatchWorker) drainSeries(ctx context.Context, limit int, claim func(context.Context, int) ([]models.SeriesRootMatchJob, error)) (claimed, processed int, err error) {
-	return drainMatchJobs(catalog.WithSearchIndexProviderMemo(ctx), w.workerCount(), limit, claim, w.releaseSeriesLeases,
-		func(ctx context.Context, job models.SeriesRootMatchJob, folders *sync.Map) (int, error) {
-			return w.processSeriesRoot(w.withSearchIndexProvider(ctx), job, folders)
-		})
+	return drainMatchJobs(w.withSearchIndexProvider(ctx), w.workerCount(), limit, claim, w.releaseSeriesLeases, w.processSeriesRoot)
 }
 
 func (w *MatchWorker) releaseMovieLeases(ctx context.Context, jobs []models.MovieMatchJob) {
