@@ -10566,7 +10566,8 @@ func (s *MetadataService) folderTypeForSkeleton(ctx context.Context, folderID in
 
 // movieRootHasTaggedFile reports whether another file of a movie root carries a
 // provider tag in its own name. A scan counts such a root as tagged, so an
-// untagged sibling version must not flag it again.
+// untagged sibling version must not flag it again. Files match by observed root,
+// so a movie in a shared folder, whose own root no file observes, finds none.
 func (s *MetadataService) movieRootHasTaggedFile(ctx context.Context, folderID int, rootPath, contentType string) bool {
 	if s == nil || s.fileRepo == nil || contentType != matchContentTypeMovie {
 		return false

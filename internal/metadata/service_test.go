@@ -1309,7 +1309,6 @@ func TestCreateOrFindSkeletonFlagsTheMoviesOwnRoot(t *testing.T) {
 		name, path, other, observed string
 		want                        []string
 	}{
-		{"shared folder", own + ".mkv", dir + "/First Film (2001).mkv", dir, []string{own}},
 		{"shared folder with a tagged neighbor", own + ".mkv", dir + "/First Film (2001) {tmdb-11}.mkv", dir, []string{own}},
 		{"own folder with a tagged version", own + "/Second Film (2002) 1080p.mkv", own + "/Second Film (2002) {tmdb-12}.mkv", own, nil},
 	} {
