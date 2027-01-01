@@ -816,6 +816,9 @@ func newChiRouter(deps Dependencies) chi.Router {
 	var passwordResetService *passwordreset.Service
 	var apiKeyRepo *auth.APIKeyRepository
 	var authService *auth.Service
+	// secondFactors stays nil without a cipher for the authenticator secrets:
+	// accounts with two-step sign-in then get no password session.
+	var secondFactors *auth.SecondFactors
 	var authHandler *handlers.AuthHandler
 	var authMiddleware *apimw.AuthMiddleware
 	var viewerAccessMiddleware *apimw.ViewerAccessMiddleware
@@ -876,6 +879,10 @@ func newChiRouter(deps Dependencies) chi.Router {
 			signInAttempts = ratelimit.NewMemorySignInLimiter(ratelimit.SignInNamePolicy, ratelimit.SignInSourcePolicy)
 		}
 		authService.SetSignInAttempts(signInAttempts)
+		if deps.SecretCipher != nil {
+			secondFactors = auth.NewSecondFactors(authService, deps.SecretCipher)
+			authService.SetSecondFactors(secondFactors)
+		}
 		// A Jellyfin password sign-in from a device that signed in to its
 		// name from the same address is admitted past the shared login
 		// request budget; the name's attempt budget still counts it.
@@ -3066,6 +3073,7 @@ func newChiRouter(deps Dependencies) chi.Router {
 				ServerID:        identity.ServerID,
 				RevokeSession:   authService.Logout,
 				Users:           userRepo,
+				CheckLinking:    authService.CheckIdentityLinking,
 				ProviderLogout:  authService.ProviderLogoutURL,
 				KnownOrigins:    deps.overlayOrigins(),
 			})
@@ -3279,11 +3287,23 @@ func newChiRouter(deps Dependencies) chi.Router {
 		v2deps.Accounts = authHandler
 		v2deps.Devices = authHandler
 		v2deps.Sessions = authHandler
+		if secondFactors != nil {
+			authHandler.SetSecondFactors(secondFactors)
+			v2deps.SecondFactors = secondFactors
+			resets := &handlers.SecondFactorResetHandler{Factors: secondFactors, Users: userRepo, Brand: deps.EmailBrand}
+			if settingsRepo != nil {
+				resets.Mail, resets.Settings = mail.NewSMTPSender(settingsRepo), settingsRepo
+			}
+			v2deps.SecondFactorResets = resets
+		}
 		v2deps.PluginLaunch = authHandler
 	}
 	v2deps.SubtitleFonts = subtitlefont.NewCJK(subtitlefont.DefaultCJKPath)
 	if oauthHandler != nil {
 		v2deps.OAuth = oauthHandler
+		if secondFactors != nil {
+			v2deps.AppSignIns = auth.NewAppSignIns(authService, secondFactors, oauthHandler)
+		}
 	}
 	if adminSubtitleHandler != nil {
 		v2deps.AdminSubtitleInspection = adminSubtitleHandler

@@ -64,7 +64,7 @@ func TestSessionsRecordDeviceSignInDB(t *testing.T) {
 	}
 	requireVia(t, "quick connect", viaDeviceSignIn(t, env.pool, collected.TokenPair.SessionID), true)
 
-	provider, err := env.svc.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: env.identityID, DeviceName: "provider"})
+	provider, err := env.svc.OpenIdentitySession(ctx, nil, IdentitySession{UserID: env.user.ID, IdentityID: env.identityID, DeviceName: "provider", Evidence: EvidenceProvider})
 	if err != nil {
 		t.Fatal(err)
 	}

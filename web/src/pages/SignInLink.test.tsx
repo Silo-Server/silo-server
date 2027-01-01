@@ -104,3 +104,15 @@ it("sets a password with the redeem's token", async () => {
     { token: redeemed.set_password_token, new_password: "margin fossil" },
   ]);
 });
+
+it("tells an account with two-step sign-in that it still needs a code after the password", async () => {
+  fetchMock.mockImplementation(async (url) => {
+    if (String(url).endsWith("/auth/keys/capability")) return json(available);
+    if (String(url).endsWith("/auth/password-policy")) return json(policyFixture);
+    return json({ set_password_token: "set-token", no_code_reason: "second_factor" });
+  });
+  await mountWithCodes();
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(await screen.findByText(/uses two-step sign-in, so this link only sets/)).toBeTruthy();
+  expect(screen.getByLabelText("New password")).toBeTruthy();
+});

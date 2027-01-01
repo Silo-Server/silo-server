@@ -210,6 +210,126 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/account/second-factor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get the caller's two-step sign-in: whether it is on, its authenticator app and how many recovery codes are left.
+     * @description Answers the callers that may change it: the account's own login session, not an API key, an administrator acting as the account, or a session another app's key or demo sign-in opened (403 permission_denied). Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    get: operations["getAccountSecondFactor"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/recovery-codes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Replace the account's recovery codes.
+     * @description Makes a new set, answered here and never again; the old codes stop working. An account without two-step sign-in is 409 conflict. Audited as user.recovery_codes_regenerated. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["regenerateRecoveryCodes"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/totp": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Start setting up an authenticator app.
+     * @description Proves the password, and the second step when the account already has two-step sign-in, and answers a new key for the authenticator app. Nothing changes until confirmTOTPEnrollment gets a code from it. The setup lasts 10 minutes, belongs to this session, replaces an earlier unconfirmed one, and ends when the password or two-step sign-in changes. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["beginTOTPEnrollment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/totp/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish setting up an authenticator app.
+     * @description Turns the app on once a code from it matches; from then on a password sign-in to the account asks for a second step. The first app also makes the account's recovery codes, answered here and never again. Replacing an app ends the old one, keeps the recovery codes and answers an empty list. The first app also ends, in the same step, every other way into the account: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and approvals made in advance, sign-in links, password reset links, app codes and app keys. This session stays signed in, sign_ins_ended is true, and its second step counts as just proved. API keys keep working except those in revoke_api_keys, which are deleted with it; one that is not the caller's is 422 at body.revoke_api_keys and nothing changes. It takes no password: beginTOTPEnrollment proved it for this session. A setup that is unknown, expired, another session's or overtaken by a change is 404 not_found, and a wrong code 422 at body.code. While getSecondFactorCapability answers enrollment false this is 409 capability_disabled. Audited as user.second_factor_added. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["confirmTOTPEnrollment"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/totp/remove": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Remove the authenticator app and turn two-step sign-in off.
+     * @description Deletes the app and the recovery codes; the password alone signs in again. An account that cannot sign in with a password leaves current_password out. An account without two-step sign-in is 409 conflict. Audited as user.second_factor_removed. Answers 204. Only the account's own login session may call it: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. A wrong password is 422 at body.current_password, a wrong or already used code 422 at body.second_factor.code, and an account that signs in with no password 409 conflict, except where the operation says otherwise. While two-step sign-in is on, second_factor may be left out if this session proved a second step in the last 10 minutes; otherwise leaving it out is 403 second_factor_required. Too many wrong passwords or codes are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. Only the household's main profile may call it, verified with X-Profile-Token when it has a PIN: 403 main_profile_required or profile_verification_required otherwise, by the same rule as addAccountPassword.
+     */
+    post: operations["removeTOTP"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/account/second-factor/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Prove the second step again in this session, for actions that need a recent one.
+     * @description An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, create an administrator or make an account one, create or resend an invitation for an administrator, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. One exception: approveDeviceLogin with nearby accepts an older step, under the conditions it lists. Without the step they need those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent.
+     */
+    post: operations["verifySecondFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/access-groups": {
     parameters: {
       query?: never;
@@ -2620,7 +2740,10 @@ export interface paths {
     /** Manage emailed invitations. */
     get: operations["listAdminInvitations"];
     put?: never;
-    /** Manage emailed invitations. */
+    /**
+     * Manage emailed invitations.
+     * @description Creates an invitation. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to invite an administrator; any other invitation needs none. An API key of such an administrator cannot do it (403 permission_denied).
+     */
     post: operations["createAdminInvitation"];
     delete?: never;
     options?: never;
@@ -2655,7 +2778,10 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Manage emailed invitations. */
+    /**
+     * Manage emailed invitations.
+     * @description Replaces an invitation with a new one. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) when the invitation is for an administrator; any other needs none. An API key of such an administrator cannot do it (403 permission_denied).
+     */
     post: operations["resendAdminInvitation"];
     delete?: never;
     options?: never;
@@ -7788,7 +7914,10 @@ export interface paths {
     /** List login accounts with their policy overrides and effective policy, in account id order. */
     get: operations["listAdminUsers"];
     put?: never;
-    /** Manage login accounts and their household configuration. */
+    /**
+     * Manage login accounts and their household configuration.
+     * @description Creates an account. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to create an administrator; any other account needs none. An API key of such an administrator cannot do it (403 permission_denied).
+     */
     post: operations["createAdminUser"];
     delete?: never;
     options?: never;
@@ -7805,7 +7934,10 @@ export interface paths {
     };
     /** Manage login accounts and their household configuration. */
     get: operations["getAdminUser"];
-    /** Manage login accounts and their household configuration. */
+    /**
+     * Manage login accounts and their household configuration.
+     * @description An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to make an account an administrator, to set a password, to change the break-glass flag, or to change another account's email address, which receives its password reset links. One request that carries any of them is refused whole.
+     */
     put: operations["updateAdminUser"];
     post?: never;
     /**
@@ -9362,6 +9494,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/users/{user_id}/second-factor/reset": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Turn an account's two-step sign-in off, for a person who lost their authenticator app and recovery codes.
+     * @description Removes the account's authenticator app, recovery codes and wrong-code counts, and signs it out everywhere: login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins, app keys, app codes, sign-in links and password reset links end with it. If the account signs in with a password, the password alone is enough again. Any administrator may reset an ordinary account; only the server Owner may reset another administrator, nobody resets the Owner here, and nobody their own account (403 permission_denied): the server's command line can (silo auth second-factor reset). An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). An account without two-step sign-in is 409 conflict. If the server sends mail and the account has an address, the person is told by email. That email is best effort: delivery_status says whether it was sent, and unless it was, tell the person yourself. Audited as user.second_factor_reset.
+     */
+    post: operations["resetAdminUserSecondFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/users/{user_id}/sign-in-links": {
     parameters: {
       query?: never;
@@ -9373,7 +9525,7 @@ export interface paths {
     put?: never;
     /**
      * Make a single-use sign-in link for an account, for a person who lost every device.
-     * @description Answers the link to give the person, and emails it to the account's address with send_email. The link is built on the server's public URL (server.public_url), as a password reset link is; a server without one answers 409 capability_not_configured and makes no link. An email goes only to the address the account has when the link is stored: one changed since is 409 conflict. A new link, a password set by any route, a change of the account's email address, signing the account out everywhere or out of every other session, disabling the account and promoting it each end the link, the code its redeem left and its set-password token. The link's page trades it once (redeemSignInLink) for a token that sets a password and, when enrollment and app key sign-in are enabled outside demo mode for a non-administrator, an app code the Silo app redeems. A new link replaces the account's earlier links. A scoped API key can never make one (403 permission_denied from the scope check: no scope names this operation, and a link is at least as strong as setting a password). Otherwise who may make one follows the rule for setting that account's password as an administrator (updateAdminUser with password): any administrator for an ordinary account, only the server Owner for another administrator or the Owner, and only the Owner for an account of their own whose password sign-in is off (403 permission_denied). An account a sign-in provider manages, with its own password sign-in off, can have a link as it can have its password set: setting a password with the link turns its local sign-in on. A disabled account is 409 conflict. With send_email, an account with no email address is 409 conflict and a server without mail 409 capability_not_configured, before any link is made. A link is made only for an account allowed to sign in with a local password on this server, by password sign-in's server-and-account-state rule (the admin account view's local_password_allowed): a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. The rule leaves out the account's own password sign-in flag, since setting a password with the link turns it on. An account that fails that rule is refused in one of two ways: 409 provider_sign_in_required while the switch is off (the person signs in with the provider on the server's site and uses createAppCode if available), and 403 not_permitted while a network sign-in provider refuses the account. For an administrator's account the link gives the password route only: its redeem hands out no app code. Audited as user.sign_in_link_created with the link's sign_in_link_id, the delivery and the expiry, never the token. The response is no-store.
+     * @description Answers the link to give the person, and emails it to the account's address with send_email. The link is built on the server's public URL (server.public_url), as a password reset link is; a server without one answers 409 capability_not_configured and makes no link. An email goes only to the address the account has when the link is stored: one changed since is 409 conflict. A new link, a password set by any route, a change of the account's email address, signing the account out everywhere or out of every other session, disabling the account and promoting it each end the link, the code its redeem left and its set-password token. The link's page trades it once (redeemSignInLink) for a token that sets a password and, when enrollment and app key sign-in are enabled outside demo mode for a non-administrator, an app code the Silo app redeems. A new link replaces the account's earlier links. A scoped API key can never make one (403 permission_denied from the scope check: no scope names this operation, and a link is at least as strong as setting a password). Otherwise who may make one follows the rule for setting that account's password as an administrator (updateAdminUser with password): any administrator for an ordinary account, only the server Owner for another administrator or the Owner, and only the Owner for an account of their own whose password sign-in is off (403 permission_denied). An account a sign-in provider manages, with its own password sign-in off, can have a link as it can have its password set: setting a password with the link turns its local sign-in on. A disabled account is 409 conflict. With send_email, an account with no email address is 409 conflict and a server without mail 409 capability_not_configured, before any link is made. A link is made only for an account allowed to sign in with a local password on this server, by password sign-in's server-and-account-state rule (the admin account view's local_password_allowed): a break-glass account always; any other while the server-wide auth.local_password_login switch is on and no network identity provider refuses the account. The rule leaves out the account's own password sign-in flag, since setting a password with the link turns it on. An account that fails that rule is refused in one of two ways: 409 provider_sign_in_required while the switch is off (the person signs in with the provider on the server's site and uses createAppCode if available), and 403 not_permitted while a network sign-in provider refuses the account. For an administrator's account, and for one with two-step sign-in, the link gives the password route only: its redeem hands out no app code. Audited as user.sign_in_link_created with the link's sign_in_link_id, the delivery and the expiry, never the token. The response is no-store.
      */
     post: operations["createAdminUserSignInLink"];
     delete?: never;
@@ -9554,6 +9706,106 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/auth/app-sign-in/{flow}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Describe the open sign-in page of an app.
+     * @description startAppSignIn sends the system browser to /login/app?flow=, and that page calls this. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    get: operations["getAppSignIn"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stop an app's sign-in and return to the app.
+     * @description The redirect carries error=canceled. Spends no sign-in budget. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["cancelAppSignIn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/continue": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign an app in to the account this browser is signed in to.
+     * @description The person confirms the account on the page. An account with two-step sign-in needs a new code each time, whatever the browser's session proved. A session that was not opened with a password or through a sign-in provider, one from before this record was kept, an API key and an administrator acting as the account are 403 permission_denied: the page then asks for the password. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["continueAppSignIn"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sign an app in with a password on the server's page.
+     * @description Checks a Silo or directory password by login's rules and with its refusals and budgets. An account with two-step sign-in is 403 second_factor_required with a challenge for completeAppSignInSecondFactor, or 403 second_factor_unavailable when nothing can answer it; that challenge does not work with completeLoginSecondFactor. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["signInAppWithPassword"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/app-sign-in/{flow}/second-factor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Finish an app's password sign-in with its second step.
+     * @description Answers signInAppWithPassword's challenge by the rules of completeLoginSecondFactor: a wrong code is 422 at body.code, a challenge that no longer works 401 challenge_invalid (enter the password again), too many wrong codes 429 rate_limited. The page works only in the browser that opened it: an unknown, used or expired flow, or one without its cookie, is 404 not_found, and the person starts again in the app. Cross-site requests are refused. No session is opened and no token is answered here: the app's session opens when it redeems the code with completeOAuthLogin, which checks the account again.
+     */
+    post: operations["completeAppSignInSecondFactor"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/auth/demo": {
     parameters: {
       query?: never;
@@ -9622,7 +9874,7 @@ export interface paths {
     put?: never;
     /**
      * Approve a pairing request as the caller's account.
-     * @description Only a signed-in login session decides: an API key or an impersonation session is 403 permission_denied, because an approval gives the device a login session of the account.
+     * @description Only a signed-in login session decides: an API key or an impersonation session is 403 permission_denied, because an approval gives the device a login session of the account. For an account with two-step sign-in the session also needs a second step proved in the last 10 minutes: 403 recent_second_factor_required otherwise, see verifySecondFactor. With nearby true, a session opened with a password, a provider or the person's own device key needs a second step proved at any time instead, but for the account's current second factors: after a new authenticator app or new recovery codes even a recent one is refused the same way. Any other session keeps the 10-minute rule.
      */
     post: operations["approveDeviceLogin"];
     delete?: never;
@@ -9947,7 +10199,7 @@ export interface paths {
     put?: never;
     /**
      * Enroll a person key and a device key on the signed-in account and open a session bound to the device key.
-     * @description Returns 409 capability_disabled if new enrollment is off. Only the account's own login session enrolls: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. message is an enroll envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig. When the account has no person key, person_key is registered and takes the provider identity of the session that enrolls it. When person_key is the account's person key already, it is reused as it is, binding unchanged. A different person key on the account is 409 conflict, and so is a device key already enrolled on this server. The new device key takes the session's provider identity. The client drops the session it called with. Keys enrolled here start active, also on an administrator's account, so enroll never answers approval_required. A malformed payload field is 422 at body.message.payload. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
+     * @description Returns 409 capability_disabled if new enrollment is off. Only the account's own login session enrolls: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. message is an enroll envelope signed with the private half of person_key (its kid must be person_key's ID), with device_sig. When the account has no person key, person_key is registered and takes the provider identity of the session that enrolls it. When person_key is the account's person key already, it is reused as it is, binding unchanged. A different person key on the account is 409 conflict, and so is a device key already enrolled on this server. The new device key takes the session's provider identity. The client drops the session it called with. Keys enrolled here start active, also on an administrator's account, so enroll never answers approval_required. A malformed payload field is 422 at body.message.payload. An account with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor); the challenge is spent by then, so ask again with a fresh challenge and a newly signed envelope. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was. A body over 32 KiB is 413 payload_too_large. The response is a sealed reply: the answer encrypted to the payload's reply_key, salted with its challenge, so only the device that signed can read it. Its plaintext is {status: signed_in, device_id, account_id, tokens, person_key_id, local_route}, where tokens is the login token pair and local_route the pinned local route as getServerConnections gives it (left out when the listener has no TLS identity); person_key_id is the key ID (kid) of the account's live person key as the session opens, or null when the account has none: none was enrolled, it was revoked, or it is bound to a sign-in provider identity that is gone from the account (the key list leaves such a key out too). A device that knows a newer person key than the one named, or gets null, learns that this server holds an older person key or none. The member is absent only from a server that does not report it, and from the answers that never carry it: approval_required, and every answer to another app's key enrolled through a grant. Refusals are not sealed: 401 signature_invalid (bad signature, unknown or revoked key, wrong purpose or server_id, outside iat and exp), 401 challenge_invalid (unknown, used or expired challenge), 403 origin_mismatch (a signed origin this server knows is wrong for the address the request arrived on), 422 validation_failed (the envelope or a payload field is malformed), 409 capability_disabled while auth.app_key_sign_in is off, and 429 rate_limited. A key enrolled through the server's sign-in provider can also get 409 provider_sign_in_required (the person signs in with the provider once, then the key works again), 503 provider_unavailable (try again later) or 403 not_permitted (the provider refused the person).
      */
     post: operations["enrollAppKeys"];
     delete?: never;
@@ -9986,7 +10238,7 @@ export interface paths {
     get?: never;
     /**
      * Authorize a Silo Sync passkey to approve new devices for this administrator account, or retire it.
-     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. An enabled administrator binds a passkey to the current person key. The same binding can be sent again. A different key for a bound tag, a retired tag, a stale person key or a seventeenth active passkey returns 409 conflict. Omitting key retires a tag without ending existing sessions. New bindings require app key sign-in and enrollment. Retirement remains available with either switch off. A demo server refuses both operations. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     * @description Only the account's own login session: an API key, an administrator acting as the account, and a session opened by device sign-in or by another app's key are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. An enabled administrator binds a passkey to the current person key. The same binding can be sent again. A different key for a bound tag, a retired tag, a stale person key or a seventeenth active passkey returns 409 conflict. Omitting key retires a tag without ending existing sessions. New bindings require app key sign-in and enrollment. Retirement remains available with either switch off. A demo server refuses both operations. An administrator with two-step sign-in needs a recent second step to bind a passkey (403 recent_second_factor_required, see verifySecondFactor), not to retire one. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
      */
     put: operations["putPasskeyApproval"];
     post?: never;
@@ -10066,7 +10318,7 @@ export interface paths {
     get?: never;
     /**
      * Replace the signed-in account's person key.
-     * @description Only the account's own login session: an API key and an administrator acting as the account are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. A session opened by device sign-in or by another app's key is refused too. When enrollment is closed and no current person key remains, only a session opened by an existing personal device key can set a replacement. Other eligible sessions receive 409 capability_disabled. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off. It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
+     * @description Only the account's own login session: an API key and an administrator acting as the account are 403 permission_denied. A session opened before this server recorded how sessions open is refused the same way; signing in again clears that. A session opened by device sign-in or by another app's key is refused too. When enrollment is closed and no current person key remains, only a session opened by an existing personal device key can set a replacement. Other eligible sessions receive 409 capability_disabled. The old person key is revoked: new devices need the new one, and devices already enrolled keep their own keys. A device the old key introduced that is still waiting for approval is denied with it. Sending the current key again changes nothing; a public key enrolled anywhere else on this server is 409 conflict. 409 capability_disabled while auth.app_key_sign_in is off. An account with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor). It creates lasting access to the shared account, so only the household's main profile may call it: X-Profile-Id must name the account's primary profile, with X-Profile-Token when that profile is PIN-protected (without it the request is 403 profile_verification_required); naming any other profile of the account is 403 main_profile_required, and an X-Profile-Id that names no profile of the account is 404 not_found. A request without X-Profile-Id is accepted only from an administrator account that has at most one profile, neither PIN-protected nor access-restricted; an administrator account with several profiles, or a PIN, names its main profile like any other account. Otherwise it is 403 main_profile_required. On this operation 403 permission_denied means the session itself may not do this, whatever profile it names. The operation checks the profile again once it holds the account: if the profile's PIN changed, it stopped being the main profile, or it was being written at that moment, the answer is 403 profile_verification_required with nothing changed. What helps depends on which: a profile that was being written passes when the request is made again; after a PIN change the old X-Profile-Token no longer passes, so the caller verifies the PIN again (verifyProfilePIN) for a new token first; a profile that is no longer the main one can't succeed (403 main_profile_required). When the request is made again, an operation whose body carries a signed envelope (enrollAppKeys) needs a new challenge and a newly signed envelope, since the first challenge is spent; every other operation is sent as it was.
      */
     put: operations["replacePersonKey"];
     post?: never;
@@ -10127,6 +10379,26 @@ export interface paths {
     put?: never;
     /** Authenticate with a username and password and open a login session. */
     post: operations["login"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/login/second-factor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete a password login with its second step and open a login session.
+     * @description Send login with second_factor true; for an account with two-step sign-in it answers 403 second_factor_required, whose second_factor member carries the challenge and the methods. This operation answers that challenge with a code from the authenticator app or a recovery code, and opens the login session. The account is checked again first. A wrong or already used code is 422 at body.code and can be tried again. A challenge that is unknown, used, older than 5 minutes, answered wrongly 5 times, or overtaken by a change to the account's password or two-step sign-in is 401 challenge_invalid: start over at login. The account's wrong codes are also counted across challenges: 10 authenticator codes and 5 recovery codes an hour, once for sign-ins from addresses where a second step of the account succeeded in the last 30 days, once for sign-ins from anywhere else, and once more for sessions that are already signed in. Neither a right nor a changed password resets a count. Past it the answer is 429 rate_limited, with Retry-After until codes of that kind are taken again; a code of the other kind may still work. The other refusals are login's. Spends the login rate-limit budget. A recovery code that signs in is audited as user.recovery_code_used.
+     */
+    post: operations["completeLoginSecondFactor"];
     delete?: never;
     options?: never;
     head?: never;
@@ -10201,7 +10473,7 @@ export interface paths {
     put?: never;
     /**
      * Start a web OAuth sign-in from a form post.
-     * @description A browser on another origin than the public URL is sent (303) to startOAuthLogin there, so the flow's browser-binding cookie is set on the origin of the callback. A provider that cannot start the flow, or a missing public URL, sends the browser (302) to /login?error=oauth_failed&reason=provider_unavailable. The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
+     * @description A browser on another origin than the public URL is sent (303) to startOAuthLogin there, so the flow's browser-binding cookie is set on the origin of the callback. A provider that cannot start the flow, or a missing public URL, sends the browser (302) to /login?error=oauth_failed&reason=provider_unavailable. The four starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
      */
     post: operations["initOAuthLogin"];
     delete?: never;
@@ -10219,7 +10491,7 @@ export interface paths {
     };
     /**
      * Start an OAuth sign-in for a native app in the system browser.
-     * @description The app opens this start on its saved server base in ASWebAuthenticationSession or a Custom Tab: it appends native_start_path from listAuthProviders to its saved server base URL (an oauth provider without native_start_path offers no native sign-in), adds code_challenge, code_challenge_method=S256 and app_state, and never opens another origin. The server records the start origin, the origin the start arrived on (scheme://host[:port], scheme and host in lower case, default port omitted, IPv6 in brackets, no path or trailing slash), derived from the host a trusted proxy names in X-Forwarded-Host or else the Host header, and the scheme of the connection or the one a trusted proxy names. A start that arrives on another origin than the public URL is accepted only on the origin of a connected network access provider or on a local address: an IP literal in the loopback, private, link-local or 100.64.0.0/10 range, or a single-label, .local, .lan, .localdomain, .home.arpa or .internal host name; any other origin is a plain-text 400. An accepted start is kept on the server and the browser is sent (302) to this start on the public origin with only flow, the kept start's random single-use ID, valid two minutes; the flow sets its binding cookie there and goes to the provider. The flow ends on org.siloserver.silo:/auth/callback with code, state (the app_state), server (getServerIdentity's server_id) and iss, the start origin; a failure carries error=<reason> instead of code. Every app redirect of a sign-in or linking flow carries iss, success or failure. The app accepts the redirect only when iss equals the origin of its saved server base, and redeems the code only at that saved base; a server that redirects its start to another server gets that server's own origin as iss, which the app refuses. The Host header is chosen by whoever sends the start, so iss does not stop a hostile server on a local address that sends the app's start here itself; that is why other origins are refused. A start with a valid code_challenge and app_state whose provider cannot start the flow goes straight to the app redirect with error=provider_unavailable (login_failed for a server error); an unknown, used, expired or foreign link_ticket goes there with error=session_expired. An unknown, used, expired or foreign flow is a plain-text 400, as is a flow presented on another origin than the public URL, which leaves the kept start for the public origin. Redeem the code within 60 seconds with completeOAuthLogin and the code_verifier; a linking flow's code carries link=1 and is redeemed with completeAccountIdentityLink instead. The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
+     * @description The app opens this start on its saved server base in ASWebAuthenticationSession or a Custom Tab: it appends native_start_path from listAuthProviders to its saved server base URL (an oauth provider without native_start_path offers no native sign-in), adds code_challenge, code_challenge_method=S256 and app_state, and never opens another origin. The server records the start origin, the origin the start arrived on (scheme://host[:port], scheme and host in lower case, default port omitted, IPv6 in brackets, no path or trailing slash), derived from the host a trusted proxy names in X-Forwarded-Host or else the Host header, and the scheme of the connection or the one a trusted proxy names. A start that arrives on another origin than the public URL is accepted only on the origin of a connected network access provider or on a local address: an IP literal in the loopback, private, link-local or 100.64.0.0/10 range, or a single-label, .local, .lan, .localdomain, .home.arpa or .internal host name; any other origin is a plain-text 400. An accepted start is kept on the server and the browser is sent (302) to this start on the public origin with only flow, the kept start's random single-use ID, valid two minutes; the flow sets its binding cookie there and goes to the provider. The flow ends on org.siloserver.silo:/auth/callback with code, state (the app_state), server (getServerIdentity's server_id) and iss, the start origin; a failure carries error=<reason> instead of code. Every app redirect of a sign-in or linking flow carries iss, success or failure. The app accepts the redirect only when iss equals the origin of its saved server base, and redeems the code only at that saved base; a server that redirects its start to another server gets that server's own origin as iss, which the app refuses. The Host header is chosen by whoever sends the start, so iss does not stop a hostile server on a local address that sends the app's start here itself; that is why other origins are refused. A start with a valid code_challenge and app_state whose provider cannot start the flow goes straight to the app redirect with error=provider_unavailable (login_failed for a server error); an unknown, used, expired or foreign link_ticket goes there with error=session_expired. An unknown, used, expired or foreign flow is a plain-text 400, as is a flow presented on another origin than the public URL, which leaves the kept start for the public origin. Redeem the code within 60 seconds with completeOAuthLogin and the code_verifier; a linking flow's code carries link=1 and is redeemed with completeAccountIdentityLink instead. The four starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
      */
     get: operations["startNativeOAuthLogin"];
     put?: never;
@@ -10239,7 +10511,7 @@ export interface paths {
     };
     /**
      * Start a web OAuth sign-in.
-     * @description Sets an HttpOnly, SameSite=Lax browser-binding cookie scoped to the callback path, then redirects to the provider. A browser on another origin than the public URL is first sent (302) to the same start there. A link_ticket is refused with 400: the web links with startAccountIdentityLink. Malformed parameters are plain-text 400s; a provider that cannot start the flow, or a missing public URL, sends the browser (302) to /login?error=oauth_failed&reason=provider_unavailable (login_failed for a server error), where the login page does not redirect to the provider again. The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
+     * @description Sets an HttpOnly, SameSite=Lax browser-binding cookie scoped to the callback path, then redirects to the provider. A browser on another origin than the public URL is first sent (302) to the same start there. A link_ticket is refused with 400: the web links with startAccountIdentityLink. Malformed parameters are plain-text 400s; a provider that cannot start the flow, or a missing public URL, sends the browser (302) to /login?error=oauth_failed&reason=provider_unavailable (login_failed for a server error), where the login page does not redirect to the provider again. The four starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
      */
     get: operations["startOAuthLogin"];
     put?: never;
@@ -10301,6 +10573,26 @@ export interface paths {
      * @description A code is valid for 60 seconds and redeems once. The login session opens at redemption, so a code that is never redeemed leaves no session. Redeeming a used code again revokes the session its redemption opened. A native code needs the code_verifier of its S256 challenge. A web code takes none and redeems only in the browser the callback answered, which holds the silo_oauth_complete cookie, so a code passed to another browser cannot sign that browser in.
      */
     post: operations["completeOAuthLogin"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/auth/oauth/silo/native/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Start signing an app in on this server's own page in the system browser.
+     * @description For an app that cannot ask for the second step of two-step sign-in itself. listAuthProviders lists it as silo-browser, an oauth provider with no installation_id, while the server has a public URL, takes passwords and has an account with two-step sign-in; it signs in every account that has a Silo or directory password. The app handles it exactly like another provider's startNativeOAuthLogin: same parameters, start-origin rules, app redirect and completeOAuthLogin. Instead of going to a provider the browser goes to /login/app?flow= on the public origin, with a cookie that ties the flow to this browser for ten minutes. The app redirect's error is canceled when the person stopped there. prompt=select_account makes the page ask for an account instead of offering the one the browser is signed in with. link_ticket is refused with 400. The four starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect.
+     */
+    get: operations["startAppSignIn"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -10395,6 +10687,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/auth/second-factor/capability": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Describe whether this server supports two-step sign-in and lets an account set it up. */
+    get: operations["getSecondFactorCapability"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/auth/sessions": {
     parameters: {
       query?: never;
@@ -10483,7 +10792,7 @@ export interface paths {
     put?: never;
     /**
      * Trade a sign-in link for a set-password token and, on the app-code path, an app code.
-     * @description The sign-in link page calls this when the person presses Continue, never on load: the link works once. The answer has one of two shapes: code, expires_in, server_address and link_allowed (false) together, with set_password_token when the account may set a password; or set_password_token and no_code_reason alone. The server sends no other shape. In one transaction the link is spent and, on the app-code path (when enrollment is enabled, app keys are on, demo mode is off and the account has no administrator rights), an app code of its own kind is made for the account; of two redemptions exactly one succeeds. The code enrolls a person key and a device key at redeemAppCode: a new or replacing person key and its device start unbound to any sign-in provider, while the account's own person key sent again keeps its provider binding and its device takes it; the person key replaces a different one the account holds (person_key replaced in the sealed answer), which is revoked with the devices it introduced that wait for approval, while devices already enrolled keep their keys. For an account that is an administrator's at the moment of redeeming (judged under the account lock in the transaction that spends the link, so an account demoted since the link was made gets a code when the app-code path is available) the answer has only set_password_token and no_code_reason administrator, and no key is enrolled: the person sets a password, signs in on this server's site, and can use createAppCode if available. While enrollment or auth.app_key_sign_in is off, or the server is in demo mode, the answer for an account that is not an administrator's has only set_password_token and no_code_reason app_keys_off; when both apply, no_code_reason is administrator. An unknown, used or expired link, and one whose account is disabled, is 404 not_found. For an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it) it is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network identity provider refuses it), and the link stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_redeemed. The response is no-store.
+     * @description The sign-in link page calls this when the person presses Continue, never on load: the link works once. The answer has one of two shapes: code, expires_in, server_address and link_allowed (false) together, with set_password_token when the account may set a password; or set_password_token and no_code_reason alone. The server sends no other shape. In one transaction the link is spent and, on the app-code path (when enrollment is enabled, app keys are on, demo mode is off and the account has no administrator rights), an app code of its own kind is made for the account; of two redemptions exactly one succeeds. The code enrolls a person key and a device key at redeemAppCode: a new or replacing person key and its device start unbound to any sign-in provider, while the account's own person key sent again keeps its provider binding and its device takes it; the person key replaces a different one the account holds (person_key replaced in the sealed answer), which is revoked with the devices it introduced that wait for approval, while devices already enrolled keep their keys. For an account that is an administrator's at the moment of redeeming (judged under the account lock in the transaction that spends the link, so an account demoted since the link was made gets a code when the app-code path is available) the answer has only set_password_token and no_code_reason administrator, and no key is enrolled: the person sets a password, signs in on this server's site, and can use createAppCode if available. An account with two-step sign-in gets the same answer with no_code_reason second_factor. While enrollment or auth.app_key_sign_in is off, or the server is in demo mode, the answer for any other account has only set_password_token and no_code_reason app_keys_off; administrator goes before second_factor, and either before app_keys_off. An unknown, used or expired link, and one whose account is disabled, is 404 not_found. For an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it) it is 409 provider_sign_in_required (the switch off) or 403 not_permitted (a network identity provider refuses it), and the link stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_redeemed. The response is no-store.
      */
     post: operations["redeemSignInLink"];
     delete?: never;
@@ -10503,7 +10812,7 @@ export interface paths {
     put?: never;
     /**
      * Set the account's password with a redeemed sign-in link's token.
-     * @description The password passes the rules a password reset's completion checks (422 at body.new_password, and the token is not spent). It sets the password, turns the account's local password sign-in on, and signs the account out everywhere as a password reset does; its app keys stay, and devices signed in with them sign back in. It signs nobody in: sign in with the new password next. An unknown, used or expired token is 404 not_found; for an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it), 409 provider_sign_in_required or 403 not_permitted respectively, and the token stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_password_set. Answers 204.
+     * @description The password passes the rules a password reset's completion checks (422 at body.new_password, and the token is not spent). It sets the password, turns the account's local password sign-in on, and signs the account out everywhere as a password reset does; its app keys stay, and devices signed in with them sign back in. It signs nobody in: sign in with the new password next, and with the second step when the account uses two-step sign-in. An unknown, used or expired token is 404 not_found; for an account that may not sign in with a local password on this server (it is not break-glass, and local password sign-in is off or a network sign-in provider refuses it), 409 provider_sign_in_required or 403 not_permitted respectively, and the token stays unspent. Spends the per-address password_reset rate-limit budget. Audited as user.sign_in_link_password_set. Answers 204.
      */
     post: operations["setSignInLinkPassword"];
     delete?: never;
@@ -18827,6 +19136,53 @@ export interface components {
        */
       state: "available" | "disabled" | "not_configured" | "unsupported";
     };
+    AccountSecondFactor: {
+      /**
+       * @description Whether this account can set an authenticator app up: it signs in with a password beginTOTPEnrollment can check, its Silo password or its directory password, and demo mode does not refuse the caller. Whether the server offers setups at all is enrollment in getSecondFactorCapability. The answer can be stale; the operation decides again
+       * @example true
+       */
+      can_set_up: boolean;
+      /**
+       * @description Whether a password sign-in to this account asks for a second step
+       * @example true
+       */
+      enrolled: boolean;
+      /**
+       * Format: date-time
+       * @description Until when this session's proved second step counts: until then second_factor may be left out of the account's two-step operations, and actions that need a recent second step are allowed. Absent without one
+       */
+      fresh_until?: string;
+      /**
+       * @description Whether this account can sign in with a password now, which is what two-step sign-in protects. False for an account that signs in only through a provider: removeTOTP then takes no current_password. can_set_up says whether there is a password beginTOTPEnrollment and regenerateRecoveryCodes can check; without one they are 409 conflict
+       * @example true
+       */
+      password_sign_in: boolean;
+      /**
+       * Format: date-time
+       * @description When the current set of recovery codes was made; absent when there is none
+       */
+      recovery_codes_created_at?: string;
+      /**
+       * Format: int64
+       * @description Recovery codes not used yet
+       * @example 9
+       */
+      recovery_codes_remaining: number;
+      /** @description The authenticator app in use; absent when there is none */
+      totp?: components["schemas"]["AccountTOTP"];
+    };
+    AccountTOTP: {
+      /**
+       * Format: date-time
+       * @description When the app was set up
+       */
+      confirmed_at: string;
+      /**
+       * Format: date-time
+       * @description When a code from it was last accepted; absent before the first
+       */
+      last_used_at?: string;
+    };
     AddAccountPasswordInputBody: {
       /**
        * @description The password; getPasswordPolicy describes the rules it must meet
@@ -26764,7 +27120,7 @@ export interface components {
        */
       is_owner: boolean;
       /**
-       * @description What decides the account's outcome. email_match: an ordinary account with an email, and email auto-match is on, so the provider's first sign-in for that verified email links it. email_match_off: the same, with email auto-match off. administrator: an admin or the Owner, which email auto-match never links. no_email: an ordinary account without an email. In the blocking group, keys_only: a Silo app key keeps signing it in (one bound to a sign-in provider account, or a break-glass account's) and would be its only way in; no_way_in: it has no password that signs in and its keys need local passwords, so it would have no way in
+       * @description What decides the account's outcome. email_match: an ordinary account with an email, and email auto-match is on, so the provider's first sign-in for that verified email links it. email_match_off: the same, with email auto-match off. administrator: an admin or the Owner, which email auto-match never links. no_email: an ordinary account without an email. second_factor: an ordinary account with two-step sign-in, which email auto-match never links. In the blocking group, keys_only: a Silo app key keeps signing it in (one bound to a sign-in provider account, or a break-glass account's) and would be its only way in; no_way_in: it has no password that signs in and its keys need local passwords, so it would have no way in
        * @example email_match
        * @enum {string}
        */
@@ -26773,6 +27129,7 @@ export interface components {
         | "email_match_off"
         | "administrator"
         | "no_email"
+        | "second_factor"
         | "keys_only"
         | "no_way_in";
       /**
@@ -35319,6 +35676,11 @@ export interface components {
        */
       role: "admin" | "user";
       /**
+       * @description Whether the account uses two-step sign-in: a password sign-in asks for a second step. resetAdminUserSecondFactor turns it off
+       * @example false
+       */
+      second_factor_enrolled: boolean;
+      /**
        * @description Override; null inherits
        * @example true
        */
@@ -36177,6 +36539,78 @@ export interface components {
        */
       kid: string;
     };
+    ApproveDeviceLoginInputBody: {
+      /**
+       * @description User code the person typed
+       * @example ABCD-1234
+       */
+      code?: string;
+      /**
+       * @description The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it changes which second step approveDeviceLogin asks for, as described there. The server cannot check it. Leave it out for a typed code, a QR code or a link
+       * @example true
+       */
+      nearby?: boolean;
+      /**
+       * @description Browser code from the verification link
+       * @example br0ws3rc0d3
+       */
+      token?: string;
+    };
+    AppSignIn: {
+      /**
+       * @description The app asked for another account (prompt=select_account): do not offer the account this browser is signed in with first
+       * @example false
+       */
+      choose_account: boolean;
+      /**
+       * Format: date-time
+       * @description When the page stops working
+       */
+      expires_at: string;
+      /**
+       * @description This server's name, for the page to show
+       * @example Silo
+       */
+      server_name: string;
+    };
+    AppSignInPasswordInputBody: {
+      /**
+       * @description Silo or directory password
+       * @example correct horse battery staple
+       */
+      password: string;
+      /**
+       * @description Username or email address
+       * @example alice
+       */
+      username: string;
+    };
+    AppSignInRedirect: {
+      /**
+       * Format: uri
+       * @description The app's redirect address (see startNativeOAuthLogin); navigate the same browser there at once. A code in it is valid for 60 seconds
+       * @example org.siloserver.silo:/auth/callback?code=3f2b47eb7b36dd2d&iss=https%3A%2F%2Fsilo.example.test&server=5f6b&state=Zm9v
+       */
+      redirect_url: string;
+    };
+    AppSignInSecondFactorInputBody: {
+      /**
+       * @description The challenge of signInAppWithPassword's second_factor_required problem
+       * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
+       */
+      challenge: string;
+      /**
+       * @description The code; spaces, dashes and letter case do not matter
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description totp: a code from the authenticator app. recovery_code: one of the account's recovery codes, which it uses up
+       * @example totp
+       * @enum {string}
+       */
+      method: "totp" | "recovery_code";
+    };
     AudiobookDetailExtension: {
       authors: components["schemas"]["AudiobookPerson"][];
       narrators: components["schemas"]["AudiobookPerson"][];
@@ -36445,7 +36879,7 @@ export interface components {
        */
       id: string;
       /**
-       * @description Plugin installation backing the provider; absent for the built-in provider
+       * @description Plugin installation backing the provider; absent for the built-in provider and for the server's own sign-in page for apps (silo-browser)
        * @example 3
        */
       installation_id?: string;
@@ -36455,7 +36889,7 @@ export interface components {
        */
       mode: string;
       /**
-       * @description Path of startNativeOAuthLogin below the server base, for an oauth provider while OAuth sign-in is served (a public URL is configured); absent for credentials providers. An app appends it to its saved server base URL, which keeps a reverse proxy's path prefix, adds the PKCE and state parameters, and opens the result in the system browser. An oauth provider without it offers no native sign-in
+       * @description Path of startNativeOAuthLogin, or of startAppSignIn for the server's own sign-in page (silo-browser), below the server base, for an oauth provider while OAuth sign-in is served (a public URL is configured); absent for credentials providers. An app appends it to its saved server base URL, which keeps a reverse proxy's path prefix, adds the PKCE and state parameters, and opens the result in the system browser. An oauth provider without it offers no native sign-in
        * @example /api/v2/auth/oauth/3/native/start
        */
       native_start_path?: string;
@@ -36539,6 +36973,15 @@ export interface components {
        * @example /profile-avatars/farm-cow.png
        */
       url: string;
+    };
+    BeginTOTPEnrollmentInputBody: {
+      /**
+       * @description The password the account signs in with
+       * @example correct horse battery staple
+       */
+      current_password: string;
+      /** @description Needed when the account already has two-step sign-in, unless this session proved a second step in the last 10 minutes (fresh_until in getAccountSecondFactor) */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
     };
     BrandingCapabilitiesOutputBody: {
       /** @description Whether the current principal may use the capability */
@@ -38861,6 +39304,24 @@ export interface components {
       /** Format: int64 */
       row: number;
     };
+    CompleteLoginSecondFactorInputBody: {
+      /**
+       * @description The challenge of the login's second_factor_required problem
+       * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
+       */
+      challenge: string;
+      /**
+       * @description The code; spaces, dashes and letter case do not matter
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description totp: a code from the authenticator app. recovery_code: one of the account's recovery codes, which it uses up
+       * @example totp
+       * @enum {string}
+       */
+      method: "totp" | "recovery_code";
+    };
     CompleteOAuthLoginInputBody: {
       /**
        * @description Completion code from the callback redirect; single use
@@ -38872,6 +39333,25 @@ export interface components {
        * @example dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
        */
       code_verifier?: string;
+    };
+    ConfirmTOTPEnrollmentInputBody: {
+      /**
+       * @description The code the app shows now
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description The setup beginTOTPEnrollment answered
+       * @example 7f1c7f0e-5d0a-4c55-9a27-0a3a8f0a4b11
+       */
+      enrollment_id: string;
+      /**
+       * @description The caller's own API keys to delete in the same step. API keys keep working after two-step sign-in is turned on, so offer the list
+       * @example [
+       *       "12"
+       *     ]
+       */
+      revoke_api_keys?: string[];
     };
     ConnectInfo: {
       enabled: boolean;
@@ -38900,6 +39380,10 @@ export interface components {
       sync_favorite_removals_enabled?: boolean;
       sync_watchlist_order_enabled?: boolean;
       sync_watchlist_removals_enabled?: boolean;
+    };
+    ContinueAppSignInInputBody: {
+      /** @description A code from the authenticator app or a recovery code. Left out for an account with two-step sign-in, the answer is 403 second_factor_required with the methods it has */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
     };
     CreateShuffleRequest: {
       scope: components["schemas"]["ShuffleScopeRequest"];
@@ -39325,6 +39809,11 @@ export interface components {
        * @example true
        */
       jellyfin_quick_connect: boolean;
+      /**
+       * @description Whether approveDeviceLogin accepts nearby; absent means it does not
+       * @example true
+       */
+      nearby_approval?: boolean;
       /**
        * @description Whether pollDeviceLogin reports opened once an approver has looked the request up, and lookups hold the code while it is being approved
        * @example true
@@ -43179,6 +43668,11 @@ export interface components {
        */
       provider?: string;
       /**
+       * @description Whether this client can complete a sign-in with a second step. For an account with two-step sign-in, true gets 403 second_factor_required with the challenge that completeLoginSecondFactor answers; or 403 second_factor_unavailable when no authenticator app or recovery code of the account works any more; false or omitted gets 403 local_login_disabled. Any other account signs in the same either way. A server without getSecondFactorCapability refuses the member with 422, so send it only when that operation answers sign_in true
+       * @example false
+       */
+      second_factor?: boolean;
+      /**
        * @description Login name or, for providers that accept it, email
        * @example alice
        */
@@ -44872,7 +45366,7 @@ export interface components {
       provider_logout: boolean;
       /** @description Opaque revision of this document */
       revision: string;
-      /** @description Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in) */
+      /** @description Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in). False while no such provider is listed, also when listAuthProviders lists the server's own page for apps (silo-browser) */
       select_account: boolean;
       /** @description Whether finishStableOAuthCallback accepts provider redirects for bindings using the stable callback mode */
       stable_callback: boolean;
@@ -46895,6 +47389,8 @@ export interface components {
        * @enum {string}
        */
       reason?: "admin" | "no_progress";
+      /** @description What completes the request, on second_factor_required and recent_second_factor_required only */
+      second_factor?: components["schemas"]["SecondFactorChallenge"];
       /**
        * Format: int64
        * @description HTTP status code, equal to the response status
@@ -48420,6 +48916,15 @@ export interface components {
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
     };
+    RecoveryCodes: {
+      /**
+       * @description The codes, answered only here. Each signs in once in place of the authenticator app
+       * @example [
+       *       "J4QK-7M2P-XA9D-3TBN"
+       *     ]
+       */
+      recovery_codes: string[];
+    };
     RedeemAppCodeInputBody: {
       /** @description A redeem envelope signed with the private half of person_key, with device_sig; the app code is in its payload */
       message: components["schemas"]["AppKeyEnvelope"];
@@ -48587,6 +49092,15 @@ export interface components {
       subtitles_off?: boolean;
       /** Format: int64 */
       wait_ms?: number;
+    };
+    RemoveTOTPInputBody: {
+      /**
+       * @description The password the account signs in with. Required, except for an account that cannot sign in with a password (password_sign_in false in getAccountSecondFactor), where it is ignored
+       * @example correct horse battery staple
+       */
+      current_password?: string;
+      /** @description A code from the authenticator app or a recovery code. It may be left out while this session proved a second step in the last 10 minutes; otherwise the answer is 403 second_factor_required with the methods the account has */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
     };
     RenderDeviceInfo: {
       description: string;
@@ -49187,6 +49701,102 @@ export interface components {
       items: components["schemas"]["Season"][];
       /** @description Cursor state; absent for bounded unpaginated collections */
       page?: components["schemas"]["PageInfo"];
+    };
+    SecondFactorAnswer: {
+      /**
+       * @description The code; spaces, dashes and letter case do not matter
+       * @example 492039
+       */
+      code: string;
+      /**
+       * @description totp: a code from the authenticator app. recovery_code: one of the account's recovery codes, which it uses up
+       * @example totp
+       * @enum {string}
+       */
+      method: "totp" | "recovery_code";
+    };
+    SecondFactorCapability: {
+      /** @description Whether the current principal may use the capability */
+      allowed?: boolean;
+      /**
+       * @description Whether apps that cannot ask for the second step can sign in on this server's own page in the browser: the server has a public URL and takes passwords. The listAuthProviders entry for it appears once an account has two-step sign-in. While this is false, say before a setup that such apps will not be able to sign in with the password
+       * @example true
+       */
+      app_browser_sign_in: boolean;
+      /**
+       * @description Whether an account can set up an authenticator app now (beginTOTPEnrollment, confirmTOTPEnrollment). While it is false an account that already has one still signs in with it, removes it and replaces its recovery codes
+       * @example false
+       */
+      enrollment: boolean;
+      /**
+       * @description The methods this server knows: totp, recovery_code. More values may be added; ignore an unknown one
+       * @example [
+       *       "totp",
+       *       "recovery_code"
+       *     ]
+       */
+      methods: string[];
+      /** @description Opaque revision of this document */
+      revision: string;
+      /**
+       * @description Whether login accepts second_factor and completeLoginSecondFactor completes it
+       * @example true
+       */
+      sign_in: boolean;
+      /**
+       * @description Support and configuration state, not health
+       * @enum {string}
+       */
+      state: "available" | "disabled" | "not_configured" | "unsupported";
+    };
+    SecondFactorChallenge: {
+      /**
+       * @description What completeLoginSecondFactor, or completeAppSignInSecondFactor for signInAppWithPassword, answers for: secret, single use and valid until expires_at. Absent on continueAppSignIn and the account's own two-step sign-in operations, which are sent again with second_factor, and on recent_second_factor_required, which verifySecondFactor answers
+       * @example Zm9yIGRvY3VtZW50YXRpb24gb25seSwgbm90IGEga2V5
+       */
+      challenge?: string;
+      /**
+       * Format: date-time
+       * @description When the challenge ends; absent without one
+       */
+      expires_at?: string;
+      /**
+       * @description The methods the account can answer with now: totp, recovery_code. More values may be added; ignore an unknown one
+       * @example [
+       *       "totp",
+       *       "recovery_code"
+       *     ]
+       */
+      methods: string[];
+    };
+    SecondFactorChangeInputBody: {
+      /**
+       * @description The password the account signs in with
+       * @example correct horse battery staple
+       */
+      current_password: string;
+      /** @description A code from the authenticator app or a recovery code. It may be left out while this session proved a second step in the last 10 minutes; otherwise the answer is 403 second_factor_required with the methods the account has */
+      second_factor?: components["schemas"]["SecondFactorAnswer"];
+    };
+    SecondFactorReset: {
+      /**
+       * @description What became of the email that tells the person. sent: the mail server took it. not_configured: this server sends no mail. no_address: the account has no email address. failed_or_unknown: it could not be sent, or that is uncertain. The reset stands either way; unless it is sent, tell the person yourself
+       * @example sent
+       * @enum {string}
+       */
+      delivery_status: "sent" | "not_configured" | "no_address" | "failed_or_unknown";
+    };
+    SecondFactorVerified: {
+      /**
+       * Format: date-time
+       * @description Until when actions that need a recent second step are allowed in this session
+       */
+      fresh_until: string;
+      /**
+       * Format: date-time
+       * @description When this session proved the second step
+       */
+      second_factor_at: string;
     };
     Section: {
       /** @description The cards of a row of collections (section_type collection_posters), in the row's order: the collections the viewer can see. Such a section has no items, total_count is the number of collections, and item_limit does not apply. Absent on every other section. See getHomeCapabilities collection_rows */
@@ -50024,7 +50634,7 @@ export interface components {
     };
     SignInLinkRedeemed: {
       /**
-       * @description An app code for the account, for the Silo app to redeem (redeemAppCode). A session code: it signs the Silo app in to an existing account, so it is never put in a link. Absent when enrollment or app key sign-in is disabled, in demo mode or for an administrator (see no_code_reason)
+       * @description An app code for the account, for the Silo app to redeem (redeemAppCode). A session code: it signs the Silo app in to an existing account, so it is never put in a link. Absent when enrollment or app key sign-in is disabled, in demo mode, for an administrator or for an account with two-step sign-in (see no_code_reason)
        * @example 8bqRFq-gVv5Dxjb61BaVfnDB3-F24muoSMMiatX49VA
        */
       code?: string;
@@ -50040,11 +50650,11 @@ export interface components {
        */
       link_allowed?: boolean;
       /**
-       * @description Present when code is absent. Administrators always get administrator. Other accounts get app_keys_off when enrollment or app key sign-in is disabled or the server is in demo mode. Treat an unknown value as no code.
+       * @description Present when code is absent. Administrators always get administrator, and an account with two-step sign-in second_factor: it sets a password and signs in with both steps. Other accounts get app_keys_off when enrollment or app key sign-in is disabled or the server is in demo mode. Treat an unknown value as no code.
        * @example administrator
        * @enum {string}
        */
-      no_code_reason?: "app_keys_off" | "administrator";
+      no_code_reason?: "app_keys_off" | "administrator" | "second_factor";
       /**
        * @description The server address the app connects to, as createAppCode answers it. Present with code
        * @example https://media.example.com
@@ -51208,6 +51818,43 @@ export interface components {
       refresh_token: string;
       /** @description The account the tokens authenticate */
       user: components["schemas"]["Account"];
+    };
+    TOTPConfirmed: {
+      /**
+       * @description The codes, answered only here. Each signs in once in place of the authenticator app
+       * @example [
+       *       "J4QK-7M2P-XA9D-3TBN"
+       *     ]
+       */
+      recovery_codes: string[];
+      /**
+       * @description Whether every other way into the account ended: true for the account's first app, false when it replaced one
+       * @example true
+       */
+      sign_ins_ended: boolean;
+    };
+    TOTPEnrollment: {
+      /**
+       * @description The setup, for confirmTOTPEnrollment
+       * @example 7f1c7f0e-5d0a-4c55-9a27-0a3a8f0a4b11
+       */
+      enrollment_id: string;
+      /**
+       * Format: date-time
+       * @description When the setup ends if it is not confirmed
+       */
+      expires_at: string;
+      /**
+       * Format: uri
+       * @description The same key as an otpauth:// URI, to show as a QR code
+       * @example otpauth://totp/Silo:alice?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Silo
+       */
+      otpauth_uri: string;
+      /**
+       * @description The key to type into an authenticator app that cannot scan (base32). It is answered only here
+       * @example JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+       */
+      secret: string;
     };
     TrackIdentityV3: {
       id: string;
@@ -56411,6 +57058,826 @@ export interface operations {
         headers: {
           /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
           ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAccountSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AccountSecondFactor"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  regenerateRecoveryCodes: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecondFactorChangeInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RecoveryCodes"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  beginTOTPEnrollment: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["BeginTOTPEnrollmentInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TOTPEnrollment"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  confirmTOTPEnrollment: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConfirmTOTPEnrollmentInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TOTPConfirmed"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  removeTOTP: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name a profile of the authenticated account. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RemoveTOTPInputBody"];
+      };
+    };
+    responses: {
+      /** @description No Content */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  verifySecondFactor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SecondFactorAnswer"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SecondFactorVerified"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
           [name: string]: unknown;
         };
         content: {
@@ -140831,6 +142298,124 @@ export interface operations {
       };
     };
   };
+  resetAdminUserSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path: {
+        /** @description The account */
+        user_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SecondFactorReset"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   createAdminUserSignInLink: {
     parameters: {
       query?: never;
@@ -142444,6 +144029,610 @@ export interface operations {
       };
     };
   };
+  getAppSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignIn"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  cancelAppSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  continueAppSignIn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ContinueAppSignInInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  signInAppWithPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppSignInPasswordInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  completeAppSignInSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The flow of the page's address. It works only in the browser that holds the flow's cookie, which the start set */
+        flow: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AppSignInSecondFactorInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AppSignInRedirect"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   demoLogin: {
     parameters: {
       query?: never;
@@ -142763,7 +144952,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": components["schemas"]["DecideDeviceLoginInputBody"];
+        "application/json": components["schemas"]["ApproveDeviceLoginInputBody"];
       };
     };
     responses: {
@@ -146069,6 +148258,145 @@ export interface operations {
       };
     };
   };
+  completeLoginSecondFactor: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description The client's stable device identifier, recorded on the login session this sign-in opens */
+        "X-Silo-Device-Id"?: string;
+        /** @description Optional device name recorded on the login session (first 120 characters) */
+        "X-Silo-Device-Name"?: string;
+        /** @description Optional platform recorded on the login session (first 40 characters) */
+        "X-Silo-Device-Platform"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CompleteLoginSecondFactorInputBody"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TokenPair"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Timeout */
+      408: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Request Entity Too Large */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unsupported Media Type */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   logout: {
     parameters: {
       query?: never;
@@ -146835,6 +149163,63 @@ export interface operations {
       };
     };
   };
+  startAppSignIn: {
+    parameters: {
+      query?: {
+        /** @description Required from the app. Opaque value of 1 to 512 unreserved characters (A-Z a-z 0-9 - . _ ~); echoed as state on the app redirect. */
+        app_state?: string;
+        /** @description Required from the app. PKCE S256 challenge: unpadded base64url of SHA-256 of the app's code verifier (RFC 7636). */
+        code_challenge?: string;
+        /** @description Required from the app. Always S256. */
+        code_challenge_method?: "S256";
+        /** @description Set by the server when it moves a start that arrived on another origin to its public origin: the random ID of the start it keeps, single use, valid two minutes. A start with flow takes no other parameters; apps omit it. */
+        flow?: string;
+        /** @description select_account asks the provider to let the person choose which provider account to sign in with, for a Switch account sign-in; omit it otherwise. Any other value is 400. A linking flow always asks for a fresh sign-in instead. */
+        prompt?: "select_account";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect: to the provider, to the same start on the public origin, or to the flow's completion or failure location. */
+      302: {
+        headers: {
+          Location?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Plain-text handshake failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
   getPasswordPolicy: {
     parameters: {
       query?: never;
@@ -147251,6 +149636,89 @@ export interface operations {
       };
       /** @description Service Unavailable */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getSecondFactorCapability: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional first precondition, evaluated before If-None-Match: a tag that does not match the current representation is 412 precondition_failed. */
+        "If-Match"?: string;
+        "If-None-Match"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          "Cache-Control"?: string;
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SecondFactorCapability"];
+        };
+      };
+      /** @description The representation named by If-None-Match is current; no body. */
+      304: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Precondition Failed */
+      412: {
+        headers: {
+          /** @description The weak, opaque validator of the representation; send it back in If-None-Match to revalidate. If-Match compares strongly and never matches a weak tag, so only If-Match: * passes. */
+          ETag?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
         headers: {
           [name: string]: unknown;
         };

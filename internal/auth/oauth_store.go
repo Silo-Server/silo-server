@@ -48,15 +48,17 @@ type OAuthSession struct {
 	InstallID     string
 	RedirectURI   string
 	LinkingUserID string
-	ProviderState []byte
-	NextURL       string
-	BinderHash    string
-	Kind          string
-	CodeChallenge string
-	AppState      string
-	StartOrigin   string
-	CreatedAt     time.Time
-	ExpiresAt     time.Time
+	// LinkGeneration is the link ticket's.
+	LinkGeneration int64
+	ProviderState  []byte
+	NextURL        string
+	BinderHash     string
+	Kind           string
+	CodeChallenge  string
+	AppState       string
+	StartOrigin    string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
 }
 
 // OAuthStore is the persistence interface used by the OAuth handlers.
@@ -99,6 +101,9 @@ type OAuthCompletion struct {
 	// IdentityID is the external sign-in identity the session is opened
 	// through (plugin_auth_identities.id).
 	IdentityID int64
+	// Proof is set for a code from the server's own sign-in page
+	// (AppSignIns); nil for a provider's.
+	Proof      *CompletionProof
 	DeviceName string
 	IP         string
 	SessionID  string
@@ -159,6 +164,10 @@ type OAuthLinkTicket struct {
 	Ticket         string
 	UserID         int
 	InstallationID int
+	// LinkGeneration is the generation of the account's second factors when
+	// the ticket was asked for. Every step of the flow keeps it, and the link
+	// is refused once it is no longer the account's (ErrLinkingFlowEnded).
+	LinkGeneration int64
 	ExpiresAt      time.Time
 }
 
@@ -183,6 +192,8 @@ type OAuthPendingLink struct {
 	InstallationID int
 	CapabilityID   string
 	CodeChallenge  string
+	// LinkGeneration is the link ticket's.
+	LinkGeneration int64
 	Response       *pluginv1.AuthenticateResponse
 	ExpiresAt      time.Time
 }
@@ -202,12 +213,15 @@ type OAuthPendingLinkStore interface {
 // its app redirects name as iss, stays on the server. LinkingUserID is the
 // account of the link ticket the start consumed, 0 for a sign-in.
 type OAuthNativeStart struct {
-	ID             string
+	ID string
+	// InstallationID is 0 for the server's own sign-in page (AppSignIns).
 	InstallationID int
 	CodeChallenge  string
 	AppState       string
 	Prompt         string
 	LinkingUserID  int
+	// LinkGeneration is the link ticket's.
+	LinkGeneration int64
 	StartOrigin    string
 	ExpiresAt      time.Time
 }
@@ -247,10 +261,10 @@ func (s *PGOAuthStore) Insert(ctx context.Context, sess OAuthSession) error {
 	}
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO oauth_sessions (state, install_id, redirect_uri, linking_user_id, provider_state, next_url,
-			binder_hash, flow_kind, code_challenge, app_state, start_origin, expires_at)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11, $12)
+			binder_hash, flow_kind, code_challenge, app_state, start_origin, expires_at, second_factor_generation)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13)
 	`, sess.State, sess.InstallID, sess.RedirectURI, sess.LinkingUserID, sess.ProviderState, sess.NextURL,
-		sess.BinderHash, sess.Kind, sess.CodeChallenge, sess.AppState, sess.StartOrigin, sess.ExpiresAt)
+		sess.BinderHash, sess.Kind, sess.CodeChallenge, sess.AppState, sess.StartOrigin, sess.ExpiresAt, sess.LinkGeneration)
 	if err != nil {
 		return fmt.Errorf("insert oauth_session: %w", err)
 	}
@@ -261,11 +275,11 @@ func (s *PGOAuthStore) GetAndDelete(ctx context.Context, state string) (OAuthSes
 	row := s.pool.QueryRow(ctx, `
 		DELETE FROM oauth_sessions WHERE state = $1
 		RETURNING state, install_id, redirect_uri, COALESCE(linking_user_id, ''), provider_state, next_url,
-			binder_hash, flow_kind, code_challenge, app_state, start_origin, created_at, expires_at
+			binder_hash, flow_kind, code_challenge, app_state, start_origin, created_at, expires_at, second_factor_generation
 	`, state)
 	var out OAuthSession
 	if err := row.Scan(&out.State, &out.InstallID, &out.RedirectURI, &out.LinkingUserID, &out.ProviderState, &out.NextURL,
-		&out.BinderHash, &out.Kind, &out.CodeChallenge, &out.AppState, &out.StartOrigin, &out.CreatedAt, &out.ExpiresAt); err != nil {
+		&out.BinderHash, &out.Kind, &out.CodeChallenge, &out.AppState, &out.StartOrigin, &out.CreatedAt, &out.ExpiresAt, &out.LinkGeneration); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return OAuthSession{}, ErrOAuthSessionNotFound
 		}
@@ -283,15 +297,30 @@ func (s *PGOAuthStore) DeleteExpired(ctx context.Context, now time.Time) (int, e
 }
 
 func (s *PGOAuthStore) InsertCompletion(ctx context.Context, c OAuthCompletion) error {
+	return insertCompletion(ctx, s.pool, c)
+}
+
+func insertCompletion(ctx context.Context, db sessionExecQuerier, c OAuthCompletion) error {
 	if err := validateCompletion(&c); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `
+	var (
+		proof                 CompletionProof
+		generation, steppedAt any
+	)
+	if c.Proof != nil {
+		proof, generation = *c.Proof, c.Proof.Generation
+		if !proof.SecondFactorAt.IsZero() {
+			steppedAt = proof.SecondFactorAt
+		}
+	}
+	_, err := db.Exec(ctx, `
 		INSERT INTO oauth_completions (code_hash, token_ciphertext, expires_in, next_url, flow_kind, code_challenge,
-			browser_hash, user_id, identity_id, device_name, ip_address, expires_at)
-		VALUES ($1, '', 0, $2, $3, $4, $5, $6, NULLIF($7, 0), $8, $9, $10)
+			browser_hash, user_id, identity_id, device_name, ip_address, expires_at,
+			sign_in_evidence, password_mark, second_factor_generation, second_factor_at, source_session_id)
+		VALUES ($1, '', 0, $2, $3, $4, $5, $6, NULLIF($7, 0), $8, $9, $10, NULLIF($11, ''), $12, $13, $14, $15)
 	`, oauthCompletionCodeHash(c.Code), c.NextURL, c.Kind, c.CodeChallenge, c.BrowserHash, c.UserID, c.IdentityID,
-		c.DeviceName, c.IP, c.ExpiresAt)
+		c.DeviceName, c.IP, c.ExpiresAt, string(proof.Evidence), proof.PasswordMark, generation, steppedAt, proof.SourceSessionID)
 	if err != nil {
 		return fmt.Errorf("insert oauth_completion: %w", err)
 	}
@@ -316,13 +345,17 @@ func (s *PGOAuthStore) RedeemCompletion(ctx context.Context, code, verifier, bro
 		}
 		var userID *int
 		var identityID *int64
-		var redeemedAt *time.Time
+		var redeemedAt, steppedAt *time.Time
+		var generation *int64
+		var proof CompletionProof
 		err = tx.QueryRow(ctx, `
 			SELECT next_url, flow_kind, code_challenge, browser_hash, user_id, identity_id, device_name, ip_address,
-				session_id, redeemed_at, created_at, expires_at
+				session_id, redeemed_at, created_at, expires_at,
+				COALESCE(sign_in_evidence, ''), password_mark, second_factor_generation, second_factor_at, source_session_id
 			FROM oauth_completions WHERE code_hash = $1 FOR UPDATE
 		`, codeHash).Scan(&out.NextURL, &out.Kind, &out.CodeChallenge, &out.BrowserHash, &userID, &identityID, &out.DeviceName,
-			&out.IP, &out.SessionID, &redeemedAt, &out.CreatedAt, &out.ExpiresAt)
+			&out.IP, &out.SessionID, &redeemedAt, &out.CreatedAt, &out.ExpiresAt,
+			&proof.Evidence, &proof.PasswordMark, &generation, &steppedAt, &proof.SourceSessionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrOAuthCompletionNotFound
 		}
@@ -337,6 +370,15 @@ func (s *PGOAuthStore) RedeemCompletion(ctx context.Context, code, verifier, bro
 		}
 		if identityID != nil {
 			out.IdentityID = *identityID
+		}
+		if proof.Evidence != "" {
+			if generation != nil {
+				proof.Generation = *generation
+			}
+			if steppedAt != nil {
+				proof.SecondFactorAt = *steppedAt
+			}
+			out.Proof = &proof
 		}
 		out.Code = code
 		// The client proves itself before anything else (a native code with
@@ -446,8 +488,8 @@ func (s *PGOAuthStore) InsertLinkTicket(ctx context.Context, t OAuthLinkTicket) 
 		return fmt.Errorf("oauth_link_ticket: ticket, user, installation and expiry required")
 	}
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO oauth_link_tickets (ticket_hash, user_id, installation_id, expires_at) VALUES ($1, $2, $3, $4)
-	`, oauthCompletionCodeHash(t.Ticket), t.UserID, t.InstallationID, t.ExpiresAt); err != nil {
+		INSERT INTO oauth_link_tickets (ticket_hash, user_id, installation_id, expires_at, second_factor_generation) VALUES ($1, $2, $3, $4, $5)
+	`, oauthCompletionCodeHash(t.Ticket), t.UserID, t.InstallationID, t.ExpiresAt, t.LinkGeneration); err != nil {
 		return fmt.Errorf("insert oauth_link_ticket: %w", err)
 	}
 	return nil
@@ -457,8 +499,8 @@ func (s *PGOAuthStore) ConsumeLinkTicket(ctx context.Context, ticket string) (OA
 	out := OAuthLinkTicket{Ticket: ticket}
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM oauth_link_tickets WHERE ticket_hash = $1
-		RETURNING user_id, installation_id, expires_at
-	`, oauthCompletionCodeHash(ticket)).Scan(&out.UserID, &out.InstallationID, &out.ExpiresAt)
+		RETURNING user_id, installation_id, expires_at, second_factor_generation
+	`, oauthCompletionCodeHash(ticket)).Scan(&out.UserID, &out.InstallationID, &out.ExpiresAt, &out.LinkGeneration)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return OAuthLinkTicket{}, ErrOAuthLinkTicketInvalid
@@ -486,10 +528,10 @@ func (s *PGOAuthStore) InsertNativeStart(ctx context.Context, n OAuthNativeStart
 	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO oauth_native_starts (flow_hash, installation_id, code_challenge, app_state, prompt, linking_user_id,
-			start_origin, expires_at)
-		VALUES ($1, $2, $3, $4, $5, NULLIF($6, 0), $7, $8)
+			start_origin, expires_at, second_factor_generation)
+		VALUES ($1, NULLIF($2, 0), $3, $4, $5, NULLIF($6, 0), $7, $8, $9)
 	`, oauthCompletionCodeHash(n.ID), n.InstallationID, n.CodeChallenge, n.AppState, n.Prompt, n.LinkingUserID,
-		n.StartOrigin, n.ExpiresAt); err != nil {
+		n.StartOrigin, n.ExpiresAt, n.LinkGeneration); err != nil {
 		return fmt.Errorf("insert oauth_native_start: %w", err)
 	}
 	return nil
@@ -500,9 +542,10 @@ func (s *PGOAuthStore) ConsumeNativeStart(ctx context.Context, id string) (OAuth
 	var linkingUserID *int
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM oauth_native_starts WHERE flow_hash = $1
-		RETURNING installation_id, code_challenge, app_state, prompt, linking_user_id, start_origin, expires_at
+		RETURNING COALESCE(installation_id, 0), code_challenge, app_state, prompt, linking_user_id, start_origin, expires_at,
+			second_factor_generation
 	`, oauthCompletionCodeHash(id)).Scan(&out.InstallationID, &out.CodeChallenge, &out.AppState, &out.Prompt,
-		&linkingUserID, &out.StartOrigin, &out.ExpiresAt)
+		&linkingUserID, &out.StartOrigin, &out.ExpiresAt, &out.LinkGeneration)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return OAuthNativeStart{}, ErrOAuthNativeStartInvalid
@@ -544,9 +587,10 @@ func (s *PGOAuthStore) InsertPendingLink(ctx context.Context, l OAuthPendingLink
 		return fmt.Errorf("encrypt oauth_pending_link: %w", err)
 	}
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO oauth_pending_links (code_hash, user_id, installation_id, capability_id, code_challenge, payload, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`, codeHash, l.UserID, l.InstallationID, l.CapabilityID, l.CodeChallenge, payload, l.ExpiresAt); err != nil {
+		INSERT INTO oauth_pending_links (code_hash, user_id, installation_id, capability_id, code_challenge, payload, expires_at,
+			second_factor_generation)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	`, codeHash, l.UserID, l.InstallationID, l.CapabilityID, l.CodeChallenge, payload, l.ExpiresAt, l.LinkGeneration); err != nil {
 		return fmt.Errorf("insert oauth_pending_link: %w", err)
 	}
 	return nil
@@ -561,9 +605,9 @@ func (s *PGOAuthStore) RedeemPendingLink(ctx context.Context, code, verifier str
 	var payload string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
-			SELECT user_id, installation_id, capability_id, code_challenge, payload, expires_at
+			SELECT user_id, installation_id, capability_id, code_challenge, payload, expires_at, second_factor_generation
 			FROM oauth_pending_links WHERE code_hash = $1 FOR UPDATE
-		`, codeHash).Scan(&out.UserID, &out.InstallationID, &out.CapabilityID, &out.CodeChallenge, &payload, &out.ExpiresAt)
+		`, codeHash).Scan(&out.UserID, &out.InstallationID, &out.CapabilityID, &out.CodeChallenge, &payload, &out.ExpiresAt, &out.LinkGeneration)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrOAuthCompletionNotFound
 		}
@@ -626,6 +670,7 @@ func (s *PGOAuthStore) DeleteExpiredFlows(ctx context.Context) (int, error) {
 			return s.DeleteExpired(ctx, now.Add(-OAuthExpiredFlowGrace))
 		},
 		s.DeleteExpiredCompletions, s.DeleteExpiredLinkTickets, s.DeleteExpiredPendingLinks, s.DeleteExpiredNativeStarts,
+		s.deleteExpiredAppSignIns,
 	} {
 		n, err := deleteExpired(ctx, now)
 		total += n
@@ -872,8 +917,8 @@ func (s *InMemoryOAuthStore) ConsumeNativeStart(_ context.Context, id string) (O
 }
 
 func validateNativeStart(n OAuthNativeStart) error {
-	if n.ID == "" || n.InstallationID <= 0 || n.CodeChallenge == "" || n.AppState == "" || n.StartOrigin == "" || n.ExpiresAt.IsZero() {
-		return fmt.Errorf("oauth_native_start: id, installation, challenge, app state, start origin and expiry required")
+	if n.ID == "" || n.InstallationID < 0 || n.CodeChallenge == "" || n.AppState == "" || n.StartOrigin == "" || n.ExpiresAt.IsZero() {
+		return fmt.Errorf("oauth_native_start: id, challenge, app state, start origin and expiry required")
 	}
 	return nil
 }

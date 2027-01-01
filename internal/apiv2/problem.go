@@ -106,6 +106,18 @@ var (
 	// TypeOriginMismatch: the signed origin is one this server knows to be
 	// wrong for the address the request arrived on.
 	TypeOriginMismatch = ProblemType{"origin_mismatch", http.StatusForbidden, "Origin mismatch"}
+	// TypeSecondFactorRequired: the password was right and the account has
+	// two-step sign-in. The problem's second_factor member says how to go on.
+	TypeSecondFactorRequired = ProblemType{"second_factor_required", http.StatusForbidden, "Second factor required"}
+	// TypeSecondFactorUnavailable: the password was right, but nothing is
+	// left that could answer the account's second step. An administrator, or
+	// the server's command line, resets two-step sign-in.
+	TypeSecondFactorUnavailable = ProblemType{"second_factor_unavailable", http.StatusForbidden, "Second factor unavailable"}
+	// TypeRecentSecondFactorRequired: the action hands out or changes access,
+	// and the account has two-step sign-in whose second step this session
+	// did not prove in the last ten minutes. verifySecondFactor proves it;
+	// then send the request again.
+	TypeRecentSecondFactorRequired = ProblemType{"recent_second_factor_required", http.StatusForbidden, "Recent second factor required"}
 	// TypeKeyDenied: an administrator denied this device key, or it waited
 	// for approval too long.
 	TypeKeyDenied = ProblemType{"key_denied", http.StatusForbidden, "Device key denied"}
@@ -202,7 +214,7 @@ var (
 	TypeDependencyUnavailable                         = ProblemType{"dependency_unavailable", http.StatusServiceUnavailable, "Dependency unavailable"}
 	TypeClientUpgradeRequired                         = ProblemType{"client_upgrade_required", http.StatusGone, "Client upgrade required"}
 	TypeProfileSetStale                               = ProblemType{"profile_set_stale", http.StatusConflict, "Profile set stale"}
-	catalog                                           = []ProblemType{TypeRangeNotSatisfiable, TypeDeviceLoginExpired, TypeUnsupportedSource, TypeMalformedRequest, TypeInvalidCursor, TypeAuthenticationRequired, TypeInvalidToken, TypeSessionExpired, TypePermissionDenied, TypeProfileVerificationRequired, TypePushInstallationKeyMismatch, TypeNotFound, TypeMethodNotAllowed, TypeNotAcceptable, TypeRequestTimeout, TypeConflict, TypeIdempotencyConflict, TypeJobNotCancelable, TypeCapabilityDisabled, TypeCapabilityNotConfigured, TypePreconditionFailed, TypePayloadTooLarge, TypeUnsupportedMediaType, TypeValidationFailed, TypePreconditionRequired, TypeRateLimited, TypeInternalError, TypeCapabilityUnsupported, TypeDependencyUnavailable, TypeClientUpgradeRequired, TypeSyncResetRequired, TypeSnapshotRequestConflict, TypeProgressSnapshotTooLarge, TypePlaybackInstallationChanged, TypePlaybackSessionEnded, TypePlaybackSessionPausedTimeout, TypePlaybackTransportSuperseded, TypePlaybackProgressConflict, TypePasswordChangeRequired, TypeNotPermitted, TypeAccountRequired, TypeLocalLoginDisabled, TypeProviderPasswordExpired, TypeEmailInUse, TypeIdentityLinkedElsewhere, TypeProviderAlreadyEnabled, TypeBreakGlassRequired, TypeLastSignInMethod, TypeProviderUnavailable, TypeInvalidGrant, TypeAccountDisabled, TypeLocalPasswordRequired, TypeAlreadyLinked, TypeTokenRefreshRequired, TypeNetworkIdentityRequired, TypePreparedFileExpired, TypeDeviceBindingMismatch, TypeRestoreSetChanged, TypeBackupUnauthenticated, TypeNodeDeploymentManaged, TypeUploadLimitReached, TypeChallengeInvalid, TypeSignatureInvalid, TypeOriginMismatch, TypeKeyDenied, TypeProviderSignInRequired, TypeRecentSignInRequired, TypeAppGrantInvalid, TypeAppGrantExpired, TypeProfileSetStale, TypeMainProfileRequired, TypeAppCodeInvalid, TypeSignInProviderRequired, TypeDirectDeviceLimit, TypeDirectNodeKeyConflict, TypeTVStreamLimitReached, TypeTVSessionEnded, TypeTVUnsupportedSource, TypeTVEpochRetired, TypeTVSourceRefused, TypeTVStreamStopped}
+	catalog                                           = []ProblemType{TypeRangeNotSatisfiable, TypeDeviceLoginExpired, TypeUnsupportedSource, TypeMalformedRequest, TypeInvalidCursor, TypeAuthenticationRequired, TypeInvalidToken, TypeSessionExpired, TypePermissionDenied, TypeProfileVerificationRequired, TypePushInstallationKeyMismatch, TypeNotFound, TypeMethodNotAllowed, TypeNotAcceptable, TypeRequestTimeout, TypeConflict, TypeIdempotencyConflict, TypeJobNotCancelable, TypeCapabilityDisabled, TypeCapabilityNotConfigured, TypePreconditionFailed, TypePayloadTooLarge, TypeUnsupportedMediaType, TypeValidationFailed, TypePreconditionRequired, TypeRateLimited, TypeInternalError, TypeCapabilityUnsupported, TypeDependencyUnavailable, TypeClientUpgradeRequired, TypeSyncResetRequired, TypeSnapshotRequestConflict, TypeProgressSnapshotTooLarge, TypePlaybackInstallationChanged, TypePlaybackSessionEnded, TypePlaybackSessionPausedTimeout, TypePlaybackTransportSuperseded, TypePlaybackProgressConflict, TypePasswordChangeRequired, TypeNotPermitted, TypeAccountRequired, TypeLocalLoginDisabled, TypeProviderPasswordExpired, TypeEmailInUse, TypeIdentityLinkedElsewhere, TypeProviderAlreadyEnabled, TypeBreakGlassRequired, TypeLastSignInMethod, TypeProviderUnavailable, TypeInvalidGrant, TypeAccountDisabled, TypeLocalPasswordRequired, TypeAlreadyLinked, TypeTokenRefreshRequired, TypeNetworkIdentityRequired, TypePreparedFileExpired, TypeDeviceBindingMismatch, TypeRestoreSetChanged, TypeBackupUnauthenticated, TypeNodeDeploymentManaged, TypeUploadLimitReached, TypeChallengeInvalid, TypeSignatureInvalid, TypeOriginMismatch, TypeKeyDenied, TypeProviderSignInRequired, TypeRecentSignInRequired, TypeAppGrantInvalid, TypeAppGrantExpired, TypeProfileSetStale, TypeMainProfileRequired, TypeAppCodeInvalid, TypeSignInProviderRequired, TypeDirectDeviceLimit, TypeDirectNodeKeyConflict, TypeTVStreamLimitReached, TypeTVSessionEnded, TypeTVUnsupportedSource, TypeTVEpochRetired, TypeTVSourceRefused, TypeTVStreamStopped, TypeSecondFactorRequired, TypeSecondFactorUnavailable, TypeRecentSecondFactorRequired}
 	defaultTypeByStatus                               = map[int]ProblemType{}
 	problemContentType                                = "application/problem+json"
 	_                               error             = (*Problem)(nil)
@@ -250,6 +262,8 @@ type Problem struct {
 	Instance string         `json:"instance" format:"uri" doc:"urn:silo:request:<request-id>, matching the X-Request-ID response header" example:"urn:silo:request:000000000000000000000003"`
 	Errors   []ProblemError `json:"errors,omitempty" doc:"Field-level validation details"`
 	Reason   string         `json:"reason,omitempty" enum:"admin,no_progress" doc:"Who ended the session, on playback_session_ended from progress and replan when the server knows. admin: an administrator ended it. no_progress: the server ended it because it made no playback progress. Absent otherwise; more values may be added."`
+
+	SecondFactor *SecondFactorChallenge `json:"second_factor,omitempty" doc:"What completes the request, on second_factor_required and recent_second_factor_required only"`
 
 	headers http.Header
 }

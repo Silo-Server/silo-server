@@ -564,7 +564,8 @@ func keyStatusAllows(ctx context.Context, db rowQuerier, key *models.AppDeviceKe
 // account has none) and the device key in it, from the account's own login
 // session, and opens a session bound to the device key. Both keys take the
 // enrolling session's provider identity, decided and locked before the
-// session row is.
+// session row is. An account with two-step sign-in needs a fresh second step
+// (RequireFreshSecondFactor).
 func (a *AppKeySignIn) Enroll(ctx context.Context, req KeyEnrollRequest) (*KeySignInResult, error) {
 	if !a.AppKeyEnrollmentEnabled() {
 		return nil, ErrAppKeySignInDisabled
@@ -595,6 +596,9 @@ func (a *AppKeySignIn) Enroll(ctx context.Context, req KeyEnrollRequest) (*KeySi
 			return err
 		}
 		if err := recheckActingProfile(ctx, tx, user.ID, req.Acting); err != nil {
+			return err
+		}
+		if err := requireFreshSecondFactor(WithRequestClaims(ctx, req.Claims), tx, user.ID); err != nil {
 			return err
 		}
 		locked, err := lockChain(ctx, tx, user, enrolling.binding())

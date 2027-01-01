@@ -179,6 +179,8 @@ func TestRemotePlaybackRoutesAgainstContract(t *testing.T) {
 		"listAccountIdentities": true, "deleteAccountIdentity": true, "createAccountIdentityLinkTicket": true,
 		"registerApplePushDevice": true, "createDirectDownloadLink": true, "createWatchTogetherSocketTicket": true,
 		"endImpersonation": true, "listDevices": true,
+		"getAccountSecondFactor": true, "beginTOTPEnrollment": true, "verifySecondFactor": true, "confirmTOTPEnrollment": true,
+		"removeTOTP": true, "regenerateRecoveryCodes": true,
 	}
 	clientOps := map[string]bool{
 		"getCurrentUser": false, "logout": false, "listProfiles": false, "getPlaybackCapabilities": false,

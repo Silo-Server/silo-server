@@ -173,7 +173,9 @@ func deviceDecisionSessionError(ctx context.Context) *APIError {
 
 // ApproveDeviceLogin approves a login-purpose pairing request as the caller's
 // account. v1 POST /auth/device/approve and v2 approveDeviceLogin both call it.
-func (h *AuthHandler) ApproveDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int) (DeviceLoginDecision, error) {
+// nearby is the app's claim that it found the device on the local network
+// (auth.DeviceLoginService.Approve).
+func (h *AuthHandler) ApproveDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int, nearby bool) (DeviceLoginDecision, error) {
 	if h.device == nil {
 		return DeviceLoginDecision{}, apiError(http.StatusServiceUnavailable, "unavailable", "Device login is not configured")
 	}
@@ -188,7 +190,7 @@ func (h *AuthHandler) ApproveDeviceLogin(ctx context.Context, input auth.DeviceL
 	if claims := apimw.GetClaims(ctx); claims != nil {
 		ctx = auth.WithClaims(ctx, claims)
 	}
-	if err := h.device.Approve(ctx, input, userID); err != nil {
+	if err := h.device.Approve(ctx, input, userID, nearby); err != nil {
 		return DeviceLoginDecision{}, deviceDecisionError(err)
 	}
 	return DeviceLoginDecision{Status: auth.DeviceLoginStatusApproved}, nil
@@ -262,6 +264,8 @@ func deviceDecisionError(err error) *APIError {
 		out = apiError(http.StatusForbidden, "user_disabled", "User account is disabled")
 	case errors.Is(err, auth.ErrSessionRevoked):
 		out = apiError(http.StatusUnauthorized, "unauthorized", "Login session is no longer valid")
+	case auth.NeedsSecondFactor(err):
+		out = apiError(http.StatusForbidden, "forbidden", "This account uses two-step sign-in and needs a new code first. Approve this device on this server's website in your browser instead")
 	case errors.Is(err, auth.ErrActingAsAccount):
 		out = apiError(http.StatusForbidden, "forbidden", ActingAsAccountDetail)
 	case errors.Is(err, auth.ErrSessionNotAllowed):

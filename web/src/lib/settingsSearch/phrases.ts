@@ -5390,6 +5390,15 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "password was leaked",
         "save new password",
       ],
+      "web.settings.twoStep.title": [
+        "two factor authentication",
+        "2fa",
+        "google authenticator",
+        "authenticator app",
+        "code from my phone",
+        "recovery codes",
+        "extra protection when signing in",
+      ],
       "web.settings.accountSignIn.title": [
         "log in with google",
         "single sign-on",

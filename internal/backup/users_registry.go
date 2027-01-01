@@ -44,7 +44,8 @@ func UserDataTypeIDs() []string {
 // user document read and a restore writes: identity, login, and access.
 // user_login_identifiers is kept by a trigger on users.
 var accountFieldTables = strings.Fields(`users user_login_identifiers user_profiles user_profile_allowed_libraries
-	backup_restored_accounts backup_restored_profiles`)
+	backup_restored_accounts backup_restored_profiles
+	auth_second_factor_accounts auth_second_factors auth_recovery_codes`)
 
 // tableDownloads is the downloads table, named once.
 const tableDownloads = "downloads"
@@ -80,6 +81,9 @@ var excludedUserTables = map[string]string{
 	"auth_grant_uses":                  "IDs of grants another app redeemed, kept until each grant expires",
 	"auth_app_codes":                   "one-time app codes, which live ten minutes",
 	"auth_sign_in_links":               "one-time sign-in links, which live a day",
+	"auth_sign_in_challenges":          "password sign-ins waiting for their second step, which live five minutes",
+	"auth_second_factor_attempts":      "wrong two-step sign-in codes of the last hour",
+	"auth_second_factor_addresses":     "addresses where the account's second step succeeded lately",
 	tableAPIKeys:                       "API keys",
 	"oauth_completions":                excludedSignIn,
 	"oauth_link_tickets":               excludedSignIn,

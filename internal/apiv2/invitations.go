@@ -189,6 +189,9 @@ func invitationOf(inv *models.Invitation) AdminInvitation {
 	return out
 }
 func invitationProblem(err error, public bool) *Problem {
+	if p := freshStepProblem(err); p != nil {
+		return p
+	}
 	if p, ok := passwordRuleProblem(err, "password"); ok && public {
 		return p
 	}
@@ -434,6 +437,7 @@ func registerInvitations(reg *Registry) {
 		return &AdminInvitationOutput{Body: invitationOf(row)}, nil
 	})
 	create := op(http.MethodPost, "/admin/invitations", "createAdminInvitation", false)
+	create.Description = "Creates an invitation. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) to invite an administrator; any other invitation needs none. An API key of such an administrator cannot do it (403 permission_denied)."
 	create.DefaultStatus = http.StatusCreated
 	Register(reg, create, func(ctx context.Context, in *AdminInvitationCreateInput) (*InvitationDeliveryOutput, error) {
 		if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
@@ -481,6 +485,7 @@ func registerInvitations(reg *Registry) {
 		return invitationDelivery(svc.Send(ctx, input))
 	})
 	resend := op(http.MethodPost, "/admin/invitations/{id}/resend", "resendAdminInvitation", false)
+	resend.Description = "Replaces an invitation with a new one. An administrator with two-step sign-in needs a recent second step (403 recent_second_factor_required, see verifySecondFactor) when the invitation is for an administrator; any other needs none. An API key of such an administrator cannot do it (403 permission_denied)."
 	resend.DefaultStatus = http.StatusCreated
 	Register(reg, resend, func(ctx context.Context, in *AdminInvitationResendInput) (*InvitationDeliveryOutput, error) {
 		svc, p := reg.invitationService()

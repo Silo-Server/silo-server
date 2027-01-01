@@ -112,12 +112,20 @@ type ResolveInput struct {
 	// LinkingUserID is the signed-in account a linking flow links to; 0 for
 	// an ordinary sign-in.
 	LinkingUserID int
+	// LinkGeneration is the generation of the account's second factors when
+	// the browser flow that links started; nil for a link made within one
+	// request of the account's own session.
+	LinkGeneration *int64
 	// AnswerFence is the value takeAnswerFence answered before the provider
 	// was asked. The answer is not applied to a linked identity that holds a
 	// later answer (errStaleProviderAnswer). 0 skips the check, for callers
 	// that hold no answer a re-check could be newer than.
 	AnswerFence int64
 }
+
+// ErrLinkingFlowEnded refuses a linking flow that started before the
+// account's two-step sign-in was turned on or off or its factors changed.
+var ErrLinkingFlowEnded = errors.New("two-step sign-in changed since the linking flow started")
 
 // errStaleProviderAnswer refuses a sign-in whose provider answer may be older
 // than an answer already recorded for the identity: a re-check that asked
@@ -279,6 +287,23 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 				return ErrDemoRestricted
 			}
 		}
+		// A browser flow comes back from the provider with no session. It
+		// was started with a fresh second step (OAuthHandler.IssueLinkTicket)
+		// for the account as it was then.
+		if in.LinkGeneration != nil {
+			state, err := readSecondFactorState(ctx, tx, user.ID)
+			if err != nil {
+				return err
+			}
+			if state.generation != *in.LinkGeneration {
+				return ErrLinkingFlowEnded
+			}
+		}
+		if in.LinkGeneration == nil || requestClaims(ctx) != nil {
+			if err := requireFreshSecondFactor(ctx, tx, user.ID); err != nil {
+				return err
+			}
+		}
 		linked, err := linkIdentityTx(ctx, tx, user, in.InstallationID, identity, true, true)
 		if err != nil {
 			return err
@@ -291,8 +316,8 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 
 	// 3. Email auto-match (admin opt-in, verified email only). Only ordinary
 	// accounts match: an email the provider asserts must never hand it the
-	// Owner, an admin or a break-glass account, which an administrator
-	// links explicitly. Any other holder of the email falls through to
+	// Owner, an admin, a break-glass account or one with two-step sign-in,
+	// which an administrator links explicitly. Any other holder of the email falls through to
 	// creation, which refuses with email_in_use.
 	//
 	// Silo never verified the account's email (registration and profile
@@ -315,6 +340,15 @@ func (r *AccountResolver) resolve(ctx context.Context, tx pgx.Tx, in ResolveInpu
 				WHERE email = $1 AND `+emailMatchCandidateSQL("users")+` FOR UPDATE`, NormalizeEmail(identity.Email)))
 			if err != nil && !IsNotFound(err) {
 				return err
+			}
+			if user != nil {
+				// The statement above may have waited for the account while
+				// its two-step sign-in was turned on, which it does not see.
+				user, err = scanUser(tx.QueryRow(ctx, `SELECT `+allColumns+` FROM users
+					WHERE id = $1 AND `+emailMatchCandidateSQL("users"), user.ID))
+				if err != nil && !IsNotFound(err) {
+					return err
+				}
 			}
 			if user != nil {
 				alreadyLinked, err := accountHasIdentityAt(ctx, tx, user.ID, in.InstallationID)
@@ -427,9 +461,11 @@ func (r *AccountResolver) syncAccessGroup(ctx context.Context, tx pgx.Tx, in Res
 
 // emailMatchCandidateSQL is the SQL test that the users row named by alias
 // is an account email auto-match may link: an ordinary account, never the
-// Owner, an admin or a break-glass account.
+// Owner, an admin, a break-glass account, or one with two-step sign-in, which
+// a matching email must not open.
 func emailMatchCandidateSQL(alias string) string {
-	return alias + `.role = 'user' AND NOT ` + alias + `.is_owner AND NOT ` + alias + `.break_glass`
+	return alias + `.role = 'user' AND NOT ` + alias + `.is_owner AND NOT ` + alias + `.break_glass
+		AND NOT EXISTS (SELECT 1 FROM auth_second_factor_accounts sf WHERE sf.user_id = ` + alias + `.id AND sf.enrolled)`
 }
 
 func lockUser(ctx context.Context, tx rowQuerier, id int) (*models.User, error) {

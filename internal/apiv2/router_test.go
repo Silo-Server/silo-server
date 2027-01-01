@@ -38,6 +38,8 @@ var sharedTransportHandler = sync.OnceValue(func() http.Handler {
 })
 
 type problemDoc struct {
+	SecondFactor *SecondFactorChallenge `json:"second_factor"`
+
 	Type     string         `json:"type"`
 	Title    string         `json:"title"`
 	Status   int            `json:"status"`

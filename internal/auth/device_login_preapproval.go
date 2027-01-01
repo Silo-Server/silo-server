@@ -146,7 +146,7 @@ func (s *DeviceLoginService) Preapprove(ctx context.Context, input DevicePreappr
 	deviceName := fallbackDeviceName(input.DeviceName, "")
 	var audit *auditmutation.Entry
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		chain, err := s.approvingProviderChain(ctx, tx, approverUserID)
+		chain, err := s.approvingProviderChain(ctx, tx, approverUserID, false)
 		if err != nil {
 			return err
 		}

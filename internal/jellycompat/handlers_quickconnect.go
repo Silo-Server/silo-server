@@ -194,6 +194,8 @@ func writeAuthorizeError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "Conflict", "Request is already authorized")
 	case errors.Is(err, auth.ErrSessionRevoked):
 		writeError(w, http.StatusUnauthorized, "Unauthorized", "Session expired")
+	case auth.NeedsSecondFactor(err):
+		writeError(w, http.StatusForbidden, "Forbidden", "This account uses two-step sign-in. Approve the code in Silo instead.")
 	case errors.Is(err, auth.ErrUserDisabled), errors.Is(err, auth.ErrDeviceLoginNoProfile):
 		writeError(w, http.StatusForbidden, "Forbidden", "This account cannot authorize devices")
 	default:

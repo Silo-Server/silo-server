@@ -183,7 +183,7 @@ func LockServerSettingsInTransaction(ctx context.Context, tx pgx.Tx) error {
 // lockServerSettings takes the advisory lock every server_settings mutation
 // holds, so a break-glass change and a local-login setting change cannot
 // validate against each other's stale state.
-func lockServerSettings(ctx context.Context, tx pgx.Tx) error {
+func lockServerSettings(ctx context.Context, tx sessionExecQuerier) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, config.ServerSettingsMutationLock); err != nil {
 		return fmt.Errorf("acquiring settings lock: %w", err)
 	}
@@ -381,6 +381,9 @@ const (
 	LocalPasswordOffReasonAdministrator = "administrator"
 	// LocalPasswordOffReasonNoEmail: an ordinary account without an email.
 	LocalPasswordOffReasonNoEmail = "no_email"
+	// LocalPasswordOffReasonSecondFactor: an ordinary account with two-step
+	// sign-in, which email auto-match never links.
+	LocalPasswordOffReasonSecondFactor = "second_factor"
 )
 
 // LocalPasswordOffQuery asks for one page of one group.

@@ -93,7 +93,7 @@ func TestDeviceApprovalInheritsSessionProviderChainDB(t *testing.T) {
 		run     func(auth.DeviceLoginLookupInput) error
 	}{
 		"login": {"", func(input auth.DeviceLoginLookupInput) error {
-			_, err := h.ApproveDeviceLogin(approverCtx, input, user.ID)
+			_, err := h.ApproveDeviceLogin(approverCtx, input, user.ID, false)
 			return err
 		}},
 		"handoff": {auth.DeviceLoginPurposeRemote, func(input auth.DeviceLoginLookupInput) error {

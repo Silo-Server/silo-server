@@ -76,8 +76,17 @@ interface AuthState {
   sessionRestoreProviderUnavailable: boolean;
   retrySessionRestore: () => void;
   isImpersonating: boolean;
-  /** Resolves with the signed-in account; a temporary password confines it to changing the password. */
-  login: (username: string, password: string, provider?: string) => Promise<User>;
+  /**
+   * Resolves with the signed-in account; a temporary password confines it to changing the password.
+   * `secondFactor` says this page can ask for a code (`second_factor_required`); pass it only when
+   * the server's capability answers `sign_in`, since an older server refuses the member.
+   */
+  login: (
+    username: string,
+    password: string,
+    provider?: string,
+    options?: { secondFactor?: boolean },
+  ) => Promise<User>;
   /** Swaps a temporary-password session for an unrestricted one after the password was changed. */
   settleTemporaryPassword: () => Promise<void>;
   /** Re-reads the signed-in account, e.g. after an admin changed its permissions. */
@@ -831,9 +840,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [profile, selectProfile, user]);
 
   const login = useCallback(
-    async (username: string, password: string, provider?: string) => {
+    async (
+      username: string,
+      password: string,
+      provider?: string,
+      options?: { secondFactor?: boolean },
+    ) => {
       const tokens = await v2("POST /api/v2/auth/login", {
-        body: { username, password, provider },
+        body: {
+          username,
+          password,
+          provider,
+          ...(options?.secondFactor ? { second_factor: true } : {}),
+        },
       });
       const session = sessionFromTokenPair(tokens);
       applyAuthenticatedUser(session);

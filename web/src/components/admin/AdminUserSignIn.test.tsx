@@ -9,6 +9,7 @@ import { setAccessToken, setProfileId, setProfileToken } from "@/api/client";
 import type { AdminUser, PluginInstallation } from "@/api/types";
 import { v2 } from "@/api/v2/request";
 
+import { refusal } from "@/test/secondFactorProblem";
 import { AdminUserSignIn } from "./AdminUserSignIn";
 
 const state = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ vi.mock("@/api/v2/adminUsers", async (original) => ({
   getAdminUser: state.getAdminUser,
   updateAdminUser: state.updateAdminUser,
 }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 vi.mock("@/hooks/queries/admin/plugins", () => ({
   useAdminPluginInstallations: () => ({ data: state.installations, isLoading: false }),
 }));
@@ -201,6 +203,21 @@ describe("AdminUserSignIn identities", () => {
       ),
     );
   });
+});
+
+it("reports an unlink given up at the code dialog as a note, not an error", async () => {
+  const closed = refusal(403, "recent_second_factor_required");
+  closed.message = "Nothing was changed, because no code was entered.";
+  failures["DELETE /api/v2/admin/users/{id}/identities/{identity_id}"] = closed;
+  const user = userEvent.setup();
+  mount();
+  await user.click(await screen.findByRole("button", { name: "Unlink Company SSO (alice)" }));
+  await user.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Unlink" }),
+  );
+  const note = await screen.findByText(closed.message);
+  expect(note).not.toHaveClass("text-destructive");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 describe("AdminUserSignIn linking by subject", () => {

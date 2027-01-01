@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { ActionError } from "@/components/ActionError";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import { Button } from "@/components/ui/button";
 import {
@@ -443,11 +444,7 @@ function DeviceLists({
               <AlertDialogDescription>{dialog.description}</AlertDialogDescription>
             )}
           </AlertDialogHeader>
-          {error && (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          )}
+          {error && <ActionError>{error}</ActionError>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction

@@ -66,6 +66,9 @@ type AccountEntry struct {
 	// through the group and account. Empty means none. Only a legacy
 	// document can omit the field, when every account had access.
 	LiveTVTargets []string `json:"live_tv_targets,omitzero"`
+	// SecondFactor is the account's two-step sign-in, absent when it does
+	// not use it.
+	SecondFactor *SecondFactorEntry `json:"second_factor,omitempty"`
 }
 
 // AccountPolicy is an account's policy overrides. LibraryIDs null inherits
@@ -435,7 +438,10 @@ func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) 
 		a.Effective = effectivePolicyOf(access.ApplyGroupPolicy(user, group))
 		out = append(out, a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, readBackupSecondFactors(ctx, tx, out)
 }
 
 func deref[T any](v *T) T {
@@ -802,6 +808,9 @@ func validateAccountEntry(a AccountEntry) error {
 		if key != tvReachAll && !sha256Hex.MatchString(key) {
 			return fmt.Errorf("account %d lists an invalid Live target", a.ID)
 		}
+	}
+	if err := a.SecondFactor.validate(); err != nil {
+		return fmt.Errorf("account %d has two-step sign-in this server cannot restore: %w", a.ID, err)
 	}
 	return nil
 }

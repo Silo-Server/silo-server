@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
+import { ActionError } from "@/components/ActionError";
 import { ChoiceOption } from "@/components/ChoiceOption";
 import { ArrowRight, Copy } from "lucide-react";
 import { Link } from "react-router";
@@ -204,11 +205,7 @@ export function AdminUserPasswordResetDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {error && (
-          <p role="alert" className="text-destructive text-sm">
-            {error}
-          </p>
-        )}
+        {error && <ActionError>{error}</ActionError>}
 
         {passwordSet ? (
           <p role="status" className="text-sm">

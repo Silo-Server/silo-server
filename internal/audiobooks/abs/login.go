@@ -112,6 +112,10 @@ func (h *Handler) handleStandaloneLogin(w http.ResponseWriter, r *http.Request) 
 			// Fails like a wrong PIN, as on the Jellyfin-compatible listener;
 			// only the message names the lockout.
 			http.Error(w, "too many incorrect PINs for this profile; try again later", http.StatusUnauthorized)
+		} else if errors.Is(err, auth.ErrSecondFactorRequired) {
+			// Before ErrLocalLoginDisabled, which it matches too. This client
+			// cannot ask for the second step.
+			http.Error(w, "this account uses two-step sign-in, which Audiobookshelf apps do not support; listen in Silo instead", http.StatusUnauthorized)
 		} else if errors.Is(err, auth.ErrLocalLoginDisabled) {
 			// The server turned local passwords off; this beta surface has no
 			// external sign-in.

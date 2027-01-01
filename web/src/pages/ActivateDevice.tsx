@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
 import { useAuth } from "@/hooks/useAuth";
+import { ActionError } from "@/components/ActionError";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,7 @@ import { QuickConnectApproval } from "@/components/auth/QuickConnectApproval";
 import { Smartphone } from "lucide-react";
 import { useT } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 type DeviceLoginDetails = V2Result<"GET /api/v2/auth/device">;
 
@@ -227,6 +229,8 @@ function ActivateDeviceRequest() {
         // Only the account's own login session decides for a TV, never an
         // admin viewing as someone; trying again cannot help.
         setActionError(impersonationText);
+      } else if (leftWithoutCode(error)) {
+        setActionError(error.message);
       } else if (moved) {
         // If the request is still pending after the reload, the server
         // refused the decision itself.
@@ -495,11 +499,7 @@ function ActivateDeviceRequest() {
                         sign-in, which can't approve a handoff. */}
                     {user && !isImpersonating ? (
                       <>
-                        {actionError ? (
-                          <p className="text-destructive text-sm" role="alert">
-                            {actionError}
-                          </p>
-                        ) : null}
+                        {actionError ? <ActionError>{actionError}</ActionError> : null}
                         <Button
                           variant="outline"
                           className="w-full"
@@ -560,11 +560,7 @@ function ActivateDeviceRequest() {
                         {t("web.auth.activate.requestedFrom", { ip: details.ip_address_hint })}
                       </p>
                     ) : null}
-                    {actionError ? (
-                      <p className="text-destructive text-sm" role="alert">
-                        {actionError}
-                      </p>
-                    ) : null}
+                    {actionError ? <ActionError>{actionError}</ActionError> : null}
                     {isQuickConnect ? (
                       <QuickConnectApproval
                         code={details.user_code || code}

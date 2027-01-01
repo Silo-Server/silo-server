@@ -296,6 +296,14 @@ type Dependencies struct {
 	AdminTaskHistory              AdminTaskHistoryService
 	Devices                       DeviceLoginService
 	Sessions                      SessionService
+	// SecondFactors is nil on a server that cannot offer two-step sign-in.
+	SecondFactors SecondFactorService
+	// SecondFactorResets turns another account's two-step sign-in off; nil
+	// with SecondFactors.
+	SecondFactorResets SecondFactorResetService
+	// AppSignIns is the server's own sign-in page for apps; nil when the
+	// server cannot offer two-step sign-in or OAuth handshakes.
+	AppSignIns AppSignInService
 	// PluginLaunch mints the plugin access cookie token (*handlers.AuthHandler).
 	PluginLaunch    PluginLaunchService
 	OAuth           OAuthService
@@ -1409,6 +1417,9 @@ func unavailable(what string) *Problem {
 // v1 decision (status and message); anything else is an internal error with
 // no detail leaked.
 func serviceProblem(err error) *Problem {
+	if p := freshStepProblem(err); p != nil {
+		return p
+	}
 	var problem *Problem
 	if errors.As(err, &problem) {
 		return problem
@@ -1484,7 +1495,11 @@ type OAuthService interface {
 // SessionService is the slice of *handlers.AuthHandler the login-session
 // operations use.
 type SessionService interface {
+	// Login returns *auth.SecondFactorRequiredError for an account with
+	// two-step sign-in when the client can complete it, which
+	// CompleteSecondFactor does.
 	Login(ctx context.Context, in handlers.LoginInput) (handlers.TokenPairView, error)
+	CompleteSecondFactor(ctx context.Context, in auth.SecondFactorSignIn) (handlers.TokenPairView, error)
 	Logout(ctx context.Context, claims *auth.Claims) error
 	EndImpersonation(ctx context.Context, claims *auth.Claims) error
 	// DiscoverProviders lists the providers a client may offer and whether
@@ -1517,6 +1532,27 @@ type SessionService interface {
 	DemoLogin(ctx context.Context, in handlers.DemoLoginInput) (handlers.TokenPairView, error)
 }
 
+// SecondFactorResetService is an administrator's reset of an account's
+// two-step sign-in, implemented by *handlers.SecondFactorResetHandler.
+type SecondFactorResetService interface {
+	// ResetAccountSecondFactor answers what became of the email to the
+	// person: a handlers.ResetMail value.
+	ResetAccountSecondFactor(ctx context.Context, userID int) (delivery string, err error)
+}
+
+// SecondFactorService is the slice of *auth.SecondFactors the account's
+// two-step sign-in operations use.
+type SecondFactorService interface {
+	EnrollmentEnabled() bool
+	Status(ctx context.Context, claims *auth.Claims) (auth.SecondFactorStatus, error)
+	BeginTOTP(ctx context.Context, in auth.SecondFactorChange) (auth.TOTPEnrollment, error)
+	ConfirmTOTP(ctx context.Context, claims *auth.Claims, acting auth.ActingProfile, in auth.TOTPConfirmation) (auth.ConfirmedTOTP, error)
+	RemoveTOTP(ctx context.Context, in auth.SecondFactorChange) error
+	RegenerateRecoveryCodes(ctx context.Context, in auth.SecondFactorChange) ([]string, error)
+	// Verify proves the second step in the caller's own session.
+	Verify(ctx context.Context, claims *auth.Claims, answer auth.SecondFactorAnswer) (auth.SecondFactorVerification, error)
+}
+
 // DeviceLoginService is the slice of *handlers.AuthHandler the device-pairing
 // operations use.
 type DeviceLoginService interface {
@@ -1524,7 +1560,7 @@ type DeviceLoginService interface {
 	StartDeviceLogin(ctx context.Context, input auth.DeviceLoginStartInput) (*auth.DeviceLoginStartResult, error)
 	LookupDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput) (*auth.DeviceLoginInfo, error)
 	PollDeviceLogin(ctx context.Context, deviceCode, bindingSecret string) (*handlers.DeviceLoginPollView, error)
-	ApproveDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error)
+	ApproveDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int, nearby bool) (handlers.DeviceLoginDecision, error)
 	ApproveDeviceHandoff(ctx context.Context, input auth.DeviceLoginLookupInput, userID int, profileID string) (handlers.DeviceLoginDecision, error)
 	DenyDeviceLogin(ctx context.Context, input auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error)
 	CancelDeviceLogin(ctx context.Context, deviceCode string) (string, error)

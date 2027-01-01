@@ -76,6 +76,12 @@ type AuthSession struct {
 	// release reads and writes, is stored from it (SessionOpenedDeviceLogin
 	// or not) and a check constraint keeps the two equal.
 	OpenedVia string
+	// SignInEvidence is what proved the person at sign-in
+	// (auth.SignInEvidence) and SecondFactorAt when their second step was
+	// last proved. The insert writes them from the sign-in's proof; session
+	// reads do not load them.
+	SignInEvidence string
+	SecondFactorAt *time.Time
 }
 
 // IsRemotePlayback reports whether the session is a remote-playback handoff.

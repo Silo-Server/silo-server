@@ -1,5 +1,5 @@
 {
-  "revision": "52d5a8f13f77ecd2d9e46381802f06bfcaba00e0a4aa74cbb893c99e26031131",
+  "revision": "454f27d66c23f1da5e41a34e20e957077557bf1b3f2bcd5a965059a1763ff741",
   "state": "available",
   "remote_playback_handoff": true,
   "jellyfin_quick_connect": true,
@@ -9,5 +9,6 @@
   "cancel": true,
   "opened_signal": true,
   "session_binding": true,
-  "preapprove": true
+  "preapprove": true,
+  "nearby_approval": true
 }

@@ -90,6 +90,11 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 	if err != nil {
 		return current, err
 	}
+	if input != nil && changesAccess(ctx, before, input) {
+		if err = requireFreshSecondFactor(ctx, tx, 0); err != nil {
+			return current, err
+		}
+	}
 	// App keys go before sessions, the order every sweep takes. Deleting
 	// the account deletes them outright, ending the sessions they opened by
 	// cascade; a promotion revokes them (revokeCredentialsIssuedToNonAdmin).
@@ -142,6 +147,21 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 	}
 	auditmutation.CommitMutation(ctx, audit)
 	return current, nil
+}
+
+// changesAccess reports whether input hands out or changes access: it makes
+// the account an administrator, or changes how someone gets into it, by its
+// password, its break-glass flag, or the address of an account
+// that is not the caller's own, which receives its password reset links.
+func changesAccess(ctx context.Context, before *models.User, input *models.UpdateUserInput) bool {
+	if promotes(before, input) || input.Password != nil || (input.BreakGlass != nil && *input.BreakGlass != before.BreakGlass) {
+		return true
+	}
+	if input.Email == nil || NormalizeEmail(*input.Email) == before.Email {
+		return false
+	}
+	claims := requestClaims(ctx)
+	return claims == nil || claims.UserID != before.ID || claims.ImpersonatorUserID != nil
 }
 
 // promotes reports whether input makes a non-admin an admin.

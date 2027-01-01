@@ -97,6 +97,7 @@ type DeviceLoginCapability struct {
 	OpenedSignal          bool  `json:"opened_signal" doc:"Whether pollDeviceLogin reports opened once an approver has looked the request up, and lookups hold the code while it is being approved" example:"true"`
 	SessionBinding        bool  `json:"session_binding" doc:"Whether startDeviceLogin accepts binding, getDeviceLogin reports it, and pollDeviceLogin requires the matching binding_secret for a bound request" example:"true"`
 	Preapprove            bool  `json:"preapprove" doc:"Whether a signed-in session can approve a device sign-in in advance with preapproveDeviceLogin, list and revoke those approvals, and the device can redeem one with pollDeviceLogin" example:"true"`
+	NearbyApproval        bool  `json:"nearby_approval,omitempty" doc:"Whether approveDeviceLogin accepts nearby; absent means it does not" example:"true"`
 }
 
 // DeviceLoginCapabilityOutput is the getDeviceLoginCapability response.
@@ -214,8 +215,19 @@ type DeviceLoginCancelOutput struct {
 	Body DeviceLoginCancel
 }
 
-// DecideDeviceLoginInput identifies the request being approved or denied by
-// either code; at least one must be given.
+// ApproveDeviceLoginInput identifies the request being approved by either
+// code; at least one must be given.
+type ApproveDeviceLoginInput struct {
+	RawBody []byte
+	Body    struct {
+		Token  string `json:"token,omitempty" doc:"Browser code from the verification link" example:"br0ws3rc0d3"`
+		Code   string `json:"code,omitempty" doc:"User code the person typed" example:"ABCD-1234"`
+		Nearby bool   `json:"nearby,omitempty" doc:"The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it changes which second step approveDeviceLogin asks for, as described there. The server cannot check it. Leave it out for a typed code, a QR code or a link" example:"true"`
+	}
+}
+
+// DecideDeviceLoginInput identifies the request being handed a profile or
+// denied by either code; at least one must be given.
 type DecideDeviceLoginInput struct {
 	RawBody []byte
 	Body    struct {
@@ -271,7 +283,7 @@ func registerDeviceLogin(reg *Registry) {
 	}, reg.getDeviceLogin)
 	approve := humaOp(http.MethodPost, Prefix+"/auth/device/approve", "approveDeviceLogin", "device-login",
 		"Approve a pairing request as the caller's account.")
-	approve.Description = deviceDecisionSessionRule
+	approve.Description = deviceDecisionSessionRule + " For an account with two-step sign-in the session also needs a second step proved in the last 10 minutes: 403 recent_second_factor_required otherwise, see verifySecondFactor. With nearby true, a session opened with a password, a provider or the person's own device key needs a second step proved at any time instead, but for the account's current second factors: after a new authenticator app or new recovery codes even a recent one is refused the same way. Any other session keeps the 10-minute rule."
 	approve.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusGone}
 	// The decisions take a user code too, so they spend the lookup's
 	// guessing budget rather than only the generic authenticated limiter.
@@ -349,7 +361,8 @@ func (reg *Registry) getDeviceLoginCapability(ctx context.Context, _ *Capability
 			// A demo server's visitors share one account: none of them
 			// leaves a 30-day sign-in on it (preapproveDeviceLogin is
 			// demo-restricted).
-			Preapprove: demoKnown && !demo,
+			Preapprove:     demoKnown && !demo,
+			NearbyApproval: true,
 		},
 	}, nil
 }
@@ -529,7 +542,7 @@ func (reg *Registry) cancelDeviceLogin(ctx context.Context, in *CancelDeviceLogi
 	return &DeviceLoginCancelOutput{Body: DeviceLoginCancel{Status: status}}, nil
 }
 
-func (reg *Registry) approveDeviceLogin(ctx context.Context, in *DecideDeviceLoginInput) (*DeviceLoginDecisionOutput, error) {
+func (reg *Registry) approveDeviceLogin(ctx context.Context, in *ApproveDeviceLoginInput) (*DeviceLoginDecisionOutput, error) {
 	if reg.deps.Devices == nil {
 		return nil, unavailable("device login")
 	}
@@ -537,10 +550,10 @@ func (reg *Registry) approveDeviceLogin(ctx context.Context, in *DecideDeviceLog
 	if p != nil {
 		return nil, p
 	}
-	if p := decisionCodes(in); p != nil {
+	if p := decisionCodes(in.RawBody, in.Body.Token, in.Body.Code); p != nil {
 		return nil, p
 	}
-	d, err := reg.deps.Devices.ApproveDeviceLogin(ctx, decisionLookup(in, claims.UserID), claims.UserID)
+	d, err := reg.deps.Devices.ApproveDeviceLogin(ctx, decisionLookup(in.Body.Token, in.Body.Code, claims.UserID), claims.UserID, in.Body.Nearby)
 	if err != nil {
 		return nil, deviceProblem(err)
 	}
@@ -558,10 +571,10 @@ func (reg *Registry) approveDeviceHandoff(ctx context.Context, in *DecideDeviceL
 	if !ok || scope.UserID == 0 || scope.ProfileID == "" {
 		return nil, NewProblem(TypePermissionDenied, "An active verified profile is required.")
 	}
-	if p := decisionCodes(in); p != nil {
+	if p := decisionCodes(in.RawBody, in.Body.Token, in.Body.Code); p != nil {
 		return nil, p
 	}
-	d, err := reg.deps.Devices.ApproveDeviceHandoff(ctx, decisionLookup(in, scope.UserID), scope.UserID, scope.ProfileID)
+	d, err := reg.deps.Devices.ApproveDeviceHandoff(ctx, decisionLookup(in.Body.Token, in.Body.Code, scope.UserID), scope.UserID, scope.ProfileID)
 	if err != nil {
 		return nil, deviceProblem(err)
 	}
@@ -576,10 +589,10 @@ func (reg *Registry) denyDeviceLogin(ctx context.Context, in *DecideDeviceLoginI
 	if p != nil {
 		return nil, p
 	}
-	if p := decisionCodes(in); p != nil {
+	if p := decisionCodes(in.RawBody, in.Body.Token, in.Body.Code); p != nil {
 		return nil, p
 	}
-	d, err := reg.deps.Devices.DenyDeviceLogin(ctx, decisionLookup(in, claims.UserID), claims.UserID)
+	d, err := reg.deps.Devices.DenyDeviceLogin(ctx, decisionLookup(in.Body.Token, in.Body.Code, claims.UserID), claims.UserID)
 	if err != nil {
 		return nil, deviceProblem(err)
 	}
@@ -589,17 +602,17 @@ func (reg *Registry) denyDeviceLogin(ctx context.Context, in *DecideDeviceLoginI
 // decisionLookup identifies the request a decision names. The deciding
 // account is the lookup's account, so a Quick Connect code is found and
 // spends that account's budget.
-func decisionLookup(in *DecideDeviceLoginInput, accountID int) auth.DeviceLoginLookupInput {
-	return auth.DeviceLoginLookupInput{BrowserCode: in.Body.Token, UserCode: in.Body.Code, AccountID: accountID}
+func decisionLookup(token, code string, accountID int) auth.DeviceLoginLookupInput {
+	return auth.DeviceLoginLookupInput{BrowserCode: token, UserCode: code, AccountID: accountID}
 }
 
 // decisionCodes requires one of the two identifying codes. v1 forwards an
 // empty pair to the store and answers 404; v2 names the omission.
-func decisionCodes(in *DecideDeviceLoginInput) *Problem {
-	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
+func decisionCodes(raw []byte, token, code string) *Problem {
+	if p := rejectNonNullableNulls(raw, nil); p != nil {
 		return p
 	}
-	if in.Body.Token == "" && in.Body.Code == "" {
+	if token == "" && code == "" {
 		return NewProblem(TypeValidationFailed, "The request did not pass validation; see errors.").
 			WithErrors(ProblemError{Location: locationBody + ".code", Code: codeRequired, Detail: "Either token or code is required."})
 	}
@@ -610,7 +623,9 @@ func decisionCodes(in *DecideDeviceLoginInput) *Problem {
 // its 410 under the domain's own type (the status default,
 // client_upgrade_required, means something else), as does a binding
 // mismatch its 403; a rejected purpose or binding is a validation problem at
-// the member; everything else follows the v1 status.
+// the member; everything else follows the v1 status. An approval that needs a
+// recent second step keeps the handler's text, which apps from before two-step
+// sign-in show as it is: it says where else the device can be approved.
 func deviceProblem(err error) *Problem {
 	var apiErr *handlers.APIError
 	if errors.As(err, &apiErr) {
@@ -622,6 +637,11 @@ func deviceProblem(err error) *Problem {
 				WithErrors(ProblemError{Location: locationBody + "." + apiErr.Field, Code: codeInvalid, Detail: apiErr.Message})
 		case apiErr.Status == http.StatusGone:
 			return NewProblem(TypeDeviceLoginExpired, apiErr.Message+".")
+		case apiErr.Status == http.StatusForbidden:
+			if p := freshStepProblem(err); p != nil {
+				p.Detail = apiErr.Message + "."
+				return p
+			}
 		}
 	}
 	return serviceProblem(err)

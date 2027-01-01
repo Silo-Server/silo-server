@@ -253,8 +253,9 @@ const (
 //     it off this list, as on main), so it loses password sign-in and the
 //     write is allowed. Its reason
 //     says whether email auto-match can link it at its first provider sign-in
-//     (emailMatchCandidateSQL): email_match, email_match_off, administrator
-//     or no_email.
+//     (emailMatchCandidateSQL): email_match, email_match_off, no_email,
+//     second_factor (an ordinary account the matching leaves out, which
+//     here is one with two-step sign-in) or administrator.
 //
 // The refusal (refuseAccountsAtRisk) and listAdminLocalPasswordOffAccounts
 // both read it, so the page and the refusal never disagree. On a server with
@@ -272,6 +273,7 @@ func localPasswordOffAffectedSQL(emailMatch, providers string) string {
 				WHEN ` + emailMatchCandidateSQL("u") + ` AND btrim(COALESCE(u.email, '')) <> '' THEN
 					CASE WHEN ` + emailMatch + ` THEN 'email_match' ELSE 'email_match_off' END
 				WHEN ` + emailMatchCandidateSQL("u") + ` THEN 'no_email'
+				WHEN u.role = 'user' AND NOT u.is_owner THEN 'second_factor'
 				ELSE 'administrator'
 			END AS reason
 		FROM users u

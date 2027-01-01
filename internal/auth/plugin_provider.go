@@ -103,7 +103,7 @@ func (p *PluginProvider) authenticateCredentials(ctx context.Context, creds Cred
 	if err != nil {
 		return nil, 0, pluginCallError(ctx, p.config.InstallationID, "authenticate", err)
 	}
-	return p.resolve(ctx, response, linkingUserID, false, fence)
+	return p.resolve(ctx, response, ResolveInput{LinkingUserID: linkingUserID, AnswerFence: fence})
 }
 
 // signInFence takes the answer fence (takeAnswerFence) of a sign-in, before
@@ -118,30 +118,25 @@ func (p *PluginProvider) signInFence(ctx context.Context, linkingUserID int) (in
 
 // CompleteOAuth runs the post-RPC half of plugin authentication for an
 // OAuth flow: the handler called the plugin's ExchangeCode itself and passes
-// the response in. linkingUserID is the signed-in account a linking flow
-// links to, 0 for an ordinary sign-in. answerFence is the fence the handler
-// took before ExchangeCode (ResolveInput.AnswerFence). It answers the account
-// and the identity the sign-in went through.
-func (p *PluginProvider) CompleteOAuth(ctx context.Context, response *pluginv1.AuthenticateResponse, linkingUserID int, answerFence int64) (*models.User, int64, error) {
-	return p.resolve(ctx, response, linkingUserID, false, answerFence)
+// the response in, as in.Response. It answers the account and the identity
+// the sign-in went through.
+func (p *PluginProvider) CompleteOAuth(ctx context.Context, in OAuthLoginInput) (*models.User, int64, error) {
+	resolve := ResolveInput{LinkingUserID: in.LinkingUserID, AnswerFence: in.AnswerFence}
+	if in.LinkingUserID != 0 {
+		resolve.LinkGeneration = &in.LinkGeneration
+	}
+	return p.resolve(ctx, in.Response, resolve)
 }
 
-// resolve runs the plugin's answer through account resolution. network says
-// the answer is a network provider's (authenticatePeer); answerFence was
-// taken before the plugin was asked.
-func (p *PluginProvider) resolve(ctx context.Context, response *pluginv1.AuthenticateResponse, linkingUserID int, network bool, answerFence int64) (*models.User, int64, error) {
+// resolve runs the plugin's answer through account resolution. in says how it
+// was asked for; the installation and the identity are filled in here.
+func (p *PluginProvider) resolve(ctx context.Context, response *pluginv1.AuthenticateResponse, in ResolveInput) (*models.User, int64, error) {
 	identity, err := externalIdentityFromResponse(ctx, p.config.InstallationID, response)
 	if err != nil {
 		return nil, 0, err
 	}
-	return p.resolver.Resolve(ctx, ResolveInput{
-		InstallationID: p.config.InstallationID,
-		AutoProvision:  p.config.AutoProvision,
-		Network:        network,
-		Identity:       identity,
-		LinkingUserID:  linkingUserID,
-		AnswerFence:    answerFence,
-	})
+	in.InstallationID, in.AutoProvision, in.Identity = p.config.InstallationID, p.config.AutoProvision, identity
+	return p.resolver.Resolve(ctx, in)
 }
 
 // InstallationID exposes the plugin install this provider is bound to —

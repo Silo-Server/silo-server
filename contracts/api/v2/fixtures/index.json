@@ -6153,6 +6153,28 @@
       "body_file": "apple_push_registration_ok.json"
     },
     {
+      "name": "approve_device_handoff_nearby_unknown",
+      "operation_id": "approveDeviceHandoff",
+      "scenario": "Only approveDeviceLogin takes nearby. Where it is unknown the 422 names body.nearby, as on a server from before the member.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve-handoff",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        },
+        "body": "{\"code\":\"br-remote\",\"nearby\":true}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_device_handoff_nearby_unknown.json"
+    },
+    {
       "name": "approve_device_handoff_ok",
       "operation_id": "approveDeviceHandoff",
       "scenario": "The verified profile approves a remote-playback pairing request.",
@@ -6257,6 +6279,48 @@
       "body_file": "approve_device_login_expired.json"
     },
     {
+      "name": "approve_device_login_nearby_null",
+      "operation_id": "approveDeviceLogin",
+      "scenario": "nearby is a boolean: null is a validation failure naming the member.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"code\":\"4821-7730\",\"nearby\":null}"
+      },
+      "expected_status": 422,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_device_login_nearby_null.json"
+    },
+    {
+      "name": "approve_device_login_nearby_ok",
+      "operation_id": "approveDeviceLogin",
+      "scenario": "An account with two-step sign-in approves a TV its app found on the local network, in a session where a code was given before.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"code\":\"br-two-step\",\"nearby\":true}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/DeviceLoginDecision",
+      "body_file": "approve_device_login_nearby_ok.json"
+    },
+    {
       "name": "approve_device_login_ok",
       "operation_id": "approveDeviceLogin",
       "scenario": "A signed-in account approves a pending pairing request by its user code.",
@@ -6276,6 +6340,27 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/DeviceLoginDecision",
       "body_file": "approve_device_login_ok.json"
+    },
+    {
+      "name": "approve_device_login_second_factor_required",
+      "operation_id": "approveDeviceLogin",
+      "scenario": "The same approval without nearby needs a code from the last ten minutes: verifySecondFactor, then send it again.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/device/approve",
+        "headers": {
+          "Authorization": "Bearer tok-member"
+        },
+        "body": "{\"code\":\"br-two-step\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "approve_device_login_second_factor_required.json"
     },
     {
       "name": "approve_pending_app_key_secondary_profile",
@@ -6356,6 +6441,26 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "cancel_admin_download_preparations_invalid_id.json"
+    },
+    {
+      "name": "cancel_app_sign_in_ok",
+      "operation_id": "cancelAppSignIn",
+      "scenario": "The person stopped: the browser goes back to the app with error=canceled.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow/cancel",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppSignInRedirect",
+      "body_file": "cancel_app_sign_in_ok.json"
     },
     {
       "name": "cancel_device_login_not_found",
@@ -6849,6 +6954,24 @@
       "response_media_type": null,
       "schema": null,
       "body_file": null
+    },
+    {
+      "name": "complete_login_second_factor_ok",
+      "operation_id": "completeLoginSecondFactor",
+      "scenario": "A code from the authenticator app completes the login.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login/second-factor",
+        "body": "{\"challenge\":\"fixture-challenge\",\"method\":\"totp\",\"code\":\"492039\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TokenPair",
+      "body_file": "complete_login_second_factor_ok.json"
     },
     {
       "name": "complete_oauth_login_code_required",
@@ -9134,6 +9257,43 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AppKeySessionAccess",
       "body_file": "get_app_key_session_access_ok.json"
+    },
+    {
+      "name": "get_app_sign_in_not_found",
+      "operation_id": "getAppSignIn",
+      "scenario": "The same address in a browser without the flow's cookie: not found, as for an expired or used flow.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow"
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "get_app_sign_in_not_found.json"
+    },
+    {
+      "name": "get_app_sign_in_ok",
+      "operation_id": "getAppSignIn",
+      "scenario": "The open sign-in page of an app, in the browser it opened in.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppSignIn",
+      "body_file": "get_app_sign_in_ok.json"
     },
     {
       "name": "get_audio_preference_not_found",
@@ -12814,7 +12974,7 @@
     {
       "name": "list_auth_providers_ok",
       "operation_id": "listAuthProviders",
-      "scenario": "The sign-in providers a client may offer before login: the built-in one and a plugin-backed OAuth provider.",
+      "scenario": "The sign-in providers a client may offer before login: the built-in one, a plugin-backed OAuth provider and the server's own sign-in page for apps.",
       "request": {
         "method": "GET",
         "path": "/api/v2/auth/providers"
@@ -15321,6 +15481,60 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "login_provider_null.json"
+    },
+    {
+      "name": "login_second_factor_required",
+      "operation_id": "login",
+      "scenario": "The right password of an account with two-step sign-in, from a client that can complete it: the challenge and methods, and no session.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login",
+        "body": "{\"username\":\"twostep\",\"password\":\"pw\",\"second_factor\":true}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "login_second_factor_required.json"
+    },
+    {
+      "name": "login_second_factor_unavailable",
+      "operation_id": "login",
+      "scenario": "The right password from such a client, for an account with no authenticator app or recovery code left that works.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login",
+        "body": "{\"username\":\"lostfactors\",\"password\":\"pw\",\"second_factor\":true}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "login_second_factor_unavailable.json"
+    },
+    {
+      "name": "login_second_factor_unsupported",
+      "operation_id": "login",
+      "scenario": "The same account from a client that did not send second_factor: the refusal apps from before two-step sign-in handle.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/login",
+        "body": "{\"username\":\"twostep\",\"password\":\"pw\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "login_second_factor_unsupported.json"
     },
     {
       "name": "login_session_capabilities",
@@ -18375,6 +18589,48 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TokenPair",
       "body_file": "setup_server_ok.json"
+    },
+    {
+      "name": "sign_in_app_with_password_ok",
+      "operation_id": "signInAppWithPassword",
+      "scenario": "The password of an account without two-step sign-in: the browser goes back to the app with a one-time code.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow/password",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        },
+        "body": "{\"username\":\"alice\",\"password\":\"pw\"}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AppSignInRedirect",
+      "body_file": "sign_in_app_with_password_ok.json"
+    },
+    {
+      "name": "sign_in_app_with_password_second_factor_required",
+      "operation_id": "signInAppWithPassword",
+      "scenario": "The right password of an account with two-step sign-in: the challenge for completeAppSignInSecondFactor.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v2/auth/app-sign-in/fixture-flow/password",
+        "headers": {
+          "Cookie": "silo_oauth_38d604ba6ef0c073=browser-binding"
+        },
+        "body": "{\"username\":\"twostep\",\"password\":\"pw\"}"
+      },
+      "expected_status": 403,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "sign_in_app_with_password_second_factor_required.json"
     },
     {
       "name": "sign_in_with_app_key_signature_invalid",

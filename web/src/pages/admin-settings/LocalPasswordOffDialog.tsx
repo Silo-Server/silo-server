@@ -31,6 +31,7 @@ type GroupQuery = ReturnType<typeof useLocalPasswordOffAccounts>;
 const REASON_TEXT: Partial<Record<Account["reason"], MessageKey>> = {
   administrator: "web.admin.settings.signIn.passwordsOff.reason.administrator",
   no_email: "web.admin.settings.signIn.passwordsOff.reason.noEmail",
+  second_factor: "web.admin.settings.signIn.passwordsOff.reason.secondFactor",
   email_match_off: "web.admin.settings.signIn.passwordsOff.reason.emailMatchOff",
   keys_only: "web.admin.settings.signIn.passwordsOff.reason.keysOnly",
   no_way_in: "web.admin.settings.signIn.passwordsOff.reason.noWayIn",

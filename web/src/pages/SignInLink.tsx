@@ -11,17 +11,8 @@ import { appCodesAvailable } from "@/components/appKeys/appCodeAvailability";
 import { useAppKeyCapability } from "@/hooks/queries/appKeySession";
 import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
 import { AuthCard, SignInHint } from "@/components/auth/AuthCard";
+import { LeaveDialog } from "@/components/LeaveDialog";
 import { PasswordInput } from "@/components/PasswordInput";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { usePasswordPolicy } from "@/hooks/queries/account";
@@ -153,7 +144,7 @@ export default function SignInLink() {
         ) : (
           <p role="status">{t("common.loading")}</p>
         )}
-        <LeaveDialog blocker={leave} />
+        <LeaveDialog blocker={leave} description={t("web.auth.signInLink.keepOpen")} />
       </AuthCard>
     );
   }
@@ -164,7 +155,7 @@ export default function SignInLink() {
         description={t("web.auth.signInLink.unavailable")}
       >
         <SignInHint />
-        <LeaveDialog blocker={leave} />
+        <LeaveDialog blocker={leave} description={t("web.auth.signInLink.keepOpen")} />
       </AuthCard>
     );
   }
@@ -197,6 +188,12 @@ export default function SignInLink() {
   }
   if (stage.kind === "redeemed") {
     const { redeemed } = stage;
+    const passwordOnlyNote =
+      redeemed.noCodeReason === "second_factor"
+        ? t("web.auth.signInLink.noCodeSecondFactor")
+        : canOfferCode && redeemed.noCodeReason === "administrator"
+          ? t("web.auth.signInLink.noCodeAdministrator")
+          : null;
     if ((stage.view === "password" || !canOfferCode) && redeemed.setPasswordToken) {
       // Commit the fallback so a reconnect cannot replace a password draft.
       // Only Back to the code should take the person away from the form.
@@ -205,7 +202,7 @@ export default function SignInLink() {
         <>
           <SetPasswordForm
             token={redeemed.setPasswordToken}
-            administrator={canOfferCode && redeemed.noCodeReason === "administrator"}
+            note={passwordOnlyNote}
             onBack={
               canOfferCode && redeemed.appCode
                 ? () => setStage({ ...stage, view: "code" })
@@ -214,7 +211,7 @@ export default function SignInLink() {
             onDone={() => setStage({ kind: "passwordSet" })}
             onUnavailable={() => setStage({ kind: "unavailable" })}
           />
-          <LeaveDialog blocker={leave} />
+          <LeaveDialog blocker={leave} description={t("web.auth.signInLink.keepOpen")} />
         </>
       );
     }
@@ -239,7 +236,7 @@ export default function SignInLink() {
               {t("web.auth.signInLink.setPasswordInstead")}
             </Button>
           )}
-          <LeaveDialog blocker={leave} />
+          <LeaveDialog blocker={leave} description={t("web.auth.signInLink.keepOpen")} />
         </AuthCard>
       );
     }
@@ -265,48 +262,8 @@ export default function SignInLink() {
         {t("web.ui.continue")}
       </Button>
       <SignInHint />
-      <LeaveDialog blocker={leave} />
+      <LeaveDialog blocker={leave} description={t("web.auth.signInLink.keepOpen")} />
     </AuthCard>
-  );
-}
-
-/**
- * Asks before an in-app navigation leaves the page while it holds what the
- * spent link handed out; staying keeps it, leaving lets the navigation go.
- */
-function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useBlocker> }) {
-  const t = useT();
-  const proceeding = useRef(false);
-  useEffect(() => {
-    if (blocker.state !== "blocked") proceeding.current = false;
-  }, [blocker.state]);
-  return (
-    <AlertDialog
-      open={blocker.state === "blocked"}
-      onOpenChange={(open) => {
-        if (open || proceeding.current) return;
-        blocker.reset?.();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("web.auth.signInLink.leaveTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>{t("web.auth.signInLink.keepOpen")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            variant="destructive"
-            onClick={() => {
-              proceeding.current = true;
-              blocker.proceed?.();
-            }}
-          >
-            {t("web.auth.signInLink.leaveAction")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }
 
@@ -319,13 +276,14 @@ function KeepOpen() {
 /** Chooses a password with the token the redeem handed out, once. */
 function SetPasswordForm({
   token,
-  administrator,
+  note,
   onBack,
   onDone,
   onUnavailable,
 }: {
   token: string;
-  administrator: boolean;
+  /** Why the link only sets a password. */
+  note: string | null;
   onBack?: () => void;
   onDone: () => void;
   onUnavailable: () => void;
@@ -367,9 +325,7 @@ function SetPasswordForm({
       description={t("web.auth.signInLink.passwordDescription")}
     >
       <KeepOpen />
-      {administrator && (
-        <p className="mb-4 text-sm">{t("web.auth.signInLink.noCodeAdministrator")}</p>
-      )}
+      {note && <p className="mb-4 text-sm">{note}</p>}
       {error && (
         <p role="alert" className="text-destructive mb-4 text-sm">
           {error}

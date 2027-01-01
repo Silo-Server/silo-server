@@ -766,7 +766,7 @@ users/<account id>.json           version 2 and later
 blobs/<object key>
 ```
 
-`restore-set.json` has `format: "silo-restore-set"` and `version: 10`.
+`restore-set.json` has `format: "silo-restore-set"` and `version: 11`.
 Version 2 added the users section. Version 3 added home sections, template
 collections in `collections.json`, and `cause` and `error` for omitted items.
 Version 4 added `web_only` to home sections. From version 5, server smart
@@ -776,7 +776,8 @@ rules to the collection's libraries. Version 6 added `title_key` and
 1 to 10. Version 8 added `episode_order_provider` to libraries and records
 each episode's `season` and `episode` in its provider's default order.
 Version 9 adds `trickplay_generate` to libraries. Version 10 adds
-`live_tv_targets` to accounts.
+`live_tv_targets` to accounts. Version 11 adds `second_factor` to accounts
+that use two-step sign-in.
 
 The index records the source server id and name, Silo version, creation
 time, and `SECRET_KEY` check value. Each section lists its item count,
@@ -812,7 +813,7 @@ that has no key leaves the key the section already has when the title is the
 same text, because the two then show the same English, and a set written
 before version 6 cannot say whether its title was typed. The restore preview
 reports a section that differs only by its key as changed. This build reads
-versions 1 through 10 and writes version 10.
+versions 1 through 11 and writes version 11.
 
 | Section | Holds | Blob prefixes |
 |---|---|---|
@@ -1550,7 +1551,7 @@ default group. An account with a group joins the group of that name here, if
 there is one and it grants nothing more (`group_not_on_this_server`
 otherwise). A restore never creates access groups.
 
-**Live TV access.** Each account in version 10 must have a `live_tv_targets`
+**Live TV access.** Each account from version 10 on must have a `live_tv_targets`
 array. A missing or null array invalidates the set. An empty array means
 no access. Earlier formats omit the field and each account had access to
 all channels. In everyone mode or for an administrator the array holds
@@ -1568,6 +1569,15 @@ IDs belong to separate installations.
 A new account keeps its password hash, so it signs in with its old
 password. A password or PIN hash in a format or cost this server does
 not accept is replaced, and the report notes that a new one must be set.
+
+A new account that used two-step sign-in in the backup uses it here too
+(`second_factor`, `auth.RestoreSecondFactorsInTx`). Its authenticator app and
+recovery codes come back, used codes included, in rows of their own, so the
+app's secret is sealed again. If this server's key cannot read the app, or
+the backup has none, only the recovery codes are stored. The account stays
+enrolled: its password works only with an unused recovery code, until the
+person sets up a new app or an administrator resets its two-step sign-in, and
+the report item says so. An account that is already here keeps its own.
 
 After an account's item or a profile import commits, the restore tells the
 notification system which items each profile's data now names
@@ -2317,6 +2327,8 @@ that holds a bearer secret or a public capability, each one way:
     restore never revives one that was used.
   - Device sign-ins, including ones approved in advance: a TV waiting to be
     signed in shows a new code, approved again.
+- Two-step sign-in is settled by a step of its own; see [Two-step sign-in on
+  a full restore](#two-step-sign-in-on-a-full-restore).
 - Restored with live credentials (`secretScrubbed`): connections to outside
   services that other restored data refers to (history import sources,
   subtitle provider accounts, autoscan targets, request integrations, issue
@@ -2509,6 +2521,45 @@ neither list.
 - Separate mode (`--into`) restores a copy, not the live server: it deletes
   the backup's carried credentials, app keys included, and carries none.
 
+### Two-step sign-in on a full restore
+
+`CarrySecondFactors` settles `auth_second_factor_accounts`,
+`auth_second_factors` and `auth_recovery_codes` for each restored account:
+
+- **The account exists on the live server** (`sameAccount`: its id and
+  creation time, as for app keys). The live server's state replaces the
+  backup's completely. An older backup does not turn protection off, bring
+  back a removed app or make a used recovery code work again. Two-step
+  sign-in turned off since the backup stays off, and the command names those
+  accounts.
+- **It does not.** The backup's state is restored. This covers an account
+  deleted since, a fresh server, a separate restore, and an account whose id
+  another person holds on the live server. If this server's `SECRET_KEY`
+  cannot open the authenticator app, or the backup has none, the account
+  stays enrolled without an app and keeps its recovery codes, used ones as
+  used. Its password alone opens nothing: the person signs in with an unused
+  recovery code and sets up a new app. Without such a code an administrator or
+  `silo auth second-factor reset` has to reset it. The command names each such
+  account.
+
+Two rules differ from the credential carry. Authority plays no part: an
+account whose role changed since the backup keeps its live factors, because
+dropping them would open it on the password alone. The live server is also
+read when the backup is another deployment's or cannot be verified
+(`--accept-lost-credentials`), since the creation time tells the same account
+from another one with its id. A live server without the tables decides for no
+account.
+
+A backup from before two-step sign-in has none of the tables. When an account
+it brings back is enrolled on the live server, the restore creates the tables
+(`secondFactorSchema`), and the migration adds the rest when Silo starts. Any
+failure of this step stops the restore before the swap.
+
+Challenges and wrong-answer counts are left out of every backup, and so are
+login sessions, so the trigger on `auth_sessions` has no row to refuse during
+a load. An app still waiting for its first code is dropped, because only the
+login session that began it could confirm it.
+
 ### Separate mode
 
 `silo backup restore --from <backup> --into <database URL> --blobs-into <dir | s3://bucket/prefix>`
@@ -2533,7 +2584,8 @@ It deletes the backup destination settings too (`backup.destination` and
 that bucket would rotate away the original's backups. The copy backs up to
 its own storage until an admin names a destination. The copy
 gets none of the backup's long-lived credentials, app keys included
-([Credentials](#credentials)).
+([Credentials](#credentials)). Accounts keep the backup's two-step sign-in
+([above](#two-step-sign-in-on-a-full-restore)).
 
 The server's local network TLS key is derived from `SECRET_KEY`
 (`internal/lantls`), not stored in the database. A restore of either kind

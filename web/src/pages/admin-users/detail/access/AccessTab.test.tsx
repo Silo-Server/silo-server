@@ -163,6 +163,7 @@ const USER: AdminUser = {
   is_owner: false,
   break_glass: false,
   local_password_allowed: true,
+  second_factor_enrolled: false,
   effective_policy: {
     library_ids: null,
     max_playback_quality: "",

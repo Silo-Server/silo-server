@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/api/client", () => ({
   fetchWithSession: (...args: unknown[]) => mocks.fetchWithSession(...args),
   reportProfileUnverified: vi.fn(),
+  captureSessionIdentity: () => ({}),
   captureProfileRequestContext: () => ({
     accessToken: "token",
     authContextVersion: 1,

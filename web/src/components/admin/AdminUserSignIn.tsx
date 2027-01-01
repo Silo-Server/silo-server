@@ -4,6 +4,7 @@ import { KeyRound, Link2, Loader2, Unlink } from "lucide-react";
 
 import type { AdminUser, PluginInstallation } from "@/api/types";
 import { V2ProblemError } from "@/api/v2/request";
+import { ActionError } from "@/components/ActionError";
 import { AdminUserSetPasswordDialog } from "@/components/AdminUserSetPasswordDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
@@ -51,41 +52,10 @@ import { useT } from "@/i18n";
 import { TOUCH_HIT_AREA, TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
 import { FeedbackLine, type Feedback } from "@/components/admin/FeedbackLine";
+import { SignInPanel as Panel } from "@/components/admin/SignInPanel";
+import { AdminUserTwoStep } from "@/components/admin/AdminUserTwoStep";
 
 const SEPARATOR = " · ";
-
-function Panel({
-  title,
-  headingRef,
-  actions,
-  children,
-}: {
-  title: string;
-  headingRef?: React.RefObject<HTMLHeadingElement | null>;
-  actions?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const headingId = useId();
-  return (
-    <section
-      aria-labelledby={headingId}
-      className="surface-panel overflow-hidden rounded-2xl border-0"
-    >
-      <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
-        <h3
-          id={headingId}
-          ref={headingRef}
-          tabIndex={headingRef ? -1 : undefined}
-          className="text-sm font-medium focus:outline-none"
-        >
-          {title}
-        </h3>
-        {actions}
-      </div>
-      <div className="space-y-3 px-4 py-3">{children}</div>
-    </section>
-  );
-}
 
 function when(value: string | null | undefined, never: string): string {
   return value ? formatDateTime(value, { seconds: false }) : never;
@@ -299,11 +269,7 @@ function LinkIdentityDialog({
               })}
             </DialogDescription>
           </DialogHeader>
-          {error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {error}
-            </p>
-          ) : null}
+          {error ? <ActionError>{error}</ActionError> : null}
           {installations.isLoading ? (
             <Skeleton className="h-9 w-full" />
           ) : candidates.length === 0 ? (
@@ -626,6 +592,12 @@ export function AdminUserSignIn({
             ) : null}
           </Panel>
         ) : null}
+
+        <AdminUserTwoStep
+          user={user}
+          manageable={manageable}
+          onDone={(text) => report({ tone: "ok", text })}
+        />
       </div>
 
       {identitiesServed ? (

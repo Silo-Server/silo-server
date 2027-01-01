@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -184,5 +186,42 @@ func TestKeyRoutesRefuseSessionsDB(t *testing.T) {
 	}
 	if got := status(); got != auth.DeviceLoginStatusDenied {
 		t.Fatalf("the password session's withdraw left the approval %s", got)
+	}
+}
+
+// TestDeviceApprovalWithAStaleStepSaysWhereDB: older apps show the refusal
+// as it is and cannot ask for the code, so it names the website, where the
+// device can still be approved. The web app asks for the code by the problem's
+// type and methods.
+func TestDeviceApprovalWithAStaleStepSaysWhereDB(t *testing.T) {
+	d := newKeyRoutesDB(t)
+	if _, err := d.pool.Exec(t.Context(), `INSERT INTO auth_second_factor_accounts (user_id, enrolled) VALUES ($1, true)`, d.userID); err != nil {
+		t.Fatal(err)
+	}
+	start, err := d.devices.Start(t.Context(), auth.DeviceLoginStartInput{DeviceName: "Living room TV"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := requireProblem(t, do(t, d.handler, http.MethodPost, Prefix+"/auth/device/approve", `{"code":"`+start.UserCode+`"}`, bearer("tok-phone")), TypeRecentSecondFactorRequired)
+	if !strings.HasSuffix(p.Detail, "Approve this device on this server's website in your browser instead.") {
+		t.Errorf("detail = %q, want where to approve the device", p.Detail)
+	}
+	if p.SecondFactor == nil {
+		t.Error("the problem lacks the methods")
+	}
+
+	// The nearby claim reaches the approval and needs an earlier code.
+	nearby := func() *httptest.ResponseRecorder {
+		return do(t, d.handler, http.MethodPost, Prefix+"/auth/device/approve", `{"code":"`+start.UserCode+`","nearby":true}`, bearer("tok-phone"))
+	}
+	if p := requireProblem(t, nearby(), TypeRecentSecondFactorRequired); p.SecondFactor == nil {
+		t.Error("nearby without an earlier code: the problem lacks the methods")
+	}
+	if _, err := d.pool.Exec(t.Context(), `UPDATE auth_sessions SET second_factor_at = now() - interval '1 day', second_factor_generation = 1
+		WHERE id = $1`, d.claims["tok-phone"].SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := nearby(); rec.Code != http.StatusOK {
+		t.Errorf("nearby after an earlier code: %d %s", rec.Code, rec.Body)
 	}
 }

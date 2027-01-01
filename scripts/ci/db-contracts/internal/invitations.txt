@@ -6,3 +6,6 @@
 # Creating an invitation while its library is deleted must not deadlock with a
 # group change.
 ./internal/invitations TestInvitationCreateWaitsForLibraryBeforeGroupDB
+# An administrator with two-step sign-in invites another only after a recent
+# second step.
+./internal/invitations TestAdminInvitationNeedsAFreshSecondFactorDB

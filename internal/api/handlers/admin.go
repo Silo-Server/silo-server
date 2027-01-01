@@ -318,6 +318,8 @@ type AdminUserView struct {
 	// LocalPasswordAllowed is v2-only: the server lets the account sign in
 	// with a local password (the switch is on, or it is break-glass).
 	LocalPasswordAllowed bool `json:"-"`
+	// SecondFactorEnrolled is v2-only: the account uses two-step sign-in.
+	SecondFactorEnrolled bool `json:"-"`
 }
 
 // EffectivePolicyView is the resolved policy block on admin user responses.
@@ -561,10 +563,11 @@ func (h *AdminHandler) ListAdminUsersPage(ctx context.Context, afterID, limit in
 	return views, hasMore, nil
 }
 
-// localPasswordAllowed sets each view's local_password_allowed by the rule
-// password sign-in reads (auth.LocalPasswordRefusal): one read of the
-// switch and one query for network providers' refusals per batch.
-func (h *AdminHandler) localPasswordAllowed(ctx context.Context, users []*models.User, views []AdminUserView) error {
+// passwordSignInState sets each view's local_password_allowed by the rule
+// password sign-in reads (auth.LocalPasswordRefusal), and whether it asks
+// for a second step: one read of the switch, one query for network
+// providers' refusals and one for two-step sign-in per batch.
+func (h *AdminHandler) passwordSignInState(ctx context.Context, users []*models.User, views []AdminUserView) error {
 	if h.pool == nil {
 		for i := range views {
 			views[i].LocalPasswordAllowed = true
@@ -584,7 +587,12 @@ func (h *AdminHandler) localPasswordAllowed(ctx context.Context, users []*models
 	if err != nil {
 		return failed
 	}
+	twoStep, err := auth.EnrolledSecondFactorAccounts(ctx, h.pool, ids)
+	if err != nil {
+		return failed
+	}
 	for i, u := range users {
+		views[i].SecondFactorEnrolled = twoStep[u.ID]
 		views[i].LocalPasswordAllowed = auth.LocalPasswordRefusal(u, on, refused[u.ID]) == nil
 	}
 	return nil
@@ -603,7 +611,7 @@ func (h *AdminHandler) adminUserViews(ctx context.Context, users []*models.User)
 		userIDs = append(userIDs, u.ID)
 		resp = append(resp, toAdminUserResponse(u, lookupGroupPolicy(policies, u)))
 	}
-	if err := h.localPasswordAllowed(ctx, users, resp); err != nil {
+	if err := h.passwordSignInState(ctx, users, resp); err != nil {
 		return nil, err
 	}
 	lastActive, err := h.loadUserLastActiveAt(ctx, userIDs)

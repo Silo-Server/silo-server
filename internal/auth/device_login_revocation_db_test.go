@@ -84,7 +84,7 @@ func revocationDevice(t *testing.T, env *recheckEnv, purpose string) (*DeviceLog
 
 func approveRevocationDevice(ctx context.Context, devices *DeviceLoginService, start *DeviceLoginStartResult, userID int, profileID string) error {
 	if profileID == "" {
-		return devices.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, userID)
+		return devices.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, userID, false)
 	}
 	return devices.ApproveForProfile(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, userID, profileID)
 }

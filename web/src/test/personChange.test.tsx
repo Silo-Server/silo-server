@@ -106,6 +106,7 @@ function serverRoutes() {
     "GET /api/v2/system/setup": { body: { needs_setup: false, wizard_completed: true } },
     "GET /api/v2/auth/providers": { body: { items: [] } },
     "GET /api/v2/auth/signup": { body: { enabled: true } },
+    "GET /api/v2/auth/second-factor/capability": { body: { sign_in: false, enrollment: false } },
     "GET /api/v2/capabilities/password-reset": { body: { revision: "r", state: "disabled" } },
     "GET /api/v2/theme/branding": { body: {} },
     "GET /api/v2/account/me": () => ({ body: account() }),

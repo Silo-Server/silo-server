@@ -31,6 +31,9 @@ var (
 	ErrNotImpersonating        = errors.New("not impersonating")
 	ErrPasswordLoginDisabled   = errors.New("local password login is disabled")
 	ErrCurrentPasswordInvalid  = errors.New("current password is invalid")
+	// ErrCurrentPasswordRequired: a change that needs the password came
+	// without one.
+	ErrCurrentPasswordRequired = errors.New("the current password is required")
 	ErrPasswordTooShort        = errors.New("password is too short")
 	ErrPasswordTooLong         = errors.New("password is too long")
 	// ErrPasswordUnchanged refuses replacing a temporary password with itself.
@@ -133,6 +136,9 @@ type Service struct {
 	// signInAttempts bounds password attempts per sign-in name; nil allows
 	// every attempt (SetSignInAttempts).
 	signInAttempts SignInAttemptLimiter
+	// secondFactors asks for the second step of enrolled accounts; nil
+	// refuses them (SetSecondFactors).
+	secondFactors *SecondFactors
 	// signInFolds remembers how the database folded sign-in names.
 	signInFolds signInFoldCache
 	// sessionsRevoked runs after a password change signed the account out
@@ -216,7 +222,7 @@ func NewService(
 // just set. A success still makes the request's address one the account is
 // known to sign in from (SignInAttemptLimiter.Trust).
 func (s *Service) Login(ctx context.Context, username, password, deviceName, ip string) (*TokenPair, *models.User, error) {
-	pair, user, err := s.loginWithProvider(ctx, LocalProviderID, username, password, deviceName, ip, false)
+	pair, user, err := s.loginWithProvider(ctx, LocalProviderID, username, password, deviceName, ip, passwordSignInCaller{})
 	if err == nil {
 		s.trustSignInSource(ctx, user)
 	}
@@ -270,7 +276,7 @@ func (s *Service) DemoLogin(ctx context.Context, deviceName, ip string) (*TokenP
 			return ErrDemoLoginNotConfigured
 		}
 		user = current
-		return s.sessions.createWithQuerier(ctx, tx, models.AuthSession{
+		return s.sessions.createWithQuerier(ctx, tx, proofOf(EvidenceDemo), models.AuthSession{
 			ID:         sessionID,
 			UserID:     current.ID,
 			DeviceName: deviceName,
@@ -347,15 +353,16 @@ func (s *Service) CompatLoginWithLocalFallback(ctx context.Context, username, pa
 	if err != nil {
 		return nil, nil, false, err
 	}
+	compat := passwordSignInCaller{refusesPasswordChange: true}
 	if providerID == LocalProviderID && fallback != "" && len(password) > MaximumPasswordBytes {
-		pair, user, err := s.loginWithProvider(ctx, LocalProviderID, username, fallback, deviceName, ip, true)
+		pair, user, err := s.loginWithProvider(ctx, LocalProviderID, username, fallback, deviceName, ip, compat)
 		return pair, user, err == nil, err
 	}
-	pair, user, err = s.loginWithProvider(ctx, providerID, username, password, deviceName, ip, true)
+	pair, user, err = s.loginWithProvider(ctx, providerID, username, password, deviceName, ip, compat)
 	if providerID != LocalProviderID || fallback == "" || !errors.Is(err, ErrInvalidCredentials) {
 		return pair, user, false, err
 	}
-	pair, user, err = s.loginWithProvider(ctx, LocalProviderID, username, fallback, deviceName, ip, true)
+	pair, user, err = s.loginWithProvider(ctx, LocalProviderID, username, fallback, deviceName, ip, compat)
 	return pair, user, err == nil, err
 }
 
@@ -375,7 +382,9 @@ func SplitPasswordPIN(password string) (basePw, pin string) {
 // provider routePasswordLogin picks for the name when it is empty. Every call
 // spends one attempt of the name's budget (SetSignInAttempts) before any
 // lookup or password check; a locked name is a *SignInThrottledError. A
-// successful sign-in clears the count.
+// successful sign-in clears the count. An account that needs a second step is
+// refused with ErrSecondFactorUnsupported: the client did not say it can ask
+// for one (LoginWithSecondFactor).
 func (s *Service) LoginWithProvider(
 	ctx context.Context,
 	providerID string,
@@ -383,6 +392,33 @@ func (s *Service) LoginWithProvider(
 	password string,
 	deviceName string,
 	ip string,
+) (*TokenPair, *models.User, error) {
+	return s.budgetedLogin(ctx, providerID, username, password, deviceName, ip, passwordSignInCaller{})
+}
+
+// LoginWithSecondFactor is LoginWithProvider for a client that can ask for
+// the second step: an account that needs one answers
+// *SecondFactorRequiredError, whose challenge SecondFactors.CompleteSignIn
+// takes with the code.
+func (s *Service) LoginWithSecondFactor(
+	ctx context.Context,
+	providerID string,
+	username string,
+	password string,
+	deviceName string,
+	ip string,
+) (*TokenPair, *models.User, error) {
+	return s.budgetedLogin(ctx, providerID, username, password, deviceName, ip, passwordSignInCaller{answersSecondFactor: true})
+}
+
+func (s *Service) budgetedLogin(
+	ctx context.Context,
+	providerID string,
+	username string,
+	password string,
+	deviceName string,
+	ip string,
+	caller passwordSignInCaller,
 ) (pair *TokenPair, user *models.User, err error) {
 	spend := s.newSignInSpend(ctx, username, "")
 	if err = s.reserveSignIn(ctx, spend, s.signInAttemptID(spend, signInPasswordRole, providerID, password)); err != nil {
@@ -400,7 +436,7 @@ func (s *Service) LoginWithProvider(
 		}
 		providerID = routed
 	}
-	return s.loginWithProvider(ctx, providerID, username, password, deviceName, ip, false)
+	return s.loginWithProvider(ctx, providerID, username, password, deviceName, ip, caller)
 }
 
 // routePasswordLogin picks the provider for a password sign-in that named
@@ -463,7 +499,8 @@ type PasswordSignIn struct {
 // PasswordSignInFor answers PasswordSignIn for userID from the decisions a
 // sign-in makes (routePasswordLogin, then LocalProvider.Authenticate's
 // policy), without a password. The directory's own answer, such as its group
-// rules, is not known until it is asked.
+// rules, is not known until it is asked. An account with two-step sign-in has
+// no compatibility password: those apps cannot ask for the second step.
 func (s *Service) PasswordSignInFor(ctx context.Context, userID int) (PasswordSignIn, error) {
 	if s.users == nil {
 		return PasswordSignIn{}, errors.New("auth service has no user repository")
@@ -477,13 +514,26 @@ func (s *Service) PasswordSignInFor(ctx context.Context, userID int) (PasswordSi
 	if !user.Enabled || user.PasswordChangeRequired {
 		return PasswordSignIn{}, nil
 	}
+	state, err := readSecondFactorState(ctx, s.users.pool, user.ID)
+	if err != nil {
+		return PasswordSignIn{}, err
+	}
+	if state.enrolled {
+		return PasswordSignIn{}, nil
+	}
+	return s.passwordSignInOf(ctx, user)
+}
+
+// passwordSignInOf is PasswordSignInFor without what the account's own state
+// adds: how a password signs user in to this server at all.
+func (s *Service) passwordSignInOf(ctx context.Context, user *models.User) (PasswordSignIn, error) {
 	directory, hasDirectory := s.directoryProvider()
 	directoryID := ""
 	if hasDirectory {
 		directoryID = directory.Info.ID
 	}
 	if passwordRoute(user, directoryID) == LocalProviderID && user.HasLocalPassword() {
-		err = localPasswordPolicy(ctx, s.users.pool, user)
+		err := localPasswordPolicy(ctx, s.users.pool, user)
 		if err == nil {
 			return PasswordSignIn{Local: true}, nil
 		}
@@ -685,7 +735,7 @@ func (s *Service) ResolveOAuthLogin(ctx context.Context, in OAuthLoginInput) (*m
 	}
 	// A linking flow (LinkingUserID > 0) links the identity to that account
 	// or refuses one linked elsewhere; see AccountResolver.
-	return provider.CompleteOAuth(ctx, in.Response, in.LinkingUserID, in.AnswerFence)
+	return provider.CompleteOAuth(ctx, in)
 }
 
 // ProviderAnswerFence takes the answer fence of an OAuth sign-in, which the
@@ -698,8 +748,11 @@ func (s *Service) ProviderAnswerFence(ctx context.Context) (int64, error) {
 // redeemed, on db (nil: a new transaction), and mints its token pair
 // (OpenIdentitySession).
 func (s *Service) OpenOAuthSession(ctx context.Context, db OAuthSessionDB, c OAuthCompletion) (*TokenPair, error) {
+	if c.Proof != nil {
+		return s.openAppSession(ctx, db, c)
+	}
 	return s.OpenIdentitySession(ctx, db, IdentitySession{
-		UserID: c.UserID, IdentityID: c.IdentityID, DeviceName: c.DeviceName, IP: c.IP,
+		UserID: c.UserID, IdentityID: c.IdentityID, DeviceName: c.DeviceName, IP: c.IP, Evidence: EvidenceProvider,
 	})
 }
 
@@ -710,13 +763,19 @@ type IdentitySession struct {
 	IdentityID int64
 	DeviceName string
 	IP         string
-	// Network: the identity is a network provider's, refused while the
-	// account's primary provider refuses the account (primaryAuthority).
-	Network bool
+	// Evidence is what the person proved: EvidenceProvider,
+	// EvidenceNetwork (refused while the account's primary provider refuses
+	// the account, primaryAuthority) or EvidenceDirectoryPassword, which an
+	// enrolled account follows with its second step.
+	Evidence SignInEvidence
+	// AnswersSecondFactor: the client can ask for that second step.
+	AnswersSecondFactor bool
 	// RefusePasswordChange: the sign-in surface cannot run the forced
 	// password change (CompatLogin), so an account holding a temporary
 	// password is refused.
 	RefusePasswordChange bool
+
+	app *appSignInTarget
 }
 
 // OpenIdentitySession opens the login session of an account that signed in
@@ -725,60 +784,80 @@ type IdentitySession struct {
 // the provider answered is refused and account changes serialize with the
 // session's creation; the identity and its enabled installation are locked
 // too, and an identity a re-check has refused since is not signed in. A network identity's primary-provider refusal is read again under the
-// account lock, which a re-check that refuses the account also holds.
+// account lock, which a re-check that refuses the account also holds. A
+// directory password whose account needs a second step is a
+// *SecondFactorRequiredError; the challenge it names is committed, so only a
+// call that opens its own transaction (db nil) may bring that evidence.
 func (s *Service) OpenIdentitySession(ctx context.Context, db OAuthSessionDB, c IdentitySession) (*TokenPair, error) {
-	if db == nil {
-		var pair *TokenPair
-		err := pgx.BeginFunc(ctx, s.sessions.pool, func(tx pgx.Tx) error {
-			var err error
-			pair, err = s.OpenIdentitySession(ctx, tx, c)
-			return err
-		})
-		if err != nil {
-			return nil, err
+	if db != nil {
+		if c.Evidence == EvidenceDirectoryPassword {
+			return nil, errSignInProof
 		}
-		return pair, nil
+		pair, _, err := s.openIdentitySession(ctx, db, c)
+		return pair, err
 	}
-	user, err := lockUser(ctx, db, c.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("load provider account: %w", err)
-	}
-	if !user.Enabled {
-		return nil, ErrUserDisabled
-	}
-	if c.RefusePasswordChange && user.PasswordChangeRequired {
-		return nil, ErrPasswordChangeRequired
-	}
-	installationID, err := lockOAuthIdentity(ctx, db, user.ID, c.IdentityID)
+	var (
+		pair    *TokenPair
+		pending *SecondFactorRequiredError
+	)
+	err := pgx.BeginFunc(ctx, s.sessions.pool, func(tx pgx.Tx) error {
+		var err error
+		pair, pending, err = s.openIdentitySession(ctx, tx, c)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	if c.Network {
-		authority, err := primaryAuthorityOf(ctx, db, user.ID, installationID)
-		if err != nil {
-			return nil, err
-		}
-		if authority.refused {
-			return nil, ErrNotPermitted
+	if pending != nil {
+		return nil, pending
+	}
+	return pair, nil
+}
+
+func (s *Service) openIdentitySession(ctx context.Context, db OAuthSessionDB, c IdentitySession) (*TokenPair, *SecondFactorRequiredError, error) {
+	user, err := lockUser(ctx, db, c.UserID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("load provider account: %w", err)
+	}
+	if !user.Enabled {
+		return nil, nil, ErrUserDisabled
+	}
+	if c.RefusePasswordChange && user.PasswordChangeRequired {
+		return nil, nil, ErrPasswordChangeRequired
+	}
+	if err := recheckIdentity(ctx, db, user.ID, c.IdentityID, c.Evidence); err != nil {
+		return nil, nil, err
+	}
+	proof := proofOf(c.Evidence)
+	if c.Evidence == EvidenceDirectoryPassword {
+		var pending *SecondFactorRequiredError
+		proof, pending, err = s.gatePasswordSignIn(ctx, db, user, passwordSignIn{
+			evidence: c.Evidence, identityID: c.IdentityID, canAnswer: c.AnswersSecondFactor, app: c.app,
+		})
+		if err != nil || pending != nil {
+			return nil, pending, err
 		}
 	}
-	sessionID := uuid.New().String()
-	session := models.AuthSession{
-		ID:         sessionID,
-		UserID:     user.ID,
-		DeviceName: c.DeviceName,
-		IPAddress:  c.IP,
-		ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
-		IdentityID: identityRef(c.IdentityID),
-		OpenedVia:  models.SessionOpenedProvider,
-	}
-	if err := s.sessions.createWithQuerier(ctx, db, session); err != nil {
+	pair, err := s.finishPasswordSignIn(ctx, db, c.app, user, proof, models.AuthSession{
+		DeviceName: c.DeviceName, IPAddress: c.IP, IdentityID: identityRef(c.IdentityID), OpenedVia: models.SessionOpenedProvider,
+	})
+	return pair, nil, err
+}
+
+// openAccountSession opens an ordinary login session for the locked account
+// user on db and mints its token pair. session gives where it came from; its
+// ID, account and expiry are set here.
+func (s *Service) openAccountSession(ctx context.Context, db sessionExecQuerier, user *models.User, proof SignInProof, session models.AuthSession) (*TokenPair, error) {
+	session.ID = uuid.New().String()
+	session.UserID = user.ID
+	session.ExpiresAt = time.Now().Add(s.jwt.RefreshExpiry())
+	if err := s.sessions.createWithQuerier(ctx, db, proof, session); err != nil {
 		return nil, fmt.Errorf("creating session: %w", err)
 	}
 	pair, err := s.generateTokenPair(Claims{
 		UserID:                 user.ID,
 		Role:                   user.Role,
-		SessionID:              sessionID,
+		SessionID:              session.ID,
 		PasswordChangeRequired: user.PasswordChangeRequired,
 	})
 	if err != nil {
@@ -846,7 +925,7 @@ func (s *Service) LinkOAuthIdentity(ctx context.Context, in OAuthLoginInput) (*m
 	if provider == nil || provider.CapabilityID() != in.CapabilityID {
 		return nil, ErrProviderUnavailable
 	}
-	user, _, err := provider.CompleteOAuth(ctx, in.Response, in.LinkingUserID, 0)
+	user, _, err := provider.CompleteOAuth(ctx, in)
 	return user, err
 }
 
@@ -957,6 +1036,31 @@ func (s *Service) DiscoverProviders(ctx context.Context) (ProviderDiscovery, err
 	return discovery, nil
 }
 
+// passwordSignInCaller is what the surface taking a password can do after
+// it matched. The zero value runs the forced password change and cannot ask
+// for a second step.
+type passwordSignInCaller struct {
+	// refusesPasswordChange: it cannot run the change a temporary password
+	// requires (CompatLogin).
+	refusesPasswordChange bool
+	// answersSecondFactor: it can ask for the second step.
+	answersSecondFactor bool
+	// app: the sign-in ends in a code for this app instead of a session.
+	app *appSignInTarget
+}
+
+// finishPasswordSignIn opens the session of a sign-in whose proof is
+// complete, or hands the proof to the app it is for.
+func (s *Service) finishPasswordSignIn(ctx context.Context, db OAuthSessionDB, app *appSignInTarget, user *models.User, proof SignInProof, session models.AuthSession) (*TokenPair, error) {
+	if app != nil {
+		return app.finish(ctx, db, user, proof, session)
+	}
+	return s.openAccountSession(ctx, db, user, proof, session)
+}
+
+// loginWithProvider checks the password and opens the session, or answers
+// that the account's second step comes first. An error that matches
+// passwordMatched comes with the account.
 func (s *Service) loginWithProvider(
 	ctx context.Context,
 	providerID string,
@@ -964,7 +1068,7 @@ func (s *Service) loginWithProvider(
 	password string,
 	deviceName string,
 	ip string,
-	refusePasswordChange bool,
+	caller passwordSignInCaller,
 ) (*TokenPair, *models.User, error) {
 	provider := s.passwordProviderByID(providerID)
 	if provider == nil {
@@ -993,24 +1097,16 @@ func (s *Service) loginWithProvider(
 	if err != nil {
 		return nil, nil, err
 	}
-	if refusePasswordChange && user.PasswordChangeRequired {
+	if caller.refusesPasswordChange && user.PasswordChangeRequired {
 		// The account lets the caller's sign-in budget tell whose password
 		// matched (finishSignIn); callers check the error first.
 		return nil, user, ErrPasswordChangeRequired
 	}
 
-	// Create a new session with a pre-generated ID to avoid the race condition
-	// of looking up the session after creation.
-	sessionID := uuid.New().String()
-	session := models.AuthSession{
-		ID:         sessionID,
-		UserID:     user.ID,
-		DeviceName: deviceName,
-		IPAddress:  ip,
-		ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
-		OpenedVia:  models.SessionOpenedPassword,
-	}
-
+	var (
+		pair    *TokenPair
+		pending *SecondFactorRequiredError
+	)
 	if providerID == LocalProviderID {
 		// Linking and account changes hold this row lock while retiring local
 		// credentials. Recheck the authenticated snapshot before inserting a
@@ -1029,7 +1125,7 @@ func (s *Service) loginWithProvider(
 			if !current.Enabled {
 				return ErrUserDisabled
 			}
-			if refusePasswordChange && current.PasswordChangeRequired {
+			if caller.refusesPasswordChange && current.PasswordChangeRequired {
 				return ErrPasswordChangeRequired
 			}
 			if !current.BreakGlass {
@@ -1042,11 +1138,18 @@ func (s *Service) loginWithProvider(
 			if err := localPasswordPolicy(ctx, tx, current); err != nil {
 				return err
 			}
-			if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
+			user = current
+			proof, required, err := s.gatePasswordSignIn(ctx, tx, current, passwordSignIn{
+				evidence: EvidencePassword, canAnswer: caller.answersSecondFactor, app: caller.app,
+			})
+			if err != nil || required != nil {
+				pending = required
 				return err
 			}
-			user = current
-			return nil
+			pair, err = s.finishPasswordSignIn(ctx, tx, caller.app, current, proof, models.AuthSession{
+				DeviceName: deviceName, IPAddress: ip, OpenedVia: models.SessionOpenedPassword,
+			})
+			return err
 		})
 	} else {
 		// Account resolution committed in its own transaction. Open the
@@ -1058,27 +1161,28 @@ func (s *Service) loginWithProvider(
 			IdentityID:           identityID,
 			DeviceName:           deviceName,
 			IP:                   ip,
-			RefusePasswordChange: refusePasswordChange,
+			RefusePasswordChange: caller.refusesPasswordChange,
+			Evidence:             EvidenceDirectoryPassword,
+			AnswersSecondFactor:  caller.answersSecondFactor,
+			app:                  caller.app,
 		})
+		if errors.Is(err, ErrSecondFactorRequired) {
+			return nil, user, err
+		}
 		if err != nil {
 			return nil, nil, err
 		}
 		return pair, pair.User, nil
 	}
+	if errors.Is(err, ErrSecondFactorRequired) {
+		return nil, user, err
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("creating session: %w", err)
 	}
-
-	pair, err := s.generateTokenPair(Claims{
-		UserID:                 user.ID,
-		Role:                   user.Role,
-		SessionID:              sessionID,
-		PasswordChangeRequired: user.PasswordChangeRequired,
-	})
-	if err != nil {
-		return nil, nil, err
+	if pending != nil {
+		return nil, user, pending
 	}
-
 	return pair, user, nil
 }
 
@@ -1140,7 +1244,7 @@ func (s *Service) SetupInitialUser(
 			ExpiresAt:  time.Now().Add(s.jwt.RefreshExpiry()),
 			OpenedVia:  models.SessionOpenedPassword,
 		}
-		if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
+		if err := s.sessions.createWithQuerier(ctx, tx, proofOf(EvidenceSetup), session); err != nil {
 			return err
 		}
 		tokens, err := s.generateTokenPair(Claims{
@@ -1330,6 +1434,9 @@ func (s *Service) StartImpersonation(ctx context.Context, adminUserID, targetUse
 	if !target.Enabled || target.IsOwner || (target.Role == "admin" && !admin.IsOwner) {
 		return nil, nil, nil, ErrImpersonationNotAllowed
 	}
+	if err := requireFreshSecondFactor(ctx, tx, admin.ID); err != nil {
+		return nil, nil, nil, err
+	}
 
 	sessionID := uuid.New().String()
 	impersonatorUserID := admin.ID
@@ -1345,7 +1452,7 @@ func (s *Service) StartImpersonation(ctx context.Context, adminUserID, targetUse
 		OpenedVia:              models.SessionOpenedImpersonation,
 	}
 
-	if err := s.sessions.createWithQuerier(ctx, tx, session); err != nil {
+	if err := s.sessions.createWithQuerier(ctx, tx, proofOf(EvidenceImpersonation), session); err != nil {
 		return nil, nil, nil, fmt.Errorf("creating session: %w", err)
 	}
 	audit, err := auditmutation.RecordMutation(ctx, tx, auditmutation.ActionImpersonationStarted, auditmutation.TargetUser,

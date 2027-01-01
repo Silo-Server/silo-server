@@ -110,6 +110,9 @@ func (s *IdentityService) UnlinkOwn(ctx context.Context, userID int, identityID 
 		if err != nil {
 			return err
 		}
+		if err := requireFreshSecondFactor(ctx, tx, userID); err != nil {
+			return err
+		}
 		if _, err := identityForUser(ctx, tx, userID, identityID); err != nil {
 			return err
 		}
@@ -273,6 +276,9 @@ func lockAdminIdentityTarget(ctx context.Context, tx pgx.Tx, userID, actorID int
 		return nil, ErrScopedKeyAdminIdentity
 	}
 	if err := CheckOwnerTarget(actor, target); err != nil {
+		return nil, err
+	}
+	if err := requireFreshSecondFactor(ctx, tx, actorID); err != nil {
 		return nil, err
 	}
 	return target, nil

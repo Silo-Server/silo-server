@@ -27,8 +27,10 @@ import "strings"
 // liveTables are restored from the live server by a step of their own
 // rather than as the backup has them: the custom access policies
 // (CarryPolicies), whose documents and versions reference each other and
-// carry as one unit.
-var liveTables = []string{"policy_documents", "policy_document_versions"}
+// carry as one unit, and two-step sign-in (CarrySecondFactors), where an
+// account the live server lacks keeps the backup's.
+var liveTables = []string{"policy_documents", "policy_document_versions",
+	tableSecondFactorAccounts, tableSecondFactors, tableRecoveryCodes}
 
 // loggedTables are the logs and queues whose rows the dump leaves out:
 // large, rebuildable, or disposable. Fingerprints and their packing cursor are left out

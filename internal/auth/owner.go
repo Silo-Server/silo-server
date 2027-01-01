@@ -323,6 +323,9 @@ func (r *UserRepository) TransferOwnership(ctx context.Context, fromID, toID int
 	if !ok || !from.IsOwner {
 		return nil, ErrNotOwner
 	}
+	if err := requireFreshSecondFactor(ctx, tx, fromID); err != nil {
+		return nil, err
+	}
 	to, ok := accounts[toID]
 	if !ok {
 		return nil, ErrNotFound

@@ -474,7 +474,7 @@ func TestProviderRecheckSessionIdentityDB(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := devices.Approve(WithClaims(ctx, tc.claims), DeviceLoginLookupInput{UserCode: start.UserCode}, env.user.ID); err != nil {
+		if err := devices.Approve(WithClaims(ctx, tc.claims), DeviceLoginLookupInput{UserCode: start.UserCode}, env.user.ID, false); err != nil {
 			t.Fatalf("%s: approve: %v", tc.name, err)
 		}
 		poll, err := devices.Poll(ctx, start.DeviceCode, "")
@@ -554,7 +554,7 @@ func TestProviderRecheckDeviceChainKeepsAbsoluteAgeDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := devices.Approve(WithClaims(ctx, &Claims{UserID: env.user.ID, SessionID: approver, TokenType: TokenTypeAccess}),
-		DeviceLoginLookupInput{UserCode: start.UserCode}, env.user.ID); err != nil {
+		DeviceLoginLookupInput{UserCode: start.UserCode}, env.user.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	poll, err := devices.Poll(ctx, start.DeviceCode, "")

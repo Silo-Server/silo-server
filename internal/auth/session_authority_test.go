@@ -140,7 +140,7 @@ func TestSessionOriginAllows(t *testing.T) {
 // builder that forgets OpenedVia, as demo sign-in once did.
 func TestNewSessionRequiresOrigin(t *testing.T) {
 	var repo SessionRepository
-	err := repo.createWithQuerier(t.Context(), nil, models.AuthSession{UserID: 1, DeviceName: "TV"})
+	err := repo.createWithQuerier(t.Context(), nil, proofOf(EvidenceDeviceLogin), models.AuthSession{UserID: 1, DeviceName: "TV"})
 	if !errors.Is(err, errSessionOriginMissing) {
 		t.Fatalf("err = %v, want errSessionOriginMissing", err)
 	}

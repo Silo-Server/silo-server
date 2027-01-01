@@ -147,6 +147,9 @@ type PasswordResetCompleteOutput struct {
 }
 
 func passwordResetProblem(err error) *Problem {
+	if p := freshStepProblem(err); p != nil {
+		return p
+	}
 	if p, ok := passwordRuleProblem(err, "password"); ok {
 		return p
 	}

@@ -7,6 +7,7 @@ import {
   type InvitationDelivery,
   type InvitationDeliveryChoice,
 } from "@/api/v2/invitations";
+import { ActionError } from "@/components/ActionError";
 import { ChoiceOption } from "@/components/ChoiceOption";
 import { LibraryAccessSelector } from "@/components/LibraryAccessSelector";
 import { effectiveAccessGroupID } from "@/components/UserPolicyFields";
@@ -42,6 +43,7 @@ import {
   TOUCH_SWITCH_CLASS,
 } from "./touchClasses";
 import { SettingsLink } from "./TouchLayoutParts";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 /** Example address in the email box. */
 const EMAIL_PLACEHOLDER = "them@example.com";
@@ -121,7 +123,8 @@ export function CreateInvitationForm({
         setError(
           err instanceof Error ? err.message : t("web.admin.settings.invitations.create.failed"),
         );
-        setNeedsReload(true);
+        // Nothing was sent, so there is nothing to reload.
+        setNeedsReload(!leftWithoutCode(err));
       }
     } finally {
       create.reset();
@@ -150,7 +153,8 @@ export function CreateInvitationForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
+      {error && !needsReload ? <ActionError>{error}</ActionError> : null}
+      {error && needsReload ? (
         <div role="alert">
           <p>{error}</p>
           <p>{t("web.admin.settings.invitations.create.reloadBeforeRetry")}</p>
@@ -174,7 +178,7 @@ export function CreateInvitationForm({
             {t("web.admin.settings.invitations.reloadHistory")}
           </Button>
         </div>
-      )}
+      ) : null}
       {!defaultProfile && (
         <p role="status">{t("web.admin.settings.invitations.create.noDefaultProfile")}</p>
       )}

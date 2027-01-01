@@ -1,0 +1,49 @@
+# Two-step sign-in. An enrolled account opens no session with a password alone,
+# on any path; codes and challenges work once; guessing is limited per account.
+./internal/auth TestAppSignInCannotBeTakenOverDB
+./internal/auth TestAppSignInChecksTheAccountAgainDB
+./internal/auth TestAppSignInContinuesTheBrowsersAccountDB
+./internal/auth TestAppSignInOfferedDB
+./internal/auth TestAppSignInOpensTheAppsSessionDB
+./internal/auth TestAppSignInPageShowsTheServerNameUnalteredDB
+./internal/auth TestAppSignInRecordsTheStepOfAProviderSessionDB
+./internal/auth TestAppSignInStartAndEndDB
+./internal/auth TestKnownAddressCoversTheIPv6NetworkDB
+./internal/auth TestSecondFactorAccountChangesDB
+./internal/auth TestSecondFactorAttemptBudgetsDB
+./internal/auth TestSecondFactorChallengeEndsWithTheAccountsStateDB
+./internal/auth TestSecondFactorCodesWorkOnceDB
+./internal/auth TestSecondFactorGatesPasswordSignInsDB
+./internal/auth TestSecondFactorGuessingLeavesTheOwnerInDB
+./internal/auth TestSecondFactorLeavesOtherSignInsAloneDB
+./internal/auth TestSecondFactorLostMaterialStaysClosedDB
+./internal/auth TestSecondFactorStatusWithoutPasswordDB
+./internal/auth TestSecondFactorTriggerDB
+./internal/auth TestSignInWithoutAWorkingSecondFactorSaysSoDB
+./internal/auth TestUnreadableSecondFactorSecretDB
+./internal/auth TestLocalPasswordOffSecondFactorReasonDB
+# Turning it on ends every other way in at once, and an enrolled account hands
+# out no access without a second step from the last ten minutes.
+./internal/auth TestConcurrentEnrollmentDB
+# A tap on the phone replaces the code for a nearby TV only, and only from a
+# session the person gave a code in for the factors the account has now.
+./internal/auth TestConcurrentNearbyApprovalsDB
+./internal/auth TestNearbyApprovalNeedsTheCurrentFactorsDB
+./internal/auth TestNearbyApprovalReachesOnlyTheTVDB
+./internal/auth TestNearbyApprovalSessionsDB
+./internal/auth TestNearbyApprovalWithARecentStepDB
+./internal/auth TestCreateAPIKeyWaitsForEnrollmentDB
+./internal/auth TestEmailAutoMatchWaitsForEnrollmentDB
+./internal/auth TestEnrollmentEndsAudiobookshelfRefreshDB
+./internal/auth TestEnrollmentEndsOtherSignInsDB
+./internal/auth TestEnrollmentIsOneTransactionDB
+./internal/auth TestFreshSecondFactorGuardsActionsDB
+./internal/auth TestLastRecoveryCodeSetsUpANewAppDB
+./internal/auth TestLinkingFlowEndsWithASecondFactorChangeDB
+./internal/auth TestLinkingFlowOfAnEnrolledAccountDB
+./internal/auth TestPromotionNeedsAFreshSecondFactorDB
+./internal/auth TestRemoveSecondFactorWithoutPasswordSignInDB
+./internal/auth TestResetSecondFactorDB
+./internal/auth TestSecondFactorClosesSideDoorsDB
+./internal/auth TestStaleSecondFactorAllowsOtherChangesDB
+./internal/auth TestVerifySecondFactorDB

@@ -49,7 +49,7 @@ func TestPromotionWithdrawsApprovalsDB(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := svc.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, id); err != nil {
+			if err := svc.Approve(ctx, DeviceLoginLookupInput{UserCode: start.UserCode}, id, false); err != nil {
 				t.Fatal(err)
 			}
 			return start.DeviceCode, ""

@@ -104,7 +104,7 @@ func (p *PluginProvider) authenticatePeer(ctx context.Context, peer netip.Addr, 
 	if response != nil {
 		response.EmailVerified = nil
 	}
-	return p.resolve(ctx, response, linkingUserID, true, fence)
+	return p.resolve(ctx, response, ResolveInput{Network: true, LinkingUserID: linkingUserID, AnswerFence: fence})
 }
 
 // findNetworkInstallation returns the PluginProvider registered for the
@@ -156,7 +156,7 @@ func (s *Service) NetworkSignIn(ctx context.Context, in NetworkSignInInput) (*To
 		return nil, err
 	}
 	return s.OpenIdentitySession(ctx, nil, IdentitySession{
-		UserID: user.ID, IdentityID: identityID, DeviceName: in.DeviceName, IP: in.IP, Network: true,
+		UserID: user.ID, IdentityID: identityID, DeviceName: in.DeviceName, IP: in.IP, Evidence: EvidenceNetwork,
 	})
 }
 

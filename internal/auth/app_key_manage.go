@@ -97,7 +97,8 @@ func (a *AppKeySignIn) RevokeOwnDeviceKey(ctx context.Context, claims *Claims, i
 // enrolled keep working; new devices need the new key. Replacing the key
 // with itself changes nothing. acting is the main profile the route checked,
 // checked again under the account lock. The new key records the request's
-// client address (clientip), the one a key sign-in's session records.
+// client address (clientip), the one a key sign-in's session records. An
+// account with two-step sign-in needs a fresh second step.
 func (a *AppKeySignIn) ReplacePersonKey(ctx context.Context, claims *Claims, key appkeys.PublicKey, acting ActingProfile) error {
 	origin, err := allowedSessionOrigin(ctx, a.pool, claims, ActionManageKeys)
 	if err != nil {
@@ -114,6 +115,9 @@ func (a *AppKeySignIn) ReplacePersonKey(ctx context.Context, claims *Claims, key
 			return err
 		}
 		if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
+			return err
+		}
+		if err := requireFreshSecondFactor(WithRequestClaims(ctx, claims), tx, user.ID); err != nil {
 			return err
 		}
 		// The identity the new key records is locked before the session

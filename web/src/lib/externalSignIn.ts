@@ -2,7 +2,9 @@
 // login page, the account Sign-in section and the device approval page.
 // The rules behind them are in docs/architecture/external-sign-in.md.
 
+import { problemTypeOf, v2ErrorText } from "@/api/v2/request";
 import { t, type MessageKey } from "@/i18n";
+import { secondFactorUnavailableText } from "@/lib/secondFactor";
 
 // Text for the reason= codes an OAuth flow reports: on /login after a failed
 // sign-in (error=oauth_failed) and on a linking flow's return path
@@ -22,6 +24,36 @@ const OAUTH_FAILURE_TEXT: Record<string, MessageKey> = {
 /** Readable text for an OAuth failure reason code; unknown codes get a generic line. */
 export function oauthFailureText(reason: string | null | undefined): string {
   return t((reason && OAUTH_FAILURE_TEXT[reason]) || "web.auth.oauthFailure.fallback");
+}
+
+/** Why a sign-in page refused a password, by problem type; null for a problem the caller words itself. */
+export function passwordRefusalText(problemType: string): string | null {
+  switch (problemType) {
+    case "local_login_disabled":
+      return t("web.auth.login.passwordDisabled");
+    case "second_factor_unavailable":
+      return secondFactorUnavailableText();
+    case "password_expired":
+      return t("web.auth.login.passwordExpired");
+    case "permission_denied":
+      // Sign-in has no caller yet, so the only denial is a disabled account.
+      return oauthFailureText("account_disabled");
+    case "not_permitted":
+    case "account_required":
+    case "email_in_use":
+    case "identity_linked_elsewhere":
+    case "provider_unavailable":
+      return oauthFailureText(problemType);
+    default:
+      return null;
+  }
+}
+
+/** Why the app sign-in page (/login/app) refused a password. */
+export function appPasswordRefusalText(error: unknown): string {
+  return (
+    passwordRefusalText(problemTypeOf(error)) ?? v2ErrorText(error, t("web.auth.appSignIn.failed"))
+  );
 }
 
 // A linking flow's reasons, where the person was already signed in and

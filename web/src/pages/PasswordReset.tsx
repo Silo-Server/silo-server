@@ -126,7 +126,7 @@ function ResetForm({ token }: { token: string }) {
     return (
       <AuthCard title={t("web.auth.passwordRules.passwordChanged")}>
         <p role="status" className="mb-4 text-sm">
-          {t("web.auth.passwordReset.signInAs", { username: signInAs })}
+          {t("web.auth.passwordReset.savedSignInAs", { username: signInAs })}
         </p>
         <Button asChild className="w-full">
           <Link to="/login">{t("web.auth.signIn")}</Link>

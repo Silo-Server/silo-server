@@ -292,8 +292,16 @@ describe("SignInSettings password sign-in", () => {
             is_owner: false,
             reason: "no_email",
           },
+          {
+            id: "14",
+            username: "erin",
+            email: "erin@example.test",
+            role: "user",
+            is_owner: false,
+            reason: "second_factor",
+          },
         ],
-        total: 2,
+        total: 3,
       },
     };
     mount();
@@ -304,11 +312,12 @@ describe("SignInSettings password sign-in", () => {
     });
     expect(matched).toHaveTextContent("alice");
     const unmatched = within(dialog).getByRole("region", {
-      name: "2 accounts can't sign in until an admin links them",
+      name: "3 accounts can't sign in until an admin links them",
     });
     expect(unmatched).toHaveTextContent("carol");
     expect(unmatched).toHaveTextContent("Admin");
     expect(unmatched).toHaveTextContent("No email");
+    expect(unmatched).toHaveTextContent("Two-step sign-in is on");
     // The provider creates accounts, so the second group is warned.
     expect(unmatched).toHaveTextContent("a new, separate account");
     expect(dialog).toHaveTextContent("This doesn't sign anyone out");

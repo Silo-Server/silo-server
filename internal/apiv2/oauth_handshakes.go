@@ -3,11 +3,15 @@ package apiv2
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/go-chi/chi/v5"
 )
@@ -41,7 +45,7 @@ type OAuthHandshakeCapabilitiesOutputBody struct {
 	Linking        bool `json:"linking" doc:"Whether createAccountIdentityLinkTicket issues link tickets: the web starts a linking flow with startAccountIdentityLink, an app passes the ticket as link_ticket to startNativeOAuthLogin and confirms the link with completeAccountIdentityLink"`
 	ProviderLogout bool `json:"provider_logout" doc:"Whether getProviderLogout answers the provider end-session URL for web sign-out"`
 	StableCallback bool `json:"stable_callback" doc:"Whether finishStableOAuthCallback accepts provider redirects for bindings using the stable callback mode"`
-	SelectAccount  bool `json:"select_account" doc:"Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in)"`
+	SelectAccount  bool `json:"select_account" doc:"Whether startOAuthLogin, initOAuthLogin and startNativeOAuthLogin accept prompt=select_account, which asks the provider to let the person choose another provider account (a Switch account sign-in). False while no such provider is listed, also when listAuthProviders lists the server's own page for apps (silo-browser)"`
 }
 
 // oauthStartParams are the query parameters of a flow start.
@@ -84,23 +88,40 @@ func oauthHandshakeResponses(statuses ...string) map[string]*huma.Response {
 // the form-post init answers 303 there on another origin.
 const oauthWebStartPath = "start"
 
-// bucketOAuthStart is the per-address budget the three flow starts share.
+// bucketOAuthStart is the per-address budget the four flow starts share.
 // The gate spends it before the handler runs, so a refused start makes no
 // plugin call and stores no flow. The callback has no budget.
 const bucketOAuthStart = "oauth_start"
 
 // oauthStartRateLimitNote ends each start's description.
-const oauthStartRateLimitNote = " The three starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect."
+const oauthStartRateLimitNote = " The four starts share the per-address oauth_start rate-limit budget; one over it answers 429 with a Problem document and Retry-After instead of a redirect."
+
+// selectAccountAvailable reports whether a sign-in provider people hold accounts
+// at is listed. The server's own page for apps is not one: apps would offer to
+// use a different account of it. It is a detail of the capabilities, so a list
+// that cannot be read hides the offer and not the sign-ins.
+func (reg *Registry) selectAccountAvailable(ctx context.Context) bool {
+	if reg.deps.Sessions == nil {
+		return false
+	}
+	// No path, so no network provider is asked about the peer.
+	discovery, err := reg.deps.Sessions.DiscoverProviders(netaccess.WithPath(ctx, netaccess.Path{}))
+	if err != nil {
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "sign-in providers unavailable; not offering another account", "component", "apiv2", "error", err)
+		return false
+	}
+	return slices.ContainsFunc(discovery.Providers, func(p auth.LoginProviderInfo) bool { return p.Mode == auth.ProviderModeOAuth })
+}
 
 func registerOAuthHandshakes(reg *Registry) {
-	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/auth/oauth/capabilities", "getOAuthHandshakeCapabilities", oauthTag, "Discover browser and native-app OAuth handshake availability."), Class: ClassPublic, ServiceBacked: true}, func(_ context.Context, _ *CapabilityInput) (*OAuthHandshakeCapabilitiesOutput, error) {
+	Register(reg, Operation{Operation: humaOp(http.MethodGet, Prefix+"/auth/oauth/capabilities", "getOAuthHandshakeCapabilities", oauthTag, "Discover browser and native-app OAuth handshake availability."), Class: ClassPublic, ServiceBacked: true}, func(ctx context.Context, _ *CapabilityInput) (*OAuthHandshakeCapabilitiesOutput, error) {
 		out := new(OAuthHandshakeCapabilitiesOutput)
 		if svc := reg.deps.OAuth; svc != nil {
 			out.Body.Available = true
 			out.Body.Native = svc.NativeSignInAvailable()
 			out.Body.Linking = svc.LinkingAvailable()
 			out.Body.ProviderLogout = svc.ProviderLogoutAvailable()
-			out.Body.SelectAccount = true
+			out.Body.SelectAccount = reg.selectAccountAvailable(ctx)
 			out.Body.StableCallback = true
 		}
 		return out, nil
@@ -132,9 +153,25 @@ func registerOAuthHandshakes(reg *Registry) {
 		}))
 	}
 
+	registerAppSignInStart(reg)
 	registerOAuthCallback(reg, false)
 	registerOAuthCallback(reg, true)
 	registerOAuthAccountOperations(reg)
+}
+
+// registerAppSignInStart serves the native start of the server's own sign-in
+// page, listed as the provider silo-browser.
+func registerAppSignInStart(reg *Registry) {
+	params := slices.DeleteFunc(oauthStartParams(true), func(p *huma.Param) bool {
+		return p.In == paramInPath || p.Name == oauthLinkTicketParameter
+	})
+	op := Operation{Operation: huma.Operation{Method: http.MethodGet, Path: auth.AppSignInStartPath(Prefix), OperationID: "startAppSignIn",
+		Summary:     "Start signing an app in on this server's own page in the system browser.",
+		Description: "For an app that cannot ask for the second step of two-step sign-in itself. listAuthProviders lists it as silo-browser, an oauth provider with no installation_id, while the server has a public URL, takes passwords and has an account with two-step sign-in; it signs in every account that has a Silo or directory password. The app handles it exactly like another provider's startNativeOAuthLogin: same parameters, start-origin rules, app redirect and completeOAuthLogin. Instead of going to a provider the browser goes to /login/app?flow= on the public origin, with a cookie that ties the flow to this browser for ten minutes. The app redirect's error is canceled when the person stopped there. prompt=select_account makes the page ask for an account instead of offering the one the browser is signed in with. link_ticket is refused with 400." + oauthStartRateLimitNote,
+		Tags:        []string{oauthTag}, Parameters: params, Responses: oauthHandshakeResponses("302", "400")}, Class: ClassPublic, ServiceBacked: true, RateLimitBucket: bucketOAuthStart}
+	RegisterRaw(reg, RawOperation{Operation: op, Protocol: "oauth-redirect", Reason: "The system browser is redirected, without JSON negotiation."}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reg.serveNativeStart(w, r, auth.OAuthStartRequest{Prefix: Prefix, Native: true, AppSignIn: true})
+	}))
 }
 
 func registerOAuthCallback(reg *Registry, stable bool) {
@@ -174,50 +211,28 @@ func registerOAuthCallback(reg *Registry, stable bool) {
 // serveOAuthStart answers the three flow starts. POST init bounces to the
 // GET start on the public origin (303), the GET starts to themselves.
 func (reg *Registry) serveOAuthStart(w http.ResponseWriter, r *http.Request, path string, native bool) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	svc := reg.deps.OAuth
-	if svc == nil {
-		writeProblem(w, r, unavailable("OAuth handshake"))
+	installID, err := intOfID(ID(chi.URLParam(r, "install_id")))
+	if native {
+		if err != nil {
+			installID = 0
+		}
+		reg.serveNativeStart(w, r, auth.OAuthStartRequest{InstallID: installID, Prefix: Prefix, Native: true})
 		return
 	}
-	installID, err := intOfID(ID(chi.URLParam(r, "install_id")))
+	svc := reg.oauthStartService(w, r)
+	if svc == nil {
+		return
+	}
 	if err != nil || installID <= 0 {
 		http.Error(w, "invalid install_id", http.StatusBadRequest)
 		return
 	}
+	req := auth.OAuthStartRequest{InstallID: installID, Prefix: Prefix}
+	if !readOAuthPrompt(w, r, &req) {
+		return
+	}
 	q := r.URL.Query()
-	req := auth.OAuthStartRequest{InstallID: installID, Prefix: Prefix, Native: native}
-	if native && q.Has(auth.OAuthNativeFlowParameter) {
-		// The server moved this start to its public origin; everything else
-		// about it is on the server.
-		req.Flow = q.Get(auth.OAuthNativeFlowParameter)
-		if req.Flow == "" {
-			http.Error(w, "flow must not be empty", http.StatusBadRequest)
-			return
-		}
-		svc.ServeStart(w, r, req, "", 0)
-		return
-	}
-	if q.Has(oauthPromptParameter) {
-		req.Prompt = q.Get(oauthPromptParameter)
-		if req.Prompt == "" {
-			http.Error(w, "prompt must be select_account", http.StatusBadRequest)
-			return
-		}
-	}
 	req.LinkTicket = q.Get(oauthLinkTicketParameter)
-	if native {
-		if q.Get("code_challenge_method") != auth.PKCEMethodS256 {
-			http.Error(w, "code_challenge_method must be S256", http.StatusBadRequest)
-			return
-		}
-		// A native start on another origin than the public URL is parked on
-		// the server, not bounced with its parameters.
-		req.CodeChallenge, req.AppState = q.Get("code_challenge"), q.Get("app_state")
-		svc.ServeStart(w, r, req, "", 0)
-		return
-	}
 	req.Next = q.Get(oauthNextParameter)
 	bounce := url.Values{}
 	if req.Next != "" {
@@ -233,6 +248,67 @@ func (reg *Registry) serveOAuthStart(w http.ResponseWriter, r *http.Request, pat
 	}
 	bounceURL := svc.PublicURL(Prefix+"/auth/oauth/"+strconv.Itoa(installID)+"/"+target, bounce)
 	svc.ServeStart(w, r, req, bounceURL, status)
+}
+
+// serveNativeStart answers the start of an app, at a provider or, with
+// req.AppSignIn, on the server's own page.
+func (reg *Registry) serveNativeStart(w http.ResponseWriter, r *http.Request, req auth.OAuthStartRequest) {
+	svc := reg.oauthStartService(w, r)
+	if svc == nil {
+		return
+	}
+	if !req.AppSignIn && req.InstallID <= 0 {
+		http.Error(w, "invalid install_id", http.StatusBadRequest)
+		return
+	}
+	q := r.URL.Query()
+	if q.Has(auth.OAuthNativeFlowParameter) {
+		// The server moved this start to its public origin; everything else
+		// about it is on the server.
+		req.Flow = q.Get(auth.OAuthNativeFlowParameter)
+		if req.Flow == "" {
+			http.Error(w, "flow must not be empty", http.StatusBadRequest)
+			return
+		}
+		svc.ServeStart(w, r, req, "", 0)
+		return
+	}
+	if !readOAuthPrompt(w, r, &req) {
+		return
+	}
+	if q.Get("code_challenge_method") != auth.PKCEMethodS256 {
+		http.Error(w, "code_challenge_method must be S256", http.StatusBadRequest)
+		return
+	}
+	// A native start on another origin than the public URL is parked on
+	// the server, not bounced with its parameters.
+	req.LinkTicket = q.Get(oauthLinkTicketParameter)
+	req.CodeChallenge, req.AppState = q.Get("code_challenge"), q.Get("app_state")
+	svc.ServeStart(w, r, req, "", 0)
+}
+
+// oauthStartService sets a start's headers and answers the handshake
+// service; nil when it answered 503 itself.
+func (reg *Registry) oauthStartService(w http.ResponseWriter, r *http.Request) OAuthService {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if reg.deps.OAuth == nil {
+		writeProblem(w, r, unavailable("OAuth handshake"))
+		return nil
+	}
+	return reg.deps.OAuth
+}
+
+// readOAuthPrompt reads the prompt parameter into req; false when it
+// refused an empty one.
+func readOAuthPrompt(w http.ResponseWriter, r *http.Request, req *auth.OAuthStartRequest) bool {
+	q := r.URL.Query()
+	req.Prompt = q.Get(oauthPromptParameter)
+	if q.Has(oauthPromptParameter) && req.Prompt == "" {
+		http.Error(w, "prompt must be select_account", http.StatusBadRequest)
+		return false
+	}
+	return true
 }
 
 func (c OAuthHandshakeCapabilitiesOutputBody) capabilityState() string {

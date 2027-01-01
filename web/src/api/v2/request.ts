@@ -15,15 +15,19 @@
  * `fetchWithSession`. This module never touches `/api/v1`.
  */
 import {
+  captureSessionIdentity,
   fetchWithSession,
+  getAccessToken,
   isProfileRequestContextCurrent,
+  isSessionIdentityCurrent,
   reportProfileUnverified,
   SessionRefreshUnavailableError,
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "../client";
 import { API_READ_TIMEOUT_MS, startRequestDeadline } from "../requestDeadline";
-import { serverText } from "@/i18n";
+import { serverText, t } from "@/i18n";
+import { askForFreshSecondFactor } from "@/lib/freshSecondFactor";
 import type { v2Operations } from "./operations";
 import { problemId } from "./problemId";
 import type { components, paths } from "./schema";
@@ -43,7 +47,10 @@ export type V2OperationKey = keyof typeof v2Operations;
 // These operations exchange their own credentials or create a login flow.
 // A refusal cannot be repaired by refreshing a previously stored session.
 const authExchangeOperations = new Set<V2OperationKey>([
+  "POST /api/v2/auth/app-sign-in/{flow}/password",
+  "POST /api/v2/auth/app-sign-in/{flow}/second-factor",
   "POST /api/v2/auth/login",
+  "POST /api/v2/auth/login/second-factor",
   "POST /api/v2/auth/oauth/complete",
   "POST /api/v2/auth/refresh",
   "POST /api/v2/auth/setup",
@@ -307,6 +314,11 @@ export class V2ProblemError extends Error {
   }
 }
 
+/** The problem identifier of a failed request; empty when no server answered with one. */
+export function problemTypeOf(error: unknown): string {
+  return error instanceof V2ProblemError ? error.problemType : "";
+}
+
 /** A problem's display text in the current language; see `V2ProblemError`. */
 function problemText(problem: Problem): string {
   return problemDisplayText(problem, problem.detail || problem.title);
@@ -532,8 +544,47 @@ async function readBody(res: Response, key: V2OperationKey): Promise<unknown> {
 /**
  * Performs one v2 request. The operation is chosen by its `METHOD /path`
  * literal; the options are inferred from the generated contract.
+ *
+ * An operation refused with `recent_second_factor_required` did nothing: the
+ * person is asked for a code and the same request is sent once more. When they
+ * close the dialog the refusal is thrown, saying that nothing changed.
  */
 export async function v2<K extends V2OperationKey>(
+  key: K,
+  ...args: V2RequestArgs<K>
+): Promise<V2Result<K>> {
+  const session = captureSessionIdentity();
+  try {
+    return await requestV2(key, ...args);
+  } catch (error) {
+    if (
+      !(error instanceof V2ProblemError) ||
+      error.problemType !== "recent_second_factor_required"
+    ) {
+      throw error;
+    }
+    const options: CommonOptions = args[0] ?? {};
+    const methods = error.problem.second_factor?.methods ?? [];
+    const answered = await askForFreshSecondFactor(methods, options.signal);
+    options.signal?.throwIfAborted();
+    // The code was for the account that asked, never for one that replaced it.
+    if (!isSessionIdentityCurrent(session)) throw new StaleApiRequestContextError();
+    if (!answered) {
+      error.message = t("web.auth.secondFactor.fresh.canceled");
+      throw error;
+    }
+    // The captured access token may have been rotated while the dialog was open.
+    const snapshot = options.profileContext;
+    const accessToken = getAccessToken();
+    const again =
+      snapshot && accessToken
+        ? [{ ...options, profileContext: { ...snapshot, accessToken } }]
+        : args;
+    return requestV2(key, ...(again as V2RequestArgs<K>));
+  }
+}
+
+async function requestV2<K extends V2OperationKey>(
   key: K,
   ...args: V2RequestArgs<K>
 ): Promise<V2Result<K>> {

@@ -94,7 +94,10 @@ reference. Omit optional members
 instead of sending null. Explicit false must remain false.
 Default-profile requests are refused before effects when unsupported. Only the
 server Owner may create or resend an invitation with role `admin`; another
-administrator receives `403 permission_denied`.
+administrator receives `403 permission_denied`. If the Owner uses two-step sign-in,
+both requests also need a second step proved in the last 10 minutes; without one they
+answer `403 recent_second_factor_required` and change nothing. See
+[Actions that need a recent second step](auth-api.md#actions-that-need-a-recent-second-step).
 
 `delivery` chooses how the link reaches the invitee:
 

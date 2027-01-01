@@ -31,6 +31,8 @@ type sameAccountServer struct {
 	store    blobstore.Store
 	root     string
 	validate ValidateOptions
+	// cipher is the server's data key; nil for none.
+	cipher *secret.Cipher
 }
 
 // newSameAccountServer creates a deployment with a migrated database of its
@@ -110,7 +112,7 @@ func (s sameAccountServer) restoreWith(t *testing.T, src *Source, validate Valid
 	var out bytes.Buffer
 	var previous string
 	err = RestoreSwap(ctx, src, PGLoader{Tools: s.tools}, ctl, SwapOptions{
-		LiveURL: s.url, DatabaseOnly: true, Validate: validate, WorkDir: t.TempDir(), JournalKey: s.validate.ManifestKey, Out: &out,
+		LiveURL: s.url, DatabaseOnly: true, Validate: validate, Cipher: s.cipher, WorkDir: t.TempDir(), JournalKey: s.validate.ManifestKey, Out: &out,
 		Journaled: func(stamp string) { previous = "silo_before_restore_" + stamp },
 	})
 	if err != nil {

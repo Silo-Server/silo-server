@@ -29,7 +29,7 @@ func TestPGOAuthStoreFlowsDB(t *testing.T) {
 	// A parked native start is stored under the hash of its ID, opens one
 	// flow, and is refused once expired.
 	parked := OAuthNativeStart{ID: "flow-" + env.suffix, InstallationID: env.installationID, CodeChallenge: nativeChallenge, AppState: "app",
-		Prompt: OIDCPromptSelectAccount, LinkingUserID: user.ID, StartOrigin: "http://10.0.0.5:8080", ExpiresAt: time.Now().Add(time.Minute)}
+		Prompt: OIDCPromptSelectAccount, LinkingUserID: user.ID, LinkGeneration: 3, StartOrigin: "http://10.0.0.5:8080", ExpiresAt: time.Now().Add(time.Minute)}
 	if err := store.InsertNativeStart(ctx, parked); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func dbSessionOpener(sessions *SessionRepository) OAuthSessionOpener {
 			exec = db
 		}
 		id := uuid.NewString()
-		if err := sessions.createWithQuerier(ctx, exec, models.AuthSession{ID: id, UserID: c.UserID, DeviceName: c.DeviceName,
+		if err := sessions.createWithQuerier(ctx, exec, proofOf(EvidenceProvider), models.AuthSession{ID: id, UserID: c.UserID, DeviceName: c.DeviceName,
 			IPAddress: c.IP, ExpiresAt: time.Now().Add(time.Hour), OpenedVia: models.SessionOpenedProvider}); err != nil {
 			return nil, err
 		}
@@ -199,6 +199,8 @@ type dbOAuthPlugin struct {
 	endURL   string
 	endErr   error
 	endAsked *pluginv1.AuthEndSessionUrlRequest
+	// onInit and onExchange run while the provider is asked.
+	onInit, onExchange func()
 }
 
 func (p *dbOAuthPlugin) Authenticate(context.Context, *pluginv1.AuthenticateRequest) (*pluginv1.AuthenticateResponse, error) {
@@ -206,6 +208,9 @@ func (p *dbOAuthPlugin) Authenticate(context.Context, *pluginv1.AuthenticateRequ
 }
 
 func (p *dbOAuthPlugin) InitAuthorize(_ context.Context, in *pluginv1.InitAuthorizeRequest) (*pluginv1.InitAuthorizeResponse, error) {
+	if p.onInit != nil {
+		p.onInit()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.init = in
@@ -213,6 +218,9 @@ func (p *dbOAuthPlugin) InitAuthorize(_ context.Context, in *pluginv1.InitAuthor
 }
 
 func (p *dbOAuthPlugin) ExchangeCode(context.Context, *pluginv1.ExchangeCodeRequest) (*pluginv1.AuthenticateResponse, error) {
+	if p.onExchange != nil {
+		p.onExchange()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return &pluginv1.AuthenticateResponse{ExternalSubject: p.subject, Issuer: "https://id.example.test",

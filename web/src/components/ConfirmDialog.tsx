@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useT } from "@/i18n";
+import { ActionError } from "@/components/ActionError";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -108,11 +109,7 @@ export function ConfirmDialog({
             ))}
           </ul>
         ) : null}
-        {error ? (
-          <p role="alert" className="text-destructive text-sm font-medium">
-            {error}
-          </p>
-        ) : null}
+        {error ? <ActionError className="font-medium">{error}</ActionError> : null}
         {irreversible ? (
           <AlertDialogFooter className="items-center sm:justify-between">
             <p id={noteId} className="text-muted-foreground text-sm sm:grow sm:basis-32">

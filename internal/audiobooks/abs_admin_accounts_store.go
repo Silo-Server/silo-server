@@ -465,6 +465,9 @@ func (s *ABSAccountAdminStore) CreateAPIKey(ctx context.Context, actorID, userID
 		ctx = auth.WithCredentialCheck(ctx, absCredentialLive(jti, keyID))
 	}
 	created, err := s.Keys.CreateAsActor(ctx, actor, target, name, nil)
+	if auth.NeedsSecondFactor(err) {
+		return abs.AdminAPIKey{}, "", abs.ErrAdminSecondFactor
+	}
 	if ownerRefusal(err) {
 		return abs.AdminAPIKey{}, "", abs.ErrAdminForbidden
 	}

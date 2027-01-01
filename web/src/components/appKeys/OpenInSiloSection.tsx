@@ -5,6 +5,7 @@ import { ownDevicesPath } from "./devicePaths";
 import { createSessionAppCode, type SessionAppCode } from "@/api/v2/appCodes";
 import { V2ProblemError } from "@/api/v2/request";
 import { CurrentAccountOnServer } from "./AccountOnServer";
+import { ActionError } from "@/components/ActionError";
 import { SessionCodeStep } from "@/components/appKeys/AppCodeStep";
 import { SignInAgainNotice } from "@/components/appKeys/SignInAgainNotice";
 import { ProfilePinDialog } from "@/components/profiles/ProfilePinDialog";
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useAppKeyCapability, useAppKeySessionAccess } from "@/hooks/queries/appKeySession";
 import { useAuth } from "@/hooks/useAuth";
 import { useT } from "@/i18n";
+import { leftWithoutCode } from "@/lib/secondFactor";
 
 /**
  * "Open in Silo" in a person's own settings: an app code for this account, so
@@ -91,7 +93,8 @@ function AccountCode({
       else if (error.problemType === "permission_denied") {
         setDenied(true);
         void access.refetch();
-      } else setFailed(t("web.auth.appCode.failed"));
+      } else if (leftWithoutCode(error)) setFailed(error.message);
+      else setFailed(t("web.auth.appCode.failed"));
     } finally {
       setCheckingSetup(false);
       setPending(false);
@@ -156,11 +159,7 @@ function AccountCode({
       ) : (
         body
       )}
-      {failed && (
-        <p role="alert" className="text-destructive text-sm">
-          {failed}
-        </p>
-      )}
+      {failed && <ActionError>{failed}</ActionError>}
       <ProfilePinDialog
         profile={askPin ? profile : null}
         description={t("web.settings.openInSilo.pinDescription")}

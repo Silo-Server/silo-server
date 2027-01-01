@@ -4,6 +4,7 @@ import { toast } from "sonner";
 
 import { V2ProblemError, v2ErrorText } from "@/api/v2/request";
 import { captureSessionIdentity, isSessionIdentityCurrent } from "@/api/client";
+import { ActionError } from "@/components/ActionError";
 import { PasswordInput } from "@/components/PasswordInput";
 import { SettingsGroup } from "@/components/settings/SettingsGroup";
 import {
@@ -431,11 +432,7 @@ function ConnectForm({
           </div>
         </>
       ) : null}
-      {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ActionError>{error}</ActionError> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={busy}>
           {busy
@@ -502,11 +499,7 @@ function DisconnectDialog({
             {t("web.settings.accountSignIn.disconnectDescription", { provider: name })}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {error ? (
-          <p className="text-destructive text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <ActionError>{error}</ActionError> : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={unlink.isPending}>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction

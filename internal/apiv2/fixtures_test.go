@@ -1565,7 +1565,7 @@ func fixtureCases() []fixtureCase {
 			method:   http.MethodPost, path: "/api/v2/auth/oauth/complete", body: `{}`,
 			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: problem},
 		{name: "list_auth_providers_ok", operationID: "listAuthProviders",
-			scenario: "The sign-in providers a client may offer before login: the built-in one and a plugin-backed OAuth provider.",
+			scenario: "The sign-in providers a client may offer before login: the built-in one, a plugin-backed OAuth provider and the server's own sign-in page for apps.",
 			method:   http.MethodGet, path: "/api/v2/auth/providers",
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/AuthProviderCollection"},
 		{name: "refresh_session_ok", operationID: "refreshSession",
@@ -1847,6 +1847,8 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, tvClientReadFixtureCases(viewer)...)
 	cases = append(cases, unlinkedEpisodeFileFixtureCases()...)
 	cases = append(cases, folderCheckFixtureCases()...)
+	cases = append(cases, secondFactorFixtureCases()...)
+	cases = append(cases, appSignInFixtureCases()...)
 	cases = append(cases,
 		fixtureCase{name: "get_wrapped_ok", operationID: "getWrapped",
 			scenario: "A profile's year of streaming and its lifetime milestones.",
@@ -1870,6 +1872,7 @@ func fixtureCases() []fixtureCase {
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
 	)
 	cases = append(cases, adminPersonConflictFixtureCases()...)
+	cases = append(cases, nearbyApprovalFixtureCases()...)
 	return cases
 }
 
@@ -2288,6 +2291,7 @@ func fixtureDeps() Dependencies {
 	deps.DirectConnections = fakeDirectConnections{}
 	deps.ServerIdentity = fakeServerIdentity{id: fixtureServerID}
 	deps.AppKeys = fixtureAppKeys()
+	deps.AppSignIns = &fakeAppSignIns{}
 	deps.ProfileSet = fixtureProfileSets{}
 	deps.ProfileSetEdits = fixtureProfileSets{}
 	deps.AdminAppKeys = fixtureAdminAppKeys()

@@ -260,6 +260,9 @@ func (a *AppKeySignIn) IssueSessionAppCode(ctx context.Context, claims *Claims, 
 		if err := recheckActingProfile(ctx, tx, user.ID, acting); err != nil {
 			return err
 		}
+		if err := requireFreshSecondFactor(WithRequestClaims(ctx, claims), tx, user.ID); err != nil {
+			return err
+		}
 		// A password session can survive a policy change. Apply the same
 		// provider and local sign-in rules here as at redemption.
 		if _, err := lockChain(ctx, tx, user, binding); err != nil {

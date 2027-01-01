@@ -86,6 +86,34 @@ func TestDecideDeviceLoginRateLimited(t *testing.T) {
 	}
 }
 
+// TestNearbyApprovalMember: only approve takes nearby, as a boolean. Where it
+// is unknown, as on a server of the previous release, the 422 names
+// body.nearby, which tells the app to ask again without it.
+func TestNearbyApprovalMember(t *testing.T) {
+	h := newTestHandler(t, pilotDeps(nil, nil))
+	owner := with(bearer(memberToken), "X-Profile-Id", "p-owner")
+	send := func(operation, nearby string) *httptest.ResponseRecorder {
+		code := "4821-7730"
+		if operation == "approve-handoff" {
+			code = "br-remote"
+		}
+		return do(t, h, http.MethodPost, "/api/v2/auth/device/"+operation, `{"code":"`+code+`","nearby":`+nearby+`}`, owner)
+	}
+	for _, value := range []string{"true", "false"} {
+		if rec := send("approve", value); rec.Code != http.StatusOK {
+			t.Errorf("approve, nearby %s: %d %s", value, rec.Code, rec.Body)
+		}
+	}
+	for _, tc := range []struct{ operation, nearby string }{
+		{"approve", `"yes"`}, {"approve", "1"}, {"approve", "null"}, {"approve-handoff", "true"}, {"deny", "true"},
+	} {
+		p := requireProblem(t, send(tc.operation, tc.nearby), TypeValidationFailed)
+		if len(p.Errors) != 1 || p.Errors[0].Location != "body.nearby" {
+			t.Errorf("%s, nearby %s: errors = %+v, want one at body.nearby", tc.operation, tc.nearby, p.Errors)
+		}
+	}
+}
+
 // TestQuickConnectLookupNeedsSession: a six-digit Quick Connect code is looked
 // up only for the account's own signed-in session, which the public lookup
 // reads without requiring: a missing, expired or API-key credential is 401 for
@@ -258,3 +286,25 @@ func TestDevicePreapprovalOperations(t *testing.T) {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+// nearbyApprovalFixtureCases are approvals with and without nearby.
+func nearbyApprovalFixtureCases() []fixtureCase {
+	return []fixtureCase{
+		{name: "approve_device_login_nearby_ok", operationID: "approveDeviceLogin",
+			scenario: "An account with two-step sign-in approves a TV its app found on the local network, in a session where a code was given before.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/approve", body: `{"code":"br-two-step","nearby":true}`, headers: bearer(memberToken),
+			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/DeviceLoginDecision"},
+		{name: "approve_device_login_second_factor_required", operationID: "approveDeviceLogin",
+			scenario: "The same approval without nearby needs a code from the last ten minutes: verifySecondFactor, then send it again.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/approve", body: `{"code":"br-two-step"}`, headers: bearer(memberToken),
+			status: http.StatusForbidden, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/Problem"},
+		{name: "approve_device_login_nearby_null", operationID: "approveDeviceLogin",
+			scenario: "nearby is a boolean: null is a validation failure naming the member.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/approve", body: `{"code":"4821-7730","nearby":null}`, headers: bearer(memberToken),
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/Problem"},
+		{name: "approve_device_handoff_nearby_unknown", operationID: "approveDeviceHandoff",
+			scenario: "Only approveDeviceLogin takes nearby. Where it is unknown the 422 names body.nearby, as on a server from before the member.",
+			method:   http.MethodPost, path: "/api/v2/auth/device/approve-handoff", body: `{"code":"br-remote","nearby":true}`, headers: with(bearer(memberToken), "X-Profile-Id", "p-owner"),
+			status: http.StatusUnprocessableEntity, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/Problem"},
+	}
+}

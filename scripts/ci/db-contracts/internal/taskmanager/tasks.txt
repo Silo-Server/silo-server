@@ -1,0 +1,2 @@
+# Addresses where people signed in would be kept for good.
+./internal/taskmanager/tasks TestLoginSessionCleanupForgetsOldSecondStepAddressesDB

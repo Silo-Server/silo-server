@@ -403,7 +403,8 @@ password, and revokes every login session of the account, including administrato
 sessions impersonating it, in one transaction. The response then signs the caller
 in, using the same shape as invitation acceptance: `status: "completed"`, `username`, and
 `login_status`. With `signed_in`, `tokens` carries the new token pair. With
-`sign_in_required`, the password is set but no session was opened; sign in normally.
+`sign_in_required`, the password is set but no session was opened; sign in normally. An
+account with [two-step sign-in](#two-step-sign-in) always gets `sign_in_required`.
 Never replay a completion, since the link is already spent.
 
 Links are stored only as SHA-256 digests, and the request log redacts the `{token}`
@@ -453,7 +454,8 @@ only, as a reset link's does. The architecture is in
   the server offers app codes, allows app key sign-in and is outside demo
   mode, for accounts without administrator rights. Otherwise the response
   contains only `set_password_token` and `no_code_reason`. The reason is
-  `administrator` for an administrator at redemption time. For other
+  `administrator` for an administrator at redemption time, and `second_factor`
+  for an account with two-step sign-in. For other
   accounts, `app_keys_off` means that the link cannot issue a code.
   Read the sign-in capability separately for devices that already have a key. `set_password_token` comes with every successful redeem, which
   happens only for an account that may sign in with a local password on this
@@ -579,7 +581,8 @@ session or another account's is still `404 not_found`: ownership is checked firs
 revocation's transaction.
 
 The login-session step of the `database_maintenance` scheduled task deletes expired
-login-session rows daily at 05:00 by default. Revoked sessions remain stored until their
+login-session rows daily at 05:00 by default. It also deletes the addresses where an account's
+[second step](#two-step-sign-in) last succeeded more than 30 days ago. Revoked sessions remain stored until their
 expiry passes. Jellyfin-compatible clients check their login session on
 every request too; cleanup removes only sessions that have already expired.
 
@@ -1015,6 +1018,176 @@ every 15 minutes. While that lasts, the account's people still sign in from know
 addresses, existing sessions keep working and refreshing, completing a password reset or
 an invitation signs in without spending the budget, and a signed-in device can approve a
 new one through device sign-in.
+
+## Two-step sign-in
+
+An account can have an authenticator app (TOTP). A password sign-in to it, with its Silo
+password or its directory (LDAP) password, then also needs a code from the app or one of the
+account's recovery codes. OIDC, network, app key, approved device and demo sign-in do not
+ask for one. The design is in
+[Two-step sign-in](architecture/two-step-sign-in.md).
+
+`GET /auth/second-factor/capability` (`getSecondFactorCapability`, public) says what the
+server supports:
+
+| Member | Meaning |
+| --- | --- |
+| `sign_in` | `login` accepts `second_factor`, and `completeLoginSecondFactor` exists. Send `second_factor` only when this is true; a server without the operation refuses the member with 422. |
+| `enrollment` | An account can set up an authenticator app now. While it is false, an account that already has one keeps signing in with it, and can remove it and replace its recovery codes. |
+| `methods` | `totp` and `recovery_code`. More values may be added. |
+| `app_browser_sign_in` | Apps that cannot ask for the second step can sign in on the server's own page in the browser: the server has a public URL and takes passwords. It does not depend on anyone being enrolled. While it is false, say before a setup that such apps will not sign in with the password. |
+
+### Signing in
+
+1. Send `POST /auth/login` with `second_factor: true`. An account without two-step sign-in
+   signs in as before.
+2. For an account with it, a right password answers 403 `second_factor_required`. The
+   problem's `second_factor` member has the `challenge`, the `methods` the account can
+   answer with, and `expires_at`. A wrong password is still 401 `invalid_token`.
+3. Send the challenge with `method` and `code` to `POST /auth/login/second-factor`
+   (`completeLoginSecondFactor`). It answers the same token pair as `login`.
+
+A client that leaves `second_factor` out gets 403 `local_login_disabled` for such an
+account, which apps from before two-step sign-in already handle. Jellyfin and Audiobookshelf
+apps cannot send a code, so their password sign-in is refused with a message that names
+two-step sign-in; Jellyfin apps can use Quick Connect.
+A client that sent `second_factor: true` gets 403 `second_factor_unavailable` when no
+authenticator app or recovery code of the account works any more, for example after a restore
+without the encryption key. That refusal is not counted as a wrong
+password. The connection details Silo shows for those apps offer such an account no password.
+
+| Answer to step 3 | Meaning |
+| --- | --- |
+| 422 at `body.code` | The code is wrong or was used before. The challenge can be tried again. |
+| 401 `challenge_invalid` | The challenge is unknown, used, older than 5 minutes, was answered wrongly 5 times, or the account's password or two-step sign-in changed. Start again at step 1. |
+| 429 `rate_limited` | The account had 10 wrong authenticator codes, or 5 wrong recovery codes, within an hour. `Retry-After` says when to try again. The two are counted separately, and so are three origins: sessions of the account, sign-ins from an address where its second step succeeded in the last 30 days (a public IPv6 address counts by its /64), and all other sign-ins. Neither a right nor a changed password resets them. |
+
+Other refusals are the ones `login` has, such as 403 for a disabled account. The challenge is
+a secret: do not log or store it.
+
+### Managing it
+
+These operations need the account's own login session and the household's verified main
+profile, by the rules of
+[`addAccountPassword`](#post-accountpasswordadd-addaccountpassword). An API key, an
+administrator acting as the account, and a session that another app's key or demo sign-in
+opened are 403 `permission_denied`.
+
+| Operation | Body | Answer |
+| --- | --- | --- |
+| `GET /account/second-factor` (`getAccountSecondFactor`) | none | `enrolled`, the app's `totp.confirmed_at` and `totp.last_used_at`, `recovery_codes_remaining`, `recovery_codes_created_at`, and `can_set_up`: whether the account signs in with a password that `beginTOTPEnrollment` can check (Silo or directory) and demo mode does not refuse the caller. Whether the server offers setups at all is the capability's `enrollment`. `password_sign_in` says whether the account can sign in with a password now, and `fresh_until` until when this session's proved second step counts |
+| `POST /account/second-factor/totp` (`beginTOTPEnrollment`) | `current_password`, `second_factor` when the account already has two-step sign-in | `enrollment_id`, `secret`, `otpauth_uri`, `expires_at` (10 minutes) |
+| `POST /account/second-factor/totp/confirm` (`confirmTOTPEnrollment`) | `enrollment_id`, `code`, optional `revoke_api_keys` | `recovery_codes`, empty when the new app replaced another; `sign_ins_ended` |
+| `POST /account/second-factor/totp/remove` (`removeTOTP`) | `current_password`, `second_factor` | 204; the recovery codes go too |
+| `POST /account/second-factor/recovery-codes` (`regenerateRecoveryCodes`) | `current_password`, `second_factor` | `recovery_codes`; the old ones stop working |
+
+Together with `verifySecondFactor` below, the changes spend the `second_factor` rate-limit
+budget (`ratelimit.auth.second_factor.*`, 20 requests a minute with a burst of 10 per address).
+
+`second_factor` is `{"method": "totp" or "recovery_code", "code": "..."}`. It may be left out
+while the session proved a second step in the last 10 minutes (`fresh_until`), so a person who
+signed in with their last recovery code can still set up a new app. Otherwise leaving it out is
+403 `second_factor_required` with `methods` and no `challenge`; send the same request again
+with it. `current_password` is the password the account signs in with,
+so a directory account sends its directory password. An account that signs in with no password
+is 409 `conflict`, except for `removeTOTP`, which then needs no `current_password`.
+
+Setting up changes nothing until a code confirms it. The setup belongs to the session that
+started it, and ends when the password or two-step sign-in changes; it is then 404
+`not_found`. The key and the recovery codes are answered once and cannot be read again. While
+`enrollment` is false, starting and confirming a setup are 409 `capability_disabled`.
+
+Confirming the account's first app ends every other way into the account in the same step:
+login sessions, Jellyfin and Audiobookshelf sign-ins, device sign-ins not collected yet and
+approvals made in advance, sign-in links, password reset links, app codes, app keys and
+linking flows under way. The session that confirmed stays, and `sign_ins_ended` is true.
+Replacing an app ends no sign-in. API keys keep working, so show the person their keys and send
+the ids of those to delete in `revoke_api_keys`. An id that is not one of the account's own
+keys is 422 at `body.revoke_api_keys`, and nothing changes.
+
+A linking flow belongs to the account as it was when its ticket was issued. If the account's
+two-step sign-in is turned on or off, or its app or recovery codes are replaced, before the link is made, nothing is
+linked: a web flow ends with `reason=session_expired`, and `completeAccountIdentityLink` answers
+401 `invalid_token`.
+
+### Actions that need a recent second step
+
+An account with two-step sign-in must have proved its second step in this session within the
+last 10 minutes to:
+
+- create an API key;
+- link or unlink a sign-in, its own or another account's;
+- approve a device sign-in, a Quick Connect code or a waiting app device, or approve a device
+  in advance. An app that found the device on the local network may do the first with an
+  [earlier code](#approving-a-nearby-device);
+- enroll app keys, replace the person key, or bind a passkey that approves app devices.
+  Retiring a passkey needs no such step;
+- make an app code;
+- transfer ownership or view the server as another account;
+- set another account's password or break-glass flag, make it a password reset or sign-in
+  link, or reset its two-step sign-in. Setting its own password through `updateAdminUser`
+  counts too;
+- create an administrator, make an account an administrator, or invite one, including
+  sending such an invitation again;
+- change another account's email address, which receives its password reset links. Changing
+  its own through `updateAdminUser` needs no such step.
+
+Otherwise the operation answers 403 `recent_second_factor_required` and changes nothing. The
+problem's `second_factor` member lists the `methods` and has no `challenge`. Send
+`{"method", "code"}` to `POST /account/second-factor/verify` (`verifySecondFactor`), then send
+the refused request again. `enrollAppKeys` spends its challenge before the refusal, so it
+needs a fresh challenge and a newly signed envelope. `verifySecondFactor` answers
+`second_factor_at` and `fresh_until`. Any profile of the account may call it.
+
+| Answer from `verifySecondFactor` | Meaning |
+| --- | --- |
+| 422 at `body.code` | The code is wrong or was used before. It counts as a wrong code entered in a session. |
+| 429 `rate_limited` | Too many wrong codes, or the `second_factor` budget is spent. |
+| 409 `conflict` | The account does not use two-step sign-in, so it needs no such step. |
+
+A two-step sign-in counts as proved when it completes. A session opened by a device sign-in,
+an app key or a provider starts without one, except that an app signed in through the
+[server's own page](#signing-an-app-in-on-the-servers-page) keeps the time of the code given
+there. API keys, Audiobookshelf sign-ins and an
+administrator acting as an account cannot prove a second step. Where the account, or that
+administrator, uses two-step sign-in, those callers get 403 `permission_denied`.
+
+#### Approving a nearby device
+
+`approveDeviceLogin` takes an optional boolean `nearby`. It is the app's own statement that it
+found the device on the local network and that the person confirmed it there. With
+`nearby: true`, a session opened with a password, a provider or the person's own device key
+needs a code given in it at any time, not in the last 10 minutes. The code must have been for
+the second factors the account has now: after a new authenticator app or new recovery codes, a
+new code is needed even if the last one is recent. Any other session, such as one opened by a
+device sign-in, keeps the 10-minute rule.
+
+Without the code it needs, the answer is the same 403 `recent_second_factor_required` as
+without `nearby`. A session that may not approve at all still gets `permission_denied`. As
+without `nearby`, a handoff or Quick Connect request is 409 `conflict` here. The approval does not count as a second step: the device's
+session starts without one, and other actions in the approving session still need a recent code.
+
+The server cannot check the statement. It does not know whether either end is a phone or a TV,
+and it cannot tell a website that sends `nearby` from an app. Official apps send it only for a
+TV they found on the local network, never for a typed code, a QR code or a link.
+
+`nearby_approval` in `GET /auth/device/capability` says that the server takes the member. A
+server from before it, which can still run next to newer ones during an upgrade, answers 422
+with an error at `body.nearby`; send the approval once more without it.
+
+### Password resets and lost authenticators
+
+A completed [password reset](#password-reset-links) of an account with two-step sign-in sets
+the password and opens no session: `login_status` is `sign_in_required`, and the person signs
+in with both steps. A [sign-in link](#sign-in-links) gives such an account no app code
+(`no_code_reason: second_factor`).
+
+A verified provider email never connects itself to an account with two-step sign-in. The
+sign-in is refused with `email_in_use`, as for an administrator's account.
+
+A person who lost the app and the recovery codes needs an administrator:
+[`resetAdminUserSecondFactor`](admin-users-api.md#two-step-sign-in), or
+`silo auth second-factor reset -user <name or email>` on the server.
 
 ## Authenticated account allowance
 
@@ -1613,12 +1786,12 @@ including on errors. This rule covers both interactive and preapproved requests.
 | `POST /auth/device/poll` (`pollDeviceLogin`) | device code; for a bound request also `binding_secret` | `opened: true` once an approver has looked a pending request up. A pending answer carries the current `expires_at`, which lookups can move later; the device moves its local deadline there. `approved` carries the token pair exactly once. A bound request polled without its `binding_secret`, or with another, is 403 `device_binding_mismatch` and is left unchanged; `binding_secret` is ignored for an unbound request and is at most 64 characters. A request whose approving account was disabled or deleted answers `denied`. A request approved in advance also answers 429 `rate_limited` with `Retry-After` to a wrong secret after 10 wrong secrets for its device code within 15 minutes (the right secret is never refused by that budget), and 503 `provider_unavailable` while the sign-in provider it was approved through is disabled. |
 | `POST /auth/device/cancel` (`cancelDeviceLogin`) | device code | Withdraws a live pending, or approved but uncollected, request and answers `canceled`; any other request answers its unchanged state (`denied`, `consumed`, `canceled`) or `expired`. Repeating converges. A request approved in advance is left unchanged and answers 404. |
 | `GET /auth/device?code=` or `?token=` (`getDeviceLogin`) | none; a login session's bearer token when sent | Adds `requested_at`, `server_name`, `binding` for a bound request and, when known, `server_id`. A lookup of a pending request marks it opened and holds its code for at least five more minutes, never past 30 minutes after start. A six-digit Jellyfin Quick Connect code is looked up only with the account's own login session: without a valid token it answers 401 and from an impersonation session 403, for every six-digit code. |
-| `POST /auth/device/approve`, `/approve-handoff`, `/deny` | the account's own login session | A canceled request is refused with 409, and so is approving a request another account (for `approve-handoff`, another profile) already approved, or denying one another account approved (`conflict`). An API key, an impersonation session or a remote-playback handoff session is refused with 403 `permission_denied`, because an approval gives the device a login session. `approve-handoff` approves a remote-playback or Jellyfin Quick Connect request for the verified profile in `X-Profile-Id` (with `X-Profile-Token` for a PIN profile); `approve` refuses both with 409. |
+| `POST /auth/device/approve`, `/approve-handoff`, `/deny` | the account's own login session | A canceled request is refused with 409, and so is approving a request another account (for `approve-handoff`, another profile) already approved, or denying one another account approved (`conflict`). An API key, an impersonation session or a remote-playback handoff session is refused with 403 `permission_denied`, because an approval gives the device a login session. `approve` alone takes `nearby` ([Approving a nearby device](#approving-a-nearby-device)). `approve-handoff` approves a remote-playback or Jellyfin Quick Connect request for the verified profile in `X-Profile-Id` (with `X-Profile-Token` for a PIN profile); `approve` refuses both with 409. |
 | `POST /auth/device/preapprove` (`preapproveDeviceLogin`) | the account's own login session acting as the household's main profile (see "The household's main profile" under app keys) | Body `device_name` (1 to 128 characters), optional `device_platform` (at most 64), required `binding` (43 characters of unpadded base64url). Answers 201 with `id`, `device_code` and `expires_at`. The approval expires after at most 30 days and ends sooner if the approving session ends. Only a poll with that `device_code` and the secret behind `binding` can redeem it, once. A device that already signed in keeps its own session. An API key, an impersonation session or a remote-playback handoff session is 403 `permission_denied`; a session whose provider identity is gone is 403 `not_permitted`; an account already holding 20 waiting is 409 `conflict`. Spends the `device_start` bucket. Audited as `user.device_sign_in_preapproved` with the request's `device_login_request_id`, `device_name` and `expires_at`, never its device code or binding. |
 | `GET /auth/device/preapprovals` (`listDevicePreapprovals`) | the account's own login session, opened by a password, a provider or the person's own device key | 403 `permission_denied` for a session opened by device sign-in or by another app's key, one older than the record of how sessions open, an API key, an administrator acting as the account and a remote-playback session. The account's waiting sign-ins approved in advance, newest first: `items` of `id`, `device_name`, `device_platform`, `created_at`, `expires_at`. Never the device code or the binding. Not paged; the cap bounds it. In [demo](#demo-mode) mode, a visitor's own login session gets an empty list however it was opened, including by device sign-in or before the record of how sessions open; an API key, an administrator acting as the account, another app's session and a remote-playback session stay refused. |
 | `DELETE /auth/device/preapprovals/{id}` (`revokeDevicePreapproval`) | the account's own login session, opened by a password, a provider or the person's own device key | Refused like the list. 204; the request moves to `denied` and the device's next poll answers `denied`. Revoking one already withdrawn is 204; a redeemed, expired, unknown or other account's id is 404. |
 | `GET /admin/users/{user_id}/device-preapprovals`, `DELETE .../{id}` (`listAdminUserDevicePreapprovals`, `revokeAdminUserDevicePreapproval`) | administrator | The same list and revoke for any account; revoking follows the owner protection of revoking login sessions (403 `permission_denied`). |
-| `GET /auth/device/capability` | none | `cancel` and `opened_signal` report the two additions; `jellyfin_quick_connect` reports Quick Connect approval; `session_binding` reports session binding; `preapprove` reports approval in advance ([device-login.md](architecture/device-login.md#approval-in-advance)). |
+| `GET /auth/device/capability` | none | `cancel` and `opened_signal` report the two additions; `jellyfin_quick_connect` reports Quick Connect approval; `session_binding` reports session binding; `preapprove` reports approval in advance ([device-login.md](architecture/device-login.md#approval-in-advance)); `nearby_approval` reports the `nearby` member of `approve`. |
 
 `status` gains `canceled` on lookup and poll. Start, poll and cancel spend the
 device rate-limit buckets; the lookup and all three decisions take a user code
@@ -2090,9 +2263,9 @@ linking rule whether or not `network_sign_in` is served.
 
 | Operation | Credential | Notes |
 | --- | --- | --- |
-| `GET /auth/providers` (`listAuthProviders`) | none | Leaves `local` out while `auth.local_password_login` is off. `password_login` says whether any listed provider takes a password; apps and TVs hide the password form when it is false. An `oauth` provider carries `native_start_path`, the native start's path below the server base, while OAuth sign-in is served (a public URL is configured). Apps append `native_start_path` to their own saved server base URL and never open another origin; an `oauth` provider without it offers no native sign-in. A `network` provider is listed only to a request that came through its own overlay from a device it vouches for, with `network_sign_in_path` and `network_identity` (`display_name`, `username`: who owns the device, for a "Continue as" label); it is never `default`. Clients ignore modes they do not know. |
+| `GET /auth/providers` (`listAuthProviders`) | none | Leaves `local` out while `auth.local_password_login` is off. `password_login` says whether any listed provider takes a password; apps and TVs hide the password form when it is false. An `oauth` provider carries `native_start_path`, the native start's path below the server base, while OAuth sign-in is served (a public URL is configured). Apps append `native_start_path` to their own saved server base URL and never open another origin; an `oauth` provider without it offers no native sign-in. A `network` provider is listed only to a request that came through its own overlay from a device it vouches for, with `network_sign_in_path` and `network_identity` (`display_name`, `username`: who owns the device, for a "Continue as" label); it is never `default`. The entry `silo-browser` is the server's own sign-in page for apps ([Signing an app in on the server's page](#signing-an-app-in-on-the-servers-page)); like any `oauth` provider without an `installation_id`, it cannot be linked and the web login page does not show it. Clients ignore modes they do not know. |
 | `POST /auth/network/{id}/sign-in` (`signInWithNetworkIdentity`) | none; the request must come through the network provider's own overlay listener | Signs in the owner of the requesting device through network provider installation `{id}` (`mode: network`, such as the Tailscale plugin). Body: `{}` with `Content-Type: application/json`. Answers the same token pair as `login`. Refusals: 403 `network_identity_required` (the request did not come through that provider's overlay), 403 `not_permitted` (the provider refuses the device: unknown, tagged, or left out by its policy; or the account's OIDC or LDAP provider refuses the account), 403 `account_required`, 403 `permission_denied` (the account is disabled), 409 `email_in_use` or `identity_linked_elsewhere`, 404 `not_found` (not an enabled network provider), 503 `provider_unavailable`, 415 without a JSON body, 429. Spends the `login` rate-limit budget. |
-| `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)). |
+| `POST /auth/login` (`login`) | none | Without `provider`, the name is routed: an account with local password sign-in signs in locally (and is refused with `local_login_disabled` while the server switch is off, never sent to the directory), any other name goes to the enabled LDAP plugin. A name that has used its attempt budget, or a client over the `login` rate-limit budget, is 429 `rate_limited` ([Sign-in attempts per name](#sign-in-attempts-per-name)). An account with two-step sign-in gets a challenge or a refusal instead of a session ([Two-step sign-in](#two-step-sign-in)). |
 | `GET /account/identities` (`listAccountIdentities`) | signed-in account; `X-Profile-Id` optional | The caller's linked identities: provider, username, email, `linked_at`, `last_sign_in_at`, and `last_checked_at` (the provider's latest answer about the identity, from a sign-in or a re-check). Every profile on the account may read the list. `can_unlink` says whether `deleteAccountIdentity` would disconnect an identity now for the profile `X-Profile-Id` names, or for a request that names none: it is false for a profile that is not the household manager, and when the identity is the account's last way to sign in. Clients show the disconnect control only while it is true. `can_link` says whether the caller may link another identity: false for an API key or a "View as user" session. In [demo mode](#demo-mode) both are false for a caller that is not an administrator. A named profile passes the usual viewer gate, so a PIN-protected profile without `X-Profile-Token` is 403 `profile_verification_required`. |
 | `POST /account/identities/link-credentials` (`linkAccountIdentityWithCredentials`) | the account's own login session | Links the directory (LDAP) identity. Body, all required and non-null: `installation_id` (the credentials provider from `listAuthProviders`), `password` (the account's local password, 1 to 1024 characters), `username` (directory username, 1 to 256) and `directory_password` (1 to 1024). Answers 201, `Location: /api/v2/account/identities`, and the linked identity as `listAccountIdentities` shows it. Refusals: 422 `validation_failed` at `body.password` (wrong local password) or `body.directory_password` (the directory refused the credentials); 409 `local_password_required`; 403 `not_permitted`, `account_disabled` (the directory account is disabled, locked or expired) or `password_expired`; 403 `permission_denied` (the Silo account is disabled, or an API key or impersonation session); 409 `identity_linked_elsewhere` or `already_linked`; 404 `not_found` (not an enabled credentials provider); 503 `provider_unavailable`; 429. Spends the `login` rate-limit budget. Linking turns local password sign-in off unless the account is break-glass. |
 | `POST /account/identities/link-network` (`linkAccountIdentityWithNetwork`) | the account's own login session, through the network provider's overlay | Links the network identity of the requesting device. Body, required and non-null: `installation_id` (the network provider from `listAuthProviders`) and `password` (the account's local password). Answers 201 like `linkAccountIdentityWithCredentials`. Refusals: 403 `network_identity_required`, 422 `validation_failed` at `body.password`, 409 `local_password_required`, 403 `not_permitted`, 403 `permission_denied`, 409 `identity_linked_elsewhere` or `already_linked`, 404 `not_found`, 503 `provider_unavailable`, 429. Spends the `login` rate-limit budget. Unlike other linking, the account keeps its local password sign-in, which answers 403 `not_permitted` while the provider refuses the person (break-glass accounts excepted). |
@@ -2102,7 +2275,7 @@ linking rule whether or not `network_sign_in` is served.
 | `POST /admin/users/{id}/identities` (`createAdminUserIdentity`) | acting admin | Links by `installation_id` and the exact `external_subject`. Turns local password sign-in off unless the account is break-glass or the installation is a network identity provider. |
 | `DELETE /admin/users/{id}/identities/{identity_id}` (`deleteAdminUserIdentity`) | acting admin | May leave the account without a sign-in method; setting a password with `updateAdminUser` turns its local password sign-in back on. |
 | `PUT /admin/users/{id}` (`updateAdminUser`) | acting admin | `break_glass` sets or clears the flag: admin accounts only, and only the server Owner may change it (403 `permission_denied`). The Owner has it by default (set at first-run setup and on every ownership move) and may clear it on its own account. Clearing the flag (including by demotion) turns off local password sign-in for an account with a [usable OIDC or LDAP link](architecture/external-sign-in.md#local-password-policy), unless it must replace a temporary password or the update sets a password. A `password` also turns the account's local password sign-in back on, so an admin other than the Owner may not set its own while its local sign-in is off (403 `permission_denied`). Demoting, disabling or clearing the last usable break-glass admin while local sign-in is off is 409 `break_glass_required`; so is deleting it (`deleteAdminUser`) or turning `auth.local_password_login` off without one (`updateAdminSettings`, `updateAdminSetting`). While local sign-in is off, a change that leaves a break-glass admin with Silo app keys as its only way in (setting `break_glass` on an account with keys and no usable password or provider account, or turning such an account's local password sign-in off) is 409 `last_sign_in_method`. |
-| `GET /admin/sign-in/local-password-off/accounts` (`listAdminLocalPasswordOffAccounts`) | acting admin | Who loses their way in if `auth.local_password_login` is turned off: enabled accounts whose local password signs in today (password sign-in on and a password set), that are not break-glass and have no linked identity at an enabled OIDC or LDAP provider. A link counts only to a provider that can sign people in, as the switch-off check judges it: not to a network provider (once passwords are off it signs the account in only from that network), and not to an OpenID Connect provider while `server.public_url` is unset. Disabled and break-glass accounts are not listed. `group` (required) picks one group: `email_match`, the ordinary accounts with an email that email auto-match can link at their first provider sign-in (the provider must assert that email as verified), or `admin_link`, everyone else, whom nothing links until an administrator does. Each account carries `reason`: `email_match`, `email_match_off` (it would match, but `auth.email_auto_match` is off), `administrator` (an admin or the Owner, which auto-match never links) or `no_email`. A third group, `blocking`, holds the accounts the change would leave with Silo app keys as their only way in (`reason` `keys_only`: a key bound to a sign-in provider account, or a break-glass account's, keeps working) or with none (`no_way_in`: no password that signs in, and keys that need local passwords); an account in it is in neither other group, and turning `auth.local_password_login` off is refused naming exactly these accounts (409 `last_sign_in_method`), from the same query. An account that is not break-glass is `keys_only` when its keys are bound to a provider that does not count (a network provider, or OpenID Connect while `server.public_url` is unset). The write would not change how those keys sign in, and it is refused anyway: once local passwords are off the account could no longer be given a password, so its keys would be its only way in. Linking a provider account people can sign in with takes it off the list. Revoking its keys takes it off only by leaving it with no way in at all, which is not a remedy. On a server whose accounts hold no app keys it is always empty. `email_auto_match` (`true` or `false`, optional) answers as if the setting had that value, for an edit that changes both; the response's `email_auto_match` is the value used. `totals` counts every group on every page (`email_match`, `admin_link`, `blocking`); `local_password_off_blocking` in `getExternalSignInCapabilities` says the server answers the third group. A client that reads only the first two groups misses an account that moved from them into `blocking`: it can show that every account can still sign in and offer to confirm, and the write is then refused with 409 naming the accounts; a client reads `blocking` when the server sets `local_password_off_blocking`. Ordered by username (an account without one sorts first), then ID, and paginated with `limit` and `cursor`; pages are live, not a snapshot. Advertised by `local_password_off_accounts` in `getExternalSignInCapabilities`. |
+| `GET /admin/sign-in/local-password-off/accounts` (`listAdminLocalPasswordOffAccounts`) | acting admin | Who loses their way in if `auth.local_password_login` is turned off: enabled accounts whose local password signs in today (password sign-in on and a password set), that are not break-glass and have no linked identity at an enabled OIDC or LDAP provider. A link counts only to a provider that can sign people in, as the switch-off check judges it: not to a network provider (once passwords are off it signs the account in only from that network), and not to an OpenID Connect provider while `server.public_url` is unset. Disabled and break-glass accounts are not listed. `group` (required) picks one group: `email_match`, the ordinary accounts with an email that email auto-match can link at their first provider sign-in (the provider must assert that email as verified), or `admin_link`, everyone else, whom nothing links until an administrator does. Each account carries `reason`: `email_match`, `email_match_off` (it would match, but `auth.email_auto_match` is off), `administrator` (an admin or the Owner, which auto-match never links), `no_email` or `second_factor` (an ordinary account with two-step sign-in, which auto-match never links either). A third group, `blocking`, holds the accounts the change would leave with Silo app keys as their only way in (`reason` `keys_only`: a key bound to a sign-in provider account, or a break-glass account's, keeps working) or with none (`no_way_in`: no password that signs in, and keys that need local passwords); an account in it is in neither other group, and turning `auth.local_password_login` off is refused naming exactly these accounts (409 `last_sign_in_method`), from the same query. An account that is not break-glass is `keys_only` when its keys are bound to a provider that does not count (a network provider, or OpenID Connect while `server.public_url` is unset). The write would not change how those keys sign in, and it is refused anyway: once local passwords are off the account could no longer be given a password, so its keys would be its only way in. Linking a provider account people can sign in with takes it off the list. Revoking its keys takes it off only by leaving it with no way in at all, which is not a remedy. On a server whose accounts hold no app keys it is always empty. `email_auto_match` (`true` or `false`, optional) answers as if the setting had that value, for an edit that changes both; the response's `email_auto_match` is the value used. `totals` counts every group on every page (`email_match`, `admin_link`, `blocking`); `local_password_off_blocking` in `getExternalSignInCapabilities` says the server answers the third group. A client that reads only the first two groups misses an account that moved from them into `blocking`: it can show that every account can still sign in and offer to confirm, and the write is then refused with 409 naming the accounts; a client reads `blocking` when the server sets `local_password_off_blocking`. Ordered by username (an account without one sorts first), then ID, and paginated with `limit` and `cursor`; pages are live, not a snapshot. Advertised by `local_password_off_accounts` in `getExternalSignInCapabilities`. |
 | `POST /admin/plugins/installations/{id}/auth-binding/test` (`testAdminPluginAuthBinding`) | acting admin | Sends staged `config` entries (blank secrets keep the stored value only while the rest of that entry is unchanged and no secret in it is typed) to the plugin's `TestConnection`; answers `ok`, the plugin's `steps` and `callback_url`, the redirect URI to register at an OAuth provider. If the public URL is unset or the binding mode cannot be read, the response keeps the test results and leaves the URL empty. A plugin without a connection test, or a disabled installation, is 409. Not retried automatically. |
 | `PUT /admin/plugins/installations/{id}/auth-binding` (`updateAdminPluginAuthBinding`) | acting admin | Applies without a restart (`X-Silo-Restart-Required: false`). `auto_provision` defaults to true. Enabling a second binding of the same kind is 409 `provider_already_enabled`; one network identity binding may be enabled beside the one OIDC or LDAP binding. |
 | `GET /admin/plugins/installations/{id}/group-mapping` (`getAdminPluginGroupMapping`) | acting admin | How the provider's groups set access groups ([Access groups from provider groups](architecture/external-sign-in.md#access-groups-from-provider-groups)): `state` (`off`, `on`, `releasing`), `fallback_access_group_id` (the server's default group before the first save), the ordered `rules`, `source` (the group namespace the rules were written for) and `current_source` (the one the provider reported last), `seen_groups` (groups reported for linked accounts under `current_source`, most common first, at most 500), `managed_accounts` and `pinned_accounts`. `supported` is false for a plugin that doesn't report groups; `provider_active` says the installation is the enabled sign-in provider. Answers an `ETag`. Advertised by `group_mapping` in `getAdminPluginCapabilities`. |
@@ -2158,11 +2331,12 @@ same problem type.
 URL), `linking` (link tickets and
 the linking operations), `provider_logout`, `stable_callback` (the fixed
 provider redirect route), and `select_account` (the starts accept
-`prompt=select_account`). Directory linking needs no handshake, so
+`prompt=select_account`, and a sign-in provider is listed whose account a person can
+choose; the server's own page alone does not count). Directory linking needs no handshake, so
 `getExternalSignInCapabilities` reports it. The flows are raw redirects; the rules behind them are in
 [external-sign-in.md](architecture/external-sign-in.md#oauth-flows).
 
-The three starts share the per-address `oauth_start` rate-limit budget, 40 requests per
+The four starts share the per-address `oauth_start` rate-limit budget, 40 requests per
 minute with a burst of 20. A start over it answers 429 `rate_limited` with `Retry-After`
 instead of a redirect, before the plugin is asked. A form-post start that bounces to
 `startOAuthLogin`, and a native start moved to the public URL, spend it twice. The
@@ -2171,9 +2345,10 @@ callbacks spend no budget.
 | Operation | Credential | Notes |
 | --- | --- | --- |
 | `POST /auth/oauth/{install_id}/init` (`initOAuthLogin`) | none | Web form start. `next` is a site-relative return path. On another origin than the public URL it answers 303 to `startOAuthLogin` there. |
-| any of the three starts, `?prompt=select_account` | none | Passed to the plugin as the OIDC `prompt`, so the provider lets the person choose another provider account. The web "Switch account" path signs out of Silo, then starts with it. Any other value is 400. Linking flows always use `prompt=login`. |
+| any of the four starts, `?prompt=select_account` | none | Passed to the plugin as the OIDC `prompt`, so the provider lets the person choose another provider account; the server's own page then asks for an account instead of offering the browser's. The web "Switch account" path signs out of Silo, then starts with it. Any other value is 400. Linking flows always use `prompt=login`. |
 | `GET /auth/oauth/{install_id}/start` (`startOAuthLogin`) | none | The same start as a link. Sets the browser-binding cookie, then 302 to the provider. On another origin it first answers 302 to itself on the public URL, with `bounce=1`. A `link_ticket` is 400: web linking starts with `startAccountIdentityLink`. Bad parameters are 400 text; a provider that cannot start the flow (plugin not loaded, `InitAuthorize` failed) or a missing public URL sends the browser to `/login?error=oauth_failed&reason=provider_unavailable` (`login_failed` for a server error), which does not redirect to the provider again. `initOAuthLogin` does the same once on the public origin. |
 | `GET /auth/oauth/{install_id}/native/start` (`startNativeOAuthLogin`) | none | Apps open it on their saved server base in the system browser with `code_challenge` (S256), `code_challenge_method=S256` and `app_state`, plus `link_ticket` to link. The server records the origin the start arrived on as the flow's start origin. On another origin than the public URL that is not a local one (below) it answers 400 text; on an accepted one it keeps the start on the server and answers 302 to itself on the public URL with only `flow=<ID>` (random, single use, two minutes); an unknown, used, expired or foreign `flow`, or one presented on another origin than the public URL, is 400 text (the latter leaves the start for the public URL). Bad parameters are 400 text. With valid parameters, a provider that cannot start the flow sends the browser to the app redirect with `error=provider_unavailable` (`login_failed` for a server error), `state`, `server` and `iss`. An unknown, used, expired or foreign `link_ticket` sends it to the app redirect with `error=session_expired`, `state`, `server` and `iss`. |
+| `GET /auth/oauth/silo/native/start` (`startAppSignIn`) | none | The native start of the server's own sign-in page ([below](#signing-an-app-in-on-the-servers-page)): the parameters, start-origin rules, app redirect and failures of `startNativeOAuthLogin`, except that a `link_ticket` is 400 text. |
 | `GET /auth/oauth/{install_id}/callback` (`finishOAuthCallback`) | the binding cookie | The provider's redirect back, with `code` or `error`. A web flow's redirect to `/login/oauth-complete?code=` also sets the `silo_oauth_complete` cookie on the complete path of each API version (HttpOnly, SameSite=Lax, two minutes). |
 | `GET /auth/oauth/callback` (`finishStableOAuthCallback`) | the binding cookie | The same provider redirect for a binding using `callback_mode: stable`. Signed state names the installation and the original callback mode. |
 | `POST /auth/oauth/complete` (`completeOAuthLogin`) | the completion code | Redeems the code for the token pair and `user`. A native code needs `code_verifier`; a web code refuses one and needs the `silo_oauth_complete` cookie of the browser the callback answered, which that browser sends by itself (400 `invalid_grant` otherwise; the code stays redeemable). The login session opens when the code is redeemed, so a code that is never redeemed leaves none. An unknown, expired or used code is 401 `invalid_token`, and a second redemption revokes the session the first opened. |
@@ -2182,7 +2357,40 @@ callbacks spend no budget.
 | `POST /account/identities/link-complete` (`completeAccountIdentityLink`) | the ticket's account, own login session | Native linking. Body `code` (from the app redirect with `link=1`) and `code_verifier`. Makes the link and answers 204. A verifier that does not fit is 400 `invalid_grant` and the code stays redeemable; an unknown, used or expired code, or another account, is 401 `invalid_token`; the link's own refusals are 409 `identity_linked_elsewhere`, 409 `already_linked`, 403 `not_permitted`, 403 `account_disabled` (the provider's account is disabled, locked or expired), 403 `password_expired`, 403 `permission_denied` (the Silo account is disabled) or 503 `provider_unavailable`. |
 | `GET /auth/provider-logout` (`getProviderLogout`) | signed-in account | Call before `logout`. `end_session_url` is the provider sign-out to navigate to after the Silo logout, or empty. It is always empty for an API key or an impersonation session, so an administrator viewing as someone never carries that account's provider session or ID token. The server bounds the plugin lookup at 2 seconds and answers empty past it. |
 
-Where a flow ends:
+#### Signing an app in on the server's page
+
+An app that cannot ask for the second step of [two-step sign-in](#two-step-sign-in)
+signs in on the server's own page in the system browser. `listAuthProviders`
+lists the page as the `oauth` provider `silo-browser` ("your browser", so the
+button reads "Sign in with your browser") while the server has a public URL, takes
+passwords and has at least one account with two-step sign-in. The page also
+signs in accounts without it. An app treats it like any other native provider
+and needs no code of its own.
+
+`startAppSignIn` ties the flow to the browser with a cookie (HttpOnly,
+SameSite=Lax, 10 minutes) and sends it to `/login/app?flow=<ID>`. The page calls:
+
+| Operation | Credential | Notes |
+| --- | --- | --- |
+| `GET /auth/app-sign-in/{flow}` (`getAppSignIn`) | the flow's cookie | `server_name`, `choose_account` and `expires_at`. |
+| `POST /auth/app-sign-in/{flow}/password` (`signInAppWithPassword`) | the flow's cookie | `username` and `password`, by `login`'s rules, refusals and budgets. An account with two-step sign-in is 403 `second_factor_required` with a `challenge` that only the next operation answers. |
+| `POST /auth/app-sign-in/{flow}/second-factor` (`completeAppSignInSecondFactor`) | the flow's cookie | `challenge`, `method` and `code`, by the rules of `completeLoginSecondFactor`. |
+| `POST /auth/app-sign-in/{flow}/continue` (`continueAppSignIn`) | the flow's cookie and the browser's login session | Uses the account the browser is signed in to, after the person confirmed it. An account with two-step sign-in needs a new code in `second_factor`; left out, the answer is 403 `second_factor_required` with `methods`. A session that proves no password or provider sign-in, an API key, an impersonation session and demo mode are 403 `permission_denied`; ask for the password then. |
+| `POST /auth/app-sign-in/{flow}/cancel` (`cancelAppSignIn`) | the flow's cookie | Ends the flow with `error=canceled` on the app redirect. |
+
+The last four answer `redirect_url`, the app redirect, which the page opens. Every
+operation answers 404 `not_found` for a flow that is unknown, used, expired or
+another browser's: the person starts again in the app. Cross-site requests are
+refused.
+
+The page never opens or ends a session of the browser. The app's session opens when
+it redeems the code with `completeOAuthLogin`, which checks the account again: a
+disabled account, a changed password or two-step sign-in, a password sign-in switch
+turned off, or an ended browser session (after `continueAppSignIn`) refuses the code
+with 401 `invalid_token` or `login`'s own refusal. An account with a temporary
+password gets its session with `password_change_required`, as from `login`.
+
+#### Where a flow ends
 
 - Web sign-in: `/login/oauth-complete?code=<code>` on the public URL; the page
   redeems the code within 60 seconds. When it can't, it returns to
@@ -2299,7 +2507,8 @@ signed-in session can still approve new devices. While it is
 off, `signup` and `acceptInvitation`
 are refused with 403 `local_login_disabled` and `getSignupStatus` reports
 signup off), `auth.email_auto_match` (default `false`; matches ordinary
-accounts only, never an admin, the Owner or a break-glass account; in
+accounts only, never an admin, the Owner, a break-glass account or one with
+[two-step sign-in](#two-step-sign-in); in
 [demo mode](#demo-mode) it matches no account on the server, not only the
 shared demo account),
 `auth.provider_recheck_interval` (default `12h`, 5m to 30d: how old the

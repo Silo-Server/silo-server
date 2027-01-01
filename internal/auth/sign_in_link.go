@@ -162,17 +162,20 @@ const (
 	// is redeemed. A link gives an administrator the password route only:
 	// no key appears on such an account without its holder signing in.
 	NoCodeAdministrator = "administrator"
+	// NoCodeSecondFactor: the account uses two-step sign-in. A code would
+	// open sessions without the second step.
+	NoCodeSecondFactor = "second_factor"
 )
 
 // SignInLinkRedemption is what a redeemed link hands its holder.
 type SignInLinkRedemption struct {
 	// AppCode is the app code for the Silo app; nil while app key sign-in
-	// is off or for an administrator's account (NoCode says which). Its
+	// is off, for an administrator's account and for one with two-step
+	// sign-in (NoCode says which). Its
 	// LinkAllowed is false: the code is for an existing account and never
 	// travels in a link.
 	AppCode *IssuedAppCode
-	// NoCode is NoCodeAppKeysOff or NoCodeAdministrator when AppCode is
-	// nil.
+	// NoCode is one of the NoCode reasons when AppCode is nil.
 	NoCode string
 	// SetPasswordToken sets the account's password once
 	// (SetPasswordWithSignInLink); empty when the account may not set one.
@@ -222,6 +225,9 @@ func (a *AppKeySignIn) IssueSignInLink(ctx context.Context, in SignInLinkIssue) 
 			return err
 		}
 		if err := CheckSignInLinkIssuer(actor, target, in.ScopedKey); err != nil {
+			return err
+		}
+		if err := requireFreshSecondFactor(ctx, tx, in.IssuedBy); err != nil {
 			return err
 		}
 		if !target.Enabled {
@@ -370,9 +376,15 @@ func (a *AppKeySignIn) RedeemSignInLink(ctx context.Context, token string, canDe
 		if err != nil {
 			return err
 		}
+		state, err := readSecondFactorState(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		switch {
 		case user.Role == models.RoleAdmin:
 			out.NoCode = NoCodeAdministrator
+		case state.enrolled:
+			out.NoCode = NoCodeSecondFactor
 		case !keysOn || !a.AppKeyEnrollmentEnabled():
 			out.NoCode = NoCodeAppKeysOff
 		case !canDeliverCode:
@@ -537,9 +549,14 @@ func (a *AppKeySignIn) redeemSignInLinkCode(ctx context.Context, req KeyRedeemRe
 		if err != nil {
 			return err
 		}
-		// A link gives an administrator the password route only. Promotion
-		// deletes the account's link codes; this holds the line without it.
-		if user.Role == models.RoleAdmin {
+		// A link gives an administrator, and an account with two-step
+		// sign-in, the password route only. Promotion and enrollment remove
+		// the account's link codes; this holds the line without them.
+		state, err := readSecondFactorState(ctx, tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if user.Role == models.RoleAdmin || state.enrolled {
 			return ErrAppCodeInvalid
 		}
 		if err := spendAppCode(ctx, tx, hash); err != nil {

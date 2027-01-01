@@ -921,6 +921,9 @@ type fakeDeviceRequest struct {
 	// binding is the session binding it was started with; a poll must then
 	// carry fakeBindingSecret.
 	binding string
+	// codeUnlessNearby asks for a recent second step unless the approval
+	// says the device is nearby.
+	codeUnlessNearby bool
 	// locked marks a pre-approved request whose device code has spent its
 	// wrong-secret budget.
 	locked bool
@@ -1032,10 +1035,15 @@ func (f fakeDevices) CancelDeviceLogin(_ context.Context, deviceCode string) (st
 	return r.Status, nil
 }
 
-func (f fakeDevices) ApproveDeviceLogin(_ context.Context, in auth.DeviceLoginLookupInput, userID int) (handlers.DeviceLoginDecision, error) {
+func (f fakeDevices) ApproveDeviceLogin(_ context.Context, in auth.DeviceLoginLookupInput, userID int, nearby bool) (handlers.DeviceLoginDecision, error) {
 	r, err := f.find(in)
 	if err == nil && r.Purpose != auth.DeviceLoginPurposeLogin {
 		return handlers.DeviceLoginDecision{}, &handlers.APIError{Status: 409, Code: "purpose_mismatch", Message: "Device login purpose does not match this approval route"}
+	}
+	if err == nil && r.codeUnlessNearby && !nearby {
+		return handlers.DeviceLoginDecision{}, errors.Join(
+			&handlers.APIError{Status: 403, Code: "forbidden", Message: "This account uses two-step sign-in and needs a new code first. Approve this device on this server's website in your browser instead"},
+			&auth.FreshSecondFactorRequiredError{Methods: []auth.SecondFactorMethod{auth.SecondFactorTOTP, auth.SecondFactorRecoveryCode}})
 	}
 	return f.decide(in, auth.DeviceLoginStatusApproved)
 }
@@ -1119,6 +1127,7 @@ func fixtureDevices() fakeDevices {
 		"dev-handoff":  handoff,
 		"br-remote":    remotePending,
 		"482177":       {Status: auth.DeviceLoginStatusPending, Purpose: auth.DeviceLoginPurposeQuickConnect, ExpiresAt: exp},
+		"br-two-step":  {Status: auth.DeviceLoginStatusPending, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp, codeUnlessNearby: true},
 		"br-expired":   {Status: "expired", Purpose: auth.DeviceLoginPurposeLogin},
 		"br-consumed":  {Status: auth.DeviceLoginStatusConsumed, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp},
 		"br-denied":    {Status: auth.DeviceLoginStatusDenied, Purpose: auth.DeviceLoginPurposeLogin, ExpiresAt: exp},
@@ -1139,6 +1148,10 @@ type fakeSessionService struct {
 	// localLoginOff leaves the local provider out of discovery, as the
 	// server does while auth.local_password_login is off.
 	localLoginOff bool
+	// noProvider leaves the sign-in provider out of discovery.
+	noProvider bool
+	// discoverErr is what discovery fails with.
+	discoverErr error
 	// lastLogin is the input the most recent Login received, and
 	// lastLoginDevice the device its context carried for the session.
 	lastLogin       handlers.LoginInput
@@ -1149,10 +1162,27 @@ type fakeSessionService struct {
 	// 7 as a request from off the overlay; lastNetwork is its last input.
 	networkPeer bool
 	lastNetwork handlers.NetworkSignInInput
+	// lastSecondFactor is the input the most recent CompleteSecondFactor
+	// received.
+	lastSecondFactor auth.SecondFactorSignIn
+}
+
+func (f *fakeSessionService) CompleteSecondFactor(ctx context.Context, in auth.SecondFactorSignIn) (handlers.TokenPairView, error) {
+	f.lastSecondFactor, f.lastLoginDevice = in, auth.ClientDeviceFromContext(ctx)
+	if f.err != nil {
+		return handlers.TokenPairView{}, f.err
+	}
+	return lauraPair(), nil
 }
 
 func (f *fakeSessionService) CurrentLoginSession(context.Context, int, string) (*models.AuthSession, error) {
 	return f.current, nil
+}
+
+// lauraPair is the session a sign-in as laura opens.
+func lauraPair() handlers.TokenPairView {
+	return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
+		User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}
 }
 
 func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) (handlers.TokenPairView, error) {
@@ -1163,8 +1193,14 @@ func (f *fakeSessionService) Login(ctx context.Context, in handlers.LoginInput) 
 	}
 	switch {
 	case in.Username == "laura" && in.Password == "pw":
-		return handlers.TokenPairView{AccessToken: "acc", RefreshToken: "ref", ExpiresIn: 3600,
-			User: handlers.UserView{ID: 1, Username: "laura", Email: "laura@example.test", Role: "user", PolicyPermissions: []string{"marker_edit"}, DownloadAllowed: true, CreatedAt: fixtureAccountCreatedAt}}, nil
+		return lauraPair(), nil
+	case in.Username == "twostep" && in.SecondFactor:
+		return handlers.TokenPairView{}, &auth.SecondFactorRequiredError{Challenge: "fixture-challenge",
+			Methods: []auth.SecondFactorMethod{auth.SecondFactorTOTP, auth.SecondFactorRecoveryCode}, ExpiresAt: fixtureSecondFactorAt}
+	case in.Username == "lostfactors" && in.SecondFactor:
+		return handlers.TokenPairView{}, auth.ErrSecondFactorUnavailable
+	case in.Username == "twostep", in.Username == "lostfactors":
+		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "local_login_disabled", Message: "This account uses two-step sign-in; sign in with an app or browser that supports it"}
 	case in.Username == "off":
 		return handlers.TokenPairView{}, &handlers.APIError{Status: 403, Code: "user_disabled", Message: "User account is disabled"}
 	case in.Username == "newcomer":
@@ -1197,6 +1233,9 @@ func (f *fakeSessionService) EndImpersonation(_ context.Context, claims *auth.Cl
 func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.ProviderDiscovery, error) {
 	sso := auth.LoginProviderInfo{ID: "plugin-3", DisplayName: "Example SSO", Mode: auth.ProviderModeOAuth, IconURL: "https://plugins.example.test/icon.svg", InstallationID: 3}
 	var discovery auth.ProviderDiscovery
+	if f.discoverErr != nil {
+		return discovery, f.discoverErr
+	}
 	if f.localLoginOff {
 		sso.Default = true
 		discovery = auth.ProviderDiscovery{Providers: []auth.LoginProviderInfo{sso}}
@@ -1204,6 +1243,9 @@ func (f *fakeSessionService) DiscoverProviders(ctx context.Context) (auth.Provid
 		discovery = auth.ProviderDiscovery{Providers: []auth.LoginProviderInfo{
 			{ID: "local", DisplayName: "Silo account", Mode: auth.ProviderModeCredentials, Default: true}, sso,
 		}, PasswordLogin: true}
+	}
+	if f.noProvider {
+		discovery.Providers = slices.DeleteFunc(discovery.Providers, func(p auth.LoginProviderInfo) bool { return p.ID == sso.ID })
 	}
 	return discovery, nil
 }

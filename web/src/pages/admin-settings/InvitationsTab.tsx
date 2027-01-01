@@ -16,6 +16,7 @@ import {
 } from "@/hooks/queries/admin/invitations";
 import { useViewerIsOwner } from "@/hooks/queries/admin/users";
 import { useAdminServerSettings } from "@/hooks/queries/admin/settings";
+import { ActionError } from "@/components/ActionError";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,6 +31,7 @@ import { AlertTriangle, MailPlus } from "lucide-react";
 import { toast } from "sonner";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
+import { leftWithoutCode } from "@/lib/secondFactor";
 import { useT } from "@/i18n";
 import { useMounted } from "@/hooks/useMounted";
 
@@ -104,7 +106,9 @@ function InvitationManager() {
       });
       if (mounted.current) setResendResult(result);
     } catch (error) {
-      if (mounted.current)
+      // Nothing was sent, so there is nothing to explain.
+      if (leftWithoutCode(error)) setResendOpen(false);
+      else if (mounted.current)
         setResendError(
           error instanceof Error ? error.message : t("web.admin.settings.invitations.resendFailed"),
         );
@@ -167,7 +171,7 @@ function InvitationManager() {
                   })}
             </DialogDescription>
           </DialogHeader>
-          {revokeError && <p role="alert">{revokeError}</p>}
+          {revokeError && <ActionError>{revokeError}</ActionError>}
           <Button
             variant="outline"
             className={TOUCH_FIELD_CLASS}

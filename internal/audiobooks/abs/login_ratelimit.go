@@ -11,7 +11,6 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/netaccess"
-	"github.com/Silo-Server/silo-server/internal/ratelimit"
 )
 
 // loginLimitBurst caps the number of authentication attempts a single client
@@ -147,7 +146,7 @@ func (l *LoginLimiter) janitor() {
 // When clientip.Middleware has run, FromContext holds the resolved client IP
 // (forwarding headers are trusted only when the transport peer is a configured
 // trusted proxy) and PeerIP holds the pre-overwrite transport peer. Public
-// IPv6 addresses count by their /64 (ratelimit.SourceKey). When client and
+// IPv6 addresses count by their /64 (clientip.SourceKey). When client and
 // peer differ on the default network path, peerKey is returned so the shared
 // peer cap bounds forwarding-header rotation; network access ingress writes
 // the header itself and skips the peer cap, matching the native listener.
@@ -170,9 +169,9 @@ func loginRateLimitKeys(r *http.Request) (clientKey, peerKey string) {
 		return "", ""
 	}
 	if peer != "" && peer != client && netaccess.PathFromContext(ctx).IsDefault() {
-		peerKey = ratelimit.SourceKey(peer)
+		peerKey = clientip.SourceKey(peer)
 	}
-	return ratelimit.SourceKey(client), peerKey
+	return clientip.SourceKey(client), peerKey
 }
 
 func normalizeAddr(addr string) string {
@@ -193,7 +192,7 @@ func normalizeAddr(addr string) string {
 }
 
 // clientIP returns the transport-peer rate-limit key for a request, counting a
-// public IPv6 peer by its /64 as on the native listener (ratelimit.SourceKey).
+// public IPv6 peer by its /64 as on the native listener (clientip.SourceKey).
 // Used by single-bucket unauthenticated slug limiters (public shares and RSS
 // feeds) that do not maintain a separate transport-peer cap.
 //
@@ -208,7 +207,7 @@ func clientIP(r *http.Request) string {
 	}
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
-		return ratelimit.SourceKey(addr)
+		return clientip.SourceKey(addr)
 	}
-	return ratelimit.SourceKey(host)
+	return clientip.SourceKey(host)
 }
