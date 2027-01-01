@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -63,6 +66,71 @@ func (r *ObservedLocationRepository) Get(
 // delete commit together or not at all.
 func (r *ObservedLocationRepository) Reconcile(ctx context.Context, folderID int, rows []models.ObservedMediaLocation, pruneScope string) error {
 	return observedLocationSnapshot.reconcile(ctx, r.pool, folderID, rows, pruneScope)
+}
+
+// dropAbandonedLocationsSQL deletes the locations at the roots $2 that were
+// written more than $3 microseconds ago and that no present file is behind.
+// now() is when the transaction began, before it waited for the folder lock.
+const dropAbandonedLocationsSQL = `DELETE FROM observed_media_locations l
+	WHERE l.media_folder_id = $1 AND l.observed_root_path = ANY($2::text[]) AND l.last_seen_at < now() - $3 * interval '1 microsecond'
+	  AND NOT EXISTS (SELECT 1 FROM media_files f
+		WHERE f.media_folder_id = $1 AND f.observed_root_path = l.observed_root_path AND f.missing_since IS NULL)`
+
+// saveBeforeFilesSQL is the reconcile's upsert limited to locations of several
+// titles and to folders without a location.
+var saveBeforeFilesSQL = renderSnapshotInsert(observedLocationSnapshot.name, observedLocationSnapshot.keySpecs(), observedLocationSnapshot.valueSpecs(), false) +
+	`JOIN (VALUES (1)) AS early ON i.content_group_count > 1 OR NOT EXISTS (
+	SELECT 1 FROM observed_media_locations s WHERE s.media_folder_id = $1 AND s.observed_root_path = i.observed_root_path)
+` + renderSnapshotUpsert(observedLocationSnapshot.name, observedLocationSnapshot.keySpecs(), observedLocationSnapshot.valueSpecs())
+
+// SaveBeforeFiles stores the locations a walk found, before the scan stores the
+// files. Matches use them from then on, so it never tells one that a title is
+// alone in a folder that can hold a file the walk did not count:
+//
+//   - A location of several titles is always stored.
+//   - A location of one title is stored only for a folder that has none. The
+//     stored one can count a file that another scan added since the walk, or
+//     that this walk could not read.
+//   - It is not stored for a folder with one of the unread paths, which can be
+//     another title's file.
+//
+// A scan that failed or was canceled can leave a location without storing its
+// files. One written before this walk began that no present file is behind is
+// dropped first. The reconcile after the scan settles the rest.
+func (r *ObservedLocationRepository) SaveBeforeFiles(ctx context.Context, folderID int, rows []models.ObservedMediaLocation, unread []string, walkBegan time.Time) error {
+	incomplete := make(map[string]bool)
+	for _, path := range unread {
+		for ; !incomplete[path]; path = filepath.Dir(path) {
+			incomplete[path] = true
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	// Take the connection first: a wait for one after the time since the walk
+	// was read would make the walk look newer than it is.
+	conn, err := r.pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("saving locations of folder %d before its files: %w", folderID, err)
+	}
+	defer conn.Release()
+	for part := range slices.Chunk(rows, snapshotBatchRows) {
+		roots := make([]string, len(part))
+		for i := range part {
+			roots[i] = part[i].ObservedRootPath
+		}
+		part = slices.DeleteFunc(slices.Clone(part), func(l models.ObservedMediaLocation) bool {
+			return l.ContentGroupCount <= 1 && incomplete[l.ObservedRootPath]
+		})
+		batch := &pgx.Batch{}
+		batch.Queue(snapshotFolderLockSQL(observedLocationSnapshot.name), snapshotFolderLockArg(folderID))
+		batch.Queue(dropAbandonedLocationsSQL, folderID, roots, time.Since(walkBegan).Microseconds())
+		batch.Queue(saveBeforeFilesSQL, observedLocationSnapshot.upsertArgs(folderID, part, nil)...)
+		if err := sendSnapshotBatch(ctx, conn, batch); err != nil {
+			return fmt.Errorf("saving locations of folder %d before its files: %w", folderID, err)
+		}
+	}
+	return nil
 }
 
 type GroupLocationRepository struct {

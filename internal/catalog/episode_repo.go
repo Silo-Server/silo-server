@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -1776,13 +1777,13 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		args = append(args, seriesID)
 		index++
 	}
+	inLibrary := "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)"
 	if filters.LibraryID > 0 {
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id AND el.media_folder_id=$%d)", index))
+		inLibrary = fmt.Sprintf("EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id AND el.media_folder_id=$%d)", index)
 		args = append(args, filters.LibraryID)
 		index++
-	} else {
-		conditions = append(conditions, "EXISTS (SELECT 1 FROM episode_libraries el WHERE el.episode_id=e.content_id)")
 	}
+	conditions = append(conditions, inLibrary)
 	if playable := EpisodePlayableUnderCeilingSQL("e.content_id", access, func(value any) int {
 		args = append(args, value)
 		index = len(args) + 1
@@ -1859,6 +1860,11 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	if filters.Order == BrowseOrderDescending {
 		// Unrated and undated episodes stay last, as they do ascending.
 		order = strings.ReplaceAll(order, ",", " DESC NULLS LAST,") + " DESC NULLS LAST"
+	} else if filters.Sort == BrowseSortCreatedAt {
+		// The column holds no NULL, so NULLS FIRST moves no row. It keeps this
+		// sort of every match off the date index, which PostgreSQL would walk
+		// with no limit.
+		order = "e.created_at NULLS FIRST, e.content_id"
 	}
 	if startItemID != "" {
 		// StartItemId uses the natural episode queue. Other sorting still orders the
@@ -1869,16 +1875,35 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 	}
 	from := " FROM episodes e JOIN media_items s ON s.content_id=e.series_id WHERE " + strings.Join(conditions, " AND ")
 	limit, offset := min(filters.Limit, MaxEpisodePageSize), max(filters.Offset, 0)
-	list := r.bookmarks.open(filters, from, strings.ReplaceAll(order, "series_sort", episodeSeriesSortExpr), args, offset, limit)
+	list := r.bookmarks.open(filters, from, strings.NewReplacer("series_sort", episodeSeriesSortExpr, " NULLS FIRST", "").Replace(order), args, offset, limit)
+	countMatches := sync.OnceValues(func() (count int, err error) {
+		err = r.pool.QueryRow(ctx, "SELECT COUNT(*)"+from, args...).Scan(&count)
+		return count, err
+	})
 	total := func(more bool) (int, error) {
 		if !includeTotal {
 			return 0, nil
 		}
-		return list.total(ctx, r.pool, more, "SELECT COUNT(*)"+from, args)
+		return list.total(more, countMatches)
 	}
 	if limit <= 0 {
 		count, err := total(false)
 		return []*models.Episode{}, count, err
+	}
+	// The walk suits many series and many matches. Favorites and started episodes
+	// are few, and their own indexes find them.
+	walks := seriesID == "" && seasonID == "" && filters.ContentIDs == nil && !filters.IsFavorite && !filters.IsResumable &&
+		(filters.Sort == BrowseSortCreatedAt || filters.Sort == BrowseSortReleaseDate)
+	if walks && includeTotal {
+		// Without a remembered total this request counts anyway, so it can count first.
+		matches := list.knownTotal()
+		if matches == 0 {
+			var err error
+			if matches, err = countMatches(); err != nil {
+				return nil, 0, err
+			}
+		}
+		walks = matches > episodeDateWalkMinMatches
 	}
 	pageOrder := strings.ReplaceAll(order, "e.", "episode_page.")
 	pageOrder = strings.ReplaceAll(pageOrder, "series_sort", "episode_page.series_sort")
@@ -1888,23 +1913,34 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		}
 		return strings.ReplaceAll(expression, "e.", "episode_page.")
 	})
+	walkColumns := episodeColumns + list.keyColumns(func(expression string) string { return expression })
 	var episodes []*models.Episode
-	read := func(seek string, seekArgs []any, skip int) (int, error) {
-		where, pageArgs := from, append(append(slices.Clone(args), seekArgs...), limit+1, skip)
-		if seek != "" {
-			where += " AND " + seek
-		}
-		query := "SELECT " + episodeColumns + keyColumns + " FROM (SELECT e.*, " + episodeSeriesSortExpr + " AS series_sort" + where + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(pageArgs)-1, len(pageArgs)) + ") episode_page" + " ORDER BY " + pageOrder
-		if seek != "" {
-			pageArgs = database.PlanPerRunArgs(r.pool, pageArgs)
-		}
-		rows, err := r.pool.Query(ctx, query, pageArgs...)
+	query := func(sql string, args []any) (int, error) {
+		rows, err := r.pool.Query(ctx, sql, args...)
 		if err != nil {
 			return 0, err
 		}
 		defer rows.Close()
 		episodes, err = scanEpisodes(list.keyedRows(rows))
 		return len(episodes), err
+	}
+	read := func(seek string, seekArgs []any, skip int) (int, error) {
+		pageArgs := append(slices.Clone(args), seekArgs...)
+		if walks && skip+limit < episodeDateWalkListed {
+			walk, walkArgs := episodeDateWalkSQL(filters, walkColumns, inLibrary, conditions, order, seek, pageArgs, limit+1, skip)
+			if got, err := query(walk, database.PlanPerRunArgs(r.pool, walkArgs)); err != nil || got > limit {
+				return got, err
+			}
+		}
+		where, pageArgs := from, append(pageArgs, limit+1, skip)
+		if seek != "" {
+			where += " AND " + seek
+		}
+		page := "SELECT " + episodeColumns + keyColumns + " FROM (SELECT e.*, " + episodeSeriesSortExpr + " AS series_sort" + where + fmt.Sprintf(" ORDER BY %s LIMIT $%d OFFSET $%d", order, len(pageArgs)-1, len(pageArgs)) + ") episode_page" + " ORDER BY " + pageOrder
+		if seek != "" {
+			pageArgs = database.PlanPerRunArgs(r.pool, pageArgs)
+		}
+		return query(page, pageArgs)
 	}
 	resumed, err := list.resume(index, read)
 	if err == nil && !resumed {
@@ -1923,6 +1959,58 @@ func (r *EpisodeRepository) BrowseEpisodes(ctx context.Context, seriesID, season
 		return nil, 0, err
 	}
 	return episodes, count, nil
+}
+
+// A date-sorted page reads this many episodes in date order, and checks this
+// many of those in a library against its filters, before it falls back to
+// sorting every match. Announced episodes without a file are often the newest,
+// so passing them has the larger allowance.
+//
+// Sorting episodeDateWalkMinMatches costs about what a walk that misses the page
+// does. A profile known to match fewer, like a child's, skips the walk, since a
+// miss would double its wait.
+const (
+	episodeDateWalkRows       = 10000
+	episodeDateWalkListed     = 2000
+	episodeDateWalkMinMatches = 50000
+)
+
+// episodeDateWalkSQL returns the statement that fills a page sorted by date
+// added or air date by walking a date index, and args with its own added.
+// PostgreSQL otherwise reads and sorts every episode on the server for one page.
+//
+// The rows are the page only when they fill it: matches may sit past the walk's
+// end, and undated episodes, which sort last, are never in it.
+//
+// A walk by air date keeps to the requested dates, and seek, when set, starts
+// either walk at a bookmark. Its order names no NULLS, so one index serves both
+// directions; its columns hold no NULL in the walk. OFFSET 0 keeps the tests a
+// check of each walked episode, so no estimate can turn the walk back into a
+// sort of every match.
+func episodeDateWalkSQL(filters BrowseFilters, columns, inLibrary string, conditions []string, order, seek string, args []any, limit, skip int) (string, []any) {
+	args = slices.Clone(args)
+	dated := []string{"TRUE"}
+	if filters.Sort == BrowseSortReleaseDate {
+		dated[0] = "e.air_date IS NOT NULL"
+		for _, bound := range [][2]string{{">=", filters.MinPremiereDate}, {"<=", filters.MaxPremiereDate}} {
+			// PostgreSQL has no year 0, which a zero date in a zone ahead of UTC becomes.
+			if bound[1] > "0001" {
+				args = append(args, bound[1])
+				dated = append(dated, fmt.Sprintf("e.air_date %s $%d::date", bound[0], len(args)))
+			}
+		}
+	}
+	if seek != "" {
+		dated = append(dated, seek)
+	}
+	args = append(args, limit, skip)
+	order = "ORDER BY " + strings.NewReplacer(" NULLS FIRST", "", " NULLS LAST", "").Replace(order)
+	walked := fmt.Sprintf("SELECT * FROM episodes e WHERE %s %s LIMIT %d", strings.Join(dated, " AND "), order, episodeDateWalkRows)
+	listed := fmt.Sprintf("SELECT e.* FROM (%s) e CROSS JOIN LATERAL (SELECT WHERE %s OFFSET 0) el %s LIMIT %d", walked, inLibrary, order, episodeDateWalkListed)
+	return fmt.Sprintf(`SELECT %s FROM (%s) e
+		CROSS JOIN LATERAL (SELECT FROM media_items s WHERE s.content_id = e.series_id AND %s OFFSET 0) s
+		%s LIMIT $%d OFFSET $%d`,
+		columns, listed, strings.Join(conditions, " AND "), order, len(args)-1, len(args)), args
 }
 
 // episodeSeriesSortExpr is the natural order's first key: the sort-title key of

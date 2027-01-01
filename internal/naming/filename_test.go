@@ -46,6 +46,43 @@ func TestParseFilename(t *testing.T) {
 		wantAirDate string
 	}{
 		{
+			name:        "episode number from month, day and index",
+			path:        "/tv/Channel/Season 2016/s2016e031399 - 300 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  2016,
+			wantEp:      31399,
+		},
+		{
+			name:        "episode number from a full date",
+			path:        "/tv/Channel/Season 1/s01e20160313 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  1,
+			wantEp:      20160313,
+		},
+		{
+			name:        "air date beats an episode number built from a date",
+			path:        "/tv/Channel/Season 2016/Channel - S2016E031399 - 2016-03-13 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  2016,
+			wantEp:      0,
+			wantAirDate: "2016-03-13",
+		},
+		{
+			name:        "checksum is not a long episode number",
+			path:        "/tv/Channel/Season 1/Trailer [E1234567].mkv",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  1,
+			wantEp:      0,
+		},
+		{
 			name:       "extras maps to season zero",
 			path:       "/tv/Show Name/Extras/Show.Name.S00E01.mkv",
 			wantTitle:  "Show Name",
@@ -75,7 +112,7 @@ func TestParseFilename(t *testing.T) {
 		},
 		{
 			name:        "dotted separator keeps oversized episode tokens as series",
-			path:        "/mixed/Show Name/Show.Name.s01.e1234567.mkv",
+			path:        "/mixed/Show Name/Show.Name.s01.e1234567890.mkv",
 			libraryType: "mixed",
 			wantTitle:   "Show Name",
 			wantType:    "series",
@@ -251,7 +288,7 @@ func TestResolvePathContext(t *testing.T) {
 			// Too long to be an episode number, so no number is reported, but
 			// the file is still episodic.
 			name:                    "oversized episode token reports no episode number",
-			path:                    "/mixed/Show Name/Show Name S01E1234567.mkv",
+			path:                    "/mixed/Show Name/Show Name S01E1234567890.mkv",
 			libraryType:             "mixed",
 			wantType:                "series",
 			wantRoot:                "/mixed/Show Name",

@@ -541,6 +541,84 @@ func TestCompleteItemRefreshKeepsEbookIDDB(t *testing.T) {
 	}
 }
 
+// A scan skips a podcast show whose files did not change. An admin's refresh
+// still reads its tags again, and keeps the show and episode IDs.
+func TestItemRefreshRereadsUnchangedPodcastDB(t *testing.T) {
+	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("SILO_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect test database: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	base := t.TempDir()
+	root := filepath.Join(base, "podcasts")
+	if err := os.MkdirAll(filepath.Join(root, "Show"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ffprobe := filepath.Join(base, "ffprobe")
+	if err := os.WriteFile(ffprobe, []byte(`#!/bin/sh
+echo '{"format":{"format_name":"mp3","duration":"61","tags":{"album":"Tagged","title":"One","track":"1"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}]}'
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "Show", "01.mp3"), []byte("audio"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	folder := &models.MediaFolder{Type: "podcasts", Name: "Podcast refresh test", Enabled: true, Paths: []string{root}}
+	if err := pool.QueryRow(ctx,
+		`INSERT INTO media_folders (type, name, enabled) VALUES ($1, $2, true) RETURNING id`, folder.Type, folder.Name,
+	).Scan(&folder.ID); err != nil {
+		t.Fatalf("seed folder: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id IN (SELECT content_id FROM media_item_libraries WHERE media_folder_id = $1)`, folder.ID)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, folder.ID)
+	})
+	if _, err := pool.Exec(ctx, `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, folder.ID, root); err != nil {
+		t.Fatalf("seed folder path: %v", err)
+	}
+	fileRepo := scanner.NewFileRepository(pool)
+	scan := scanner.NewScanner(fileRepo, ffprobe, nil, 1, false, 0)
+	if _, err := scan.ScanFolder(ctx, folder); err != nil {
+		t.Fatalf("ScanFolder: %v", err)
+	}
+	load := func() (showID, episodeID, title, episode string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT mi.content_id, e.content_id, mi.title, e.title FROM media_files mf
+			JOIN media_items mi ON mi.content_id = mf.content_id JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE mf.media_folder_id = $1`, folder.ID).Scan(&showID, &episodeID, &title, &episode); err != nil {
+			t.Fatal(err)
+		}
+		return showID, episodeID, title, episode
+	}
+	showID, episodeID, _, _ := load()
+
+	resolver := NewItemRefreshResolver(catalog.NewItemRepository(pool), catalog.NewSeasonRepository(pool),
+		catalog.NewEpisodeRepository(pool), catalog.NewFolderRepository(pool), fileRepo)
+	executor := newItemRefreshDBExecutor(pool, scan, fileRepo, &itemRefreshTestRefresher{})
+	for _, mode := range []ItemRefreshMode{ItemRefreshModeQuick, ItemRefreshModeComplete} {
+		if _, err := pool.Exec(ctx, `WITH show AS (UPDATE media_items SET title = 'Old' WHERE content_id = $1)
+			UPDATE episodes SET title = 'Old' WHERE content_id = $2`, showID, episodeID); err != nil {
+			t.Fatal(err)
+		}
+		req, err := resolver.ResolveScope(ctx, showID, 0, mode)
+		if err != nil {
+			t.Fatalf("ResolveScope: %v", err)
+		}
+		if _, err := executor.Execute(ctx, *req, nil); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if gotShow, gotEpisode, title, episode := load(); gotShow != showID || gotEpisode != episodeID || title != "Tagged" || episode != "One" {
+			t.Fatalf("%s refresh: show %s %q, episode %s %q, want %s Tagged and %s One", mode, gotShow, title, gotEpisode, episode, showID, episodeID)
+		}
+	}
+}
+
 type ebookRefreshFixture struct {
 	fileRepo  *scanner.FileRepository
 	executor  *ItemRefreshExecutor

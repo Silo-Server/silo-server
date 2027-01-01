@@ -390,15 +390,26 @@ func (s *Service) ProcessWebhookBounded(ctx context.Context, secret string, r *h
 			result.Summary = "Skipped stale mark-unplayed event"
 			return result, nil
 		}
-		if newer, err := s.localProgressIsNewer(ctx, conn.UserID, profileID, match.MediaItemID, state, event.OccurredAt); err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to load local watch progress")
-		} else if newer {
+		// The store serializes Silo's playback saves with the check and the
+		// removal, so none lands between the two and is lost.
+		checked := false
+		cleared, err := s.watch.RecordImportedMarkUnplayed(ctx, conn.UserID, profileID, match.MediaItemID, event.OccurredAt,
+			func(progress *userstore.WatchProgress) (bool, error) {
+				newer, err := progressIsNewer(progress, state, event.OccurredAt)
+				checked = err == nil
+				return newer, err
+			})
+		if err != nil {
+			summary := "Failed to load local watch progress"
+			if checked {
+				summary = "Failed to apply mark-unplayed event"
+			}
+			return s.failWebhook(ctx, conn.ID, result, err, summary)
+		}
+		if !cleared {
 			result.Outcome = OutcomeSkipped
 			result.Summary = "Skipped because local watch progress is newer"
 			return result, nil
-		}
-		if err := s.watch.RecordImportedMarkUnplayed(ctx, conn.UserID, profileID, match.MediaItemID, event.OccurredAt); err != nil {
-			return s.failWebhook(ctx, conn.ID, result, err, "Failed to apply mark-unplayed event")
 		}
 		s.notifySignalsChanged(ctx, conn.UserID, profileID)
 		if err := s.repo.UpsertItemState(ctx, ItemState{
@@ -531,8 +542,17 @@ func (s *Service) stoppedBeforeResumePoint(ctx context.Context, event *Canonical
 // so a delivery never writes over progress it could not check.
 func (s *Service) localProgressIsNewer(ctx context.Context, userID int, profileID, mediaItemID string, state *ItemState, eventAt time.Time) (bool, error) {
 	progress, err := s.watch.Progress(ctx, userID, profileID, mediaItemID)
-	if err != nil || progress == nil {
+	if err != nil {
 		return false, err
+	}
+	return progressIsNewer(progress, state, eventAt)
+}
+
+// progressIsNewer is localProgressIsNewer for progress already read, nil when
+// the item has none.
+func progressIsNewer(progress *userstore.WatchProgress, state *ItemState, eventAt time.Time) (bool, error) {
+	if progress == nil {
+		return false, nil
 	}
 	updatedAt, err := time.Parse(time.RFC3339Nano, progress.UpdatedAt)
 	if err != nil {
