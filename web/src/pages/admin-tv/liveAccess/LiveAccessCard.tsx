@@ -23,7 +23,7 @@ function useSettingText() {
         : t("web.admin.tv.liveAccess.mode.none");
 }
 
-const reachesStreams = (setting: LiveAccessSetting) =>
+const reachesStreams = (setting: Pick<LiveAccessSetting, "mode" | "targets">) =>
   setting.mode === "all" ||
   (setting.mode === "chosen" && setting.targets.some((target) => target.kind !== "virtual"));
 
@@ -31,14 +31,11 @@ const reachesStreams = (setting: LiveAccessSetting) =>
 export function LiveAccessCard({
   subject,
   name,
-  group,
   noLiveStreams = false,
   mainProfile,
 }: {
   subject: { kind: "group"; groupId: string } | { kind: "user"; userId: string };
   name: string;
-  /** The access group of a user. */
-  group?: { id: string; name: string };
   /** No live stream may be started here: channels show and don't play. */
   noLiveStreams?: boolean;
   /** The user's main profile, whose channels “Access for” lists. */
@@ -47,18 +44,13 @@ export function LiveAccessCard({
   const t = useT();
   const text = useSettingText();
   const read = useLiveAccessSetting(subject);
-  const groupRead = useLiveAccessSetting(
-    { kind: "group", groupId: group?.id ?? "" },
-    group !== undefined,
-  );
   const [open, setOpen] = useState<"editor" | "list" | null>(null);
   const edit = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLButtonElement>(null);
   const setting = read.data;
-  const groupSetting = groupRead.data?.value;
+  const group = setting?.value.group;
   const follows = setting?.value.mode === "group";
-  const effective = follows ? groupSetting : setting?.value;
-  const ready = setting !== undefined && (group === undefined || groupSetting !== undefined);
+  const effective = follows ? group : setting?.value;
 
   const summary = (): string => {
     if (!setting) return "";
@@ -81,9 +73,9 @@ export function LiveAccessCard({
       }
     >
       <div className="space-y-2 px-4 py-3.5 text-sm sm:px-5">
-        {read.isError || groupRead.isError ? (
+        {read.isError ? (
           <p role="alert">{t("web.admin.tv.liveAccess.card.loadFailed")}</p>
-        ) : !setting || !ready ? (
+        ) : !setting ? (
           <Skeleton className="h-8 w-full" />
         ) : (
           <>
@@ -129,12 +121,11 @@ export function LiveAccessCard({
           </>
         )}
       </div>
-      {open === "editor" && setting && ready ? (
+      {open === "editor" && setting ? (
         <LiveAccessEditor
           subject={subject}
           name={name}
           setting={setting}
-          group={group && groupSetting ? { name: group.name, setting: groupSetting } : undefined}
           onClose={() => setOpen(null)}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

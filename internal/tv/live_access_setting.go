@@ -29,6 +29,11 @@ type AccessSetting struct {
 	Subject AccessSubject
 	// Follows is an account that has its group's access. Mode is then empty.
 	Follows bool
+	// GroupID is the access group of an account that follows it, and
+	// GroupVersion the Version of that group's setting: what the account has
+	// changes with both.
+	GroupID      int64  `json:",omitempty"`
+	GroupVersion string `json:",omitempty"`
 	// Mode is empty for a profile, which only has targets.
 	Mode    liveaccess.Mode
 	Targets []liveaccess.ProfileTarget
@@ -74,8 +79,11 @@ func (r *Repository) liveAccessSetting(ctx context.Context, subject AccessSubjec
 	case AccessSubjectGroup:
 		err = r.db.QueryRow(ctx, `SELECT live_access FROM access_groups WHERE id = $1`, subject.GroupID).Scan(&mode)
 	case AccessSubjectUser:
-		err = r.db.QueryRow(ctx, `SELECT live_access, role IS DISTINCT FROM 'admin' FROM users WHERE id = $1`, subject.UserID).Scan(&mode, &settable)
-		out.Follows = mode == nil
+		err = r.db.QueryRow(ctx, `SELECT live_access, role IS DISTINCT FROM 'admin', COALESCE(access_group_id, 0) FROM users WHERE id = $1`, subject.UserID).
+			Scan(&mode, &settable, &out.GroupID)
+		if out.Follows = mode == nil; !out.Follows {
+			out.GroupID = 0
+		}
 	case AccessSubjectProfile:
 		var limits access.MaturityLimits
 		var child bool
@@ -94,6 +102,13 @@ func (r *Repository) liveAccessSetting(ctx context.Context, subject AccessSubjec
 		return AccessSetting{}, ErrAccessNotSettable
 	case mode != nil:
 		out.Mode = liveaccess.Mode(*mode)
+	}
+	if out.GroupID != 0 {
+		group, err := r.liveAccessSetting(ctx, AccessSubject{Kind: AccessSubjectGroup, GroupID: out.GroupID})
+		if err != nil {
+			return AccessSetting{}, err
+		}
+		out.GroupVersion = group.Version()
 	}
 	rows, err := queryAll(ctx, r.db, pgx.RowToStructByPos[storedTarget], `
 		SELECT COALESCE(t.access_group_id, 0), COALESCE(t.user_id, 0), COALESCE(t.profile_id, ''), `+targetMembersSQL+`

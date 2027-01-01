@@ -89,12 +89,7 @@ export function AccessTab({
                 : t("web.admin.tv.access.card.administrator", { label: t("web.tv.title") })}
             </p>
           ) : liveAccess ? (
-            <UserLiveCard
-              key={user.id}
-              user={user}
-              group={group && { id: String(group.id), name: group.name }}
-              noLiveStreams={noLiveStreams}
-            />
+            <UserLiveCard key={user.id} user={user} noLiveStreams={noLiveStreams} />
           ) : (
             <SubjectCard
               noLiveStreams={noLiveStreams}
@@ -109,15 +104,7 @@ export function AccessTab({
 }
 
 /** The user's live channels, and the list of what their main profile can watch. */
-function UserLiveCard({
-  user,
-  group,
-  noLiveStreams,
-}: {
-  user: AdminUser;
-  group?: { id: string; name: string };
-  noLiveStreams: boolean;
-}) {
+function UserLiveCard({ user, noLiveStreams }: { user: AdminUser; noLiveStreams: boolean }) {
   const primary = useAdminUserProfileActivity(user.id).data?.find((p) => p.is_primary);
   const live = useLiveAccessProfiles(String(user.id), true).data?.find(
     (summary) => summary.profile_id === primary?.id,
@@ -126,7 +113,6 @@ function UserLiveCard({
     <LiveAccessCard
       subject={{ kind: "user", userId: String(user.id) }}
       name={user.username}
-      group={group}
       noLiveStreams={noLiveStreams}
       mainProfile={
         primary &&

@@ -36339,6 +36339,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "group": {
+            "$ref": "#/components/schemas/AdminTVLiveAccessSettingGroup",
+            "description": "For an account with an access group: the group and its setting. While the account follows it, a change to either changes the ETag"
+          },
           "mode": {
             "description": "group: the account has what its access group has. all: every channel, those added later included. chosen: what targets name. none: no channel. A profile is always chosen",
             "enum": [
@@ -36395,6 +36399,44 @@
         },
         "required": [
           "mode"
+        ],
+        "type": "object"
+      },
+      "AdminTVLiveAccessSettingGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "group_id": {
+            "description": "Opaque identifier",
+            "examples": [
+              "1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "all",
+              "chosen",
+              "none"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "targets": {
+            "description": "Empty, never null",
+            "items": {
+              "$ref": "#/components/schemas/AdminTVLiveAccessSettingTarget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "group_id",
+          "name",
+          "mode",
+          "targets"
         ],
         "type": "object"
       },

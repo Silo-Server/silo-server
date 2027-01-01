@@ -14,14 +14,25 @@ export const LIVE_ACCESS_REVIEW_HEADER = "Silo-Live-Access-Review";
 /** Shows a review and answers whether to save it. `changed` is set when another was approved and no longer holds. */
 type Reviewer = (review: LiveAccessReview, changed: boolean) => Promise<boolean>;
 
-let reviewer: { ask: Reviewer; declined: () => string } | null = null;
+interface Reviewing {
+  ask: Reviewer;
+  declined: () => string;
+  /** The page shown now: a save's review is not shown on another. */
+  page: () => unknown;
+}
+
+let reviewer: Reviewing | null = null;
 
 /**
  * Sets what shows reviews, and returns how to take it back. `declined` is what a
  * save that was not wanted after all says.
  */
-export function setLiveAccessReviewer(ask: Reviewer, declined: () => string): () => void {
-  const next = { ask, declined };
+export function setLiveAccessReviewer(
+  ask: Reviewer,
+  declined: () => string,
+  page: () => unknown = () => null,
+): () => void {
+  const next = { ask, declined, page };
   reviewer = next;
   return () => {
     if (reviewer === next) reviewer = null;
@@ -53,14 +64,16 @@ export async function sendReviewed<T>(
   shown?: string,
 ): Promise<T> {
   let token = shown;
+  const from = reviewer?.page();
   for (;;) {
     try {
       return await send(token);
     } catch (error) {
       const review = reviewOf(error);
       if (!review || !reviewer) throw error;
-      const { ask, declined } = reviewer;
-      if (!(await ask(review, token !== undefined))) throw new LiveAccessReviewDeclined(declined());
+      const { ask, declined, page } = reviewer;
+      if (page() !== from || !(await ask(review, token !== undefined)))
+        throw new LiveAccessReviewDeclined(declined());
       token = review.token;
     }
   }

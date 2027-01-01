@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 
 import { setLiveAccessReviewer, type LiveAccessReview } from "@/api/v2/liveAccessReview";
@@ -26,6 +26,17 @@ export function LiveAccessReviewHost() {
   const [asked, setAsked] = useState<{ review: LiveAccessReview; changed: boolean } | null>(null);
   const answer = useRef<((save: boolean) => void) | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  // Leaving the page that saves is a no, also before its review has come.
+  const { key } = useLocation();
+  const page = useRef(key);
+  useLayoutEffect(() => {
+    page.current = key;
+    return () => {
+      answer.current?.(false);
+      answer.current = null;
+      setAsked(null);
+    };
+  }, [key]);
 
   useEffect(() => {
     const stop = setLiveAccessReviewer(
@@ -40,6 +51,7 @@ export function LiveAccessReviewHost() {
           setAsked({ review, changed });
         }),
       () => t("web.admin.tv.liveAccess.review.declined"),
+      () => page.current,
     );
     return () => {
       stop();
@@ -47,17 +59,6 @@ export function LiveAccessReviewHost() {
       answer.current = null;
     };
   }, [t]);
-
-  // Leaving the page that saves is a no.
-  const { key } = useLocation();
-  useEffect(
-    () => () => {
-      answer.current?.(false);
-      answer.current = null;
-      setAsked(null);
-    },
-    [key],
-  );
 
   const close = (save: boolean) => {
     const resolve = answer.current;
