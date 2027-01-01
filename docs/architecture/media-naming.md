@@ -99,9 +99,9 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   name starts with that date, `endsDatedEpisodeTitle` treats a spaced-dash code joined to the
   title by a space, with nothing but bracketed tags after it
   (`2024-03-15 - Sample Series S2 - E1`), as title text so the file links by date. The code still
-  counts without a show folder, or when a folder's season matches or either its title or the title
-  before the code begins with the other (`TestDatedNameEpisodeCode`). A compact code
-  (`Title S02E01`) always counts.
+  counts without a show folder, when its season is the date's year (`S2024 - E0315`), or when a
+  folder's season matches or either its title or the title before the code begins with the other
+  (`TestDatedNameEpisodeCode`). A compact code (`Title S02E01`) always counts.
 
 ## Linking files that have no season
 

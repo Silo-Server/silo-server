@@ -405,7 +405,8 @@ func inDatedEpisodeTitle(name string, index int) bool {
 // a code split by a spaced dash qualifies, joined by a space to title words
 // and followed by nothing but bracketed tags. Release details or a bracketed
 // tag before the code are not title words. The code still counts without a
-// show folder, and when a folder has its season or a title that begins, or is
+// show folder, when its season is the date's year, as archives number their
+// episodes, and when a folder has its season or a title that begins, or is
 // begun by, those words.
 func endsDatedEpisodeTitle(name string, match []int, season int, directories []string, rootRelative, allowNumericSeason bool) bool {
 	if name[match[0]] != ' ' || !strings.Contains(name[match[3]:match[4]], " - ") {
@@ -417,6 +418,9 @@ func endsDatedEpisodeTitle(name string, match []int, season int, directories []s
 	dateStart := airDateOffset(name)
 	dateEnd := dateStart + len(time.DateOnly)
 	if strings.Trim(name[:dateStart], " [(") != "" || match[0] <= dateEnd {
+		return false
+	}
+	if strconv.Itoa(season) == name[dateStart:dateStart+4] {
 		return false
 	}
 	words := name[dateEnd:match[0]]
