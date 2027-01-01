@@ -169,6 +169,11 @@ func (c *extrasClassifier) classify(path string) (extraCandidate, bool) {
 			(candidate.SupplementalDir != "" || pathContext.SeasonKnown) {
 			return extraCandidate{}, false
 		}
+		// A dated name's title can end in a code that yields to the date. The
+		// file is an episode either way.
+		if _, _, _, ok := naming.ExplicitEpisodeCoordinates(path); ok && pathContext.HasAirDatePattern {
+			return extraCandidate{}, false
+		}
 	}
 
 	return candidate, true
