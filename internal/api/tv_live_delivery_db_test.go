@@ -286,8 +286,8 @@ func (r panickingRendition) OpenSegment(ctx context.Context, epoch int64, name s
 // with no credential fetches the master playlist, the media playlist and a
 // segment (ranges, CORS), and each way a session ends refuses its next fetch
 // with 410: a stop (its grant replayed), expiry, a revoked collection grant,
-// a disabled channel, a tightened rating limit, a sign-out, and a login
-// session revoked behind the server's back. Unknown, cut, altered and
+// restricted access, a sign-out, and a login session revoked behind the
+// server's back. Unknown, cut, altered and
 // spliced grants, path tricks and other methods are refused. Nothing the
 // request log, the panic log or the activity log wrote holds a grant.
 func TestLiveDeliveryThroughTheRouterDB(t *testing.T) {
@@ -304,7 +304,7 @@ func TestLiveDeliveryThroughTheRouterDB(t *testing.T) {
 	f.endsOnStopAndExpiry(first, second, segment)
 	f.checkPlaybackEgress(first.ID, 6) // "data" and "ta"
 	f.endsWhenAccessChanges()
-	f.endsWhenAllowancesChange()
+	f.endsWhenRestricted()
 	f.endsWhenSignedOut()
 
 	logMu.Lock()
@@ -421,8 +421,9 @@ func (f *deliveryRoute) endsOnStopAndExpiry(first, second apiv2.TVLiveSession, s
 }
 
 // endsWhenAccessChanges: a child profile that loses the collection grant it
-// watched through, a disabled channel and a tightened rating limit each end
-// a running session at its next fetch, with no heartbeat.
+// watched through has its running session ended at its next fetch, with no
+// heartbeat. TestLiveSessionRoutesThroughTheRouterDB ends sessions by a disabled
+// channel and by a tightened rating limit.
 func (f *deliveryRoute) endsWhenAccessChanges() {
 	t := f.t
 	collection := "live-delivery-" + uuid.NewString()
@@ -434,68 +435,30 @@ func (f *deliveryRoute) endsWhenAccessChanges() {
 	f.exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, f.userID, f.profile, collection)
 	f.exec(`UPDATE user_profiles SET is_child = true WHERE id = $1`, f.profile)
 	f.eventually("the child admitted through the grant", f.admitted)
-	for _, change := range []struct{ what, change, restore, restored string }{
-		{"the grant revoked", `DELETE FROM tv_access_allowances WHERE profile_id = $1`, `UPDATE user_profiles SET is_child = false WHERE id = $1`, "the grant no longer needed"},
-		{"the channel disabled", `UPDATE tv_channels SET enabled = false WHERE id = $1`, `UPDATE tv_channels SET enabled = true WHERE id = $1`, "the channel enabled"},
-		{"the rating limit", `UPDATE user_profiles SET max_content_rating = 'G' WHERE id = $1`, `UPDATE user_profiles SET max_content_rating = '' WHERE id = $1`, "the limit lifted"},
-	} {
-		arg := f.profile
-		if strings.Contains(change.change, "tv_channels") {
-			arg = f.channelID
-		}
-		session := f.startSession("tv")
-		if reason := f.endsAfter(session, change.what, func() { f.exec(change.change, arg) }); reason != livetv.EndAccessChanged {
-			t.Errorf("%s ended the session as %q", change.what, reason)
-		}
-		f.exec(change.restore, arg)
-		f.eventually(change.restored, f.admitted)
+	session := f.startSession("tv")
+	if reason := f.endsAfter(session, "the grant revoked", func() {
+		f.exec(`DELETE FROM tv_access_allowances WHERE profile_id = $1`, f.profile)
+	}); reason != livetv.EndAccessChanged {
+		t.Errorf("a revoked grant ended the session as %q", reason)
 	}
+	f.exec(`UPDATE user_profiles SET is_child = false WHERE id = $1`, f.profile)
+	f.eventually("the grant no longer needed", f.admitted)
 }
 
-// endsWhenAllowancesChange: a session watched by a profile that is not an
+// endsWhenRestricted: a session watched by a profile that is not an
 // administrator's ends at its next fetch, with no heartbeat and no cue, when
-// the access mode turns restricted with nothing allowing the channel, when
-// the account leaves the access group whose allowance reached it, and when
-// the account's own allowance is taken away.
-func (f *deliveryRoute) endsWhenAllowancesChange() {
-	t := f.t
-	var group int64
-	if err := f.pool.QueryRow(t.Context(), `INSERT INTO access_groups (name) VALUES ($1) RETURNING id`, "live-delivery-"+uuid.NewString()).Scan(&group); err != nil {
-		t.Fatal(err)
+// the access mode turns restricted with nothing allowing the channel. Losing an
+// allowance of the group or of the account is
+// TestALostAllowanceEndsLiveAccessDB's.
+func (f *deliveryRoute) endsWhenRestricted() {
+	mode := func(m string) {
+		f.exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, m)
 	}
-	f.exec(`UPDATE users SET access_group_id = $1 WHERE id = $2`, group, f.userID)
-	mode := func(m string) func() {
-		return func() {
-			f.exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, m)
-		}
+	session := f.startSession("tv")
+	if reason := f.endsAfter(session, "the mode turned restricted", func() { mode("restricted") }); reason != livetv.EndAccessChanged {
+		f.t.Errorf("restricted mode ended the session as %q", reason)
 	}
-	steps := []struct {
-		what    string
-		change  func()
-		restore string
-	}{
-		{"the mode turned restricted", mode("restricted"),
-			`INSERT INTO tv_access_allowances (access_group_id, target, source_id) SELECT $1, 'source', source_id FROM tv_channels WHERE id = $2`},
-		{"the account left the group", func() { f.exec(`UPDATE users SET access_group_id = NULL WHERE id = $1`, f.userID) },
-			`INSERT INTO tv_access_allowances (user_id, target) SELECT id, 'all' FROM users WHERE id = $1 AND $2 <> ''`},
-		{"the account's allowance taken away", func() { f.exec(`DELETE FROM tv_access_allowances WHERE user_id = $1`, f.userID) }, ""},
-	}
-	for _, step := range steps {
-		session := f.startSession("tv")
-		if reason := f.endsAfter(session, step.what, step.change); reason != livetv.EndAccessChanged {
-			t.Errorf("%s ended the session as %q", step.what, reason)
-		}
-		switch {
-		case strings.Contains(step.restore, "access_group_id"):
-			f.exec(step.restore, group, f.channelID)
-		case step.restore != "":
-			f.exec(step.restore, f.userID, f.channelID)
-		}
-		if step.restore != "" {
-			f.eventually(step.what+", allowed again", f.admitted)
-		}
-	}
-	mode("everyone")()
+	mode("everyone")
 	f.eventually("everyone again", f.admitted)
 }
 

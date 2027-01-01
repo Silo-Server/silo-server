@@ -247,6 +247,45 @@ describe("buildWatchPageProps", () => {
     });
   });
 
+  it("starts on the fallback subtitle language the item page shows before Play", () => {
+    const version = {
+      file_id: 7,
+      resolution: "1080p",
+      codec_video: "h264",
+      codec_audio: "aac",
+      hdr: false,
+      container: "mkv",
+      file_size: 1,
+      duration: 1,
+      bitrate: 1,
+      audio_tracks: [{ language: "ko", codec: "aac", channels: 2, default: true }],
+      subtitle_tracks: [
+        { index: 2, language: "ko", codec: "subrip" },
+        { index: 3, language: "en", codec: "subrip", title: "Plain" },
+        // Listed first on the item page, but playback starts the one above.
+        { index: 4, language: "en", codec: "ass", title: "A styled", default: true },
+      ],
+    } as FileVersion;
+    const item = makeWatchDetail({
+      versions: [version],
+      effective_subtitle_mode: "auto",
+      effective_subtitle_language: "nl",
+      effective_subtitle_fallback_language: "en",
+    });
+    const props = buildWatchPageProps({ request: makeRequest(), item, currentProfile: profile });
+    const shown = resolveAutoSubtitleSelection({
+      candidates: buildPrePlaySubtitleCandidates(version.subtitle_tracks, []).all,
+      preferredSubtitleLanguage: item.effective_subtitle_language,
+      fallbackSubtitleLanguage: item.effective_subtitle_fallback_language,
+      subtitleMode: "auto",
+      audioLanguage: "ko",
+    });
+
+    expect(shown?.selection.track_index).toBe(3);
+    expect(props.fallbackSubtitleLanguage).toBe("en");
+    expect(props.initialSubtitleTrackIndexByFileId).toEqual({ 7: 1 });
+  });
+
   it("prefers item-specific resume hints over effective series version hints", () => {
     const props = buildWatchPageProps({
       request: makeRequest(),

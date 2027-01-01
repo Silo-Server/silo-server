@@ -103,7 +103,8 @@ type HomeLayout struct {
 
 // HomeLayoutOutput is the getHomeLayout response.
 type HomeLayoutOutput struct {
-	Body HomeLayout
+	UserStateMarker string `header:"X-Silo-User-State-Marker" required:"false" doc:"Opaque process-local marker recorded before reading Home for the acting account and profile, used only for equality with the first user_state subscribed frame as a hint to keep a fresh Home read"`
+	Body            HomeLayout
 }
 
 // HomeCapabilities is the getHomeCapabilities body.
@@ -472,8 +473,14 @@ func (reg *Registry) getHomeLayout(ctx context.Context, in *HomeLayoutInput) (*H
 	if p != nil {
 		return nil, p
 	}
-	if _, _, p := viewerIdentity(ctx); p != nil {
+	userID, profileID, p := viewerIdentity(ctx)
+	if p != nil {
 		return nil, p
+	}
+	// Sampling after the read could hide a playback stop that raced a row.
+	var marker string
+	if in.IncludeItems > 0 && in.web() && capabilityLoginAllowed(ctx) && reg.deps.UserStateMarker != nil {
+		marker = reg.deps.UserStateMarker(ctx, userID, profileID)
 	}
 	view, err := svc.HomeLayoutWithItems(ctx, sectionViewerCapped(ctx, in.Artwork(), in.SectionClient, in.ItemLimit), in.IncludeItems)
 	if err != nil {
@@ -487,7 +494,7 @@ func (reg *Registry) getHomeLayout(ctx context.Context, in *HomeLayoutInput) (*H
 		}
 		reg.attachCustomOverlaysToSections(ctx, out.IncludedSections)
 	}
-	return &HomeLayoutOutput{Body: out}, nil
+	return &HomeLayoutOutput{Body: out, UserStateMarker: marker}, nil
 }
 
 func (reg *Registry) listHomeSections(ctx context.Context, in *HomeSectionsInput) (*SectionCollectionOutput, error) {

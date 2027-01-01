@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 )
 
@@ -49,12 +50,77 @@ type LocalArtworkCopier interface {
 	CopyLocalArtwork(ctx context.Context, inputs []EnqueueImageCacheJobInput) error
 }
 
+const localArtworkBurstMinItems = 16
+
 // localArtworkCopies is the processor's pool for discovered local artwork.
+// Its bounded slice queue grows on demand up to localArtworkCopyBacklog and
+// releases its backing array once drained, avoiding a permanently pinned
+// ~1 MiB channel buffer when idle.
 type localArtworkCopies struct {
-	start   sync.Once
-	pending chan EnqueueImageCacheJobInput
+	start          sync.Once
+	mu             sync.Mutex
+	cond           *sync.Cond
+	pending        []EnqueueImageCacheJobInput
+	head           int
+	active         int
+	batchCompleted int
 	// lastFullLog rate-limits the full-backlog message (Unix nanoseconds).
 	lastFullLog atomic.Int64
+}
+
+func (q *localArtworkCopies) push(items []EnqueueImageCacheJobInput, limit int) (dropped int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	queued := len(q.pending) - q.head
+	for _, in := range items {
+		if queued >= limit {
+			dropped++
+			continue
+		}
+		q.pending = append(q.pending, in)
+		queued++
+	}
+	if q.cond != nil {
+		q.cond.Broadcast()
+	}
+	return dropped
+}
+
+func (q *localArtworkCopies) pop() EnqueueImageCacheJobInput {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for len(q.pending)-q.head == 0 {
+		q.cond.Wait()
+	}
+	in := q.pending[q.head]
+	q.pending[q.head] = EnqueueImageCacheJobInput{}
+	q.head++
+	if q.head == len(q.pending) {
+		q.pending = nil
+		q.head = 0
+	} else if q.head >= 256 && q.head*2 >= len(q.pending) {
+		remaining := len(q.pending) - q.head
+		copy(q.pending, q.pending[q.head:])
+		clear(q.pending[remaining:])
+		q.pending = q.pending[:remaining]
+		q.head = 0
+	}
+	q.active++
+	return in
+}
+
+func (q *localArtworkCopies) done(succeeded bool) (drained int) {
+	q.mu.Lock()
+	q.active--
+	if succeeded {
+		q.batchCompleted++
+	}
+	if q.active == 0 && len(q.pending)-q.head == 0 {
+		drained = q.batchCompleted
+		q.batchCompleted = 0
+	}
+	q.mu.Unlock()
+	return drained
 }
 
 // CopyLocalArtwork queues the local sidecar inputs and copies them on this
@@ -102,19 +168,14 @@ func (p *ImageCacheProcessor) CopyLocalArtwork(ctx context.Context, inputs []Enq
 // them on first use. A slot that does not fit the backlog waits out its hold.
 func (p *ImageCacheProcessor) startLocalArtworkCopies(ctx context.Context, store localArtworkJobStore, queued []EnqueueImageCacheJobInput) {
 	p.localCopies.start.Do(func() {
-		p.localCopies.pending = make(chan EnqueueImageCacheJobInput, localArtworkCopyBacklog)
+		p.localCopies.mu.Lock()
+		p.localCopies.cond = sync.NewCond(&p.localCopies.mu)
+		p.localCopies.mu.Unlock()
 		for range localArtworkCopyWorkers {
 			go p.runLocalArtworkCopies(store)
 		}
 	})
-	dropped := 0
-	for _, in := range queued {
-		select {
-		case p.localCopies.pending <- in:
-		default:
-			dropped++
-		}
-	}
+	dropped := p.localCopies.push(queued, localArtworkCopyBacklog)
 	if dropped > 0 {
 		// A large first scan can overflow the backlog on every refresh; one
 		// line a minute is enough to say so.
@@ -128,26 +189,30 @@ func (p *ImageCacheProcessor) startLocalArtworkCopies(ctx context.Context, store
 }
 
 func (p *ImageCacheProcessor) runLocalArtworkCopies(store localArtworkJobStore) {
-	for in := range p.localCopies.pending {
-		p.copyDiscoveredLocalArtwork(store, in)
+	for {
+		in := p.localCopies.pop()
+		succeeded := p.copyDiscoveredLocalArtwork(store, in)
+		if p.localCopies.done(succeeded) >= localArtworkBurstMinItems {
+			procmem.NoteBurst()
+		}
 	}
 }
 
 // copyDiscoveredLocalArtwork claims one discovered slot's job and processes
 // it. Nothing is left to do when the job is gone, running elsewhere, or now
-// carries another source.
-func (p *ImageCacheProcessor) copyDiscoveredLocalArtwork(store localArtworkJobStore, in EnqueueImageCacheJobInput) {
+// carries another source. It reports whether artwork was actually cached.
+func (p *ImageCacheProcessor) copyDiscoveredLocalArtwork(store localArtworkJobStore, in EnqueueImageCacheJobInput) bool {
 	// Take a slot of the process's artwork budget before claiming, so a
 	// claimed job never waits on it.
 	release, err := p.workBudget.acquire(context.Background())
 	if err != nil {
-		return
+		return false
 	}
 	defer release()
 	if !p.enabled.Load() || p.outage.unsettled() {
 		// Caching went off while the slot waited, or the artwork store does
 		// not answer; the job stays queued, for a drain to try one by one.
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), ImageCacheJobTimeout)
 	defer cancel()
@@ -158,21 +223,22 @@ func (p *ImageCacheProcessor) copyDiscoveredLocalArtwork(store localArtworkJobSt
 	if err != nil {
 		p.logger.WarnContext(ctx, "metadata image cache: failed to claim discovered local artwork",
 			"target_type", in.TargetType, "target_id", in.TargetContentID, "error", err)
-		return
+		return false
 	}
 	if job == nil {
-		return
+		return false
 	}
 	// A deferral for a full store counts no attempt, so a scan finds the
 	// job again; right after a full-store failure it waits without reading
 	// or decoding the file, as background drains do.
 	if p.storageRecentlyFull() && p.deferForFullStorage(ctx, job) {
-		return
+		return false
 	}
 	result := p.processOne(ctx, job)
 	p.logger.DebugContext(ctx, "metadata image cache: copied discovered local artwork",
 		"job_id", job.ID, "target_type", job.TargetType, "target_id", job.TargetContentID,
 		"image_type", job.ImageType, "outcome", result.outcome)
+	return result.outcome == "succeeded"
 }
 
 // deferLocalJobWithoutStorage releases a local job this server cannot serve

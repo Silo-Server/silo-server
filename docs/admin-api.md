@@ -2651,8 +2651,9 @@ window. The implementation and its edge cases are documented in
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
   (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
   the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
-  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
-  with window and `at_playback_speed` filters (`downloads`).
+  read (`problems_page`), the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`), and the
+  [live TV](tv-api.md#administration) insights and history (`live_tv`).
 - `POST /api/v2/admin/insights/wrapped/invitation` (`updateAdminWrappedInvitation`) manages the separate annual Server Wrapped invitation when `getAdminInsightsCapabilities` sets `invitations` to true, requiring an acting administrator’s interactive own login session and verified primary `X-Profile-Id` (refusing API keys, impersonation, and granted-app sessions), with window, state, and eligibility rules documented in [Seasonal invitations](history-api.md#seasonal-invitations).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
@@ -3118,6 +3119,8 @@ Capabilities advertise `user_filter` and `summary` when the reader is available.
 
 `GET /api/v2/admin/sessions/capabilities` carries the shared feature vocabulary,
 plus `available` for this loader and `node_observations` for the Redis reader.
+People watching live TV are not in these reads; `live_tv: true` says
+`GET /api/v2/admin/tv/streams` lists them ([tv-api.md](tv-api.md#administration)).
 These reads require an acting administrator and do not enforce a demo restriction.
 
 With `device_identity: true` in the capabilities, detailed rows may carry
@@ -3966,6 +3969,11 @@ marker as the event's `marker_after` with a note that the marker was not stored,
 the next poll starts from the reset marker. A poll that fails after such a reset
 likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
 recorded only on the poll's event, with a note that it was not stored on the source.
+A canceled poll, including one ended by a server shutdown, also leaves both fields as
+they were and reports the cancel only on its event, so the cancel does not make the
+source wait out another interval. A poll stopped at the task's max runtime is recorded
+like any other failed poll. Each cycle polls the sources that last ran longest ago first,
+so a source that uses up the max runtime does not keep the others from being polled.
 
 Configuration keys/values, connection and label are normalized.
 Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider
@@ -4574,6 +4582,7 @@ identifies the acting administrator. Actor filters use
 | `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
 | `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
 | `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
+| `tv_program.replaced` | `putAdminTVScheduleRule` with `replace_program_id`, when it took a program off the air. The target is its channel. One row a request, beside that of the rule when the rule changed. It is written after the program is replaced, so it can be missing if the server stops or the write fails | `replaced`, the `program_id` and its `viewers`, whose playback was ended with it. A second attempt a few seconds later, for players that were just starting or could not be ended, is only in the server log |
 | `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

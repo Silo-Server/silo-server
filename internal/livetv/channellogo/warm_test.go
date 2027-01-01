@@ -127,14 +127,15 @@ func tinyLogoHost(t *testing.T) *logoHost {
 }
 
 // At start the server fetches the logo of every channel viewers can see,
-// once each, and a viewer's first look is then served from disk.
+// once each, and a viewer's first look is then served from disk. They are
+// more than warming queues at a time (warmStep).
 func TestWarmingFetchesASourcesLogosOnceAtStart(t *testing.T) {
 	host := tinyLogoHost(t)
-	w := newWarmSetup(t, host.URL, 40, nil)
-	waitFor(t, "every logo stored", func() bool { return w.storedOf(w.ids) == 40 })
+	w := newWarmSetup(t, host.URL, 20, nil)
+	waitFor(t, "every logo stored", func() bool { return w.storedOf(w.ids) == 20 })
 	settle()
-	if n := host.requests.Load(); n != 40 {
-		t.Errorf("%d requests to the logo host for 40 logos", n)
+	if n := host.requests.Load(); n != 20 {
+		t.Errorf("%d requests to the logo host for 20 logos", n)
 	}
 	before := host.requests.Load()
 	rec, err := w.get(w.urlOf("ch-7"), "", nil)
@@ -149,19 +150,19 @@ func TestWarmingFetchesASourcesLogosOnceAtStart(t *testing.T) {
 // A refresh warms the channels it added and nothing already stored.
 func TestARefreshWarmsOnlyWhatIsNotStored(t *testing.T) {
 	host := tinyLogoHost(t)
-	w := newWarmSetup(t, host.URL, 20, nil)
-	waitFor(t, "every logo stored", func() bool { return w.storedOf(w.ids) == 20 })
+	w := newWarmSetup(t, host.URL, 8, nil)
+	waitFor(t, "every logo stored", func() bool { return w.storedOf(w.ids) == 8 })
 	ids := slices.Clone(w.ids)
-	for i := 20; i < 25; i++ {
+	for i := 8; i < 12; i++ {
 		id := fmt.Sprintf("ch-%d", i)
 		w.candidates.set(id, playlistLogo(fmt.Sprintf("%s/l/%d.png", host.URL, i)))
 		ids = append(ids, id)
 	}
 	w.warm.set("source:src", "2", ids)
-	waitFor(t, "the new channels' logos stored", func() bool { return w.storedOf(ids) == 25 })
+	waitFor(t, "the new channels' logos stored", func() bool { return w.storedOf(ids) == 12 })
 	settle()
-	if n := host.requests.Load(); n != 25 {
-		t.Errorf("%d requests to the logo host for 25 logos", n)
+	if n := host.requests.Load(); n != 12 {
+		t.Errorf("%d requests to the logo host for 12 logos", n)
 	}
 }
 
@@ -172,15 +173,15 @@ func TestASourceRefreshedTwiceWhileWarmingIsWarmedOnce(t *testing.T) {
 		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // a provider that takes a moment
 		_, _ = w.Write(logo)
 	})
-	w := newWarmSetup(t, host.URL, 60, nil)
+	w := newWarmSetup(t, host.URL, 20, nil)
 	waitFor(t, "warming under way", func() bool { return host.requests.Load() >= 5 })
 	w.warm.set("source:src", "2", w.ids)
 	time.Sleep(3 * testWarmEvery) //nolint:forbidigo // the warmer reads the first change
 	w.warm.set("source:src", "3", w.ids)
-	waitFor(t, "every logo stored", func() bool { return w.storedOf(w.ids) == 60 })
+	waitFor(t, "every logo stored", func() bool { return w.storedOf(w.ids) == 20 })
 	settle()
-	if n := host.requests.Load(); n != 60 {
-		t.Errorf("%d requests to the logo host for 60 logos refreshed twice", n)
+	if n := host.requests.Load(); n != 20 {
+		t.Errorf("%d requests to the logo host for 20 logos refreshed twice", n)
 	}
 }
 

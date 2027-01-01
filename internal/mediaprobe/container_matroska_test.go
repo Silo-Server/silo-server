@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,6 +98,88 @@ func TestMatroskaIndexedTailSkipsMiddleClusters(t *testing.T) {
 	}
 }
 
+func TestMatroskaChaptersFollowFFmpeg(t *testing.T) {
+	atom := func(uid, start uint64) []byte {
+		return ebmlElement(0xB6, ebmlUintElement(0x73C4, uid), ebmlUintElement(0x91, start))
+	}
+	ended := func(uid, start, end uint64) []byte {
+		return ebmlElement(0xB6, ebmlUintElement(0x73C4, uid), ebmlUintElement(0x91, start), ebmlUintElement(0x92, end))
+	}
+	for _, tc := range []struct {
+		name  string
+		atoms [][]byte
+		want  []Chapter // nil when FFprobe has to settle the list
+	}{
+		{"no end times, one past the end", [][]byte{atom(1, 0), atom(2, 2e9), atom(3, 4e9)}, []Chapter{{Start: 0, End: 2}, {Start: 2, End: 3.5}, {Start: 4, End: 4}}},
+		{"two at one time", [][]byte{ended(1, 0, 2e9), ended(2, 2e9, 3e9), ended(3, 2e9, 4e9)}, nil},
+		{"no ID", [][]byte{ended(1, 0, 2e9), ended(0, 2e9, 4e9)}, nil},
+		{"one ID twice", [][]byte{ended(1, 0, 2e9), ended(1, 2e9, 4e9)}, nil},
+		{"a start that rounds to zero", [][]byte{ended(1, 1, 2e9), ended(2, 2e9, 4e9)}, nil},
+	} {
+		data := ebmlElement(0x45B9, tc.atoms...)
+		f := mkvProbeFile{r: bytes.NewReader(data), elements: map[uint64]byteSpan{matroska.IDChapters: {end: int64(len(data))}}}
+		p := ContainerProbe{Start: 0.5, Duration: 3}
+		if ok := f.readChapters(&p); ok != (tc.want != nil) || ok && !slices.Equal(p.Chapters, tc.want) {
+			t.Errorf("%s: read=%v %+v, want %+v", tc.name, ok, p.Chapters, tc.want)
+		}
+	}
+}
+
+func TestAC3AlternateSyntax(t *testing.T) {
+	frame := make([]byte, 768) // 192 kb/s stereo at 48 kHz, bitstream ID 6
+	copy(frame, "\x0b\x77\x00\x00\x14\x30\x40")
+	s, ok := ac3Sample(bytes.NewReader(frame), byteSpan{end: int64(len(frame))})
+	if !ok || s.BitRate != "192000" || s.ChannelLayout != "stereo" {
+		t.Fatalf("bitstream ID 6 read=%v %+v, want 192 kb/s stereo", ok, s)
+	}
+	commentary := bytes.Clone(frame)
+	commentary[5] |= 5
+	if _, ok := ac3Sample(bytes.NewReader(commentary), byteSpan{end: int64(len(frame))}); ok {
+		t.Error("read a commentary service, whose flags FFmpeg changes")
+	}
+	if !matchesAC3Box([]byte{0x0c, 0x11, 0x40}, s) {
+		t.Error("the MP4 box of the same stream doesn't match it")
+	}
+	if matchesAC3Box([]byte{0x0c, 0x91, 0x40}, s) {
+		t.Error("matched a box for the visually impaired, whose flags FFmpeg changes")
+	}
+}
+
+func TestMatroskaAC3ThatChangesLater(t *testing.T) {
+	cluster := func(bitrate byte) []byte {
+		data := ebmlUintElement(matroska.IDClusterTimestamp, 0)
+		for i := range byte(ac3OpeningBlocks) {
+			frame := make([]byte, 768)
+			copy(frame, "\x0b\x77\x00\x00")
+			copy(frame[4:], []byte{bitrate, 0x40, 0x40}) // stereo at 48 kHz, bitstream ID 8
+			data = append(data, ebmlElement(matroska.IDSimpleBlock, append([]byte{0x81, 0, i, 0x80}, frame...))...)
+		}
+		return data
+	}
+	for last, want := range map[byte]bool{0x14: false, 0x1c: true} { // 192 and 384 kb/s
+		opening, tail := cluster(0x14), cluster(last)
+		f := mkvProbeFile{r: bytes.NewReader(append(bytes.Clone(opening), tail...)), tickSeconds: 0.001, tracks: []mkvProbeTrack{
+			{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeAudio, CodecID: "A_AC3"}}}}
+		n := int64(len(opening))
+		if !f.readCluster(t.Context(), byteSpan{0, n}, nil, true, nil) || !f.readCluster(t.Context(), byteSpan{n, n + int64(len(tail))}, nil, false, make([]byte, 4096)) {
+			t.Fatal("clusters were refused")
+		}
+		if f.tracks[0].ac3Changes != want {
+			t.Errorf("last bitrate code %#x: changes=%v, want %v", last, f.tracks[0].ac3Changes, want)
+		}
+	}
+}
+
+func TestMatroskaAudioStartsWithItsPriming(t *testing.T) {
+	block := ebmlElement(matroska.IDSimpleBlock, []byte{0x81, 0, 100, 0x80, 0})
+	cluster := append(ebmlUintElement(matroska.IDClusterTimestamp, 0), block...)
+	f := mkvProbeFile{r: bytes.NewReader(cluster), tickSeconds: 0.001, tracks: []mkvProbeTrack{
+		{entry: matroska.TrackEntry{Number: 1, Type: matroska.TrackTypeAudio, CodecDelay: 21_333_333}}}}
+	if !f.readCluster(t.Context(), byteSpan{end: int64(len(cluster))}, nil, true, nil) || math.Abs(f.tracks[0].start-0.1) > 1e-9 {
+		t.Fatalf("audio starts at %v s, want 0.1 s as in the bundled FFprobe", f.tracks[0].start)
+	}
+}
+
 type countedProbeReader struct {
 	io.ReaderAt
 	reads int
@@ -146,6 +230,13 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	frame[6] = 0x04
 	if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
 		t.Fatal("E-AC-3 frame with addbsie=1 (Atmos extension) was not deferred to FFprobe")
+	}
+	// Info metadata (0x08) names the service in its first three bits. FFmpeg changes the track's flags for commentary (5).
+	for service, want := range map[byte]bool{0: true, 5: false} {
+		frame[6] = 0x08 | service
+		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok != want {
+			t.Fatalf("E-AC-3 service %d read=%v, want %v", service, ok, want)
+		}
 	}
 }
 
