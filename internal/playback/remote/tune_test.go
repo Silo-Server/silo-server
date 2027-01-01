@@ -153,9 +153,10 @@ func TestTuneThatGoesWrong(t *testing.T) {
 		},
 		"the source says nothing about the channel": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
-			viewing := r.command("bed", commandTune).PlaybackAttemptID
+			old, viewing := r.Devices["bed"].SessionID, r.command("bed", commandTune).PlaybackAttemptID
 			r.after(startupMS, "bed")
-			if stop := r.command("bed", commandStop); stop.SessionID != viewing {
+			// It may have received the change or not, and accepts this either way.
+			if stop := r.command("bed", commandStop); stop.SessionID != old || old == viewing {
 				r.Fatalf("the channel opens later: %+v", stop)
 			}
 			r.stopped("bed")
@@ -215,20 +216,13 @@ func TestNewerTuneTakesOver(t *testing.T) {
 		},
 		"while the source changes": func(r *rooms, first *operation) {
 			r.stopped("den", "attic")
-			second := r.tune("ch-8")
-			if r.command("bed", commandTune).ChannelID != "ch-7" {
-				r.Fatal("the source lost the command it is carrying out")
+			late := response(r.command("bed", commandTune), resultStarted)
+			late.SessionID = r.command("bed", commandTune).PlaybackAttemptID
+			second := r.tune("ch-8") // At once, without the first answer.
+			if err := r.respond("bed", late, late.SessionID, r.now); !errors.Is(err, ErrNotFound) {
+				r.Fatalf("the answer to a replaced command counts: %v", err)
 			}
-			r.answer("bed", commandTune, resultStarted)
-			if d := r.Devices["bed"]; d.ChannelID != "ch-7" || d.ChannelName != "News ch-7" {
-				r.Fatalf("in between it plays %+v", d.RemoteDevice)
-			}
-			finish(r, first, second)
-		},
-		"while the source is refused": func(r *rooms, first *operation) {
-			r.stopped("den", "attic")
-			second := r.tune("ch-8")
-			r.fail("bed", commandTune, r.Devices["bed"].SessionID, reasonChannel)
+			r.report("bed", late.SessionID, "ch-7") // Its picture came first.
 			finish(r, first, second)
 		},
 		"while the rooms start": func(r *rooms, first *operation) {
@@ -276,46 +270,174 @@ func TestTuneLeavesOutARoomBeingTurnedOff(t *testing.T) {
 	r.settled(op, statusCompleted, "")
 }
 
-func TestStopEverywhereDuringATune(t *testing.T) {
-	for name, source := range map[string]func(*rooms){
-		"before the source changes": func(r *rooms) { r.stopped("bed") },
-		"while the source changes": func(r *rooms) {
-			r.stopped("den", "attic")
-			r.must(r.ask(actionStopAll, "bed"))
-			r.must(r.ask(actionStopAll, "bed")) // Pressed twice.
-			if err := r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: "bed", SessionID: r.Devices["bed"].SessionID, ChannelID: "ch-8"}, r.now); !errors.Is(err, ErrConflict) {
-				r.Fatalf("a screen about to stop changes channel: %v", err)
+// The bedroom is asked for channel 7, then for channel 8 before it answers.
+func surf(t *testing.T) (r *rooms, op *operation, old, seven, eight string) {
+	r = newTuneRooms(t)
+	old = r.Devices["bed"].SessionID
+	r.tune("ch-7")
+	r.stopped("den", "attic")
+	seven = r.command("bed", commandTune).PlaybackAttemptID
+	op = r.tune("ch-8")
+	second := r.command("bed", commandTune)
+	if second.SessionID != old || second.ChannelID != "ch-8" {
+		t.Fatalf("the source is told %+v", second)
+	}
+	return r, op, old, seven, second.PlaybackAttemptID
+}
+
+// The rooms join the source on what it really plays, whichever of its changes
+// went through, and whether it says so in a reply or only in a sync.
+func TestSourceEndsUpOnAnyOfItsChannels(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		for plays, want := range map[string]struct{ status, reason, lost string }{
+			"ch-5": {statusFailed, reasonChannel, reasonTimeout},
+			"ch-7": {statusFailed, reasonChannel, reasonTimeout},
+			"ch-8": {statusCompleted, "", ""},
+		} {
+			name := plays + " in its reply"
+			if lost {
+				name = plays + " in a sync"
 			}
-			r.answer("bed", commandTune, resultStarted)
-			r.stopped("bed")
-		},
-		"and the source never answers": func(r *rooms) {
-			r.stopped("den", "attic")
-			r.must(r.ask(actionStopAll, "bed"))
-			r.after(startupMS, "bed", "den", "attic")
-			r.stopped("bed")
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			r := newTuneRooms(t)
-			r.T = t
-			r.tune("ch-7")
-			if name == "before the source changes" {
-				r.must(r.ask(actionStopAll, "bed"))
-				r.stopped("den", "attic")
-			}
-			if err := r.ask(actionPause, "bed"); name != "before the source changes" && !errors.Is(err, ErrConflict) {
-				t.Fatalf("a pause in the middle of a channel change: %v", err)
-			}
-			source(r)
-			for _, id := range []string{"bed", "den", "attic"} {
-				r.idles(id)
-			}
-			for _, op := range r.Operations {
-				if op.State.Status == statusPending {
-					t.Errorf("unsettled: %+v", op.State)
+			t.Run(name, func(t *testing.T) {
+				r, op, old, seven, eight := surf(t)
+				viewing := map[string]string{"ch-5": old, "ch-7": seven, "ch-8": eight}[plays]
+				reason := want.reason
+				switch {
+				case lost:
+					reason = want.lost
+					for range startupMS / 5000 {
+						r.now += 5000
+						r.report("den", "", "")
+						r.report("attic", "", "")
+						r.report("bed", viewing, plays)
+					}
+				case plays == "ch-8":
+					r.answer("bed", commandTune, resultStarted)
+				default:
+					r.fail("bed", commandTune, viewing, reasonChannel)
 				}
+				if d := r.Devices["bed"]; d.SessionID != viewing || d.ChannelID != plays || len(d.Opening) != 0 {
+					t.Fatalf("the source is taken for %+v", d.RemotePlayback)
+				}
+				r.answer("den", commandStart, resultStarted)
+				r.answer("attic", commandStart, resultStarted)
+				r.watch(plays, "attic", "bed", "den")
+				r.settled(op, want.status, reason)
+			})
+		}
+	}
+	t.Run("back to the first channel", func(t *testing.T) {
+		r := newTuneRooms(t)
+		old := r.Devices["bed"].SessionID
+		r.tune("ch-7")
+		r.stopped("den", "attic")
+		op := r.tune("ch-5")
+		if r.command("bed", commandTune).ChannelID != "ch-5" {
+			t.Fatal("the source may still be opening the other channel")
+		}
+		r.fail("bed", commandTune, old, "") // It never left.
+		r.answer("den", commandStart, resultStarted)
+		r.answer("attic", commandStart, resultStarted)
+		r.watch("ch-5", "attic", "bed", "den")
+		r.settled(op, statusCompleted, "")
+	})
+	t.Run("nothing", func(t *testing.T) {
+		r, op, old, _, _ := surf(t)
+		r.after(startupMS, "bed", "den", "attic")
+		if stop := r.command("bed", commandStop); stop.SessionID != old {
+			t.Fatalf("a source that received only one of the changes ignores %+v", stop)
+		}
+		r.settled(op, statusFailed, reasonTimeout, "attic", "bed", "den")
+		r.stopped("bed")
+		r.idles("bed")
+	})
+}
+
+func TestStopReplacesATune(t *testing.T) {
+	stop := func(action string, targets ...string) func(*rooms) {
+		return func(r *rooms) { r.must(r.ask(action, "bed", targets...)) }
+	}
+	dark := func(r *rooms) {
+		r.Helper()
+		for _, id := range []string{"bed", "den", "attic"} {
+			r.idles(id)
+		}
+		for _, op := range r.Operations {
+			if op.State.Status == statusPending {
+				r.Errorf("unsettled: %+v", op.State)
+			}
+		}
+	}
+	for name, press := range map[string]func(*rooms){
+		"stop everywhere": stop(actionStopAll),
+		"remove":          stop(actionRemove, "bed"),
+	} {
+		t.Run(name+" while the rooms stop", func(t *testing.T) {
+			r := newTuneRooms(t)
+			r.tune("ch-7")
+			r.stopped("den")
+			press(r)
+			r.stopped("bed", "attic")
+			dark(r)
+		})
+		t.Run(name+" while the source changes", func(t *testing.T) {
+			r, op, old, _, _ := surf(t)
+			press(r)
+			if got := r.command("bed", commandStop); got.SessionID != old {
+				t.Fatalf("the source is told %+v", got)
+			}
+			if err := r.ask(actionPause, "bed"); err != nil && !errors.Is(err, ErrConflict) {
+				t.Fatal(err)
+			}
+			req := OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: "bed", SessionID: old, ChannelID: "ch-9"}
+			if err := r.operate("phone", req, r.now); !errors.Is(err, ErrConflict) {
+				t.Fatalf("a screen about to stop changes channel: %v", err)
+			}
+			r.stopped("bed")
+			r.settled(op, statusFailed, reasonCanceled)
+			r.after(commandMS)
+			dark(r)
+		})
+		t.Run(name+" that the source does not carry out", func(t *testing.T) {
+			r, _, _, seven, _ := surf(t)
+			press(r)
+			r.now += 5000
+			r.report("bed", seven, "ch-7")
+			r.after(commandMS - 5000) // Another device's sync brings the deadline.
+			r.watch("ch-7", "bed")
+			if op := r.Operations[len(r.Operations)-1].State; op.Status != statusFailed || op.Reason != reasonTimeout {
+				t.Fatalf("the source plays on and the stop ends as %+v", op)
 			}
 		})
 	}
+	t.Run("the source refuses to stop", func(t *testing.T) {
+		r, _, _, seven, _ := surf(t)
+		r.must(r.ask(actionStopAll, "bed"))
+		r.fail("bed", commandStop, "", "")
+		r.report("bed", seven, "ch-7")
+		r.watch("ch-7", "bed")
+	})
+	t.Run("only the source", func(t *testing.T) {
+		r := newTuneRooms(t)
+		change := r.tune("ch-7")
+		r.stopped("den")
+		r.must(r.ask(actionOnly, "bed", "bed"))
+		r.stopped("attic")
+		r.answer("bed", commandTune, resultStarted)
+		r.watch("ch-7", "bed")
+		r.idles("den")
+		r.idles("attic")
+		r.settled(change, statusCompleted, "")
+	})
+	t.Run("other rooms wait", func(t *testing.T) {
+		r, _, _, _, eight := surf(t)
+		for action, target := range map[string]string{actionRemove: "den", actionOnly: "den", actionMove: "phone"} {
+			if err := r.ask(action, "bed", target); !errors.Is(err, ErrConflict) {
+				t.Errorf("%s: %v", action, err)
+			}
+		}
+		if r.command("bed", commandTune).PlaybackAttemptID != eight {
+			t.Error("a refused request disturbed the change")
+		}
+	})
 }

@@ -25,7 +25,7 @@ func (r *room) detach(d *device, now int64) {
 	r.release(d.ID, nil, now)
 	r.excuse(d.ID)
 	d.RemotePlayback = RemotePlayback{}
-	d.Duration, d.Unconfirmed = 0, false
+	d.Duration, d.Unconfirmed, d.Opening = 0, false, nil
 	d.show(nil)
 	d.GroupID = ""
 	d.Leader = false

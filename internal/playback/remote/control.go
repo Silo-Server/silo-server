@@ -66,6 +66,7 @@ const (
 	autoplayLeadMS  = 4_000
 	maxScreens      = 16
 	strayTolerance  = 0.5
+	maxOpening      = 16
 	maxReceipts     = 128
 	receiptLifetime = time.Hour
 )
@@ -103,6 +104,9 @@ type device struct {
 	// its latest sync since then, also one that had to wait for the reply.
 	Carried int64     `json:",omitempty"`
 	Seen    *sighting `json:",omitempty"`
+	// Opening holds what the channel changes led to that a newer command
+	// replaced. Only kept while the screen owes the answer to that one.
+	Opening []viewing `json:",omitempty"`
 }
 
 // sighting is what a screen reported while it owed an answer. Heard says that
@@ -129,9 +133,7 @@ type operation struct {
 	Members  []string
 	Playback RemotePlayback
 	// Channel names the channel in Playback, or the one a tune changes to.
-	// Replaced names one from an earlier tune that its source still opens.
-	Channel  *Channel `json:",omitempty"`
-	Replaced *Channel `json:",omitempty"`
+	Channel *Channel `json:",omitempty"`
 	// Refused says why a tune left the source on its old channel.
 	Refused string `json:",omitempty"`
 	// At is the time Playback of a shared control describes. A screen that
@@ -385,6 +387,9 @@ func (r *room) begin(op *operation, now int64) error {
 	}
 	op.Playback = src.at(now)
 	op.Members = r.groupMembers(src)
+	if change := r.tuning(src.ID); change != nil && (req.Action == actionRemove || req.Action == actionOnly) {
+		return r.stopChange(op, change, now)
+	}
 	targets := req.TargetIDs
 	// Shared controls act a moment later, where the source will be by then.
 	ahead := r.commanded(src, now+transportLeadMS)
@@ -425,16 +430,7 @@ func (r *room) begin(op *operation, now int64) error {
 			return ErrInvalid
 		}
 		if req.Action == actionStopAll {
-			// Some may be stopping already.
-			taken := op.Commands
-			left := slices.DeleteFunc(slices.Clone(op.Members), func(id string) bool {
-				return r.stopping(id) || taken[id].ID != "" || r.Devices[id] == nil || r.Devices[id].SessionID == ""
-			})
-			r.dispatch(op, commandStop, left, now)
-			op.keep(taken)
-			if len(op.Commands) == 0 {
-				op.finish("", now)
-			}
+			r.stopRest(op, now)
 			return nil
 		}
 		op.Playback, op.At = ahead, now+transportLeadMS
@@ -479,7 +475,7 @@ func (r *room) supersede(op *operation, targets []string, now int64) error {
 		joining := prev.fansOut() || prev.Request.Action == actionMove && prev.Stage == commandOffer
 		switch {
 		case prev.changingChannel():
-			// Its source is between two channels. Only another change or a stop can wait for that.
+			// Its source is between two channels. Another change or a stop replaces this one.
 			if op.Request.Action != actionTune && op.Request.Action != actionStopAll {
 				return ErrConflict
 			}
@@ -643,7 +639,7 @@ func (r *room) mount(op *operation, id string, now int64) bool {
 	}
 	d.RemotePlayback = cmd.RemotePlayback
 	d.SessionID, d.SampleMS, d.Unconfirmed = session, now, true
-	if d.show(op.named(cmd.ChannelID)); cmd.ChannelID == "" {
+	if d.show(op.Channel); cmd.ChannelID == "" {
 		// It may not listen before its player has loaded.
 		d.Until = max(d.Until, now+startupMS)
 	}
@@ -676,14 +672,8 @@ func (r *room) outstanding(id string) string {
 	return ""
 }
 
-// stopping reports whether a screen was told to stop, or will be once it has
-// answered the channel change it is in.
-func (r *room) stopping(id string) bool {
-	return slices.ContainsFunc(r.Operations, func(op *operation) bool {
-		cmd := op.Commands[id]
-		return cmd.Action == commandStop || cmd.Action == commandTune && op.Request.Action == actionStopAll
-	})
-}
+// stopping reports whether a screen was told to stop.
+func (r *room) stopping(id string) bool { return r.outstanding(id) == commandStop }
 
 // deliver sends a waiting control to each screen that is free for it.
 func (r *room) deliver(now int64) {
@@ -869,7 +859,7 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		if !ok || cmd.ID != resp.CommandID {
 			continue
 		}
-		if cmd.SessionID != "" && resp.SessionID != "" && resp.SessionID != cmd.SessionID && (cmd.Action != commandTune || resp.Result != resultStarted) {
+		if cmd.SessionID != "" && resp.SessionID != "" && !r.answersFor(who, cmd, resp) {
 			return ErrConflict
 		}
 		if cmd.ChannelID != "" && resp.Result == resultStarted && session != cmd.PlaybackAttemptID {
@@ -889,6 +879,9 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		}
 		switch resp.Result {
 		case statusFailed, resultDeclined:
+			if d := r.Devices[who]; d != nil && cmd.Action == commandStop {
+				d.Opening = nil // Its next sync says what it plays.
+			}
 			// A failure after dispatch must not discard another screen's
 			// pending first frame or stop.
 			if cmd.Action == commandTune {
@@ -919,6 +912,23 @@ func (r *room) respond(who string, resp ResponseRequest, session string, now int
 		return nil
 	}
 	return ErrNotFound
+}
+
+// answersFor reports whether the session in a reply fits its command: the one it
+// names, the next one, or one that a replaced channel change had opened.
+func (r *room) answersFor(who string, cmd RemoteCommand, resp ResponseRequest) bool {
+	if cmd.Action == commandTune && resp.Result == resultStarted {
+		return resp.SessionID == cmd.PlaybackAttemptID
+	}
+	if resp.SessionID == cmd.SessionID {
+		return true
+	}
+	d := r.Devices[who]
+	if d == nil {
+		return false
+	}
+	_, known := d.opening(resp.SessionID)
+	return known
 }
 
 func (r *room) apply(op *operation, cmd RemoteCommand, who string, resp ResponseRequest, session string, now int64) error {

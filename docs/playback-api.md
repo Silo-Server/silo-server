@@ -354,16 +354,23 @@ limited to one connection, which the rooms hold until they stop:
 If the source went back to its old channel, so do the others, and the operation
 fails with the source's `reason`. If it plays nothing, the operation fails and
 every screen stays off. If the source's reply is lost, its latest sync decides.
-If that sync reports no viewing, the source gets a `stop` for the next viewing
-ID.
+If that sync reports no viewing, the source gets a `stop`.
 
 A newer `tune` or `stop_all` takes over at any step; name the source and the
 `session_id` it has in the snapshot. The older operation fails with
-`cancelled`. A source that is changing channel finishes that first, so it still
-answers its `tune`. Other requests get a 409 until the source has answered.
-After that, `play` and `pause` work, and the rest get a 409 until the others
-have started. The group is missing from the snapshot until the first of them is
-back. Watch the operation.
+`cancelled`. Until the source has answered, a `remove` that names it stops it
+too, and the rooms stay off. An `only` that names it lets it change channel
+alone. Other requests get a 409 until then. After that, `play` and `pause`
+work, and the rest get a 409 until the others have started. The group is
+missing from the snapshot until the first of them is back. Watch the operation.
+
+A source does not have to answer before it can get the next `tune` or a
+`stop`. The unanswered `tune` disappears and needs no answer; a late one gets a
+404. The new command names the same `session_id` as the one it replaces, because
+the server does not know how far the source got. Accept it if that is the
+viewing on the screen or the `session_id` of the latest `tune` the screen took.
+Cancel what is opening. Report `failed` with the `session_id` of whatever the
+screen plays, also if that is a viewing from a replaced `tune`.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.

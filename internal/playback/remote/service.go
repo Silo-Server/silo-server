@@ -519,6 +519,11 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	d.Seen = &sighting{req.SessionID, req.ChannelID, d.Carried != 0 && req.Revision >= d.Carried}
 	// Player disposal can reach Sync before its yield response. Keep the
 	// outgoing identity until the transaction that acknowledges the stop.
+	// A channel change that was replaced can still show its picture. What the
+	// screen ends up with is in its answer to the newer command.
+	if _, opened := d.opening(req.SessionID); opened {
+		return nil
+	}
 	for _, op := range r.Operations {
 		if cmd, ok := op.Commands[d.ID]; ok {
 			// It can also pause on its way out. The others would follow that.

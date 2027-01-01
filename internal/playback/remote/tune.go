@@ -2,7 +2,6 @@ package remote
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 )
 
@@ -17,6 +16,42 @@ import (
 //
 // Step 1 dissolves the group, so the rooms stay in Members. A newer tune takes
 // them over and starts again with its own channel.
+//
+// Nothing waits for a source that is opening a channel. A newer tune or a stop
+// replaces the command, and names the viewing the server knows of, because the
+// replaced one may have changed the channel, failed or never arrived. Opening
+// remembers what it may have led to until the screen says what it plays.
+
+// viewing is one channel on one screen.
+type viewing struct {
+	SessionID string
+	ChannelID string
+	Channel   *Channel `json:",omitempty"`
+}
+
+// mayOpen remembers the viewing of a channel change nobody confirmed.
+func (d *device) mayOpen(v viewing) {
+	d.Opening = append(d.Opening, v)
+	d.Opening = d.Opening[max(0, len(d.Opening)-maxOpening):]
+}
+
+// opening finds a viewing by its ID among those a replaced tune led to.
+func (d *device) opening(session string) (viewing, bool) {
+	i := slices.IndexFunc(d.Opening, func(v viewing) bool { return v.SessionID == session })
+	if i < 0 {
+		return viewing{}, false
+	}
+	return d.Opening[i], true
+}
+
+// turnsTo records the viewing a screen turned out to play.
+func (r *room) turnsTo(d *device, v viewing, now int64) {
+	r.detach(d, now)
+	d.Was = nil
+	d.RemotePlayback = RemotePlayback{SessionID: v.SessionID, ChannelID: v.ChannelID}
+	d.SampleMS = now
+	d.show(v.Channel)
+}
 
 // tuning returns the channel change that has not reached its third step.
 func (r *room) tuning(id string) *operation {
@@ -32,36 +67,63 @@ func (op *operation) changingChannel() bool {
 	return op.Request.Action == actionTune && !op.fansOut()
 }
 
-// named returns the channel with this ID. A command can outlast the request it
-// was for.
-func (op *operation) named(id string) *Channel {
-	for _, channel := range []*Channel{op.Channel, op.Replaced} {
-		if channel != nil && channel.ID == id {
-			return channel
+// takeOver ends a channel change that a newer request replaces. Rooms go on
+// stopping, and the source gets another command instead of the one it has. A
+// room whose viewer started something else meanwhile is not one of them.
+func (r *room) takeOver(op, prev *operation, now int64) {
+	op.Group = cmp.Or(op.Group, prev.Group)
+	op.Commands = make(map[string]RemoteCommand)
+	for _, id := range prev.Members {
+		d, cmd := r.Devices[id], prev.Commands[id]
+		if (d != nil && d.SessionID == "" || cmd.ID != "") && !slices.Contains(op.Members, id) {
+			op.Members = append(op.Members, id)
 		}
+		switch {
+		case cmd.Action == commandStop:
+			op.Commands[id] = cmd
+		case cmd.Action == commandTune && d != nil:
+			d.mayOpen(viewing{cmd.PlaybackAttemptID, cmd.ChannelID, prev.Channel})
+		}
+	}
+	prev.finish(reasonCanceled, now)
+}
+
+// stopChange is a remove or an only while the channel changes. Without its
+// source the change is over, and the rooms it has stopped stay off. Keeping the
+// source alone only means that they do not start again.
+func (r *room) stopChange(op, change *operation, now int64) error {
+	source, _ := change.source()
+	targets := op.Request.TargetIDs
+	if len(targets) == 0 || slices.ContainsFunc(targets, func(id string) bool { return !slices.Contains(change.Members, id) }) {
+		return ErrInvalid
+	}
+	named := slices.Contains(targets, source)
+	switch {
+	case !named:
+		return ErrConflict
+	case op.Request.Action == actionOnly && len(targets) != 1:
+		return ErrInvalid
+	case op.Request.Action == actionOnly:
+		change.Members = targets
+		op.finish("", now)
+	default:
+		r.takeOver(op, change, now)
+		r.stopRest(op, now)
 	}
 	return nil
 }
 
-// takeOver continues a channel change under a newer request. The screens go on
-// with the commands they have, and what they answer leads to the next step. A
-// room whose viewer started something else meanwhile is not one of them.
-func (r *room) takeOver(op, prev *operation, now int64) {
-	for _, id := range prev.Members {
-		d := r.Devices[id]
-		waits := d != nil && d.SessionID == "" || prev.Commands[id].ID != ""
-		if waits && !slices.Contains(op.Members, id) {
-			op.Members = append(op.Members, id)
-		}
+// stopRest stops the members of a request that are not stopping already.
+func (r *room) stopRest(op *operation, now int64) {
+	taken := op.Commands
+	left := slices.DeleteFunc(slices.Clone(op.Members), func(id string) bool {
+		return r.stopping(id) || taken[id].ID != "" || r.Devices[id] == nil || r.Devices[id].SessionID == ""
+	})
+	r.dispatch(op, commandStop, left, now)
+	op.keep(taken)
+	if len(op.Commands) == 0 {
+		op.finish("", now)
 	}
-	for _, cmd := range prev.Commands {
-		if cmd.Action == commandTune {
-			op.Replaced = prev.named(cmd.ChannelID)
-		}
-	}
-	op.Group = cmp.Or(op.Group, prev.Group)
-	op.Commands = maps.Clone(prev.Commands)
-	prev.finish(reasonCanceled, now)
 }
 
 // keep restores the commands taken over after a dispatch for the rest.
@@ -82,9 +144,6 @@ func (r *room) beginTune(op *operation, src *device, now int64) {
 	})
 	r.dispatch(op, commandStop, playing, now)
 	op.keep(taken)
-	if taken[src.ID].Action == commandTune {
-		op.Stage = commandTune // What it plays is known once it has answered.
-	}
 	if len(op.Commands) == 0 {
 		r.tuneSource(op, now)
 	}
@@ -96,7 +155,7 @@ func (r *room) tuneSource(op *operation, now int64) {
 	switch {
 	case src == nil || src.Until <= now:
 		r.endTune(op, reasonSourceChanged, now)
-	case src.ChannelID == op.Request.ChannelID:
+	case src.ChannelID == op.Request.ChannelID && len(src.Opening) == 0:
 		r.startRooms(op, src, now)
 	default:
 		r.release(src.ID, op, now)
@@ -124,71 +183,73 @@ func (r *room) startRooms(op *operation, src *device, now int64) {
 }
 
 // tuned takes the source's answer: started on the new channel, or failed with
-// the session of the old one if it plays that, and without one if it plays
-// nothing.
+// the session of what it plays, and without one if it plays nothing. It can
+// have gone back to a channel that a replaced tune had already opened.
 func (r *room) tuned(op *operation, cmd RemoteCommand, d *device, resp ResponseRequest, reason string, now int64) {
 	delete(op.Commands, d.ID)
-	if resp.Result == resultStarted || resp.SessionID == "" {
+	before, known := d.opening(resp.SessionID)
+	switch {
+	case resp.Result == resultStarted:
+		r.turnsTo(d, viewing{cmd.PlaybackAttemptID, cmd.ChannelID, op.Channel}, now)
+	case known:
+		r.turnsTo(d, before, now)
+	case resp.SessionID == "":
 		r.detach(d, now)
 		d.Was = nil
-	}
-	if resp.Result == resultStarted {
-		d.RemotePlayback = RemotePlayback{SessionID: cmd.PlaybackAttemptID, ChannelID: cmd.ChannelID}
-		d.SampleMS = now
-		d.show(op.named(cmd.ChannelID))
-	}
-	switch {
-	case op.Request.Action == actionStopAll:
-		r.stopTuned(op, d, now)
-	case d.SessionID == "":
 		r.endTune(op, reason, now)
-	default:
-		op.From = &origin{d.ID, d.SessionID}
-		if cmd.ChannelID != op.Request.ChannelID {
-			r.tuneSource(op, now) // A newer request came while it was changing.
-			return
-		}
-		if resp.Result != resultStarted {
-			op.Refused = reason
-		}
-		r.startRooms(op, d, now)
+		return
 	}
-}
-
-// stopTuned goes on with Stop Everywhere once the source has answered a channel
-// change that was under way.
-func (r *room) stopTuned(op *operation, d *device, now int64) {
-	if d.SessionID != "" {
-		r.issue(op, commandStop, d.ID, now)
-	} else if len(op.Commands) == 0 {
-		op.finish(op.State.Reason, now)
+	d.Opening = nil
+	op.From = &origin{d.ID, d.SessionID}
+	if d.ChannelID != op.Request.ChannelID {
+		op.Refused = reason
 	}
+	r.startRooms(op, d, now)
 }
 
 // tuneLost settles a channel change the source never answered. Its latest sync
-// says what it plays. If that is nothing it may still be opening the channel,
-// and has to stop.
+// says what it plays. If that is nothing it may still be opening a channel, and
+// has to stop. The stop names the viewing it changed from, which it accepts
+// whichever of the changes it received.
 func (r *room) tuneLost(op *operation, cmd RemoteCommand, d *device, now int64) {
 	lost := ResponseRequest{CommandID: cmd.ID, Result: statusFailed, Reason: reasonTimeout}
+	before, turned := d.turned()
 	switch {
 	case d.reports(cmd.PlaybackAttemptID, cmd.ChannelID):
 		lost.Result, lost.Reason, lost.SessionID = resultStarted, "", cmd.PlaybackAttemptID
+		r.assume(d.ID, lost, now)
+	case turned:
+		lost.SessionID = before.SessionID
 		r.assume(d.ID, lost, now)
 	case d.reports(cmd.SessionID, d.ChannelID):
 		lost.SessionID = cmd.SessionID
 		r.assume(d.ID, lost, now)
 	default:
-		r.detach(d, now)
-		r.mount(op, d.ID, now)
 		delete(op.Commands, d.ID)
-		r.Revision++
-		if op.Request.Action == actionStopAll {
-			r.stopTuned(op, d, now)
-			return
-		}
+		d.mayOpen(viewing{cmd.PlaybackAttemptID, cmd.ChannelID, op.Channel})
+		d.Unconfirmed = true // Nothing but the stop is left for it.
 		r.sendStop(d, now)
 		r.endTune(op, reasonTimeout, now)
+		r.Revision++
 	}
+}
+
+// turned returns the viewing of a replaced tune that the latest sync named.
+func (d *device) turned() (viewing, bool) {
+	if d.Seen == nil {
+		return viewing{}, false
+	}
+	v, ok := d.opening(d.Seen.SessionID)
+	return v, ok && v.ChannelID == d.Seen.ChannelID
+}
+
+// stopLost records what a screen plays that did not confirm its stop.
+func (r *room) stopLost(d *device, now int64) {
+	if v, ok := d.turned(); ok {
+		r.turnsTo(d, v, now)
+		r.Revision++
+	}
+	d.Opening = nil
 }
 
 // dropRoom goes on without a room that did not confirm its stop. It is out of

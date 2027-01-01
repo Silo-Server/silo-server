@@ -112,6 +112,8 @@ type simScreen struct {
 	snap                        Snapshot
 	seen                        []RemoteCommand
 	sent                        []ResponseRequest
+	over                        string   // the viewing its latest channel change named
+	back                        *simPlay // what it showed before that
 	silent                      int64
 }
 type simNamed struct { // a control and its members, or a stop and its sessions
@@ -284,6 +286,11 @@ func (s *sim) check() {
 			breachf("group shape", "%d members, %d leaders", n, leaders[g])
 		}
 	}
+	for id, d := range s.room.Devices {
+		if pending := s.room.outstanding(id); len(d.Opening) > 0 && pending != commandTune && pending != commandStop {
+			breachf("waits for no answer", "%s owes %q", id, pending)
+		}
+	}
 	held := map[string]string{}
 	for _, op := range s.room.Operations {
 		for id, cmd := range op.Commands {
@@ -311,6 +318,7 @@ func (s *sim) check() {
 
 func (s *sim) open(c *simScreen, content string, pos float64) {
 	s.stop(c)
+	c.over, c.back = "", nil
 	c.p = &simPlay{id: uuid.NewString(), session: uuid.NewString(), login: c.name, content: content, file: simFile(content), saved: true, shown: true, pos: pos, at: s.now}
 	if content[0] == 'c' {
 		c.p.content, c.p.file, c.p.channel, c.p.pos = "", "", content, 0
@@ -422,7 +430,7 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	case opens:
 		s.load(c, cmd, slot, mode)
 	case cmd.Action == commandYield || cmd.Action == commandStop:
-		if p != nil && p.session != cmd.SessionID {
+		if p != nil && p.session != cmd.SessionID && c.over != cmd.SessionID {
 			return
 		}
 		if s.stop(c); cmd.ChannelID == "" && s.plays[cmd.SessionID] == nil {
@@ -438,21 +446,29 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	}
 }
 
-// retune changes channel for the group. Modes 4 and 5 are refused, and the
-// screen stays on its old channel or plays nothing.
+// retune changes channel for the group. A screen takes the command for what it
+// plays and for what its last change named. Modes 4 and 5 are refused, and it
+// goes back to the channel it showed or plays nothing.
 func (s *sim) retune(c *simScreen, cmd RemoteCommand, mode int) {
-	if c.p == nil || c.p.session != cmd.SessionID {
+	if !slices.ContainsFunc(c.snap.Commands, func(now RemoteCommand) bool { return now.ID == cmd.ID }) {
+		return // Replaced.
+	}
+	if c.over != cmd.SessionID && (c.p == nil || c.p.session != cmd.SessionID) {
 		s.reply(c, cmd, statusFailed)
 		return
 	}
+	if c.over = cmd.SessionID; c.p != nil && c.p.shown {
+		c.back = c.p
+	}
 	req := ResponseRequest{CommandID: cmd.ID, Result: statusFailed, Reason: reasonChannel}
-	switch mode {
-	case 4:
-		req.SessionID = c.p.session
-	case 5:
-		s.stop(c)
+	s.stop(c)
+	switch {
+	case mode == 4 && c.back != nil:
+		again := *c.back
+		again.stopped = false
+		c.p, s.plays[again.session], req.SessionID = &again, &again, again.session
+	case mode == 4, mode == 5:
 	default:
-		s.stop(c)
 		s.load(c, cmd, nil, mode)
 		return
 	}

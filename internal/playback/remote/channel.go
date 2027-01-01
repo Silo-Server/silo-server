@@ -138,6 +138,8 @@ func (r *room) settleChannels(now int64) {
 			case commandYield, commandStop:
 				if d.letGo() {
 					r.assume(id, ResponseRequest{CommandID: cmd.ID, Result: resultEnded}, now)
+				} else {
+					r.stopLost(d, now)
 				}
 			case commandStart, commandRestore:
 				switch {
