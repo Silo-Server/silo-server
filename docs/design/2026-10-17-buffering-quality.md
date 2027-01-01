@@ -592,10 +592,10 @@ A limit is recorded when a start or replan carries
   extend the lifetime.
 - **Use**: Auto on a matching key plans with `min(request estimate, limit)`, or
   with the limit alone when the request has no estimate. A request without an
-  estimate first takes the connection's current reading in its place (see
-  *When to test*), so the limit then applies to that. Fixed rungs ignore it,
-  as they ignore estimates. The admin bitrate cap and
-  `bandwidth_cap_kbps` still apply on top.
+  estimate first takes the connection's current probe, raised by a higher
+  current playback sample (see *When to test*), and the limit then applies to
+  that. Fixed rungs ignore it, as they ignore estimates. The admin bitrate cap
+  and `bandwidth_cap_kbps` still apply on top.
 - **Request control**: start and replan gain an optional `learned_limit` field.
   Absent, the limit applies. `ignore` plans without it and leaves it stored;
   clients in `never` mode send this on every request, so a limit learned by
