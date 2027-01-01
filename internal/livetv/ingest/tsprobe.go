@@ -83,13 +83,15 @@ type probe struct {
 
 // probeStream reads r until it knows the stream is a transport stream the
 // server can use: sync, a program association table, a program map with a
-// video stream, no encryption. It then reads on, a bounded amount, for the
+// video stream. It then reads on, a bounded amount, for the
 // video's sequence header.
 //
 // Only what the stream says of its channel is livetv.ErrUnsupportedSource,
 // for which the channel is marked: video or audio the server cannot take
-// (AC-4), a map that names a conditional access system, or video that
-// is scrambled for as long as the probe reads. A body that is a page or a
+// (AC-4), or video that is scrambled for as long as the probe reads. A map that
+// names a conditional access system says nothing: a tuner can leave that in
+// when it has descrambled the packets. Video that was all scrambled when the
+// stream ended early is errScrambled. A body that is a page or a
 // message (an HTML or XML page, a JSON answer, text) is errDocument. One
 // that is not a transport stream otherwise (a playlist, another format's
 // manifest, a media file), has no program map, or has one without video, is
@@ -227,7 +229,7 @@ func (p *prober) run() (probe, error) {
 	}
 	if p.scrambled && !p.clear {
 		// The stream ended or lost sync before the probe was through.
-		return probe{}, livetv.ErrUpstreamUnavailable
+		return probe{}, errScrambled
 	}
 	return probe{info: p.info, buffered: p.buf[p.start:]}, nil
 }
@@ -430,7 +432,7 @@ func (p *prober) packet(pkt []byte) error {
 		}
 		p.info = program.Update(p.info)
 		switch {
-		case program.Encrypted, p.info.AudioCodec == codecAC4:
+		case p.info.AudioCodec == codecAC4:
 			return p.unsupported()
 		case p.info.VideoCodec == "":
 			return livetv.ErrStreamUnreadable

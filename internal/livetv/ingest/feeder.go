@@ -38,6 +38,8 @@ const Watchdog = 10 * time.Second
 //     sources answer so for a few seconds while they start a channel. A
 //     retry the source has no redial left for is left out, as when a viewer
 //     looks through many dead channels;
+//   - a stream that ends because its video is scrambled is dialed once more,
+//     and the feed ends when that one is scrambled too;
 //   - every dial keeps to its source's pacing (pacing.go): the source's few
 //     redials, its pauses, and the settle after its last close.
 //
@@ -109,13 +111,13 @@ func isPermanent(err error) bool {
 }
 
 // isDefinite reports an answer that more waiting is not likely to change:
-// the source has no such stream, or answers with a page or with something
-// else that is not a channel.
+// the source has no such stream, answers with a page or with something
+// else that is not a channel, or sends scrambled video.
 func isDefinite(err error) bool {
 	if status, ok := asStatusError(err); ok && (status.code == http.StatusNotFound || status.code == http.StatusGone) {
 		return true
 	}
-	return notAChannel(err)
+	return notAChannel(err) || errors.Is(err, errScrambled)
 }
 
 // notAChannel is a source that answered with something else in the channel's
@@ -286,10 +288,13 @@ func (r *feedRun) streamed(stream livetv.Stream, version time.Time) (done bool, 
 		// A one-off drop: redial almost at once.
 		r.failingSince, r.attempt, r.shortLived = time.Now(), 0, 0
 		r.next = time.Duration(float64(redialAfterHeld) * (0.5 + r.jitter()))
+	case r.staysScrambled(err):
+		r.outage.gaveUp(ctx, reasonUnsupported)
+		return true, livetv.ErrUnsupportedSource
 	case r.shortLived+1 >= f.maxShortLived:
 		r.outage.gaveUp(ctx, reasonShortLived)
 		return true, livetv.ErrUpstreamUnavailable
-	case displaced:
+	case displaced && !errors.Is(err, errScrambled):
 		// Dropped for another channel of the source that opened since:
 		// dialing straight back would drop that one in turn.
 		r.shortLived++
@@ -332,6 +337,10 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 		// the source has not stopped answering.
 		return true, err
 	}
+	if r.staysScrambled(err) {
+		r.outage.gaveUp(ctx, reasonUnsupported)
+		return true, livetv.ErrUnsupportedSource
+	}
 	r.stopped, r.flapped, r.last = err, false, err
 	if !r.ran && isDefinite(err) {
 		if r.refused == len(firstRetries) || !r.pacing.takeRedialAt(r.target, r.dialed.Add(firstRetries[r.refused])) {
@@ -349,6 +358,12 @@ func (r *feedRun) failed(err error, version time.Time) (done bool, end error) {
 		r.next = max(r.next, slowDownMin)
 	}
 	return false, nil
+}
+
+// staysScrambled reports that a channel that has played was scrambled at two dials
+// in a row. It is refused for now and not marked: neither was read through.
+func (r *feedRun) staysScrambled(err error) bool {
+	return r.ran && errors.Is(err, errScrambled) && errors.Is(r.last, errScrambled)
 }
 
 // await logs what the last dial did and waits until the next, within the
@@ -481,6 +496,9 @@ func (r *feedRun) spent() error {
 	if errors.Is(r.last, livetv.ErrStreamUnreadable) {
 		return livetv.ErrStreamUnreadable
 	}
+	if errors.Is(r.last, errScrambled) {
+		return livetv.ErrUnsupportedSource
+	}
 	return livetv.ErrUpstreamUnavailable
 }
 
@@ -571,7 +589,7 @@ func (f *Feeder) copy(ctx context.Context, stream livetv.Stream, w livetv.BlockW
 			if silent.Load() {
 				return errStalled
 			}
-			if _, ok := asStatusError(err); ok {
+			if _, ok := asStatusError(err); ok || errors.Is(err, errScrambled) {
 				return fmt.Errorf("%w: %w", errDropped, err)
 			}
 			return errDropped

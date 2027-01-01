@@ -333,6 +333,8 @@ func outageReason(err error) string {
 		return "http_" + strconv.Itoa(status.code)
 	}
 	switch {
+	case errors.Is(err, errScrambled):
+		return reasonUnsupported
 	case errors.Is(err, errStalled):
 		return reasonStalled
 	case errors.Is(err, errDropped):

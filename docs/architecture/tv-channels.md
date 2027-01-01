@@ -589,7 +589,7 @@ future change have no effect. FFmpeg selects the same packet identifiers
 | Progressive HEVC, 8 or 10 bit 4:2:0, at most 4096 by 2304 | Copy video for players that declare it. Encode H.264 for the others, tone mapped to SDR when it is HDR10 or HLG |
 | Supported audio, including AAC, AC-3, E-AC-3, Opus and MP2 | Encode AAC-LC stereo at 192 kbit/s, so that a hole in the source's sound stops no player. HEVC that is copied keeps its AAC-LC with one or two channels |
 | No audio track | Video only |
-| No video, AC-4 or an encrypted broadcast | Refuse playback |
+| No video, AC-4 or scrambled video | Refuse playback |
 
 An ATSC 1.0 station carrying interlaced MPEG-2 and AC-3 costs one video
 transcode regardless of its viewer count. Audio conversion alone costs no

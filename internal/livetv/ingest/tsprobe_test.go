@@ -96,6 +96,22 @@ func scrambledFirst(spec tsStreamSpec, packets int) []byte {
 	return w.out
 }
 
+// conditionalAccess is a descriptor that names a conditional access system.
+var conditionalAccess = []byte{descCA, 4, 0, 1, 0xE0, 0x20}
+
+// A tuner with a CableCARD can descramble the packets and leave the descriptor
+// in the program map: the stream plays.
+func TestProbeTakesClearVideoWithAConditionalAccessDescriptor(t *testing.T) {
+	for name, spec := range map[string]tsStreamSpec{
+		"of the program": {videoType: streamH264, audioType: streamATSCAC3, programDesc: conditionalAccess, sps: spsProgressive720()},
+		"of a track":     {videoType: streamH264, audioType: streamATSCAC3, audioDesc: conditionalAccess, sps: spsProgressive720()},
+	} {
+		if p, err := probeStream(t.Context(), bytes.NewReader(makeTS(spec)), nil); err != nil || p.info.Width != 1280 || p.info.AudioCodec != codecAC3 {
+			t.Errorf("%s: %+v, %v", name, p.info, err)
+		}
+	}
+}
+
 // Only what the server has read of the channel itself is a stream it cannot
 // play, which keeps the channel closed for a day. Anything else may pass.
 func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
@@ -106,8 +122,9 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 		want error
 	}{
 		"ac4":       {makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate, audioDesc: []byte{descExtension, 1, extensionAC4}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
-		"encrypted": {makeTS(tsStreamSpec{videoType: streamH264, programDesc: []byte{descCA, 4, 0, 1, 0xE0, 0x20}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
 		"scrambled": {scrambledStream(throughout), livetv.ErrUnsupportedSource},
+		"scrambled with a descriptor": {scrambledFirst(tsStreamSpec{videoType: streamH264, programDesc: conditionalAccess, sps: spsProgressive720()}, throughout),
+			livetv.ErrUnsupportedSource},
 		// H.265 is read further for its header, but not while there is none.
 		"scrambled hevc": {scrambledFirst(tsStreamSpec{videoType: streamHEVC}, throughout), livetv.ErrUnsupportedSource},
 		"playlist":       {[]byte("#EXTM3U\n#EXT-X-VERSION:3\n"), livetv.ErrStreamUnreadable},

@@ -29,6 +29,9 @@ type tsStream struct {
 	// idle closes the idle connections of the client the stream was read
 	// with, when the stream closes; nil for none.
 	idle func()
+	// watch ends a stream that becomes scrambled, after what it was read from
+	// was passed on.
+	watch scrambleWatch
 }
 
 var _ livetv.Stream = (*tsStream)(nil)
@@ -66,6 +69,9 @@ func (s *tsStream) Read(p []byte) (int, error) {
 	if len(p) < tsBytes {
 		return 0, io.ErrShortBuffer
 	}
+	if s.watch.ended {
+		return 0, errScrambled
+	}
 	for {
 		held := s.buf[s.at:]
 		if len(held) >= tsBytes && held[0] != tsSync {
@@ -84,6 +90,7 @@ func (s *tsStream) Read(p []byte) (int, error) {
 			}
 			copy(p, held[:n])
 			s.at += n
+			s.watch.read(p[:n])
 			return n, nil
 		}
 		if s.err != nil {
