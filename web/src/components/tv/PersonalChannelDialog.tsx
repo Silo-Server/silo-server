@@ -31,6 +31,7 @@ import {
   repeatsOneOrder,
   selectsNothing,
   unfinishedRuleCount,
+  withoutGoneLibraries,
   type RuleDraft,
 } from "@/pages/admin-tv/channelRule";
 import { useSingleFlight } from "@/pages/admin-tv/useGuardedEditor";
@@ -231,15 +232,20 @@ function ChannelForm({
   // Keep scripted rules intact on a rename, including a fixed shuffle
   // (no rotation). Only editing a schedule opts it into the builder defaults.
   const [initialRule] = useState(draft.rule);
-  const unchanged = detail && initialRule === draft.rule ? detail.channel.schedule_rule : undefined;
+  // The server refuses a rule that names a deleted library, so save it without.
+  const rule = withoutGoneLibraries(draft.rule, sources.goneLibraries);
+  const noLibraryLeft =
+    sources.goneLibraries.length > 0 &&
+    sources.goneLibraries.length === draft.rule.filter.library_ids.length;
+  const unchanged = detail && initialRule === rule ? detail.channel.schedule_rule : undefined;
   const body = unchanged
     ? { request_id: draft.requestId, name: draft.name.trim(), schedule_rule: unchanged }
-    : personalBody(draft);
+    : personalBody({ ...draft, rule });
   const edit = detail ? { id: detail.channel.id, etag: detail.etag } : undefined;
   const empty = selectsNothing(draft.rule);
   const invalidOrder = draft.rule.ordering === "collection_order" && !sources.collectionOrder;
   const incomplete = unfinishedRuleCount(draft.rule.filter) > 0;
-  const valid = !!body.name && !empty && !invalidOrder && !incomplete;
+  const valid = !!body.name && !empty && !invalidOrder && !incomplete && !noLibraryLeft;
   const fingerprint = JSON.stringify(body);
   const settled = useDebounce(fingerprint, 500) === fingerprint;
   const preview = useQuery({
@@ -353,7 +359,7 @@ function ChannelForm({
                 error={preview.error}
                 onRetry={() => void preview.refetch()}
                 invalidOrder={invalidOrder}
-                missingContent={empty || incomplete}
+                missingContent={empty || incomplete || noLibraryLeft}
               />
             ) : null
           }
@@ -362,6 +368,7 @@ function ChannelForm({
           ids={ids}
           disabled={locked}
           libraries={sources.libraries}
+          goneLibraries={sources.goneLibraries}
           collectionOrder={sources.collectionOrder}
           oneFixedOrder={repeatsOneOrder(unchanged)}
           refusals={Object.fromEntries(

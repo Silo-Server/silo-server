@@ -57,8 +57,13 @@ export function usePersonalSources(profile: Profile, draft: RuleDraft, enabled: 
       ? collection(draft.collectionIds[0]!)?.collection_type
       : undefined;
   const one = draft.collectionIds.length === 1 && !draft.seriesIds.length;
+  const listed = (libraries.data ?? []).map((item) => ({ id: Number(item.id), name: item.label }));
   return {
-    libraries: (libraries.data ?? []).map((item) => ({ id: Number(item.id), name: item.label })),
+    libraries: listed,
+    /** Libraries the rule names that were deleted or that the profile may no longer use. */
+    goneLibraries: libraries.isSuccess
+      ? draft.filter.library_ids.filter((id) => !listed.some((library) => library.id === id))
+      : [],
     collectionOrder:
       one && reads[0]?.isPending ? undefined : one && (type === "manual" || type === "synced"),
     series: (index: number) => reads[index]?.data,

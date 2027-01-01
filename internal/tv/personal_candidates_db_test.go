@@ -175,6 +175,36 @@ func TestPersonalCandidatesDB(t *testing.T) {
 		filter.Groups[0].Rules = append(filter.Groups[0].Rules, catalog.QueryRule{Field: "resolution", Op: "is", Value: "2160p"})
 		check(t, quality, Content{Filter: filter}, RuleOrderingShuffle, nil)
 	})
+	t.Run("a saved rule goes on without what is gone", func(t *testing.T) {
+		s.stores = pgstore.NewPostgresProvider(f.pool)
+		stored := func(content Content, wantErr error, want ...int) {
+			t.Helper()
+			files, err := s.storedCandidates(ctx, owner, content, RuleOrderingShuffle)
+			var ids []int
+			for _, file := range files {
+				ids = append(ids, file.FileID)
+			}
+			slices.Sort(ids)
+			if !errors.Is(err, wantErr) || !slices.Equal(ids, want) {
+				t.Errorf("selected files %v, %v, want %v, %v", ids, err, want, wantErr)
+			}
+		}
+		s.candidates.limit = maxCandidates
+		kept := library(manual)
+		kept.Sources.SeriesIDs = []string{f.prefix + "deleted"}
+		kept.Sources.PersonalCollectionIDs = []string{"deleted"}
+		stored(kept, nil, f.want("drama-85", "show-comedy")...)
+		kept.Sources.Match = matchAll
+		stored(kept, ErrNotFound)
+		stored(Content{Sources: ContentSources{SeriesIDs: []string{f.prefix + "deleted"}}}, ErrNotFound)
+		// The rule's remaining library still bounds it. Without one it must
+		// not fall back to every library.
+		comedy := filterOf(ScopeMovies, catalog.QueryRule{Field: "genre", Op: "is", Value: f.genre("Comedy")})
+		comedy.LibraryIDs = []int{f.folderID, 1 << 30}
+		stored(Content{Filter: comedy}, nil, f.movies["comedy-99"])
+		comedy.LibraryIDs = []int{1 << 30}
+		stored(Content{Filter: comedy}, ErrNotFound)
+	})
 	t.Run("a title is restricted after selection", func(t *testing.T) {
 		cfg := f.pool.Config()
 		cfg.ConnConfig.Tracer = &afterQuery{match: "SELECT mi.content_id FROM media_items mi", do: func() {

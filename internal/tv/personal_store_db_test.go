@@ -308,7 +308,21 @@ func personalRecoveryTest(t *testing.T, f *projectionFixture, s *PersonalService
 	if err != nil || before.Rule.BuiltAt == nil || after.Rule.BuiltAt == nil || !before.Rule.BuiltAt.Equal(*after.Rule.BuiltAt) {
 		t.Fatalf("unchanged collection rebuilt: %+v, %v", after, err)
 	}
+	// A deleted source leaves the channel on with the others. Without its
+	// last one, or its last library, it schedules nothing more.
 	f.exec(t, `DELETE FROM user_personal_collections WHERE user_id=$1 AND id='source'`, owner.UserID)
+	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=now() WHERE id=$1`, ch.ID)
+	job, err = s.claimPersonal(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.buildPersonal(ctx, job); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Get(ctx, owner, ch.ID); err != nil || got.BuildState != "ready" {
+		t.Fatalf("one of two sources deleted: %+v, %v", got, err)
+	}
+	f.exec(t, `DELETE FROM library_collections WHERE id=$1`, library)
 	f.exec(t, `UPDATE tv_personal_channels SET refresh_at=now() WHERE id=$1`, ch.ID)
 	build("needs_attention")
 	var future int

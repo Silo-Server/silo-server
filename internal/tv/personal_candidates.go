@@ -24,10 +24,7 @@ func (s *PersonalService) personalCandidates(ctx context.Context, scope access.S
 	if content.IsEmpty() {
 		return nil, nil
 	}
-	filter := catalog.AccessFilter{
-		AllowedLibraryIDs: scope.AllowedLibraryIDs, DisabledLibraryIDs: scope.DisabledLibraryIDs,
-		MaturityLimits: scope.MaturityLimits, MaxPlaybackQuality: scope.MaxPlaybackQuality,
-	}
+	filter := personalFilter(scope)
 	if err := s.checkPersonalReferences(ctx, content, filter); err != nil {
 		return nil, err
 	}
@@ -43,6 +40,83 @@ func (s *PersonalService) personalCandidates(ctx context.Context, scope access.S
 		}
 	}
 	return nil, ErrPersonalBusy
+}
+
+func personalFilter(scope access.Scope) catalog.AccessFilter {
+	return catalog.AccessFilter{
+		AllowedLibraryIDs: scope.AllowedLibraryIDs, DisabledLibraryIDs: scope.DisabledLibraryIDs,
+		MaturityLimits: scope.MaturityLimits, MaxPlaybackQuality: scope.MaxPlaybackQuality,
+	}
+}
+
+// storedCandidates selects a saved channel's files. Unlike a new or edited
+// rule, one that names something deleted since, or no longer the owner's to
+// see, goes on with what is left, as a server channel does.
+func (s *PersonalService) storedCandidates(ctx context.Context, scope access.Scope, content Content, ordering RuleOrdering) ([]Candidate, error) {
+	files, err := s.personalCandidates(ctx, scope, content, ordering)
+	if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrInvalidInput) {
+		return files, err
+	}
+	left, ok, leftErr := s.withoutGoneSources(ctx, scope, content)
+	if leftErr != nil {
+		return nil, leftErr
+	}
+	if !ok {
+		return nil, err
+	}
+	return s.personalCandidates(ctx, scope, left, ordering)
+}
+
+// withoutGoneSources drops each library and source a saved rule can no longer
+// use. It reports false when it drops none, and when going on would select
+// more than the rule did: its last library or source is gone, or every source
+// has to match.
+func (s *PersonalService) withoutGoneSources(ctx context.Context, scope access.Scope, content Content) (Content, bool, error) {
+	filter := personalFilter(scope)
+	var failed error
+	usable := func(err error) bool {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalidInput) || errors.Is(err, userstore.ErrCollectionNotFound) {
+			return false
+		}
+		failed = errors.Join(failed, err)
+		return true
+	}
+	named, libraries := content.Sources, content.LibraryIDs()
+	content.Sources.SeriesIDs = keepIDs(named.SeriesIDs, func(id string) bool {
+		return usable(s.checkPersonalReferences(ctx, Content{Sources: ContentSources{SeriesIDs: []string{id}}}, filter))
+	})
+	content.Sources.LibraryCollectionIDs = keepIDs(named.LibraryCollectionIDs, func(id string) bool {
+		_, err := s.personalLibrarySources(ctx, []string{id}, filter)
+		return usable(err)
+	})
+	content.Sources.PersonalCollectionIDs = keepIDs(named.PersonalCollectionIDs, func(id string) bool {
+		versions, err := s.personalVersions(ctx, scope, ContentSources{PersonalCollectionIDs: []string{id}})
+		if err == nil && versions[0] != 0 {
+			_, err = s.ownedSources(ctx, scope, []string{id}, versions)
+		} else if err == nil {
+			err = ErrNotFound
+		}
+		return usable(err)
+	})
+	if len(libraries) != 0 {
+		narrowed := *content.Filter
+		narrowed.LibraryIDs = keepIDs(libraries, func(id int) bool {
+			return usable(s.checkPersonalReferences(ctx, Content{Filter: &catalog.QueryDefinition{LibraryIDs: []int{id}}}, filter))
+		})
+		content.Filter = &narrowed
+	}
+	if failed != nil {
+		return Content{}, false, failed
+	}
+	goneSources := content.Sources.count() != named.count()
+	goneLibraries := len(content.LibraryIDs()) != len(libraries)
+	widens := goneSources && (content.Sources.empty() || named.Match == matchAll) ||
+		goneLibraries && len(content.LibraryIDs()) == 0
+	return content, (goneSources || goneLibraries) && !widens, nil
+}
+
+func keepIDs[T any](ids []T, usable func(T) bool) []T {
+	return slices.DeleteFunc(slices.Clone(ids), func(id T) bool { return !usable(id) })
 }
 
 // Check each explicit id independently of the channel's other sources or

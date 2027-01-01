@@ -210,6 +210,40 @@ it("uses the owner's validator and keeps both source namespaces and the local dr
   expect(onSaved).not.toHaveBeenCalled();
 });
 
+it("saves a channel without its deleted library, and asks for another once none is left", async () => {
+  const fallback = vi.mocked(v2).getMockImplementation()!;
+  const named = (...library_ids: string[]) => {
+    vi.mocked(v2).mockImplementation((async (op: string, request: TestOptions) => {
+      if (op === `GET ${root}/options` && request.query?.kind === "library")
+        return { items: [{ kind: "library", id: "3", label: "Films" }], page };
+      if (op === `GET ${root}/{id}`)
+        return reply(
+          request,
+          {
+            ...channel,
+            schedule_rule: { ordering: "added", seed: 22, filter: { library_ids } },
+          },
+          { ETag: '"r4"' },
+        );
+      return fallback(op as never, request as never);
+    }) as never);
+    renderTvPage(<PersonalChannelDialog {...common} channelId={channel.id} />);
+  };
+  named("3", "9");
+  expect(await screen.findByText(/It keeps playing from the others/)).toBeVisible();
+  const save = screen.getByRole("button", { name: "Save" });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  await waitFor(() => expect(calls(update)).toHaveLength(1));
+  expect(calls(update)[0]?.body).toMatchObject({
+    schedule_rule: { filter: { library_ids: ["3"] } },
+  });
+  cleanup();
+  named("9");
+  expect(await screen.findByText(/Choose which libraries it should play from now/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
 it("reviews genre counts and commits only selected rows with the same request IDs and no numbering", async () => {
   const client = new QueryClient();
   const loseCapability = openEditor(undefined, client);

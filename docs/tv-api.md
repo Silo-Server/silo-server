@@ -390,8 +390,9 @@ Each personal channel reports `build_state`.
   a policy or settings change.
 - `ready` means a schedule is materialized for the current definition revision and access
   policy.
-- `needs_attention` means the rule currently matches zero playable titles or a referenced
-  source is missing.
+- `needs_attention` means the rule currently matches zero playable titles. A channel goes
+  on with what is left when one of its libraries, series or collections is deleted or the
+  profile loses access to it. It stops when none is left, or when `sources.match` is `all`.
 - `failed` means three consecutive build attempts failed. The builder retries every 15
   minutes until a build succeeds or the owner edits the channel.
 

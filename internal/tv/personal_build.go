@@ -244,9 +244,9 @@ func (s *PersonalService) buildPersonal(ctx context.Context, job personalBuild) 
 			return err
 		}
 	}
-	files, err := s.personalCandidates(ctx, scope, content, channel.Rule.Ordering)
+	files, err := s.storedCandidates(ctx, scope, content, channel.Rule.Ordering)
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalidInput) {
-		// A missing source must never fall back to a broader selection.
+		// Nothing the rule names is left. Never fall back to a broader selection.
 		files = nil
 	} else if err != nil {
 		return err

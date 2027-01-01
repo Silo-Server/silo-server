@@ -159,9 +159,11 @@ type ContentSources struct {
 	SeriesIDs []string `json:"series_ids,omitempty"`
 }
 
-func (s ContentSources) empty() bool {
-	return len(s.LibraryCollectionIDs) == 0 && len(s.PersonalCollectionIDs) == 0 && len(s.SeriesIDs) == 0
+func (s ContentSources) count() int {
+	return len(s.LibraryCollectionIDs) + len(s.PersonalCollectionIDs) + len(s.SeriesIDs)
 }
+
+func (s ContentSources) empty() bool { return s.count() == 0 }
 
 // Scope is the content's media scope.
 func (c Content) Scope() string {
