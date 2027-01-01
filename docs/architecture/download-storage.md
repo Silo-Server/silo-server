@@ -46,11 +46,12 @@ revoking it, changing a managed download's quality, and a late `completed` repor
 retire the old job at once, in the statement that checks no in-flight download still
 needs it. For downloads removed any other way, a job nothing has used for ten minutes
 counts as abandoned: the claim query skips it, its worker's next heartbeat fails, and
-the preparation run retires it. Asking for an expired file again counts as a use. An expired row keeps its id and output path, so
-retiring a running job leaves an unowned lease, as a pause does: the stopped worker may
-write until its next heartbeat, and a prepare-again waits that out before a new
-attempt claims the job. A create that read the job before it was retired links its
-download to the expired row, and confirming the link queues the job again.
+the preparation run retires it. Asking for an expired file again counts as a use. An
+expired row keeps its id and output path, so retiring a running job leaves an unowned
+lease, as a pause does: the stopped worker may write until its next heartbeat, and a
+prepare-again waits that out before a new attempt claims the job. A create that read the
+job before it was retired links its download to the expired row, and confirming the link
+queues the job again.
 
 ## Locations, budgets, and the disk ceiling
 
@@ -71,10 +72,9 @@ container layer and every container recreation sends them through missing-file
 recovery.
 
 Maintenance runs every five minutes, also while files are being prepared, on one
-replica at a time, under the session
-advisory lock `pg_try_advisory_lock(0x5110d1, 1)`. The lock is held on a dedicated
-session outside the pool, so the pass's own queries work even with
-`database.max_connections` at 1. Each pass, per location:
+replica at a time, under the session advisory lock `pg_try_advisory_lock(0x5110d1, 1)`.
+The lock is held on a dedicated session outside the pool, so the pass's own queries work
+even with `database.max_connections` at 1. Each pass, per location:
 
 1. Expire cached files past the cache period.
 2. Once cache expiry has run everywhere, if ready bytes exceed the budget, or the
