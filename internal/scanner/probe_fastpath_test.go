@@ -73,6 +73,43 @@ func TestProbeContainerParity(t *testing.T) {
 			}
 		})
 	}
+	for _, layout := range []string{"FC+LFE", "FL+FR+LFE+BC"} {
+		t.Run("AC-3 layout without a name "+layout, func(t *testing.T) {
+			path := filepath.Join(dir, "layout.mkv")
+			runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-c:v", "copy", "-af", "aformat=channel_layouts="+layout, "-c:a", "ac3", path)
+			assertContainerProbeParity(t, ffprobe, path, true)
+		})
+	}
+	t.Run("AC-3 that opens in stereo before 5.1", func(t *testing.T) {
+		stereo, surround := filepath.Join(dir, "stereo.ac3"), filepath.Join(dir, "surround.ac3")
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-vn", "-ac", "2", "-c:a", "ac3", "-b:a", "192k", "-frames:a", "1", stereo)
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-vn", "-ac", "6", "-c:a", "ac3", "-b:a", "448k", surround)
+		opening, err := os.ReadFile(stereo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rest, err := os.ReadFile(surround)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mixed, path := filepath.Join(dir, "mixed.ac3"), filepath.Join(dir, "mixed.mkv")
+		if err := os.WriteFile(mixed, append(opening, rest...), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-i", mixed, "-map", "0:v", "-map", "1", "-c", "copy", "-t", "4.9", "-write_crc32", "0", path)
+		// Let the track header say stereo, as a recorder that saw only the opening does.
+		editProbeFixture(t, path, "\x9f\x81\x06\xb5\x88", "\x9f\x81\x02\xb5\x88")
+		if got := assertContainerProbeParity(t, ffprobe, path, false); got.AudioChannels != 6 {
+			t.Fatalf("stored %d channels, want 6", got.AudioChannels)
+		}
+	})
+	t.Run("alternate AC-3 syntax ending early", func(t *testing.T) {
+		path := filepath.Join(dir, "short-ac3.mkv")
+		// A headphone hint selects the alternate syntax (bitstream ID 6).
+		runProbeFixtureFFmpeg(t, ffmpeg, "-i", base, "-t", "3.5", "-i", base, "-map", "0:v", "-map", "1:a",
+			"-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-c:a", "ac3", "-ac", "2", "-dheadphone_mode", "on", path)
+		assertContainerProbeParity(t, ffprobe, path, true)
+	})
 	t.Run("Matroska chapters FFmpeg completes or drops", func(t *testing.T) {
 		list := filepath.Join(dir, "open-chapters.ffmeta")
 		if err := os.WriteFile(list, []byte(";FFMETADATA1\n"+
