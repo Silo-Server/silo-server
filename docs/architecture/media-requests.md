@@ -714,7 +714,10 @@ applies. Creation checks again inside the transaction, before consuming quota.
 Admin retry checks under the same title lock. A series already in the library
 can still be requested for its missing seasons, and an admin can retry a failed
 quality tier when the library already holds another copy. Requests records
-library confirmation before attempting to deliver fulfillment notifications.
+library confirmation before attempting to deliver fulfillment notifications. To
+confirm a completed request, it looks for the title under every TMDB ID stored
+for it. A season request counts only when one of those library items has all its
+seasons.
 
 A watchlist title knows the TMDB IDs that TMDB replaced. Its request state and
 its automatic request check those former IDs too, so a download completed under

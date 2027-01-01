@@ -8,6 +8,7 @@
 ./internal/requests TestDelayedAddAfterIDReplacementDatabase
 ./internal/requests TestFollowsMoveAcrossTMDBIDsDatabase
 ./internal/requests TestLibraryConfirmationSurvivesNotificationFailureDatabase
+./internal/requests TestLibraryImportUnderLinkedIDDatabase
 ./internal/requests TestRequestDuringLibraryScanDatabase
 ./internal/requests TestRequestStateReadsStoredAliasesDatabase
 ./internal/requests TestRetryDuringLibraryScanDatabase

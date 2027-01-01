@@ -90,6 +90,21 @@ func (s *Service) markNotifyChecked(ctx context.Context, id string) {
 	}
 }
 
+// fulfillingMatch returns the first library match, in the order of a title's
+// TMDB IDs, that holds what the request asked for, or no match.
+func (s *Service) fulfillingMatch(ctx context.Context, req Request, ids []int, matches map[int]PresenceMatch) (PresenceMatch, error) {
+	for _, id := range ids {
+		fulfilled, _, err := s.requestFulfilled(ctx, req, matches[id])
+		if err != nil {
+			return PresenceMatch{}, err
+		}
+		if fulfilled {
+			return matches[id], nil
+		}
+	}
+	return PresenceMatch{}, nil
+}
+
 // notifyFulfilledPending records availability once the requested media is
 // in the catalog. Delivery can be retried independently. The delivery insert is
 // idempotent (partial unique index per request), so the notify-then-stamp
@@ -101,25 +116,41 @@ func (s *Service) notifyFulfilledPending(ctx context.Context) {
 		slog.WarnContext(ctx, "request fulfill-notify: list candidates failed", "component", "requests", "err", err)
 		return
 	}
+	idsByType := map[MediaType][]int{}
+	for _, req := range candidates {
+		idsByType[req.MediaType] = append(idsByType[req.MediaType], req.TMDBID)
+	}
+	titles := map[MediaType]map[int]WatchlistTitle{}
+	for mediaType, ids := range idsByType {
+		if titles[mediaType], err = s.storedTitles(ctx, mediaType, ids); err != nil {
+			slog.WarnContext(ctx, "request fulfill-notify: list title aliases failed", "component", "requests", "err", err)
+			return
+		}
+	}
 	for _, req := range candidates {
 		if ctx.Err() != nil {
 			return
 		}
 		s.markNotifyChecked(ctx, req.ID)
-		matches, err := s.lookupPresence(ctx, req.MediaType, []PresenceCandidate{requestPresenceCandidate(*req)})
+		// The library can hold the title under another of its stored IDs.
+		title := titles[req.MediaType][req.TMDBID]
+		lookup := []PresenceCandidate{requestPresenceCandidate(*req)}
+		for _, id := range title.FormerTMDBIDs {
+			lookup = append(lookup, PresenceCandidate{TMDBID: id})
+		}
+		matches, err := s.lookupPresence(ctx, req.MediaType, lookup)
 		if err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: presence lookup failed", "component", "requests",
 				"request_id", req.ID, "tmdb_id", req.TMDBID, "err", err)
 			continue
 		}
-		match := matches[req.TMDBID]
-		fulfilled, _, err := s.requestFulfilled(ctx, *req, match)
+		match, err := s.fulfillingMatch(ctx, *req, title.tmdbIDs(), matches)
 		if err != nil {
 			slog.WarnContext(ctx, "request fulfill-notify: season lookup failed", "component", "requests",
 				"request_id", req.ID, "err", err)
 			continue
 		}
-		if !fulfilled {
+		if !match.Available {
 			continue
 		}
 		if err := s.store.RecordLibraryConfirmation(ctx, req.ID); err != nil {

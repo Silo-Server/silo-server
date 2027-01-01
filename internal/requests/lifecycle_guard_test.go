@@ -766,6 +766,57 @@ func TestLibraryConfirmationSurvivesNotificationFailureDatabase(t *testing.T) {
 	}
 }
 
+// The library can import a completed download under another of the title's
+// TMDB IDs than the request has. That import ends the block and notifies the
+// followers all the same, or every account waits out the 24 hours once the
+// title is removed.
+func TestLibraryImportUnderLinkedIDDatabase(t *testing.T) {
+	const linkedID = 551
+	// The series request is for the whole series. One for named seasons
+	// completes only once the library has them under the request's own IDs.
+	for _, mediaType := range []MediaType{MediaTypeMovie, MediaTypeSeries} {
+		t.Run(string(mediaType), func(t *testing.T) {
+			_, pool, svc, input := completedDownloadService(t)
+			ctx := t.Context()
+			input.MediaType = mediaType
+			input.WholeSeries = mediaType == MediaTypeSeries
+			if _, err := pool.Exec(ctx, `UPDATE media_requests SET media_type = $1 WHERE id = 'original'`, mediaType); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO watchlist_title_aliases (title_id, media_type, provider, provider_id)
+				VALUES (1, $1, 'tmdb', $2::int::text), (1, $1, 'tmdb', $3::int::text)`, mediaType, input.TMDBID, linkedID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO media_request_follows (media_type, tmdb_id, user_id, profile_id, request_id)
+				VALUES ($1, $2, 2, 'follower', 'original')`, mediaType, input.TMDBID); err != nil {
+				t.Fatal(err)
+			}
+			svc.presence = &fakePresence{available: map[MediaType]map[int]bool{mediaType: {linkedID: true}}}
+			notifier := &fakeNotifier{}
+			svc.SetFulfillmentNotifier(notifier)
+
+			// The title stays covered until a pass has seen the import.
+			if _, err := svc.CreateRequest(ctx, testViewer(3), input); !errors.Is(err, ErrAlreadyRequested) {
+				t.Fatalf("request between import and reconcile: err = %v, want ErrAlreadyRequested", err)
+			}
+			if _, err := svc.ReconcileRequests(ctx, 10); err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{fakePresenceContentID(mediaType, linkedID)}; !slices.Equal(notifier.contentIDs, want) {
+				t.Errorf("notified content = %v, want %v", notifier.contentIDs, want)
+			} else if !slices.Equal(notifier.followers[0], []Follower{{UserID: 2, ProfileID: "follower"}}) {
+				t.Errorf("notified followers = %+v, want the one follower", notifier.followers[0])
+			}
+
+			svc.presence = &fakePresence{}
+			input.TMDBID = linkedID
+			if _, err := svc.CreateRequest(ctx, testViewer(3), input); err != nil {
+				t.Errorf("request under the linked id after removal: %v", err)
+			}
+		})
+	}
+}
+
 func TestReplaceFailedIsScopedToRequesterDatabase(t *testing.T) {
 	repo, pool := lifecycleTestRepository(t)
 	ctx := t.Context()
