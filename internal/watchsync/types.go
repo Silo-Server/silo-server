@@ -774,8 +774,31 @@ type ScrobbleEvent struct {
 	// ended without a user stop: it expired idle or was aborted. Providers
 	// that mirror live sessions, which are plugins, receive a stop instead.
 	SessionEnded bool
-	OccurredAt   time.Time
+	// Spanned marks the stop of a later episode of a multi-episode file. The
+	// file plays as its first episode, so this one had no start.
+	Spanned    bool
+	OccurredAt time.Time
 }
+
+// SpannedEpisode returns the event to fill in for mediaItemID, a later episode
+// of the multi-episode file whose finished play e reports. It has its own
+// scrobble session, named after e's.
+func (e ScrobbleEvent) SpannedEpisode(mediaItemID, historyID string) ScrobbleEvent {
+	return ScrobbleEvent{
+		PlaybackSessionID: e.PlaybackSessionID + spannedSessionSeparator + mediaItemID,
+		UserID:            e.UserID,
+		ProfileID:         e.ProfileID,
+		MediaItemID:       mediaItemID,
+		HistoryID:         historyID,
+		PositionSeconds:   e.PositionSeconds,
+		DurationSeconds:   e.DurationSeconds,
+		Completed:         true,
+		Spanned:           true,
+		OccurredAt:        e.OccurredAt,
+	}
+}
+
+const spannedSessionSeparator = ":"
 
 func (w RemoteWatch) HistoryRecord() historyimport.Record {
 	return historyimport.Record{

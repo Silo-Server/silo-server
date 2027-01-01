@@ -369,6 +369,13 @@ sweep: Silo reports its real position when it ends the play.
 A viewing that moves to another screen keeps one scrobble session, under the ID
 of the first screen's play. It has ended when the plays on all its screens have.
 
+A multi-episode file plays as its first episode, so that is the only one with a
+start and pauses. When the play finishes, a provider also gets a completed stop
+for each later episode the play marked watched, but not for one the profile had
+already watched. Each has its own scrobble session, `<play's session
+ID>:<media item ID>`, and the file's position and duration. The sweep retries
+it as it does the play's own stop.
+
 An episode's `title` is its own, and its `year` is its series' year, as on
 the import side. An item whose event kind differs from its catalog kind gets
 no titles: an episode without provider IDs is sent as a movie, and must not

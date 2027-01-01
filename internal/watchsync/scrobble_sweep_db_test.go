@@ -291,10 +291,12 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 		exportWatched bool
 		unwatched     bool
 		unnamed       bool // the event does not name its history entry
+		spanned       bool // the stop of a later episode in the play's file
 		want          int
 	}{
 		{name: "provider that mirrors sessions", mirror: true, want: 1},
 		{name: "provider that keeps the pause", want: 1},
+		{name: "later episode of a multi-episode file", spanned: true, want: 1},
 		{name: "watched export carries it", exportWatched: true},
 		{name: "marked unwatched since", unwatched: true},
 		{name: "marked unwatched since, without a history ID", unwatched: true, unnamed: true},
@@ -333,10 +335,16 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 				historyID = ""
 			}
 			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
-			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
+			event := ScrobbleEvent{
 				PlaybackSessionID: finished, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID,
 				HistoryID: historyID, PositionSeconds: 6900, DurationSeconds: 7200, Completed: true, OccurredAt: time.Now(),
-			}); err != nil {
+			}
+			if tt.spanned {
+				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET media_item_id='first-episode',stop_sent_at=now() WHERE playback_session_id=$1`, finished)
+				event = event.SpannedEpisode(testMovieMediaID, historyID)
+				finished = event.PlaybackSessionID
+			}
+			if err := service.ScrobbleStop(ctx, event); err != nil {
 				t.Fatal(err)
 			}
 			<-sent

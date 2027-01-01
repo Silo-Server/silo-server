@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,6 +49,9 @@ type PlaybackStopResult struct {
 	// AlreadyRecorded reports a RecordPlaybackStopOnce call whose play was
 	// already in watch history, so it wrote nothing.
 	AlreadyRecorded bool
+	// Spanned is the history of the later episodes of a multi-episode file that
+	// the play marked watched. Episodes watched before are not in it.
+	Spanned []userstore.WatchHistoryEntry
 }
 
 type ManualMarkResult struct {
@@ -93,12 +97,12 @@ func (s *Service) RecordManualMarkWatchedWithResult(ctx context.Context, userID 
 // RecordSpannedEpisodesWatched marks the later episodes of a completed
 // multi-episode file watched, recorded as playback like the play of its first
 // episode. Episodes the profile already completed are left alone.
-func (s *Service) RecordSpannedEpisodesWatched(ctx context.Context, userID int, profileID string, targets []LeafWatchTarget, watchedAt time.Time) (bool, error) {
+func (s *Service) RecordSpannedEpisodesWatched(ctx context.Context, userID int, profileID string, targets []LeafWatchTarget, watchedAt time.Time) ([]userstore.WatchHistoryEntry, error) {
 	if len(targets) == 0 {
-		return false, nil
+		return nil, nil
 	}
 	result, err := s.recordMarkWatched(ctx, userID, profileID, targets, watchedAt, userstore.WatchHistorySourcePlayback)
-	return len(result.Entries) != 0, err
+	return result.Entries, err
 }
 
 // RecordManualMarkUnwatched clears the targets' watched state and resume
@@ -184,6 +188,9 @@ func (s *Service) RecordFinalPlaybackStop(
 		spannedIDs = append(spannedIDs, target.MediaItemID)
 	}
 	targets, entries := s.markWatchedBatchEntries(ctx, profileID, spannedIDs, watchedAt, userstore.WatchHistorySourcePlayback, false)
+	for i := range entries {
+		entries[i].ID = spannedHistoryID(historyID, entries[i].MediaItemID)
+	}
 	spanned, alreadyRecorded, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
 		Entry: entry, ReplayUntil: replayUntil, PositionSeconds: position, Thresholds: thresholds, Hints: hints, SpannedTargets: targets, SpannedHistory: entries,
 		Expiry: expiry, Stop: stop,
@@ -191,10 +198,19 @@ func (s *Service) RecordFinalPlaybackStop(
 	if err != nil {
 		return result, err
 	}
+	if alreadyRecorded {
+		// The server that recorded the stop may have died before it told watch
+		// providers, so the repeat reports the same episodes.
+		spanned, err = recordedSpannedHistory(ctx, store, profileID, historyID, spannedIDs)
+		if err != nil {
+			return result, err
+		}
+	}
 	result.Completed = completed
 	result.AlreadyRecorded = alreadyRecorded
 	result.ProgressWritten = !historyOnly
 	result.HistoryID = historyID
+	result.Spanned = spanned
 	if completed && !alreadyRecorded {
 		ids := []string{targetID}
 		for _, episode := range spanned {
@@ -203,6 +219,29 @@ func (s *Service) RecordFinalPlaybackStop(
 		s.notifyWatchedCompleted(ctx, userID, profileID, ids)
 	}
 	return result, nil
+}
+
+// spannedHistoryID names the history row a stop writes for a later episode of
+// its file, so a repeat of the stop finds the row again.
+func spannedHistoryID(historyID, mediaItemID string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("spanned:"+historyID+":"+mediaItemID)).String()
+}
+
+// recordedSpannedHistory returns the rows an earlier stop with historyID wrote
+// for the later episodes mediaItemIDs, leaving out any marked unwatched since.
+func recordedSpannedHistory(ctx context.Context, store userstore.UserStore, profileID, historyID string, mediaItemIDs []string) ([]userstore.WatchHistoryEntry, error) {
+	if len(mediaItemIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := store.ListCompletedHistory(ctx, userstore.CompletedHistoryQuery{
+		ProfileID: profileID, MediaItemIDs: mediaItemIDs, IncludeSources: []userstore.WatchHistorySource{userstore.WatchHistorySourcePlayback},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list spanned episode history: %w", err)
+	}
+	return slices.DeleteFunc(rows, func(row userstore.WatchHistoryEntry) bool {
+		return row.ID != spannedHistoryID(historyID, row.MediaItemID)
+	}), nil
 }
 
 // RecordPlaybackStopOnce records a play that more than one stop may report,
