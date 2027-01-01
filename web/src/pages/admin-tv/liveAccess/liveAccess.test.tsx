@@ -22,9 +22,9 @@ const reply = (options: unknown, body: unknown) => answer(options, body, { ETag:
 const none = { count: 0, channel_ids: [] };
 const person = (change: object) => ({
   user_id: "7",
-  user_name: "sam",
+  user_name: "parent",
   profile_id: "p",
-  profile_name: "Robin",
+  profile_name: "Teen",
   before: 1,
   after: 2,
   added: none,
@@ -106,7 +106,7 @@ const headersOf = (key: string) =>
 it("saves a user's own setting only as it was reviewed, and reviews again when that changed", async () => {
   const put = "PUT /api/v2/admin/tv/live-access/users/{user_id}";
   const setting = (mode: string, targets: object[] = []) => ({
-    subject: { kind: "user", user_id: "7", name: "sam" },
+    subject: { kind: "user", user_id: "7", name: "parent" },
     mode,
     targets,
     channels: 3,
@@ -117,7 +117,7 @@ it("saves a user's own setting only as it was reviewed, and reviews again when t
         ...setting("group"),
         group: {
           group_id: "3",
-          name: "Friends",
+          name: "Relatives",
           mode: "chosen",
           targets: [{ kind: "source", source_id: "s1", name: "Rooftop antenna", channels: 3 }],
         },
@@ -134,8 +134,8 @@ it("saves a user's own setting only as it was reviewed, and reviews again when t
       return reply(options, setting("chosen"));
     },
   });
-  show(<LiveAccessCard subject={{ kind: "user", userId: "7" }} name="sam" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Edit channels for sam" }));
+  show(<LiveAccessCard subject={{ kind: "user", userId: "7" }} name="parent" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit channels for parent" }));
   const dialog = await screen.findByRole("dialog");
   // It starts as a copy of what the group gives.
   fireEvent.click(within(dialog).getByRole("radio", { name: "Only chosen channels" }));
@@ -148,7 +148,7 @@ it("saves a user's own setting only as it was reviewed, and reviews again when t
 
   expect(await within(dialog).findByText("1 channel added")).toBeInTheDocument();
   expect(
-    within(dialog).getByText("sam will get their own setting and stop following Friends."),
+    within(dialog).getByText("parent will get their own setting and stop following Relatives."),
   ).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
   expect(await within(dialog).findByText("2 channels added")).toBeInTheDocument();
@@ -168,8 +168,8 @@ it("says what a collection gives a limited profile, and opens unrated programs o
           kind: "profile",
           user_id: "7",
           profile_id: "p",
-          name: "Robin",
-          user_name: "sam",
+          name: "Teen",
+          user_name: "parent",
         },
         mode: "chosen",
         targets: [
@@ -189,8 +189,8 @@ it("says what a collection gives a limited profile, and opens unrated programs o
       refuse(review("r", [person({ unrated_opened: { count: 1, channel_ids: ["h1"] } })]));
     },
   });
-  show(<EditProfileChannels profileId="p" name="Robin" user={{ id: "7", name: "sam" }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit channels for Robin" }));
+  show(<EditProfileChannels profileId="p" name="Teen" user={{ id: "7", name: "parent" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit channels for Teen" }));
   expect(await screen.findByText("Adds 4 of 7 · 1 waiting · 2 above PG")).toBeInTheDocument();
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).queryByText("Sources")).toBeNull();
@@ -211,7 +211,7 @@ it("puts a collection's channels in its place, one by one", async () => {
   serve({
     "GET /api/v2/admin/tv/live-access/groups/{group_id}": (o) =>
       reply(o, {
-        subject: { kind: "group", group_id: "3", name: "Friends" },
+        subject: { kind: "group", group_id: "3", name: "Relatives" },
         mode: "chosen",
         targets: [{ kind: "collection", collection_id: "c1", name: "Cartoons", channels: 2 }],
         channels: 2,
@@ -236,15 +236,15 @@ it("puts a collection's channels in its place, one by one", async () => {
       );
     },
   });
-  show(<LiveAccessCard subject={{ kind: "group", groupId: "3" }} name="Friends" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Edit channels for Friends" }));
+  show(<LiveAccessCard subject={{ kind: "group", groupId: "3" }} name="Relatives" />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit channels for Relatives" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find a channel" }), {
     target: { value: "toons" },
   });
   expect(await within(dialog).findByText("Included through Cartoons")).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Add its channels one by one" }));
-  expect(await within(dialog).findByText(/Friends stops following Cartoons/)).toBeInTheDocument();
+  expect(await within(dialog).findByText(/Relatives stops following Cartoons/)).toBeInTheDocument();
   expect(within(dialog).getByRole("checkbox", { name: "Cartoons" })).toHaveAttribute(
     "data-state",
     "unchecked",
@@ -284,7 +284,7 @@ it("saves against what was read when the draft began, and keeps what is ticked w
       answer(
         o,
         {
-          subject: { kind: "group", group_id: "3", name: "Friends" },
+          subject: { kind: "group", group_id: "3", name: "Relatives" },
           mode: "chosen",
           targets: [{ kind: "collection", collection_id: "c1", name: "Cartoons", channels: 2 }],
           channels: version,
@@ -313,8 +313,10 @@ it("saves against what was read when the draft began, and keeps what is ticked w
       refuse(review("r", [person({ unrated_granted: { count: 1, channel_ids: ["h1"] } })]));
     },
   });
-  const client = show(<LiveAccessCard subject={{ kind: "group", groupId: "3" }} name="Friends" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Edit channels for Friends" }));
+  const client = show(
+    <LiveAccessCard subject={{ kind: "group", groupId: "3" }} name="Relatives" />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Edit channels for Relatives" }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByRole("searchbox", { name: "Find a channel" }), {
     target: { value: "toons" },
@@ -329,7 +331,7 @@ it("saves against what was read when the draft began, and keeps what is ticked w
       channel_details: [{ id: "h2", name: "Toons" }],
     }),
   );
-  await within(dialog).findByText(/Friends stops following Cartoons/);
+  await within(dialog).findByText(/Relatives stops following Cartoons/);
 
   version = 2;
   void client.refetchQueries({ type: "active" });

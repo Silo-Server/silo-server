@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { AccessForDialog } from "./AccessForDialog";
 import { LiveAccessEditor } from "./LiveAccessEditor";
 
-/** “4 automatic · 1 added · 5 channels”, or “Same as kit · 13 channels”. */
+/** “4 automatic · 1 added · 5 channels”, or “Same as cousin · 13 channels”. */
 export function useProfileChannelsText() {
   const t = useT();
   return (summary: LiveAccessProfileSummary, user: string): string => {
