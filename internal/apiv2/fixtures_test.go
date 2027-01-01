@@ -1869,6 +1869,7 @@ func fixtureCases() []fixtureCase {
 			method:   http.MethodPost, path: "/api/v2/admin/insights/wrapped/invitation", headers: actingRequestAdmin, body: `{"year":2026,"tz":"UTC","action":"dismiss"}`,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
 	)
+	cases = append(cases, adminPersonConflictFixtureCases()...)
 	return append(cases, adminTVCollectionOrderFixtureCases()...)
 }
 
