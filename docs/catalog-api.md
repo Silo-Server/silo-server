@@ -312,8 +312,10 @@ first, undated titles last. `media_type` is `movie`, `series` or `all`.
   this only estimates who the library would credit.
 - **Library match.** Titles are matched as on Discover, across every enabled
   library. A title held only in a library the viewer cannot open is left out.
+  Unlike Discover, reading the list does not save TMDB IDs on library titles.
 - **Rating limit.** Titles above the profile's limit are left out, and so are
-  titles without a US rating.
+  titles without a US rating. An advisory-age limit has no effect here because
+  TMDB has no advisory ages.
 - **TMDB.** `tmdb_linked: false` means the person has no TMDB ID. When TMDB cannot
   be reached the list answers `503 dependency_unavailable` with `Retry-After`.
   Each server process keeps a person's credits for up to two hours.
