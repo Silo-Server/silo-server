@@ -83,6 +83,11 @@ interface UseIntroSkipPromptOptions {
    */
   controlsVisible: boolean;
   /**
+   * Whether another pill or screen hides this prompt; pass `playing` false as
+   * well. A cover is never a rebuffer, so the clock stops without the grace.
+   */
+  covered?: boolean;
+  /**
    * Moves playback for a press on the prompt, and reports whether the seek was
    * accepted.
    *
@@ -113,6 +118,7 @@ export function useIntroSkipPrompt({
   enabled,
   holdAutoSkipFor,
   controlsVisible,
+  covered = false,
   onSeek,
   onAutoSkip = onSeek,
   skipLabel,
@@ -274,18 +280,20 @@ export function useIntroSkipPrompt({
     remainingAtEdgeRef.current = Math.max(0, deadlineRef.current - Date.now());
     clearCountdownTimers();
 
-    pauseGraceTimerRef.current = window.setTimeout(() => {
+    const freeze = () => {
       pauseGraceTimerRef.current = null;
       if (playingRef.current || !activePromptRef.current) return;
       const remaining = remainingAtEdgeRef.current ?? 0;
       remainingAtEdgeRef.current = null;
       pausedRemainingRef.current = remaining;
       replacePrompt({ ...activePromptRef.current, deadlineMs: null, remainingMs: remaining });
-    }, PLAYBACK_PAUSE_GRACE_MS);
+    };
+    pauseGraceTimerRef.current = window.setTimeout(freeze, covered ? 0 : PLAYBACK_PAUSE_GRACE_MS);
   }, [
     activePrompt?.key,
     clearCountdownTimers,
     clearPauseGraceTimer,
+    covered,
     playing,
     replacePrompt,
     scheduleCountdown,
@@ -421,9 +429,10 @@ export function useIntroSkipPrompt({
     if (!current || !intro) return false;
     settleSeek(onSeekRef.current(current.kind === "skip" ? intro.end : intro.start), (accepted) => {
       if (!accepted) return;
-      // A reanchor moves the position, and so hides the prompt, before its
-      // answer lands. The range is resolved all the same.
+      // The answer can land after the prompt has gone: a reanchor moves the
+      // position first, and the clock runs on. The range is resolved all the same.
       resolvedKeysRef.current.add(current.key);
+      if (expiredKeyRef.current === current.key) setExpiredKey(null);
       if (!promptStillActive(activePromptRef.current, current.key, current.kind)) return;
       clearPrompt();
     });
@@ -439,15 +448,20 @@ export function useIntroSkipPrompt({
   }, [clearPrompt]);
 
   const skipText = skipLabel ?? t("introSkip.pill.skip");
-  const prompt: IntroSkipPrompt | null = activePrompt
+  // A render that already left the range shows nothing, as for reofferKey.
+  const shownPrompt =
+    activePrompt?.key === introKey && (activePrompt.kind === "undo" || insideIntro)
+      ? activePrompt
+      : null;
+  const prompt: IntroSkipPrompt | null = shownPrompt
     ? {
-        kind: activePrompt.kind,
-        label: activePrompt.kind === "skip" ? skipText : t("introSkip.pill.undo"),
-        caption: activePrompt.kind === "skip" ? undefined : t("introSkip.pill.undoCaption"),
+        kind: shownPrompt.kind,
+        label: shownPrompt.kind === "skip" ? skipText : t("introSkip.pill.undo"),
+        caption: shownPrompt.kind === "skip" ? undefined : t("introSkip.pill.undoCaption"),
         timer: {
           durationMs: INTRO_PROMPT_MS,
-          deadlineMs: activePrompt.deadlineMs,
-          remainingMs: activePrompt.remainingMs,
+          deadlineMs: shownPrompt.deadlineMs,
+          remainingMs: shownPrompt.remainingMs,
         },
       }
     : reofferKey !== null

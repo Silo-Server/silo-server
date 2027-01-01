@@ -1571,6 +1571,18 @@ describe("VideoPlayer skip pills", () => {
     expect(pill("Skip Credits")).toBeNull();
   });
 
+  it("leaves focus on another control when the range ends", async () => {
+    const { at } = await play({ credits: { start: 20, end: 50 } });
+    at(21);
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    elsewhere.focus();
+
+    at(50);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
   it("gives a recap that starts under the intro pill its full time afterwards", async () => {
     const { advance, at, pill } = await play({
       intro: { start: 10, end: 60 },

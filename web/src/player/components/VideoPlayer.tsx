@@ -3147,7 +3147,8 @@ export function VideoPlayer({
 
   // Recap, credits and preview pills follow the intro's `ask` rules whatever
   // the intro mode is. The intro pill and the Next Up screen cover this pill
-  // and hold its timer, as a pause does, without ending its range.
+  // and hold its timer without ending its range.
+  const segmentCovered = displayMode === "postroll" || activeIntroPrompt !== null;
   const segmentKey = activeSkipMarker
     ? `${sessionId}:${activeFileId ?? selectedVersion?.file_id ?? "unknown"}:${activeSkipMarker.kind}:${activeSkipMarker.start}:${activeSkipMarker.end}`
     : null;
@@ -3166,7 +3167,8 @@ export function VideoPlayer({
     intro: activeSkipMarker ?? null,
     introKey: segmentKey,
     currentTime,
-    playing: playing && displayMode === "foreground" && activeIntroPrompt === null,
+    playing: playing && !segmentCovered,
+    covered: segmentCovered,
     controlsVisible,
     enabled:
       (displayMode === "foreground" || displayMode === "postroll") &&
@@ -3195,14 +3197,18 @@ export function VideoPlayer({
     autoSkippedRecapKeyRef.current = segmentKey;
     // The recap that holds an asked line stays: the key is spent, as a skip
     // would spend it, so it is not skipped later either.
-    const offerPill = () => setUnskippedRecapKeys((keys) => new Set(keys).add(segmentKey));
+    const settle = (skipped: boolean) =>
+      setUnskippedRecapKeys((keys) => {
+        const next = new Set(keys);
+        if (skipped) next.delete(segmentKey);
+        else next.add(segmentKey);
+        return next;
+      });
     if (recapHeld) {
-      offerPill();
+      settle(false);
       return;
     }
-    void Promise.resolve(handlePlayerSeek(activeRecap.end)).then((accepted) => {
-      if (!accepted) offerPill();
-    }, offerPill);
+    void Promise.resolve(handlePlayerSeek(activeRecap.end)).then(settle, () => settle(false));
   }, [
     autoSkipRecap,
     awaitingFirstFrame,
