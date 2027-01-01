@@ -57,7 +57,8 @@ has access to and can play none: a start is refused with
 (`livetv.LimitError.None`), which a client shows as "Your live stream limit is 0.
 Ask your admin to raise it." An access group that allows no standard live
 streams does this to every member who has no reserved streams of their own.
-Virtual channels are not affected.
+Virtual channels are not affected. A session that runs when the limit becomes 0 ends as `access_changed` at
+its next access check, within about 4 seconds.
 
 ## Which streams are reserved
 

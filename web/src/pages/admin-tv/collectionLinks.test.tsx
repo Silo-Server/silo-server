@@ -356,6 +356,7 @@ it("adds a source group in sync by default, and says later ones wait where a kid
         ]),
         channels: 0,
         has: 1,
+        limited_profiles: 1,
         none: 0,
         channel_details: [],
         waiting: { count: 0, channel_ids: [] },

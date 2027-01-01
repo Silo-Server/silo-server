@@ -91,6 +91,9 @@ type LiveAccess struct {
 	// profile's limits, whether it is a child, what it was given, and
 	// the channel's rating and source.
 	AccessRevision string
+	// NoStreams says that its account may have no live stream at all: it sees
+	// the channel, and a session it still has ends.
+	NoStreams bool
 }
 
 // liveAccessLookahead bounds how far ahead LiveAccess reads the guide, and
@@ -154,15 +157,19 @@ func (r *Repository) liveAccess(ctx context.Context, scope access.Scope, channel
 	if err != nil {
 		return LiveAccess{}, err
 	}
-	if len(found) != 1 || !found[0].isLive() {
-		return LiveAccess{}, ErrNotFound
+	var channel Channel
+	if len(found) == 1 && found[0].isLive() {
+		channel = found[0]
 	}
-	channel := found[0]
 	// Rules 3 to 5, as the lineup applies them, on this one channel and the
-	// collections that hold it.
-	members, err := queryAll(ctx, r.db, scanCollectionChannel, collectionMembersSQL+` WHERE m.channel_id = $1`, channelID)
+	// collections that hold it. They are asked for also when there is no such
+	// channel, so that the statements don't tell it from one that is denied.
+	members, err := queryAll(ctx, r.db, scanCollectionChannel, collectionMembersSQL+` WHERE m.channel_id = $1`, channel.ID)
 	if err != nil {
 		return LiveAccess{}, err
+	}
+	if channel.ID == "" {
+		return LiveAccess{}, ErrNotFound
 	}
 	held := make(map[string]liveaccess.Members, len(members))
 	for _, m := range members {
@@ -187,7 +194,7 @@ func (r *Repository) liveAccess(ctx context.Context, scope access.Scope, channel
 	if !v.admitsOnAir(channel, granted, onAir) {
 		return LiveAccess{}, ErrNotFound
 	}
-	answer := LiveAccess{SourceID: channel.SourceID, Until: until, AccessRevision: liveAccessRevision(v, channel, granted)}
+	answer := LiveAccess{SourceID: channel.SourceID, Until: until, AccessRevision: liveAccessRevision(v, channel, granted), NoStreams: v.noStreams}
 	if v.timeshiftAllowed() {
 		answer.Timeshift = window
 	}

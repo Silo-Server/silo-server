@@ -115122,7 +115122,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E user has a live stream limit of 0. They now see tuner and playlist channels but can’t play them.\u202C"
+              "value": "\u202E user has a live stream limit of 0. They can now see the tuner and playlist channels they have access to, but can’t play them.\u202C"
             }
           ]
         },
@@ -115138,7 +115138,7 @@
             },
             {
               "type": 0,
-              "value": "\u202E users have a live stream limit of 0. They now see tuner and playlist channels but can’t play them.\u202C"
+              "value": "\u202E users have a live stream limit of 0. They can now see the tuner and playlist channels they have access to, but can’t play them.\u202C"
             }
           ]
         }

@@ -12,6 +12,7 @@
 package liveaccess
 
 import (
+	"encoding/binary"
 	"math/bits"
 	"unsafe"
 )
@@ -146,6 +147,17 @@ func (x *Index) IDs(set Set) []string {
 // Off are the channels nobody can watch now.
 func (x *Index) Off() Set { return x.off }
 
+// WithRating are the channels with a rating of their own.
+func (x *Index) WithRating() Set {
+	set := x.none()
+	for place, c := range x.channels {
+		if c.Rating != "" {
+			set.add(place)
+		}
+	}
+	return set
+}
+
 func (x *Index) none() Set { return make(Set, (len(x.channels)+63)/64) }
 
 func (x *Index) all() Set {
@@ -190,6 +202,15 @@ func (s Set) or(other Set) {
 	for i := range other {
 		s[i] |= other[i]
 	}
+}
+
+// key is a text that only equal sets of one index have.
+func (s Set) key() string {
+	out := make([]byte, 0, 8*len(s))
+	for _, word := range s {
+		out = binary.LittleEndian.AppendUint64(out, word)
+	}
+	return string(out)
 }
 
 // Has reports whether the channel at place is in the set.

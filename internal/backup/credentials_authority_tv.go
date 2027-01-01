@@ -51,7 +51,7 @@ func readLiveAccess(ctx context.Context, q queryer) (*liveAccess, error) {
 		if err != nil {
 			return nil, err
 		}
-		made := upgrade.Convert(old)
+		made := liveaccess.Convert(old)
 		state = &made.State
 	}
 	return &liveAccess{state: state, index: liveaccess.NewIndex(state.Channels, state.Collections)}, nil
@@ -66,8 +66,9 @@ type tvReach struct {
 	// that also opens programs without a rating.
 	own []string
 	// channels are those that are on and it can watch, and open those of them
-	// whose programs without a rating are open to it. Both are nil for one
-	// that has every channel.
+	// on which it may watch a program without a rating: what was added says so,
+	// or the channel's own rating, which such a program then has. Both are nil
+	// for one that has every channel.
 	channels, open []string
 }
 
@@ -117,7 +118,15 @@ func (l *liveAccess) profile(key liveaccess.ProfileKey) tvReach {
 	on := func(set liveaccess.Set) []string {
 		return append([]string{}, l.index.IDs(set.Without(l.index.Off()))...)
 	}
-	out.channels, out.open = on(has.Channels), on(has.Granted)
+	open := has.Granted
+	switch {
+	case p.Limits.HidesUnadvised(): // a rating is no advisory age
+	case access.HasCeiling(p.Limits.MaxContentRating):
+		open = open.With(l.index.WithRating().And(has.Channels))
+	default:
+		open = has.Channels
+	}
+	out.channels, out.open = on(has.Channels), on(open)
 	if p.Limited {
 		for _, t := range p.Targets {
 			key := tvTargetKey(t.Target)

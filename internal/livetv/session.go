@@ -404,6 +404,9 @@ type LiveAccess struct {
 	Until time.Time
 	// AccessRevision changes whenever what the profile may watch changes.
 	AccessRevision string
+	// NoStreams says that the account may have no live stream. A start is
+	// refused by AccountLimits, which says why, and a session that runs ends.
+	NoStreams bool
 }
 
 // Access asks the lineup whether a profile may watch a live channel now. A

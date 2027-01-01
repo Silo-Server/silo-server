@@ -281,9 +281,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
     ...(contentsDirty ? [t("web.admin.tv.collections.contents.part")] : []),
   ];
   // What joins later waits for them.
-  const limitedProfiles = (holders.data?.pages ?? [])
-    .flatMap((page) => page.items)
-    .filter(({ kind }) => kind === "profile").length;
+  const limitedProfiles = holders.data?.pages[0]?.limited_profiles ?? 0;
   const manual = details.order === "manual";
 
   return (

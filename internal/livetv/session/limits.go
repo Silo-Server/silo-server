@@ -361,7 +361,7 @@ func (a Access) LiveAccess(ctx context.Context, scope access.Scope, channelID st
 		return livetv.LiveAccess{}, err
 	}
 	return livetv.LiveAccess{SourceID: answer.SourceID, Timeshift: answer.Timeshift, ProgramID: answer.ProgramID,
-		Until: answer.Until, AccessRevision: answer.AccessRevision}, nil
+		Until: answer.Until, AccessRevision: answer.AccessRevision, NoStreams: answer.NoStreams}, nil
 }
 
 // ProfileLimitsFresh is how long a profile's resolved limits are reused.

@@ -15,6 +15,9 @@ import { counted } from "@/pages/admin-tv/live/liveText";
 
 import { SubjectLink, useSubjectKind } from "./SubjectLink";
 
+/** A name in the direction it is written in, whatever stands beside it. */
+const isolated = (name: string) => `\u2068${name}\u2069`;
+
 /** How many channels of a list are named. */
 const NAMED = 5;
 
@@ -51,7 +54,7 @@ export function UpgradeNotice() {
         </Button>
       </div>
       {upgrade.collections.length > 0 ? (
-        <p className="flex flex-wrap gap-x-2">
+        <p className="flex flex-wrap gap-x-2 wrap-anywhere">
           {t("web.admin.tv.liveAccess.update.collections")}
           {upgrade.collections.map(({ id, name }) => (
             <Link
@@ -100,12 +103,20 @@ function ProfileChange({ profile }: { profile: LiveAccessUpgradeProfile }) {
     name: profile.profile_name,
     user_name: profile.user_name,
   };
+  // Only the first are sent, and not those deleted since.
   const names = (channels: LiveAccessUpgradeProfile["removed"], count: number) => {
-    const first = joinList(channels.slice(0, NAMED).map(({ name }) => name));
-    const rest = count - Math.min(channels.length, NAMED);
-    return first === "" || rest <= 0
-      ? first
-      : t("web.admin.tv.liveAccess.names.more", { names: first, count_text: numberText(rest) });
+    const shown = channels
+      .map(({ name }) => name.trim())
+      .filter((name) => name !== "")
+      .slice(0, NAMED);
+    if (shown.length === 0) return "";
+    const first = joinList(shown.map(isolated));
+    return count > shown.length
+      ? t("web.admin.tv.liveAccess.names.more", {
+          names: first,
+          count_text: numberText(count - shown.length),
+        })
+      : first;
   };
   return (
     <li className="space-y-1 py-2.5 wrap-anywhere">
@@ -125,7 +136,8 @@ function ProfileChange({ profile }: { profile: LiveAccessUpgradeProfile }) {
       ) : null}
       {profile.content_rating ? (
         <p>{t("web.admin.tv.liveAccess.update.childLimit", { rating: profile.content_rating })}</p>
-      ) : profile.removed_count > 0 ? (
+      ) : null}
+      {profile.restorable ? (
         <p>
           {t("web.admin.tv.liveAccess.update.restore", {
             user: profile.user_name,

@@ -111,7 +111,7 @@ func (g *Guard) check(ctx context.Context, sessionID string, fetched bool) (live
 
 	admitted, err := p.Access.LiveAccess(ctx, session.Viewer.Scope, session.ChannelID, now)
 	switch {
-	case errors.Is(err, livetv.ErrNotFound):
+	case errors.Is(err, livetv.ErrNotFound), err == nil && admitted.NoStreams:
 		g.end(ctx, session, livetv.EndAccessChanged)
 		return livetv.Session{}, livetv.ErrSessionEnded
 	case err != nil:

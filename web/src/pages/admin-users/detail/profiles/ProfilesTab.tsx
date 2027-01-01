@@ -3,6 +3,7 @@ import { useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
 import { EditorLiveChannels } from "@/pages/admin-tv/liveAccess/EditorLiveChannels";
 import { EditProfileChannels, ProfileLiveLine } from "@/pages/admin-tv/liveAccess/ProfileLiveLine";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -96,6 +97,18 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const count = profiles.data?.length;
   const limit = user.effective_policy.max_profiles;
   const atLimit = count !== undefined && limit >= 1 && count >= limit;
+
+  // A link that names a profile opens the page at it.
+  const named = useSearchParams()[0].get("profile");
+  const loaded = profiles.data !== undefined;
+  useEffect(() => {
+    if (!named || !loaded) return;
+    const row = [...document.querySelectorAll<HTMLElement>("[data-profile-row]")].find(
+      (candidate) => candidate.dataset.profileRow === named,
+    );
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [named, loaded]);
 
   return (
     <div className="space-y-4">
@@ -226,7 +239,11 @@ function ProfileRow({
 }) {
   const t = useT();
   return (
-    <div className="border-border/50 flex items-center gap-3 border-t px-4 py-3 first:border-t-0 sm:px-5">
+    <div
+      data-profile-row={profile.id}
+      tabIndex={-1}
+      className="border-border/50 focus-visible:ring-ring/60 flex items-center gap-3 border-t px-4 py-3 outline-none first:border-t-0 focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
+    >
       <InitialAvatar name={profile.name} seed={seed} src={profile.avatar_url} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">

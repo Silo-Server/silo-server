@@ -34123,6 +34123,11 @@ export interface components {
       items: components["schemas"]["AdminTVLiveAccessSubjectRow"][];
       /**
        * Format: int64
+       * @description How many kids and limited profiles were given the source or collection, whatever access and search keep
+       */
+      limited_profiles?: number;
+      /**
+       * Format: int64
        * @description How many have none
        */
       none: number;
@@ -34172,6 +34177,8 @@ export interface components {
       removed: components["schemas"]["AdminTVLiveAccessNamed"][];
       /** Format: int64 */
       removed_count: number;
+      /** @description Some of the removed channels come back when the account is given them. The others are above the profile's rating limit */
+      restorable: boolean;
       /**
        * @description Opaque identifier
        * @example 1

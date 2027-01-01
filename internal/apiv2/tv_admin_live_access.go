@@ -81,6 +81,7 @@ type AdminTVLiveAccessUpgradeProfile struct {
 	ProfileName    string                   `json:"profile_name"`
 	Removed        []AdminTVLiveAccessNamed `json:"removed" nullable:"false" doc:"The first 50 channels it can't watch any longer, without those deleted since"`
 	RemovedCount   int                      `json:"removed_count"`
+	Restorable     bool                     `json:"restorable" doc:"Some of the removed channels come back when the account is given them. The others are above the profile's rating limit"`
 	Automatic      []AdminTVLiveAccessNamed `json:"automatic" nullable:"false" doc:"The first 50 virtual channels its rating limit now gives it, without those deleted since"`
 	AutomaticCount int                      `json:"automatic_count"`
 	ContentRating  string                   `json:"content_rating,omitempty" doc:"The rating TV channels now limit it to: that of a kids profile without a limit of its own"`
@@ -306,7 +307,7 @@ func liveAccessUpgradeOf(n *tv.UpgradeNotice) AdminTVLiveAccessUpgrade {
 		ProfileCount: n.Total, NoLiveStreamsCount: n.NoLiveStreams}
 	for i, p := range n.Profiles {
 		out.Profiles[i] = AdminTVLiveAccessUpgradeProfile{UserID: IDFromInt(int64(p.Profile.UserID)), UserName: p.UserName, ProfileID: ID(p.Profile.ProfileID), ProfileName: p.ProfileName,
-			Removed: named(p.Lost), RemovedCount: p.LostCount, Automatic: named(p.Automatic), AutomaticCount: p.AutomaticCount}
+			Removed: named(p.Lost), RemovedCount: p.LostCount, Restorable: p.Restorable, Automatic: named(p.Automatic), AutomaticCount: p.AutomaticCount}
 		if p.ChildCeiling {
 			out.Profiles[i].ContentRating = liveaccess.ChildCeiling
 		}

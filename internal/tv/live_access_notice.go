@@ -43,6 +43,9 @@ type UpgradeNoticeProfile struct {
 	// longer, and virtual ones its rating limit now gives it.
 	Lost, Automatic           []NamedID
 	LostCount, AutomaticCount int
+	// Restorable says that some of the lost ones come back when its account
+	// is given them.
+	Restorable bool
 	// ChildCeiling says that it is a child without a rating limit, for whom
 	// Live now has one (liveaccess.ChildCeiling).
 	ChildCeiling bool
@@ -116,7 +119,7 @@ func (r *Repository) UpgradeNotice(ctx context.Context) (*UpgradeNotice, error) 
 			continue
 		}
 		out.Profiles = append(out.Profiles, UpgradeNoticeProfile{Profile: key, UserName: who.Of, ProfileName: who.Name,
-			Lost: list("channel", p.Lost.IDs), LostCount: p.Lost.Count, Automatic: list("channel", p.Automatic.IDs), AutomaticCount: p.Automatic.Count,
+			Lost: list("channel", p.Lost.IDs), LostCount: p.Lost.Count, Restorable: p.Restorable, Automatic: list("channel", p.Automatic.IDs), AutomaticCount: p.Automatic.Count,
 			ChildCeiling: p.ChildCeiling})
 	}
 	return out, nil

@@ -170,8 +170,7 @@ func TestConversionOpensNothing(t *testing.T) {
 	seen := map[string]int{}
 	for seed := range uint64(500) {
 		w := randomLegacyWorld(rand.New(rand.NewPCG(seed, 7)))
-		made := 0
-		out := liveaccess.Convert(w.old, func() string { made++; return fmt.Sprintf("made%d", made) })
+		out := liveaccess.Convert(w.old)
 		x := liveaccess.NewIndex(out.State.Channels, out.State.Collections)
 		notice := map[liveaccess.ProfileKey]liveaccess.NoticeProfile{}
 		for _, p := range out.Notice.Profiles {

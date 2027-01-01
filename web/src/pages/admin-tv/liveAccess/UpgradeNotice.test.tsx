@@ -18,6 +18,7 @@ it("says what the update took from whom and why, until it is dismissed for good"
     removed_count: 0,
     automatic: [],
     automatic_count: 0,
+    restorable: false,
   };
   serve({
     "GET /api/v2/admin/tv/live-access/upgrade": (options) =>
@@ -36,6 +37,7 @@ it("says what the update took from whom and why, until it is dismissed for good"
               profile_name: "Ivy",
               removed: channels(50),
               removed_count: 60,
+              restorable: true,
             },
             {
               ...change,
@@ -56,13 +58,13 @@ it("says what the update took from whom and why, until it is dismissed for good"
   });
   renderTvPage(<UpgradeNotice />);
   expect(await screen.findByText("60 channels removed")).toBeVisible();
-  expect(screen.getByText(/Channel 5 and 55 more$/)).toBeVisible();
+  expect(screen.getByText(/Channel 5.? and 55 more$/)).toBeVisible();
   // Access is given back where it is set: on the user.
   expect(screen.getByRole("link", { name: "jo" })).toHaveAttribute(
     "href",
     "/admin/users/7?tab=access",
   );
-  // A kids profile's limit is why, so its user's access is not.
+  // A kids profile's limit is why: giving its user access would not help.
   expect(screen.getByText(/is now limited to PG on Live/)).toBeVisible();
   expect(screen.queryByRole("link", { name: "sam" })).toBeNull();
   expect(screen.getByText(/2 virtual channels added/)).toBeVisible();

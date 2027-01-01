@@ -2470,9 +2470,10 @@ upgrade turns into settings. `getAdminTVLiveAccessUpgrade` answers what that
 changed: for each profile the channels it can't watch any longer and the virtual
 channels its rating limit now gives it, the collections made to keep what
 limited profiles could watch, and how many accounts with a live stream limit of 0
-see live channels again. `upgrade` is absent when nothing changed, or once an
-administrator sent `dismissAdminTVLiveAccessUpgrade`, which counts for all of
-them.
+see live channels again. It answers `200`, and `upgrade` is absent when nothing
+changed or an administrator put the notice away. `dismissAdminTVLiveAccessUpgrade`
+does that for all of them: it takes no body, answers `204` also when that is done
+already, and is refused on a demo server.
 
 When a change alters a profile's lineup, its connections receive
 `tv.guide_changed`. A live session that loses access ends with `access_changed`

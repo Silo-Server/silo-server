@@ -442,6 +442,29 @@ func TestHeartbeatHoldsTheSessionToTheProfileNow(t *testing.T) {
 	}
 }
 
+// noStreamsAccess answers that the account may have no live stream.
+type noStreamsAccess struct{ livetv.Access }
+
+func (n noStreamsAccess) LiveAccess(ctx context.Context, scope access.Scope, channelID string, at time.Time) (livetv.LiveAccess, error) {
+	answer, err := n.Access.LiveAccess(ctx, scope, channelID, at)
+	answer.NoStreams = true
+	return answer, err
+}
+
+// TestALimitSetToZeroEndsTheSession: the profile still sees the channel, and a
+// session of an account that may have no live stream any longer ends.
+func TestALimitSetToZeroEndsTheSession(t *testing.T) {
+	f := newFixture(t)
+	session := f.mustStart(t, alice, "c3", "a-1", "")
+	f.parts.Access = noStreamsAccess{f.access}
+	if _, err := f.svc.Heartbeat(t.Context(), alice, session.ID, livetv.Beat{}); !errors.Is(err, livetv.ErrSessionEnded) {
+		t.Fatalf("a heartbeat once the limit is 0: %v", err)
+	}
+	if ended, _ := f.svc.Get(t.Context(), alice, session.ID); ended.EndReason != livetv.EndAccessChanged || f.hub.IsAttached(session.ID) {
+		t.Fatalf("after the limit was set to 0: %+v", ended)
+	}
+}
+
 // failingGets is a store that cannot read records for a moment.
 type failingGets struct{ *Store }
 

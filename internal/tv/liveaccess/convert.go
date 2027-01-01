@@ -1,6 +1,9 @@
 package liveaccess
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -50,13 +53,18 @@ type LegacyProfile struct {
 	Targets []LegacyTarget
 }
 
-// MadeCollection is a collection the conversion makes for one limited
-// profile, of what else it could watch from tuners and playlists.
+// MadeCollection is a collection the conversion makes of what else limited
+// profiles could watch from tuners and playlists: one for all that could watch
+// the same, in parts of maxMadeChannels. Its id says what it holds, so a backup
+// converted again is given the same.
 type MadeCollection struct {
 	Collection
-	Name    string
-	Profile ProfileKey
+	Name string
 }
+
+// maxMadeChannels is how many channels of its own a collection can be saved
+// with (the admin API's limit).
+const maxMadeChannels = 10_000
 
 // Notice is what the conversion changed for profiles, for the administrator
 // to read. Lists are of channel ids in the order of Legacy.Channels.
@@ -69,6 +77,9 @@ type NoticeProfile struct {
 	Profile ProfileKey
 	// Lost are channels it had and has no longer.
 	Lost []string
+	// Restorable says that some of them come back when its account is given
+	// them: its limit isn't why they are gone.
+	Restorable bool
 	// Automatic are virtual channels it gains through its limit.
 	Automatic []string
 	// ChildCeiling says that it is a child without a rating limit, for whom
@@ -88,8 +99,8 @@ type Conversion struct {
 
 // Convert turns allowances into settings so that nobody has more than
 // before, apart from virtual channels within a limited profile's rating,
-// which are automatic now. newID makes the id of a collection.
-func Convert(old Legacy, newID func() string) Conversion {
+// which are automatic now.
+func Convert(old Legacy) Conversion {
 	out := Conversion{State: State{
 		Channels: old.Channels, Collections: slices.Clone(old.Collections),
 		Groups: make(map[int64]Setting, len(old.Groups)), Accounts: make(map[int]Account, len(old.Accounts)),
@@ -113,6 +124,12 @@ func Convert(old Legacy, newID func() string) Conversion {
 		s.Profiles[key] = Profile{Child: p.Child, Limited: IsLimited(p.Child, p.Limits), Limits: p.limits()}
 	}
 	allowed := map[string]Set{}
+	// What is kept, and for whom, in the order of the first profile each is for.
+	type rest struct {
+		channels Set
+		profiles []ProfileKey
+	}
+	kept, order := map[string]*rest{}, []*rest{}
 	for _, key := range s.Keys() {
 		p, before := s.Profiles[key], old.Profiles[key]
 		if !p.Limited {
@@ -131,19 +148,37 @@ func Convert(old Legacy, newID func() string) Conversion {
 		}
 		// What else it could watch. A child had nothing but its collections.
 		_, automatic := x.rated(p.Limits.MaxContentRating)
-		rest := had[key].And(possible).Without(held).Without(automatic)
-		for _, id := range x.IDs(rest.And(x.virtual)) {
+		other := had[key].And(possible).Without(held).Without(automatic)
+		for _, id := range x.IDs(other.And(x.virtual)) {
 			p.Targets = append(p.Targets, ProfileTarget{Target: Target{Kind: TargetChannel, ChannelID: id}})
 		}
 		// Without an advisory age no live program plays unless its channel
 		// was granted, and these were not.
-		if live := rest.Without(x.virtual); live.Len() > 0 && !p.Limits.HidesUnadvised() {
-			made := MadeCollection{Collection: Collection{ID: newID(), Own: x.IDs(live)}, Name: madeName(before.Name), Profile: key}
-			out.Made = append(out.Made, made)
-			s.Collections = append(s.Collections, made.Collection)
-			p.Targets = append(p.Targets, ProfileTarget{Target: Target{Kind: TargetCollection, CollectionID: made.ID}, Strict: true})
+		if live := other.Without(x.virtual); live.Len() > 0 && !p.Limits.HidesUnadvised() {
+			same := kept[live.key()]
+			if same == nil {
+				same = &rest{channels: live}
+				kept[live.key()], order = same, append(order, same)
+			}
+			same.profiles = append(same.profiles, key)
 		}
 		s.Profiles[key] = p
+	}
+	for _, r := range order {
+		name, part := madeName(old.Profiles[r.profiles[0]].Name, len(r.profiles)), 0
+		for ids := range slices.Chunk(x.IDs(r.channels), maxMadeChannels) {
+			made := MadeCollection{Collection: Collection{ID: madeID(ids), Own: ids}, Name: name}
+			if part++; part > 1 {
+				made.Name = fmt.Sprintf("%s (%d)", name, part)
+			}
+			out.Made = append(out.Made, made)
+			s.Collections = append(s.Collections, made.Collection)
+			for _, key := range r.profiles {
+				p := s.Profiles[key]
+				p.Targets = append(p.Targets, ProfileTarget{Target: Target{Kind: TargetCollection, CollectionID: made.ID}, Strict: true})
+				s.Profiles[key] = p
+			}
+		}
 	}
 	for i := range s.Collections {
 		c := &s.Collections[i]
@@ -167,7 +202,7 @@ func (old *Legacy) notice(s *State, had map[ProfileKey]Set) Notice {
 			lost = lost.Without(old.neverPlayed(x, key))
 		}
 		change := NoticeProfile{
-			Profile: key, Lost: x.IDs(lost), Automatic: x.IDs(now.Channels.Without(had[key])),
+			Profile: key, Lost: x.IDs(lost), Restorable: lost.Without(x.Reach(s.AccountSetting(key.UserID))).And(x.within(p)).Len() > 0, Automatic: x.IDs(now.Channels.Without(had[key])),
 			ChildCeiling: p.Child && !access.HasCeiling(before.Limits.MaxContentRating) && had[key].Len() > 0,
 		}
 		if len(change.Lost) > 0 || len(change.Automatic) > 0 || change.ChildCeiling {
@@ -270,9 +305,25 @@ func settingOf(targets []LegacyTarget) Setting {
 	return out
 }
 
-// madeName is the name of the collection made for a profile.
-func madeName(profile string) string {
+// within are the channels a profile's rating limit admits.
+func (x *Index) within(p Profile) Set {
+	within, _ := x.rated(p.Limits.MaxContentRating)
+	return within
+}
+
+// madeID is the id of the collection made of channels.
+func madeID(channels []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(slices.Sorted(slices.Values(channels)), "\x00")))
+	return "live-" + hex.EncodeToString(sum[:12])
+}
+
+// madeName is the name of a collection made for a profile, and for others that
+// could watch the same: how many it is for, that one included.
+func madeName(profile string, count int) string {
 	profile = strings.TrimSpace(profile)
+	if count > 1 {
+		return fmt.Sprintf("Channels of %s and %d more", profile, count-1)
+	}
 	if strings.HasSuffix(strings.ToLower(profile), "s") {
 		return profile + "' channels"
 	}

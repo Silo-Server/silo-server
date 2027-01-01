@@ -40,7 +40,8 @@ export function useLiveAccessUpgrade() {
     queryKey: keys.upgrade(adminTvScope(context)),
     queryFn: () => getLiveAccessUpgrade(context ?? captureAdminTvAuthority()),
     enabled: context !== null,
-    retry: false,
+    // A page without the notice says that nothing changed: try again first.
+    retry: 2,
     staleTime: STALE_TIME,
   });
 }
@@ -49,7 +50,11 @@ export function useDismissLiveAccessUpgrade() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => dismissLiveAccessUpgrade(),
-    onSuccess: () => client.setQueryData(keys.upgrade(), null),
+    onSuccess: async () => {
+      // A read started before it would bring the notice back.
+      await client.cancelQueries({ queryKey: keys.upgrade() });
+      client.setQueryData(keys.upgrade(), null);
+    },
   });
 }
 

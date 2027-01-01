@@ -74,6 +74,9 @@ type viewer struct {
 	isChild   bool
 	// admin is an administrator's profile, whose account has every channel.
 	admin bool
+	// noStreams is an account that may have neither a reserved nor a
+	// conditional live stream. It decides nothing about what is seen.
+	noStreams bool
 	// limited is a profile with access of its own (rule 4), which its row
 	// decides and never the scope: an administrator could not add a channel
 	// for a limit that only a policy sets.
@@ -152,7 +155,8 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 	var targets []storedTarget
 	err = r.db.QueryRow(ctx, `
 		SELECT p.is_child, COALESCE(p.max_content_rating, ''), COALESCE(p.max_advisory_age, 0), p.require_advisory_age,
-			u.role IS NOT DISTINCT FROM 'admin', COALESCE(u.live_access, ag.live_access), (`+lineupGenerationSQL+`),
+			u.role IS NOT DISTINCT FROM 'admin', COALESCE(u.live_access, ag.live_access),
+			u.reserved_live_streams = 0 AND COALESCE(u.conditional_live_streams, ag.conditional_live_streams, -1) = 0, (`+lineupGenerationSQL+`),
 			ARRAY(SELECT f.channel_id FROM tv_profile_favorites f WHERE f.user_id = p.user_id AND f.profile_id = p.id),
 			ARRAY(SELECT h.collection_id FROM tv_profile_hidden_collections h WHERE h.user_id = p.user_id AND h.profile_id = p.id),
 			(SELECT COALESCE(json_agg(json_build_object('GroupID', COALESCE(t.access_group_id, 0), 'ProfileID', COALESCE(t.profile_id, ''), 'Kind', t.target,
@@ -165,7 +169,7 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 		FROM user_profiles p JOIN users u ON u.id = p.user_id
 			LEFT JOIN access_groups ag ON ag.id = u.access_group_id
 		WHERE p.user_id = $1 AND p.id = $2`, scope.UserID, scope.ProfileID).
-		Scan(&v.isChild, &row.MaxContentRating, &row.MaxAdvisoryAge, &row.RequireAdvisoryAge, &v.admin, &mode, &v.generation, &favorites, &hidden, &targets)
+		Scan(&v.isChild, &row.MaxContentRating, &row.MaxAdvisoryAge, &row.RequireAdvisoryAge, &v.admin, &mode, &v.noStreams, &v.generation, &favorites, &hidden, &targets)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return viewer{}, false, nil

@@ -193,6 +193,19 @@ func TestADeniedChannelReadsAsMissingDB(t *testing.T) {
 		"favorite":    func(id string) error { return f.projector.SetFavorite(context.Background(), f.adult, id, true) },
 		"live access": func(id string) error { _, err := f.access(f.adult, id); return err },
 	}
+	counted := &statements{}
+	traced := NewProjector(NewRepository(f.tracedPool(t, counted)))
+	cost := func(id string) int64 {
+		forgetLiveAnswers()
+		before := counted.n.Load()
+		if _, err := traced.LiveAccess(context.Background(), f.adult, id, at, 0); !errors.Is(err, ErrNotFound) {
+			t.Errorf("live access to %q: %v, want ErrNotFound", id, err)
+		}
+		return counted.n.Load() - before
+	}
+	if denied, missing := cost(f.sports), cost("no-such-channel"); denied != missing {
+		t.Errorf("live access ran %d statements for a denied channel, %d for none: the difference tells them apart", denied, missing)
+	}
 	for name, read := range reads {
 		denied, missing := read(f.sports), read("no-such-channel")
 		if !errors.Is(denied, ErrNotFound) || !errors.Is(missing, ErrNotFound) {

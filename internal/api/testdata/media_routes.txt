@@ -569,14 +569,6 @@ POST /api/v2/admin/tasks/{key}/run	non-media
 GET /api/v2/admin/tasks/{key}/triggers	non-media
 PUT /api/v2/admin/tasks/{key}/triggers	non-media
 GET /api/v2/admin/trickplay/libraries	non-media
-GET /api/v2/admin/tv/access/explain	non-media
-GET /api/v2/admin/tv/access/groups/{group_id}	non-media
-PUT /api/v2/admin/tv/access/groups/{group_id}	non-media
-GET /api/v2/admin/tv/access/reach	non-media
-GET /api/v2/admin/tv/access/users/{user_id}	non-media
-PUT /api/v2/admin/tv/access/users/{user_id}	non-media
-GET /api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}	non-media
-PUT /api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}	non-media
 GET /api/v2/admin/tv/channel-ids	non-media
 GET /api/v2/admin/tv/channel-numbers	non-media
 GET /api/v2/admin/tv/channels	non-media
@@ -611,8 +603,6 @@ POST /api/v2/admin/tv/collections/{collection_id}/allowed-channels	non-media
 PUT /api/v2/admin/tv/collections/{collection_id}/channels	non-media
 PUT /api/v2/admin/tv/collections/{collection_id}/contents	non-media
 DELETE /api/v2/admin/tv/collections/{collection_id}/follows	non-media
-GET /api/v2/admin/tv/collections/{collection_id}/profiles	non-media
-PUT /api/v2/admin/tv/collections/{collection_id}/profiles	non-media
 GET /api/v2/admin/tv/guide-sources	non-media
 POST /api/v2/admin/tv/guide-sources	non-media
 POST /api/v2/admin/tv/guide-sources/lookup	non-media
@@ -632,6 +622,8 @@ GET /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 PUT /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 GET /api/v2/admin/tv/live-access/people	non-media
 GET /api/v2/admin/tv/live-access/subjects	non-media
+GET /api/v2/admin/tv/live-access/upgrade	non-media
+POST /api/v2/admin/tv/live-access/upgrade/dismiss	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}	non-media
 PUT /api/v2/admin/tv/live-access/users/{user_id}	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}/profiles	non-media
@@ -1995,14 +1987,6 @@ POST /api/v2/admin/tasks/{key}/run	non-media
 GET /api/v2/admin/tasks/{key}/triggers	non-media
 PUT /api/v2/admin/tasks/{key}/triggers	non-media
 GET /api/v2/admin/trickplay/libraries	non-media
-GET /api/v2/admin/tv/access/explain	non-media
-GET /api/v2/admin/tv/access/groups/{group_id}	non-media
-PUT /api/v2/admin/tv/access/groups/{group_id}	non-media
-GET /api/v2/admin/tv/access/reach	non-media
-GET /api/v2/admin/tv/access/users/{user_id}	non-media
-PUT /api/v2/admin/tv/access/users/{user_id}	non-media
-GET /api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}	non-media
-PUT /api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}	non-media
 GET /api/v2/admin/tv/channel-ids	non-media
 GET /api/v2/admin/tv/channel-numbers	non-media
 GET /api/v2/admin/tv/channels	non-media
@@ -2037,8 +2021,6 @@ POST /api/v2/admin/tv/collections/{collection_id}/allowed-channels	non-media
 PUT /api/v2/admin/tv/collections/{collection_id}/channels	non-media
 PUT /api/v2/admin/tv/collections/{collection_id}/contents	non-media
 DELETE /api/v2/admin/tv/collections/{collection_id}/follows	non-media
-GET /api/v2/admin/tv/collections/{collection_id}/profiles	non-media
-PUT /api/v2/admin/tv/collections/{collection_id}/profiles	non-media
 GET /api/v2/admin/tv/guide-sources	non-media
 POST /api/v2/admin/tv/guide-sources	non-media
 POST /api/v2/admin/tv/guide-sources/lookup	non-media
@@ -2058,6 +2040,8 @@ GET /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 PUT /api/v2/admin/tv/live-access/groups/{group_id}	non-media
 GET /api/v2/admin/tv/live-access/people	non-media
 GET /api/v2/admin/tv/live-access/subjects	non-media
+GET /api/v2/admin/tv/live-access/upgrade	non-media
+POST /api/v2/admin/tv/live-access/upgrade/dismiss	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}	non-media
 PUT /api/v2/admin/tv/live-access/users/{user_id}	non-media
 GET /api/v2/admin/tv/live-access/users/{user_id}/profiles	non-media

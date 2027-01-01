@@ -96,7 +96,10 @@ from the automatic virtual channels of rule 5.
   which added up before. That can be more targets than an administrator may save
   at once, and none are dropped.
 - A limited profile keeps its collections. What else it could watch from tuners
-  and playlists goes into one collection made for it, as a strict target.
+  and playlists goes into a collection made for it, as a strict target. Profiles
+  that could watch the same share one, and one of more than 10,000 channels is
+  split. Its id is made of what it holds, so that a restore can compare a backup
+  from before settings with a server that was upgraded from it.
 - A profile that had more than its account, through allowances of its own, loses
   the difference.
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 	"github.com/Silo-Server/silo-server/internal/tv/liveaccess/upgrade"
 )
 
@@ -93,7 +94,7 @@ func convertLiveAccess(ctx context.Context, tx *sql.Tx) error {
 	if err := upgrade.Store(ctx, func(ctx context.Context, statement, arg string) error {
 		_, err := tx.ExecContext(ctx, statement, arg)
 		return err
-	}, upgrade.Convert(old)); err != nil {
+	}, liveaccess.Convert(old)); err != nil {
 		return err
 	}
 	// An account that may have no live stream was shown no live channel. It is
@@ -102,7 +103,7 @@ func convertLiveAccess(ctx context.Context, tx *sql.Tx) error {
 		INSERT INTO public.tv_access_notice (content)
 		SELECT jsonb_build_object('no_live_streams', count(*))
 		FROM public.users u LEFT JOIN public.access_groups g ON g.id = u.access_group_id
-		WHERE u.reserved_live_streams = 0 AND COALESCE(u.conditional_live_streams, g.conditional_live_streams, -1) = 0
+		WHERE u.enabled AND u.reserved_live_streams = 0 AND COALESCE(u.conditional_live_streams, g.conditional_live_streams, -1) = 0
 		HAVING count(*) > 0
 		ON CONFLICT (only_row) DO UPDATE SET content = tv_access_notice.content || EXCLUDED.content`); err != nil {
 		return err

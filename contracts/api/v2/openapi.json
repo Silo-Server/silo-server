@@ -36258,6 +36258,11 @@
             },
             "type": "array"
           },
+          "limited_profiles": {
+            "description": "How many kids and limited profiles were given the source or collection, whatever access and search keep",
+            "format": "int64",
+            "type": "integer"
+          },
           "none": {
             "description": "How many have none",
             "format": "int64",
@@ -36377,6 +36382,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "restorable": {
+            "description": "Some of the removed channels come back when the account is given them. The others are above the profile's rating limit",
+            "type": "boolean"
+          },
           "user_id": {
             "description": "Opaque identifier",
             "examples": [
@@ -36396,6 +36405,7 @@
           "profile_name",
           "removed",
           "removed_count",
+          "restorable",
           "automatic",
           "automatic_count"
         ],

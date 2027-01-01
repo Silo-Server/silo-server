@@ -135,8 +135,8 @@ func TestProfileLimitsReadLiveAccessDB(t *testing.T) {
 	if want := sorted("held", "cartoons", "drawing"); !slices.Equal(slices.Sorted(slices.Values(adult.channels)), want) {
 		t.Errorf("the adult has %v, want %v", adult.channels, want)
 	}
-	if want := sorted("cartoons", "drawing"); !slices.Equal(slices.Sorted(slices.Values(child.channels)), want) || len(child.open) != 0 {
-		t.Errorf("the child has %v, and open %v; want %v, and none open", child.channels, child.open, want)
+	if want := sorted("cartoons", "drawing"); !slices.Equal(slices.Sorted(slices.Values(child.channels)), want) || !slices.Equal(child.open, child.channels) {
+		t.Errorf("the child has %v, and open %v; want %v, all open by their own rating", child.channels, child.open, want)
 	}
 	if got := h.reach(h.admin, h.id("boss")); !slices.Equal(got.targets, []string{tvReachAll}) || got.channels != nil {
 		t.Errorf("an administrator has %+v, want every channel", got)
@@ -159,6 +159,7 @@ func TestProfileLimitsReadLiveAccessDB(t *testing.T) {
 		{"a channel is no longer listed", `UPDATE tv_channels SET present = false WHERE id = $1`, []any{h.id("held")}, true, false},
 		{"the source was turned off", `UPDATE tv_sources SET enabled = false WHERE id = $1`, []any{h.id("src")}, true, true},
 		{"the child got a lower limit", `UPDATE user_profiles SET max_content_rating = 'TV-G' WHERE id = $1`, []any{h.id("child")}, false, true},
+		{"the channels lost their rating", `UPDATE tv_channels SET content_rating = '' WHERE source_id = $1`, []any{h.id("src")}, false, true},
 		{"the child may open programs without a rating", `UPDATE tv_access_targets SET strict = false WHERE profile_id = $1`, []any{h.id("child")}, false, false},
 	} {
 		h.exec(`SAVEPOINT change`)
@@ -211,6 +212,20 @@ func TestABackupFromBeforeSettingsReadsAsItsUpgradeDB(t *testing.T) {
 	h.exec(`ROLLBACK TO SAVEPOINT more`)
 	h.exec(`DELETE FROM server_settings WHERE key = 'tv.access_mode'`)
 	check("everyone mode", map[string]bool{"adult": true, "child": true})
+
+	// One from before a collection could follow several groups: its row names
+	// the one it follows.
+	h.exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted')`)
+	h.exec(`SAVEPOINT older`)
+	h.exec(`ALTER TABLE tv_collections ADD COLUMN follow_source_id text, ADD COLUMN follow_group text`)
+	h.exec(`UPDATE tv_collections SET follow_source_id = $2, follow_group = 'Kids' WHERE id = $1`, h.id("col"), h.id("src"))
+	h.exec(`DROP TABLE tv_collection_groups, tv_collection_left_out CASCADE`)
+	check("a collection that follows one group", nil)
+	if got := h.reach(h.user, h.id("child")); len(got.channels) != 2 {
+		t.Errorf("the child's backup reads %v, want the two channels of the group its collection follows", got.channels)
+	}
+	h.exec(`ROLLBACK TO SAVEPOINT older`)
+	h.exec(`DELETE FROM server_settings WHERE key = 'tv.access_mode'`)
 
 	// And one from before allowances, which had grants and no mode.
 	h.exec(`DROP TABLE tv_access_allowances, tv_access_targets CASCADE`)
