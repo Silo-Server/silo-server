@@ -346,39 +346,82 @@ func TestReportsUnderAnUnstreamedNegotiationReachTheStreamingPlay(t *testing.T) 
 
 	t.Run("a newer negotiation linked at the same time", func(t *testing.T) {
 		handler, mgr, report := newHandler(t, device, device, 0)
-		handler.playbackStore = racingAliasStore{handler.playbackStore}
+		handler.playbackStore = racingStore{handler.playbackStore, func(store CompatPlaybackStore) {
+			_ = store.Update("play-1", func(current *PlaybackSession) error {
+				current.ClientPlaySessionID = "play-3"
+				current.ClientNegotiatedAt = current.CreatedAt.Add(time.Second)
+				return nil
+			})
+		}}
 		report("play-2", "/Progress")
 		if play, _ := handler.playbackStore.Get("play-1"); play.ClientPlaySessionID != "play-3" || len(mgr.progressUpdates) != 0 {
 			t.Fatalf("alias = %q, progress updates = %+v, want play-3 and none", play.ClientPlaySessionID, mgr.progressUpdates)
 		}
 	})
+
+	t.Run("a play that ended at the same time", func(t *testing.T) {
+		handler, mgr, report := newHandler(t, device, device, 0)
+		handler.playbackStore = racingStore{handler.playbackStore, func(store CompatPlaybackStore) { store.Delete("play-1") }}
+		report("play-2", "/Progress")
+		if len(mgr.progressUpdates) != 0 {
+			t.Fatalf("progress updates = %+v, want none", mgr.progressUpdates)
+		}
+	})
+}
+
+// staticPlay opens a stream without PlaybackInfo as device-1. negotiate adds a
+// PlaybackInfo session for the same file and reports progress under it.
+func staticPlay(t *testing.T) (handler *PlaybackHandler, play *PlaybackSession, stream func(query string), negotiate func(id, device string, age time.Duration)) {
+	t.Helper()
+	handler, itemID, _ := newStaticDirectPlayHandler(t)
+	sourceID := handler.codec.EncodeIntID(EncodedIDMediaSource, 42)
+	stream = func(query string) {
+		t.Helper()
+		if rec := serveStaticStream(handler, itemID, "Static=true&DeviceId=device-1&MediaSourceId="+sourceID+query); rec.Code != http.StatusOK {
+			t.Fatalf("stream status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	}
+	stream("")
+	play, err := handler.playbackStore.FindUnidentifiedPlayback("token-1", itemID, sourceID)
+	if err != nil || play == nil {
+		t.Fatalf("streaming play = %v, %v", play, err)
+	}
+	return handler, play, stream, func(id, device string, age time.Duration) {
+		t.Helper()
+		if err := handler.playbackStore.PutNegotiated(PlaybackSession{
+			ID: id, CompatToken: "token-1", ClientDeviceID: device, ItemID: "movie-1", RouteItemID: itemID,
+			UserID: "user-1", MediaSources: play.MediaSources, CreatedAt: play.CreatedAt.Add(age),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		postProgressReport(handler, `{"PlaySessionId":"`+id+`","ItemId":"`+itemID+`","MediaSourceId":"`+sourceID+`","PositionTicks":600000000}`)
+	}
 }
 
 // A stream opened without PlaybackInfo still names its device, so another
 // device sharing the token can't move or end the play.
 func TestStaticStreamKeepsAnotherDevicesReportsOut(t *testing.T) {
-	for device, sameDevice := range map[string]bool{"device-1": true, "device-2": false} {
-		t.Run(device, func(t *testing.T) {
-			handler, itemID, _ := newStaticDirectPlayHandler(t)
-			sourceID := handler.codec.EncodeIntID(EncodedIDMediaSource, 42)
-			if rec := serveStaticStream(handler, itemID, "Static=true&DeviceId=device-1&MediaSourceId="+sourceID); rec.Code != http.StatusOK {
-				t.Fatalf("stream status = %d, body = %s", rec.Code, rec.Body.String())
-			}
-			play, err := handler.playbackStore.FindUnidentifiedPlayback("token-1", itemID, sourceID)
-			if err != nil || play == nil {
-				t.Fatalf("streaming play = %v, %v", play, err)
-			}
-			if err := handler.playbackStore.PutNegotiated(PlaybackSession{
-				ID: "negotiated", CompatToken: "token-1", ClientDeviceID: device, ItemID: "movie-1", RouteItemID: itemID,
-				UserID: "user-1", MediaSources: play.MediaSources, CreatedAt: play.CreatedAt,
-			}); err != nil {
-				t.Fatal(err)
-			}
-			postProgressReport(handler, `{"PlaySessionId":"negotiated","ItemId":"`+itemID+`","MediaSourceId":"`+sourceID+`","PositionTicks":600000000}`)
-			if updates := handler.sessionMgr.(*testCompatSessionManager).progressUpdates; (len(updates) == 1) != sameDevice {
-				t.Fatalf("progress updates = %+v, want one only from the streaming device", updates)
+	for device, want := range map[string]int{"device-1": 1, "device-2": 0, "": 0} {
+		t.Run("device "+device, func(t *testing.T) {
+			handler, _, _, negotiate := staticPlay(t)
+			negotiate("negotiated", device, 0)
+			if updates := handler.sessionMgr.(*testCompatSessionManager).progressUpdates; len(updates) != want {
+				t.Fatalf("progress updates = %+v, want %d", updates, want)
 			}
 		})
+	}
+}
+
+// A client that starts sending its own id reports under it from then on.
+func TestClientsOwnIDReplacesALinkedNegotiationForGood(t *testing.T) {
+	handler, play, stream, negotiate := staticPlay(t)
+	negotiate("linked", "device-1", time.Second)
+	// With the negotiation gone, the route finds only the streaming play.
+	handler.playbackStore.Delete("linked")
+	stream("&PlaySessionId=client-id")
+	negotiate("newer", "device-1", 2*time.Second)
+	if play, _ := handler.playbackStore.Get(play.ID); play.ClientPlaySessionID != "client-id" {
+		t.Fatalf("alias = %q, want client-id", play.ClientPlaySessionID)
 	}
 }
 
@@ -391,16 +434,15 @@ func (s unstreamedRouteStore) FindByRoute(_, _ string) (*PlaybackSession, *Playb
 	return play, nil, ok
 }
 
-// racingAliasStore links play-1 to play-3 right after a report has read it.
-type racingAliasStore struct{ CompatPlaybackStore }
+// racingStore runs race right after a report has read the streaming play.
+type racingStore struct {
+	CompatPlaybackStore
+	race func(CompatPlaybackStore)
+}
 
-func (s racingAliasStore) FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID string) (*PlaybackSession, error) {
+func (s racingStore) FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID string) (*PlaybackSession, error) {
 	play, err := s.CompatPlaybackStore.FindUnidentifiedPlayback(compatToken, routeItemID, mediaSourceID)
-	_ = s.Update("play-1", func(current *PlaybackSession) error {
-		current.ClientPlaySessionID = "play-3"
-		current.ClientNegotiatedAt = current.CreatedAt.Add(time.Second)
-		return nil
-	})
+	s.race(s.CompatPlaybackStore)
 	return play, err
 }
 

@@ -2913,10 +2913,10 @@ func (h *PlaybackHandler) streamedPlayForReport(negotiated *PlaybackSession, req
 	// HLS and remux URLs carry their PlaySessionId, so only a direct play can
 	// stream under another negotiation. One older than the play is left over
 	// from an earlier play, whose late report must not take this one over.
-	// Callers sharing one API key also share a token, so a known device must
-	// match.
+	// Callers sharing one API key also share a token, so a play whose device is
+	// known takes reports from that device only.
 	if play.UpstreamPlayMethod != string(playback.PlayDirect) || negotiated.CreatedAt.Before(play.CreatedAt) ||
-		(play.ClientDeviceID != "" && negotiated.ClientDeviceID != "" && play.ClientDeviceID != negotiated.ClientDeviceID) {
+		(play.ClientDeviceID != "" && play.ClientDeviceID != negotiated.ClientDeviceID) {
 		return nil, false
 	}
 	// The play may offer versions it isn't streaming.
@@ -2934,7 +2934,8 @@ func (h *PlaybackHandler) streamedPlayForReport(negotiated *PlaybackSession, req
 		current.ClientNegotiatedAt = negotiated.CreatedAt
 		return nil
 	})
-	if errors.Is(err, errPlayAliasKept) {
+	// The play may also have ended since it was found.
+	if errors.Is(err, errPlayAliasKept) || errors.Is(err, ErrSessionNotFound) {
 		return nil, false
 	}
 	if err == nil {
