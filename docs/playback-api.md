@@ -343,23 +343,27 @@ limited to one connection, which the rooms hold until they stop:
 1. Every screen but the source gets a `stop`. One that does not confirm it in
    time leaves the group and is named in `skipped`.
 2. The source gets a `tune` with its current `session_id`, the new `channel_id`
-   and, as `playback_attempt_id`, the next viewing ID. It changes channel as if
-   its viewer had, within 90 seconds. Report `started` with the next viewing ID
-   once the picture shows. Report `failed` with the old `session_id` if the
-   screen went back to the old channel, and without one if it plays nothing.
-3. The others get a `start` for the channel the source plays then, without an
+   and, as `playback_attempt_id`, the next viewing ID. It has 90 seconds to
+   change channel as if its viewer had. Report `started` with the next viewing
+   ID once the picture shows. Report `failed` with the old `session_id` if the
+   screen went back to the old channel, or without `session_id` if it plays
+   nothing.
+3. The others get a `start` for the channel the source now plays, without an
    `offer`. One that cannot start is named in `skipped`.
 
 If the source went back to its old channel, so do the others, and the operation
 fails with the source's `reason`. If it plays nothing, the operation fails and
-every screen stays off. If the reply is lost, its latest sync decides. With no
-viewing in it, the source gets a `stop` for the next viewing ID.
+every screen stays off. If the source's reply is lost, its latest sync decides.
+If that sync reports no viewing, the source gets a `stop` for the next viewing
+ID.
 
-A newer `tune` or `stop_all` takes over at any step. The older operation fails
-with `cancelled`. Name the source and the `session_id` it has in the snapshot.
-A source that is changing channel finishes that first, so it still answers its
-`tune`. Other requests get a 409 until the source has answered. The group is
-missing from the snapshot until the others are back. Watch the operation.
+A newer `tune` or `stop_all` takes over at any step; name the source and the
+`session_id` it has in the snapshot. The older operation fails with
+`cancelled`. A source that is changing channel finishes that first, so it still
+answers its `tune`. Other requests get a 409 until the source has answered.
+After that, `play` and `pause` work, and the rest get a 409 until the others
+have started. The group is missing from the snapshot until the first of them is
+back. Watch the operation.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.
