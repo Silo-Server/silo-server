@@ -2667,7 +2667,7 @@ buckets for the catalog's resolution label. Cropped and cinema-aspect encodes
 therefore keep their labelled class: a 1918x872 file is 1080p, and a 3840x1540
 UHD source retains its native dimensions on a 4K bitrate step instead of being
 upscaled to 2160 lines. An 8K source sits above every rung, so its 4K rungs
-scale it down.
+scale it down into the 2160p 16:9 box.
 
 Compound rungs are strict resolution/bitrate selections. A bandwidth cap can
 clamp their bitrate but does not silently demote their resolution. Plain labels
@@ -2679,10 +2679,11 @@ source the same way as `1080p-low`. Below every rung of its resolution it steps
 down to the tallest resolution whose lowest rung the cap reaches, or to 480p at
 the cap when none does.
 
-Compound rungs and plain labels both scale a source into the resolution's 16:9
-box, as `auto` does: a 3840x1600 source at `1080p-high` or `1080p` is 1920x800,
-and a 2560x1080 source over the rung's bitrate is 1920x810. A source that fits
-the rung's class and bitrate keeps its own size, even when its codec must change.
+Compound rungs and plain labels both fit a source into the resolution's 16:9
+box without enlarging it, as `auto` does: a 3840x1600 source at `1080p-high`
+or `1080p` is 1920x800, and a 2560x1080 source over a 1080p rung's bitrate is
+1920x810. On a compound rung, a source that fits the rung's class, bitrate,
+and any bandwidth cap keeps its own size, even when its codec must change.
 
 `auto` is best-effort direct play. It sends the source as-is unless the device
 rules it out, through a `max_resolution` below the source or decode

@@ -65,6 +65,7 @@ ladder and Jellyfin's `ResolutionNormalizer`.
   (`capLadderClassV3`), not a class by floor. A plain resolution label under a
   cap keeps its class while the cap reaches that resolution's lowest menu rung
   (`capRungClassV3`). Explicit menu rungs (`ladderRungsV3`) are user choices:
-  they take their bitrates from their own table and fit the same 16:9 box.
+  they take their bitrates from their own table and fit the source into the
+  resolution's 16:9 box.
 - jellycompat: `compatTargetResolutionForBitrate` turns a Jellyfin client's
   maximum streaming bitrate into the encoder height.
