@@ -832,11 +832,13 @@ background run. Intro detection sizes its limiter from
 
 `Request.Background` marks work that should yield CPU and disk time to
 playback and the API. On Linux, a background run's ffmpeg starts at nice 19
-and in the idle I/O class, so it only gets CPU and disk time that playback and
-the API leave free. Other platforms run it like any other request. Intro
-detection sets `Background` on every analysis run — scheduled, admin refresh,
-and playback-triggered alike — while `intromarkers.WithPlaybackPriority`
-continues to grant playback-triggered runs the limiter's reserved slot.
+and in the idle I/O class. Nice 19 leaves the process a small share of a busy
+CPU, not zero. The idle I/O class works only under disk schedulers that honor
+it (`bfq` and `mq-deadline`), not `none` and not network filesystems. Other
+platforms run it like any other request. Intro detection sets `Background` on
+every analysis run (scheduled, admin refresh, and playback-triggered).
+`intromarkers.WithPlaybackPriority` still grants playback-triggered runs the
+limiter's reserved slot.
 
 How it works: Linux keeps nice and I/O priority per thread, and a forked child
 inherits them from the thread that forked it. The runner starts a background
