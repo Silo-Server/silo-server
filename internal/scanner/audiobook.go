@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -250,6 +251,12 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 		}
 		bookTags = merged
 	}
+	// A "part" tag that differs between a book's files numbers the files, not
+	// the book's place in its series.
+	if slices.ContainsFunc(tags, func(t map[string]string) bool { return t["part"] != tags[0]["part"] }) {
+		bookTags = maps.Clone(bookTags)
+		delete(bookTags, "part")
+	}
 	book.populateFromTags(bookTags)
 	if len(audioFiles) > 1 {
 		titles := make([]string, len(parts))
@@ -323,6 +330,12 @@ func (b *parsedAudiobook) populateFromTags(tags map[string]string) {
 		if b.SeriesPosition == "" && strings.EqualFold(b.Series, groupName) {
 			b.SeriesPosition = groupPosition
 		}
+	}
+	// Libation and tone write the position to "part". Its name says less than
+	// the tags above, so it comes last and only with a number in it: other text
+	// must not keep the folder's position from being used.
+	if b.SeriesPosition == "" && parseSeriesIndex(tags["part"]) != nil {
+		b.SeriesPosition = strings.TrimSpace(tags["part"])
 	}
 	if b.Series == "" {
 		b.Series = albumArtistGroupingSeries(tags, b.Authors)
