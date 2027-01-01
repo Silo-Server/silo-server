@@ -1,2 +1,5 @@
+# A catalog import joins two different people who share a name, or fails on an
+# ID that another person holds.
+./internal/catalogseed TestImportKeepsNamesakesAndHeldIDsApartDB
 # Keep unchanged credits on cast replay to avoid churn while preserving tie order when credits change.
 ./internal/catalogseed TestReplayImportCreditsDB
