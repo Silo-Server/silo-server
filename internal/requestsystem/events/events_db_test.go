@@ -228,6 +228,18 @@ func TestOneServerDeliversDB(t *testing.T) {
 	w.must(0)
 	w.exec(`UPDATE request_system_turns SET deliver_until = now() WHERE plugin_id = $1`, w.owner.PluginID)
 	w.must(1)
+
+	// One whose plugin took so long to start that another server has the turn
+	// hands over nothing.
+	w.changed("2")
+	handed := len(w.plugin.handed)
+	late := func(context.Context) (requestsystem.Plugin, error) {
+		w.exec(`UPDATE request_system_turns SET deliver_claim = 'another' WHERE plugin_id = $1`, w.owner.PluginID)
+		return w.plugin, nil
+	}
+	if n, err := events.NewOutbox(w.pool).Deliver(t.Context(), w.owner, late, timeout); n != 0 || err != nil || len(w.plugin.handed) != handed {
+		t.Fatalf("delivered %d, %v in %d hand-overs without the turn", n, err, len(w.plugin.handed)-handed)
+	}
 }
 
 // An event that stops the plugin holds up no other, now or when it comes back.

@@ -362,6 +362,10 @@ func TestTitleBackOnTheWatchlistStaysRequestedDB(t *testing.T) {
 		first := s.requested(who)
 		s.remove(who)
 		finish := s.held()
+		// Another server cleans up after an administrator switched systems.
+		if err := events.NewOutbox(s.pool).KeepOnly(t.Context(), nil); err != nil {
+			t.Fatal(err)
+		}
 		added := s.adding(t.Context(), who)
 		// An add that does not wait is over by now. One that only starts later
 		// finds the request ended, which is as good.

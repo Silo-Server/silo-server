@@ -146,7 +146,8 @@ func (o *Outbox) KeepOnly(ctx context.Context, active *requestsystem.Owner) erro
 	for _, forget := range []struct{ table, rows string }{
 		{"request_system_events", "kind = '" + kindLibraryChanged + "'"},
 		{"request_system_library", "true"},
-		{"request_system_turns", "true"},
+		// Someone may be waiting for a delivery that is still under way.
+		{"request_system_turns", "(deliver_until IS NULL OR deliver_until <= now())"},
 	} {
 		// A locked row belongs to someone who is about to be done with it.
 		if _, err := o.pool.Exec(ctx, `
@@ -228,6 +229,18 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 	delivered := 0
 	// Each round removes or puts off every event it reads.
 	for {
+		// Starting the plugin, or the last round, can have taken so long that
+		// another server took over.
+		tag, err := o.pool.Exec(ctx, `
+			UPDATE request_system_turns SET deliver_until = now() + make_interval(secs => $4)
+			WHERE plugin_id = $1 AND capability_id = $2 AND deliver_claim = $3`,
+			owner.PluginID, owner.CapabilityID, claim, turn.Seconds())
+		if err != nil {
+			return delivered, fmt.Errorf("extending event delivery: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return delivered, nil
+		}
 		events, err := o.take(ctx, owner, claim, batch)
 		if err != nil || len(events) == 0 {
 			return delivered, err
@@ -248,16 +261,6 @@ func (o *Outbox) deliver(ctx context.Context, owner requestsystem.Owner, open Op
 			return delivered, err
 		}
 		delivered += n
-		tag, err := o.pool.Exec(ctx, `
-			UPDATE request_system_turns SET deliver_until = now() + make_interval(secs => $4)
-			WHERE plugin_id = $1 AND capability_id = $2 AND deliver_claim = $3`,
-			owner.PluginID, owner.CapabilityID, claim, turn.Seconds())
-		if err != nil {
-			return delivered, fmt.Errorf("extending event delivery: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			return delivered, nil // took too long, and another server took over
-		}
 	}
 }
 

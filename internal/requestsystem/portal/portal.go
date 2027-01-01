@@ -778,15 +778,9 @@ func unanswered(ctx context.Context, owner requestsystem.Owner, err error) error
 	failed := errors.Is(err, requestsystem.ErrPluginFailed) || errors.Is(err, ErrUnavailable)
 	if failed && !errors.Is(err, context.Canceled) && status.Code(err) != codes.Canceled {
 		slog.WarnContext(ctx, "request system: no usable answer from the plugin", "component", "requests",
-			"plugin_id", owner.PluginID, "capability_id", owner.CapabilityID, "error", errorText(err))
+			"plugin_id", owner.PluginID, "capability_id", owner.CapabilityID, "error", logredact.ErrorText(err))
 	}
 	return err
-}
-
-// errorText is an error as it may be logged. A plugin's error is free text that
-// can quote the address it called, credentials included.
-func errorText(err error) string {
-	return logredact.SanitizeText(logredact.RedactSecretAssignments(err.Error()))
 }
 
 func titleOf(title *mediarequests.RequestTitle) *pluginv1.RequestTitle {

@@ -297,7 +297,9 @@ func TestDueClaimsDB(t *testing.T) {
 	finish(second)
 	// That time has passed too. The record rests before the plugin gets it
 	// again, or a plugin that always answers like this is called without end.
-	if resting := w.count(`SELECT count(*) FROM request_system_records WHERE id = $1 AND claimed_until > updated_at`, record.GetId()); resting != 1 {
+	// The rest counts from the write: updated_at is when its transaction began,
+	// which may then have waited for a lock.
+	if resting := w.count(`SELECT count(*) FROM request_system_records WHERE id = $1 AND claimed_until > updated_at + interval '1 second'`, record.GetId()); resting != 1 {
 		t.Fatal("the plugin gets the record again at once")
 	}
 	w.exec(`UPDATE request_system_records SET claimed_until = now() WHERE id = $1`, record.GetId())

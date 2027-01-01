@@ -17,6 +17,7 @@ import (
 	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 	contract "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginsdk/requestsystem"
 
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	mediarequests "github.com/Silo-Server/silo-server/internal/requests"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 	"github.com/Silo-Server/silo-server/internal/requestsystem/portal"
@@ -637,7 +638,7 @@ func (s *Service) RequestFromWatchlist(ctx context.Context, viewer mediarequests
 		return before[key], nil
 	}
 	if _, err := s.create(ctx, viewer, added.MediaType, added.TMDBID, nil, string(mediarequests.SourceWatchlist)); err != nil {
-		slog.InfoContext(ctx, "watchlist title was not requested", "component", "requests", "tmdb_id", added.TMDBID, "media_type", added.MediaType, "err", err)
+		slog.InfoContext(ctx, "watchlist title was not requested", "component", "requests", "tmdb_id", added.TMDBID, "media_type", added.MediaType, "err", logredact.ErrorText(err))
 		return before[key], nil
 	}
 	after, err := s.WatchlistRequestStates(ctx, viewer, []mediarequests.WatchlistTitle{added})

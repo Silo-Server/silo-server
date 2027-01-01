@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/logredact"
 	"github.com/Silo-Server/silo-server/internal/requestsystem"
 )
 
@@ -208,5 +209,5 @@ func (r *Runner) report(ctx context.Context, doing string, err error) {
 		level = slog.LevelDebug
 	}
 	r.failing = true
-	slog.Log(ctx, level, "request system: work failed", "component", "requests", "doing", doing, "retry_in", r.backoff, "error", errorText(err))
+	slog.Log(ctx, level, "request system: work failed", "component", "requests", "doing", doing, "retry_in", r.backoff, "error", logredact.ErrorText(err))
 }
