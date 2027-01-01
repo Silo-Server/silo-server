@@ -166,6 +166,7 @@ type Claims struct {
 	SourceVideoProgressive     bool    `json:"svpr,omitempty"`
 	SourceVideoWidth           int     `json:"svw,omitempty"`
 	SourceVideoHeight          int     `json:"svh,omitempty"`
+	SourceVideoAspectRatio     string  `json:"svar,omitempty"`
 	SourceFrameRate            float64 `json:"sfr,omitempty"`
 	TranscodePreset            string  `json:"tpr,omitempty"`
 	SourceAudioChannels        int     `json:"sach,omitempty"`

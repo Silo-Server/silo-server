@@ -41,11 +41,26 @@ func TestRequestExecutionFingerprintBindsRecipeButNotArtifactHandle(t *testing.T
 	if got := handleOnly.ExecutionFingerprint(); got != want {
 		t.Fatalf("artifact handle changed execution fingerprint: %q != %q", got, want)
 	}
-	// Artifacts prepared before the progressive flag existed keep their keys.
+	// Artifacts prepared before the progressive flag or aspect ratio existed keep their keys.
 	progressive := base
 	progressive.SourceVideoProgressive = true
+	progressive.SourceVideoWidth = 1920
+	progressive.SourceVideoHeight = 1080
+	progressive.SourceVideoAspectRatio = "40:17"
 	if got := progressive.ExecutionFingerprint(); got != want {
-		t.Fatalf("progressive source flag changed execution fingerprint: %q != %q", got, want)
+		t.Fatalf("source geometry metadata changed execution fingerprint: %q != %q", got, want)
+	}
+	aspectReq := NewRequest("attempt-aspect", playback.TranscodeOpts{
+		InputPath: "/media/anamorphic.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+		SourceVideoWidth: 1920, SourceVideoHeight: 1080, SourceVideoAspectRatio: "40:17",
+	})
+	aspectWire, err := json.Marshal(aspectReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decodedAspect Request
+	if err := json.Unmarshal(aspectWire, &decodedAspect); err != nil || decodedAspect.TranscodeOpts("ffmpeg", "videotoolbox", "", nil).SourceVideoAspectRatio != "40:17" {
+		t.Fatalf("source aspect ratio lost on the wire: %s %v", aspectWire, err)
 	}
 	// A node must leave an audiobook's cover art out, so the flag travels and
 	// an older node that drops it cannot return the matching fingerprint.

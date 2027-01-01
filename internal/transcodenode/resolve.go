@@ -113,6 +113,8 @@ func writeReconstructFailure(w http.ResponseWriter, err error) {
 		writeStreamDenied(w)
 	case errors.Is(err, playback.ErrKeyframePlanUnavailable):
 		http.Error(w, playback.ErrKeyframePlanUnavailable.Error(), http.StatusServiceUnavailable)
+	case errors.Is(err, playback.ErrTranscodeCleanupFailed):
+		http.Error(w, "transcode output cleanup unavailable", http.StatusServiceUnavailable)
 	case errors.Is(err, errReconstructUnavailable):
 		http.Error(w, "recipe authority unavailable", http.StatusServiceUnavailable)
 	case err != nil && isToneMapRecipeError(err):

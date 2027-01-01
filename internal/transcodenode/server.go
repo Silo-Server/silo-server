@@ -74,6 +74,7 @@ type TranscodeStartRequest struct {
 	SourceVideoProgressive     bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth           int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight          int                    `json:"source_video_height,omitempty"`
+	SourceVideoAspectRatio     string                 `json:"source_video_aspect_ratio,omitempty"`
 	SourceFrameRate            float64                `json:"source_frame_rate,omitempty"`
 	SourceAudioChannels        int                    `json:"source_audio_channels,omitempty"`
 	AudioRecipeVersion         string                 `json:"audio_recipe_version,omitempty"`
@@ -912,6 +913,34 @@ func (s *Server) restartSegmentLocked(
 		return playback.SegmentRecoveryTarget{}, false, playback.ErrSessionSuperseded
 	}
 	return session.RestartSegmentSince(ctx, segNum, seenGeneration)
+}
+
+// recoverCleanupLocked retries a failed stale-output cleanup on session under
+// the node's lifecycle lock so playlist-only retries recover once directory
+// permissions are restored. Callers whose ctx is canceled before or while
+// waiting for the lifecycle lock return ctx.Err() without launching FFmpeg.
+func (s *Server) recoverCleanupLocked(ctx context.Context, sessionID string, session *playback.TranscodeSession) error {
+	if !session.NeedsCleanupRecovery() {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	unlock := s.lockSessionLifecycle(sessionID)
+	defer unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.RLock()
+	live, ok := s.sessions[sessionID]
+	s.mu.RUnlock()
+	if !ok || live != session {
+		return playback.ErrSessionSuperseded
+	}
+	return session.RecoverPendingCleanup(ctx)
 }
 
 // NewServer creates a new transcode server. watcher must have loaded its
@@ -2221,6 +2250,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		SourceVideoProgressive:     req.SourceVideoProgressive,
 		SourceVideoWidth:           req.SourceVideoWidth,
 		SourceVideoHeight:          req.SourceVideoHeight,
+		SourceVideoAspectRatio:     req.SourceVideoAspectRatio,
 		SourceFrameRate:            req.SourceFrameRate,
 		SourceAudioChannels:        req.SourceAudioChannels,
 		SoftwareVideoDecode:        req.SoftwareVideoDecode,
@@ -2361,7 +2391,7 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = playback.StartTranscode(r.Context(), opts)
 	}
-	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) {
+	if errors.Is(err, playback.ErrKeyframePlanChanged) || errors.Is(err, playback.ErrKeyframePlanUnavailable) || errors.Is(err, playback.ErrTranscodeCleanupFailed) {
 		unlock()
 		// The API can still try another node that has the original plan.
 		writeReconstructFailure(w, err)
@@ -3288,6 +3318,14 @@ func (s *Server) handleManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.attachTelemetrySession(r, sessionID)
 
+	if session.NeedsCleanupRecovery() {
+		if err := s.recoverCleanupLocked(r.Context(), sessionID, session); err != nil {
+			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "recover transcode cleanup before manifest", "component", "transcodenode", "error", err, "session", sessionID, "playback_session_id", session.Opts().LogSessionID())
+			http.Error(w, "transcode output cleanup unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
+
 	var manifest []byte
 	var err error
 	if r.URL.Query().Get(playback.SourceTimelineQueryParam) == "1" {
@@ -3371,6 +3409,10 @@ func (s *Server) handleSegment(w http.ResponseWriter, r *http.Request) {
 		}
 		if isToneMapRecipeError(err) {
 			writeToneMapRecipeError(w, err)
+			return
+		}
+		if errors.Is(err, playback.ErrTranscodeCleanupFailed) || errors.Is(err, playback.ErrSegmentDirUnavailable) {
+			http.Error(w, "transcode output unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		http.Error(w, "segment not found", http.StatusNotFound)

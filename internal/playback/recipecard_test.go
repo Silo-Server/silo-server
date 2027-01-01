@@ -20,6 +20,9 @@ func recipeCardFixtureOpts(revision tonemap.SourceRevision) TranscodeOpts {
 		SourceVideoProfile:       "Main 10",
 		SourceVideoBitDepth:      10,
 		SourceVideoProgressive:   true,
+		SourceVideoWidth:         1920,
+		SourceVideoHeight:        1080,
+		SourceVideoAspectRatio:   "40:17",
 		SoftwareVideoDecode:      true,
 		ToneMapPolicy:            tonemap.PolicyHardwareThenSoftware,
 		ToneMapMode:              tonemap.ModeHardware,
@@ -138,6 +141,9 @@ func TestRecipeCardClaimsRoundTrip(t *testing.T) {
 	if got.InputPath != card.InputPath || got.SourceVideoCodec != card.SourceVideoCodec ||
 		got.SourceVideoProfile != card.SourceVideoProfile || got.SourceVideoBitDepth != card.SourceVideoBitDepth ||
 		got.SourceVideoProgressive != card.SourceVideoProgressive ||
+		got.SourceVideoWidth != card.SourceVideoWidth ||
+		got.SourceVideoHeight != card.SourceVideoHeight ||
+		got.SourceVideoAspectRatio != card.SourceVideoAspectRatio ||
 		got.SourceAudioChannels != 0 ||
 		got.SoftwareVideoDecode != card.SoftwareVideoDecode ||
 		got.ToneMapPolicy != card.ToneMapPolicy || got.ToneMapMode != card.ToneMapMode ||

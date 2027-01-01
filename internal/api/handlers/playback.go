@@ -2647,6 +2647,13 @@ func (h *PlaybackHandler) HandleGetTranscodeManifest(w http.ResponseWriter, r *h
 		// plan URL, would otherwise be repeated on every URI.
 		rawQuery = playback.WithoutQueryParam(rawQuery, streamTokenParam)
 	}
+	if transcodeSession.NeedsCleanupRecovery() {
+		if err := h.tm.RecoverCleanupLocked(r.Context(), sessionID, transcodeSession); err != nil {
+			slog.Log(r.Context(), ctxerr.LogLevel(r.Context(), err, slog.LevelError), "recover transcode cleanup before manifest", "component", "api", "error", err, "session", sessionID, "playback_session_id", sessionID)
+			writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode session is temporarily unavailable")
+			return
+		}
+	}
 	manifest, err := transcodeSession.BuildPlaybackManifestContext(r.Context(), "segment/", rawQuery)
 	if writeManifestQueryTooLong(w, err) {
 		return
@@ -2814,6 +2821,10 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 			err = playback.ErrSegmentNotFound
 		}
 		if writePlaybackToneMapExecutionError(w, err) {
+			return
+		}
+		if errors.Is(err, playback.ErrTranscodeCleanupFailed) || errors.Is(err, playback.ErrSegmentDirUnavailable) {
+			writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode session is temporarily unavailable")
 			return
 		}
 		if errors.Is(err, playback.ErrSegmentNotFound) {

@@ -37,6 +37,7 @@ type ExecutableRecipeV3 struct {
 	SourceVideoProgressive      bool                   `json:"source_video_progressive,omitempty"`
 	SourceVideoWidth            int                    `json:"source_video_width,omitempty"`
 	SourceVideoHeight           int                    `json:"source_video_height,omitempty"`
+	SourceVideoAspectRatio      string                 `json:"source_video_aspect_ratio,omitempty"`
 	SourceFrameRate             float64                `json:"source_frame_rate,omitempty"`
 	TranscodePreset             string                 `json:"transcode_preset,omitempty"`
 	SourceAudioChannels         int                    `json:"source_audio_channels,omitempty"`
@@ -128,6 +129,7 @@ func FreezeExecutableRecipeV3(result PlannerResultV3) ExecutableRecipeV3 {
 		SourceVideoProgressive:        sourceMetadata.VideoProgressive,
 		SourceVideoWidth:              sourceMetadata.VideoWidth,
 		SourceVideoHeight:             sourceMetadata.VideoHeight,
+		SourceVideoAspectRatio:        sourceMetadata.VideoAspectRatio,
 		SourceFrameRate:               sourceMetadata.VideoFrameRate,
 		SourceAudioChannels:           result.SourceAudioChannels,
 		SoftwareVideoDecode:           sourceMetadata.SoftwareVideoDecode,
@@ -319,6 +321,7 @@ func (r ExecutableRecipeV3) PlannerResult(plan *PlanV3) PlannerResultV3 {
 			VideoProgressive:           r.SourceVideoProgressive,
 			VideoWidth:                 r.SourceVideoWidth,
 			VideoHeight:                r.SourceVideoHeight,
+			VideoAspectRatio:           r.SourceVideoAspectRatio,
 			VideoFrameRate:             r.SourceFrameRate,
 			SoftwareVideoDecode:        r.SoftwareVideoDecode,
 			DurationSeconds:            r.SourceDurationSeconds,

@@ -349229,6 +349229,9 @@
           "source_grant": {
             "type": "string"
           },
+          "source_video_aspect_ratio": {
+            "type": "string"
+          },
           "source_video_bit_depth": {
             "format": "int64",
             "type": "integer"
@@ -352322,6 +352325,9 @@
             "format": "double",
             "type": "number"
           },
+          "source_video_aspect_ratio": {
+            "type": "string"
+          },
           "source_video_bit_depth": {
             "format": "int64",
             "type": "integer"
@@ -353030,6 +353036,9 @@
             "type": "number"
           },
           "source_grant": {
+            "type": "string"
+          },
+          "source_video_aspect_ratio": {
             "type": "string"
           },
           "source_video_bit_depth": {

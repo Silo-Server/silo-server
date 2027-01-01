@@ -498,6 +498,27 @@ func (m *TranscodeManager) RestartSegmentLocked(
 	return target, ok, err
 }
 
+// RecoverCleanupLocked retries a failed stale-output cleanup on ts under the
+// per-session lifecycle lock. Check for cancellation again after acquiring
+// the lock, before RecoverPendingCleanup detaches the shared restart.
+func (m *TranscodeManager) RecoverCleanupLocked(ctx context.Context, sessionID string, ts *TranscodeSession) error {
+	if m == nil || ts == nil || !ts.NeedsCleanupRecovery() {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return m.restartSessionLocked(sessionID, ts, func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return ts.RecoverPendingCleanup(ctx)
+	})
+}
+
 func (m *TranscodeManager) restartSessionLocked(sessionID string, ts *TranscodeSession, restart func() error) error {
 	unlock := m.LockSessionLifecycle(sessionID)
 	defer unlock()
@@ -1281,6 +1302,9 @@ func reconstructionOutputDir(root, sessionID, signedSubdir string) string {
 // stays: the client's next segment request or replan rebuilds the transcode at
 // its position, and a client that never returns lets the session expire.
 // A clean exit (no error) leaves the segments servable until the client stops.
+// A stopped session awaiting stale-output cleanup recovery keeps its pending
+// restart target while its playback session remains live (bounded by session
+// expiration and CleanupOrphanedTranscodes).
 // A failure the session answers by restarting on CPU decode is restarted here
 // instead (see restartCrashedOnCPUDecode).
 func (m *TranscodeManager) MonitorLocalTranscodeExit(sessionID string, session *TranscodeSession) {
@@ -1313,6 +1337,16 @@ func (m *TranscodeManager) MonitorLocalTranscodeExit(sessionID string, session *
 		// dropped for the crash it recovered from.
 		crashed, restartsOnCPU := session.crashState()
 		if !crashed {
+			if session.NeedsCleanupRecovery() {
+				if getter, ok := m.Sessions.(interface {
+					GetSession(string) (*Session, error)
+				}); ok {
+					m.CloseTranscodeSessionIfSessionGone(sessionID, session, func() bool {
+						_, err := getter.GetSession(sessionID)
+						return !errors.Is(err, ErrSessionNotFound)
+					})
+				}
+			}
 			return
 		}
 		if restartsOnCPU && m.restartCrashedOnCPUDecode(sessionID, session) {
@@ -1606,6 +1640,32 @@ func (m *TranscodeManager) deleteRemoteTranscode(ctx context.Context, sessionID,
 	return nil
 }
 
+func (m *TranscodeManager) reapExpiredPendingCleanupSessions(now time.Time) {
+	if m == nil {
+		return
+	}
+	type candidate struct {
+		id      string
+		session *TranscodeSession
+	}
+	var expired []candidate
+	m.transcodeMu.RLock()
+	for id, session := range m.transcodes {
+		if session.pendingCleanupExpired(now, pendingCleanupMaxAge) {
+			expired = append(expired, candidate{id: id, session: session})
+		}
+	}
+	m.transcodeMu.RUnlock()
+
+	for _, c := range expired {
+		unlock := m.LockSessionLifecycle(c.id)
+		if c.session.pendingCleanupExpired(now, pendingCleanupMaxAge) {
+			m.CloseTranscodeSessionIf(c.id, c.session, "")
+		}
+		unlock()
+	}
+}
+
 // CleanupOrphanedTranscodes removes stale per-session temp directories for
 // transcodes that are no longer reconstructable. Under token-carried
 // reconstruction there is no durable card index to consult, so the liveness
@@ -1615,6 +1675,8 @@ func (m *TranscodeManager) deleteRemoteTranscode(ctx context.Context, sessionID,
 // token could reconstruct it. Each process owns its own TranscodeDir, so there is
 // no cross-process enumeration-failure mode to fail safe against.
 func (m *TranscodeManager) CleanupOrphanedTranscodes() (int, error) {
+	m.reapExpiredPendingCleanupSessions(time.Now())
+
 	// Snapshot the live map and the in-flight set under both locks held at once.
 	// A reconstruct registers into m.transcodes and clears m.reconstructInFlight
 	// at different moments; snapshotting the two sets separately could miss a

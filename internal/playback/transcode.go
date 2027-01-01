@@ -87,6 +87,12 @@ type TranscodeOpts struct {
 	// pinNVENCOutputSize).
 	SourceVideoWidth  int
 	SourceVideoHeight int
+	// SourceVideoAspectRatio is the catalog's display aspect ratio string for
+	// the first video track (e.g. "40:17", "16:9"), or "" when unknown.
+	// Anamorphic h264_videotoolbox encodes use it with the post-scale coded
+	// size to restore the sample aspect ratio that VideoToolbox omits from the
+	// H.264 SPS VUI.
+	SourceVideoAspectRatio string
 	// VideoRange is the HLS VIDEO-RANGE a copy remux's subtitle rendition
 	// variant names (CopyHLSVideoRange): "", PQ, or HLG.
 	VideoRange string
@@ -207,6 +213,12 @@ type TranscodeOpts struct {
 	// unneeded); see resolveHardwareDeinterlace. Derived on every start.
 	hwDeinterlaceFilter   string
 	hwDeinterlaceResolved bool
+	// vtOrientation records the probed display orientation for anamorphic
+	// h264_videotoolbox encodes so quarter-turn autorotation adjusts SAR and
+	// uncertain orientation omits the override. Derived on every start.
+	vtOrientation vtSourceOrientation
+	// A surface probe skips the geometry check required for CPU autorotation.
+	vtOrientationFromSurface bool
 	// preparedFileEncode marks a single-file download encode. Nothing waits on
 	// it in real time, so it trades encode speed for quality; HLS never sets it.
 	preparedFileEncode bool
@@ -417,6 +429,24 @@ const (
 	nvencFilterDeviceAlias = "cu"
 )
 
+// ErrTranscodeCleanupFailed reports that stale or inherited transcode output
+// could not be removed before starting a reconstructed or replacement
+// generation. Callers must propagate this failure rather than falling through
+// to a fresh start in the same output directory or tearing down retryable
+// playback state.
+var ErrTranscodeCleanupFailed = errors.New("clean transcode output failed")
+
+// ErrManifestRestartInProgress wraps ErrManifestNotReady when a manifest read
+// arrives while a generation restart is actively in flight so callers answer
+// 503 without tearing down the playback session.
+var ErrManifestRestartInProgress = fmt.Errorf("%w: restart in progress", ErrManifestNotReady)
+
+// ErrSegmentDirUnavailable reports that the transcode output directory is
+// temporarily inaccessible (for example due to directory permissions on
+// OpenRoot), so segment handlers answer with a retryable 503 instead of a 404
+// or generic 500.
+var ErrSegmentDirUnavailable = errors.New("transcode output directory unavailable")
+
 // TranscodeSession manages a running ffmpeg HLS transcode process.
 type TranscodeSession struct {
 	high10Frame          *boundedTailBuffer
@@ -450,6 +480,18 @@ type TranscodeSession struct {
 	// changes opts before it restarts FFmpeg. StartTranscode sets it, then only
 	// the restart in flight reads or writes it.
 	segmentAudioRecipe string
+	// segmentRecipes records the emittedStreamRecipe that produced each segment
+	// currently kept on disk in outputDir so restarts invalidate incompatible
+	// encoded segments even across non-adjacent generations while preserving
+	// compatible reuse. Only the active restart flight reads or writes it.
+	segmentRecipes map[int]emittedStreamRecipe
+	// staleCleanupPending is set under mu when an incompatible restart cleanup
+	// fails (for example due to directory permissions) so segment reads refuse
+	// uncleaned stale files and subsequent restarts retry cleanup until it
+	// succeeds.
+	staleCleanupPending  bool
+	pendingCleanupSince  time.Time
+	pendingCleanupTarget *SegmentRecoveryTarget
 	// dv81Converted maps each media segment a DV7ToDV81BitstreamFilter
 	// session has rewritten to the segmentGeneration it was rewritten in, so
 	// a repeat request does not re-read it. dv81Mu guards it and serializes
@@ -738,6 +780,11 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		releaseHWDevice()
 		return nil, encoderErr
 	}
+	opts.vtOrientation = vtOrientationUnset
+	if opts, encoderErr = resolveVideoToolboxSAROrientationContext(ctx, opts); encoderErr != nil {
+		releaseHWDevice()
+		return nil, encoderErr
+	}
 	if opts, encoderErr = resolveToneMapSource(ctx, opts); encoderErr != nil {
 		releaseHWDevice()
 		return nil, encoderErr
@@ -851,6 +898,18 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 			return nil, err
 		}
 		s.opts = opts
+	}
+	// Reconstructed anamorphic h264_videotoolbox sessions inherit the prior
+	// output directory without in-memory segment recipe history, so existing
+	// segments may have been written without SAR (for example after an earlier
+	// uncertain orientation probe) or with a different orientation. Invalidate
+	// them before spawning FFmpeg and before exposing the reconstructed session.
+	if shouldCleanInheritedOutputForReconstruct(opts) {
+		if err := s.cleanStaleSegmentsErr(0); err != nil {
+			cancel()
+			releaseHWDevice()
+			return nil, fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, err)
+		}
 	}
 	args := buildFFmpegArgs(opts)
 	log.Printf("playback: ffmpeg cmd: %s %s", bin, fspath.RedactRelayed(strings.Join(args, " ")))
@@ -1087,6 +1146,15 @@ func SourceVideoDimensions(file *models.MediaFile) (width, height int) {
 		return 0, 0
 	}
 	return file.VideoTracks[0].Width, file.VideoTracks[0].Height
+}
+
+// SourceVideoAspectRatio returns the catalog's display aspect ratio string for
+// file's first video track, or "" when unknown.
+func SourceVideoAspectRatio(file *models.MediaFile) string {
+	if file == nil || len(file.VideoTracks) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(file.VideoTracks[0].AspectRatio)
 }
 
 // SourceVideoProgressive reports whether file has a video track and its first
@@ -1410,6 +1478,7 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	opts = resolveNVENCOverlayCUDA(opts)
 	opts = resolveGPUTextSubtitle(opts)
 	opts = resolveSDRCapabilities(opts)
+	opts = resolveVideoToolboxSAROrientation(opts)
 
 	isVideoCopy := strings.EqualFold(opts.TargetCodecVideo, "copy")
 	isAudioCopy := opts.TargetCodecAudio == "copy"
@@ -2350,7 +2419,8 @@ func appendToneMapHWVideoArgs(args []string, opts TranscodeOpts, codec string, h
 		if !videoToolboxUsesHardwareSurface(opts) {
 			args = append(args, "-pix_fmt", pixelFormatYUV420P)
 		}
-		return appendToneMapVideoToolboxRateControl(append(args, "-profile:v", "high"), opts), true
+		args = appendToneMapVideoToolboxRateControl(append(args, "-profile:v", "high"), opts)
+		return appendVideoBitstreamFilter(args, videoToolboxH264SARBitstreamFilter(opts)), true
 	case opts.HWAccel == transcodeHWVideoToolbox && codec == transcodeCodecHEVC:
 		args = append(args, "-c:v", "hevc_videotoolbox")
 		if !videoToolboxUsesHardwareSurface(opts) {
@@ -2495,6 +2565,7 @@ func appendVideoArgs(args []string, opts TranscodeOpts) []string {
 		}
 		args = append(args, "-profile:v", "high")
 		args = appendVideoToolboxRateControl(args, opts)
+		args = appendVideoBitstreamFilter(args, videoToolboxH264SARBitstreamFilter(opts))
 	case opts.HWAccel == transcodeHWVideoToolbox && codec == transcodeCodecHEVC:
 		// HLS HEVC delivery promises Main 8-bit SDR output. Hardware surface
 		// paths omit -pix_fmt yuv420p so IOSurfaces stay zero-copy.
@@ -4684,6 +4755,16 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.restarting != nil {
+		return nil, ErrManifestRestartInProgress
+	}
+	if s.staleCleanupPending {
+		if errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
+			return nil, s.waitErr
+		}
+		return nil, ErrTranscodeCleanupFailed
+	}
+
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
 	var inherited os.FileInfo
 	if currentGeneration {
@@ -4738,6 +4819,9 @@ func (s *TranscodeSession) getManifest(currentGeneration bool) ([]byte, error) {
 func (s *TranscodeSession) startupMediaErrorLocked() error {
 	if s.running || s.restarting != nil {
 		return ErrManifestNotReady
+	}
+	if errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
+		return s.waitErr
 	}
 	if s.waitErr == nil {
 		return ErrTranscodeFailed
@@ -5057,7 +5141,7 @@ func (s *TranscodeSession) BuildSourceAlignedPlaybackManifestContext(ctx context
 	opts, generation, restarting := s.opts, s.segmentGeneration, s.restarting != nil
 	s.mu.Unlock()
 	if restarting {
-		return nil, ErrManifestNotReady
+		return nil, ErrManifestRestartInProgress
 	}
 	manifest, err := s.buildPlaybackManifest(ctx, segPrefix, rawQuery)
 	if err != nil {
@@ -5876,6 +5960,12 @@ func (s *TranscodeSession) generateSyntheticPlaylist(segPrefix, rawQuery, namePr
 func (s *TranscodeSession) GetSegment(name string) (string, error) {
 	// Sanitize the name to prevent directory traversal.
 	clean := filepath.Base(name)
+	s.mu.Lock()
+	blocked := s.staleCleanupPending && clean != hlsInitSegmentName
+	s.mu.Unlock()
+	if blocked {
+		return "", ErrSegmentNotFound
+	}
 	segPath := filepath.Join(s.outputDir, clean)
 
 	info, err := os.Stat(segPath)
@@ -5937,7 +6027,7 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.restarting != nil {
+	if s.restarting != nil || (s.staleCleanupPending && name != hlsInitSegmentName) {
 		return nil, false, "", ErrSegmentNotFound
 	}
 
@@ -5945,6 +6035,9 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, false, "", ErrSegmentNotFound
+		}
+		if errors.Is(err, os.ErrPermission) {
+			return nil, false, "", fmt.Errorf("%w: open segment directory: %w", ErrSegmentDirUnavailable, err)
 		}
 		return nil, false, "", fmt.Errorf("open segment directory: %w", err)
 	}
@@ -6240,19 +6333,28 @@ func (s *TranscodeSession) SetSourceAudioChannels(channels int) {
 	s.opts.SourceAudioChannels = channels
 }
 
-// cleanStaleSegments removes segment files at or after startSegment and the
-// old manifest so a restarted copy-mode FFmpeg process writes clean output.
+// cleanStaleSegmentsErr removes segment files at or after startSegment and the
+// old manifest so a restarted or reconstructed FFmpeg process writes clean
+// output, returning the first directory-read or removal error (ignoring
+// already-absent entries). Entries whose removal fails stay in s.segmentRecipes
+// so subsequent restarts retain their originating recipe history.
 // The init.mp4 is preserved — its codec configuration is derived from the
 // source file and is identical across restarts.
-func (s *TranscodeSession) cleanStaleSegments(startSegment int) {
+func (s *TranscodeSession) cleanStaleSegmentsErr(startSegment int) error {
 	entries, err := os.ReadDir(s.outputDir)
 	if err != nil {
-		return
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read transcode output directory: %w", err)
 	}
+	var firstErr error
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == "stream.m3u8" {
-			os.Remove(filepath.Join(s.outputDir, name))
+			if rmErr := os.Remove(filepath.Join(s.outputDir, name)); rmErr != nil && !os.IsNotExist(rmErr) && firstErr == nil {
+				firstErr = fmt.Errorf("remove stale manifest %s: %w", name, rmErr)
+			}
 			continue
 		}
 		if name == hlsInitSegmentName {
@@ -6263,9 +6365,16 @@ func (s *TranscodeSession) cleanStaleSegments(startSegment int) {
 			continue
 		}
 		if segNum >= startSegment {
-			os.Remove(filepath.Join(s.outputDir, name))
+			if rmErr := os.Remove(filepath.Join(s.outputDir, name)); rmErr != nil && !os.IsNotExist(rmErr) {
+				if firstErr == nil {
+					firstErr = fmt.Errorf("remove stale segment %s: %w", name, rmErr)
+				}
+				continue
+			}
+			delete(s.segmentRecipes, segNum)
 		}
 	}
+	return firstErr
 }
 
 // emittedStreamRecipe captures the opts fields that decide what bytes ffmpeg
@@ -6274,47 +6383,195 @@ func (s *TranscodeSession) cleanStaleSegments(startSegment int) {
 // seek; any difference makes the older segments wrong-generation media and
 // their manifest a description of a stream that no longer exists.
 type emittedStreamRecipe struct {
-	videoCodec      string
-	bitstreamFilter string
-	toneMapMode     tonemap.Mode
-	toneMapFilter   string
-	hwAccel         string
-	softwareEncode  bool
-	nvdecHigh10     bool
+	videoCodec            string
+	bitstreamFilter       string
+	videoToolboxSARBSF    string
+	videoToolboxOutW      int
+	videoToolboxOutH      int
+	videoToolboxOrient    vtSourceOrientation
+	videoToolboxUncertain bool
+	toneMapMode           tonemap.Mode
+	toneMapFilter         string
+	hwAccel               string
+	softwareEncode        bool
+	nvdecHigh10           bool
+}
+
+func (r emittedStreamRecipe) compatibleWith(other emittedStreamRecipe) bool {
+	if r.videoToolboxUncertain || other.videoToolboxUncertain {
+		return false
+	}
+	return r == other
 }
 
 func emittedRecipeOf(opts TranscodeOpts) emittedStreamRecipe {
+	vtOutW, vtOutH, vtSARBSF, vtOrient, vtUncertain := videoToolboxEmittedGeometry(opts)
 	return emittedStreamRecipe{
-		videoCodec:      strings.ToLower(strings.TrimSpace(opts.TargetCodecVideo)),
-		bitstreamFilter: strings.TrimSpace(opts.VideoBitstreamFilter),
-		toneMapMode:     opts.ToneMapMode,
-		toneMapFilter:   strings.TrimSpace(opts.ToneMapFilter),
-		hwAccel:         strings.ToLower(strings.TrimSpace(opts.HWAccel)),
-		softwareEncode:  opts.softwareEncode,
-		nvdecHigh10:     opts.nvdecHigh10 != nil,
+		videoCodec:            strings.ToLower(strings.TrimSpace(opts.TargetCodecVideo)),
+		bitstreamFilter:       strings.TrimSpace(opts.VideoBitstreamFilter),
+		videoToolboxSARBSF:    vtSARBSF,
+		videoToolboxOutW:      vtOutW,
+		videoToolboxOutH:      vtOutH,
+		videoToolboxOrient:    vtOrient,
+		videoToolboxUncertain: vtUncertain,
+		toneMapMode:           opts.ToneMapMode,
+		toneMapFilter:         strings.TrimSpace(opts.ToneMapFilter),
+		hwAccel:               strings.ToLower(strings.TrimSpace(opts.HWAccel)),
+		softwareEncode:        opts.softwareEncode,
+		nvdecHigh10:           opts.nvdecHigh10 != nil,
 	}
 }
 
 // cleanStaleOutputForRestart removes output the replacement generation must not
-// inherit. Old segments are only reusable when the previous and next generation
-// emit the same recipe: a recipe change (copy to an encoded target, a tone-map
-// mode or filter switch, a different hardware backend) leaves both
-// wrong-generation segments at or after the restart point and a manifest
-// describing a stream the new process will never produce. Serving either mixes
-// generations, and reading the stale manifest as produced progress makes the
-// throttler pause a process that has not produced anything yet.
+// inherit. Old segments are only reusable when their originating recipe is
+// compatible with the next generation: a recipe change (copy to an encoded
+// target, a tone-map mode or filter switch, a different hardware backend, or a
+// VideoToolbox orientation/SAR change) invalidates wrong-generation segments
+// and the manifest describing a stream the new process will not produce.
 //
-// Copy-mode restarts always clean, recipe change or not: a copy generation's
-// segment boundaries follow source keyframes, so a re-seek re-cuts the timeline
-// even when the recipe is identical.
+// Incompatible encoded segments are invalidated across the entire retained
+// range (not just at/after startSegment) so backward seeks or later restarts
+// cannot serve stale files written by an earlier generation. Pre-start copy
+// segments remain intact across a copy -> encoded switch.
+//
+// Copy-mode restarts always clean at/after startSegment, recipe change or not:
+// a copy generation's segment boundaries follow source keyframes, so a re-seek
+// re-cuts the timeline even when the recipe is identical.
 //
 // It reports whether it cleaned, so callers can log the decision.
 func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOpts, startSegment int) bool {
-	if !strings.EqualFold(next.TargetCodecVideo, "copy") && emittedRecipeOf(previous) == emittedRecipeOf(next) {
-		return false
+	cleaned, _ := s.cleanStaleOutputForRestartErr(previous, next, startSegment)
+	return cleaned
+}
+
+func (s *TranscodeSession) cleanStaleOutputForRestartErr(previous, next TranscodeOpts, startSegment int) (bool, error) {
+	prevRecipe := emittedRecipeOf(previous)
+	nextRecipe := emittedRecipeOf(next)
+
+	s.mu.Lock()
+	pendingCleanup := s.staleCleanupPending
+	s.mu.Unlock()
+
+	hasKnownIncompatible := false
+	for segNum, segRecipe := range s.segmentRecipes {
+		if !segRecipe.compatibleWith(nextRecipe) && (segNum >= startSegment || segRecipe.videoCodec != "copy") {
+			hasKnownIncompatible = true
+			break
+		}
 	}
-	s.cleanStaleSegments(startSegment)
-	return true
+	needsCleanup := strings.EqualFold(next.TargetCodecVideo, "copy") ||
+		!prevRecipe.compatibleWith(nextRecipe) ||
+		pendingCleanup ||
+		hasKnownIncompatible
+
+	entries, err := os.ReadDir(s.outputDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			clear(s.segmentRecipes)
+			s.mu.Lock()
+			s.clearStaleCleanupPendingLocked()
+			s.mu.Unlock()
+			return needsCleanup, nil
+		}
+		if needsCleanup {
+			s.mu.Lock()
+			s.markStaleCleanupPendingLocked()
+			s.mu.Unlock()
+			return false, fmt.Errorf("read transcode output directory: %w", err)
+		}
+		return false, nil
+	}
+
+	if s.segmentRecipes == nil {
+		s.segmentRecipes = make(map[int]emittedStreamRecipe)
+	}
+	present := make(map[int]struct{}, len(entries))
+	hasManifest := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "stream.m3u8" {
+			hasManifest = true
+			continue
+		}
+		if name == hlsInitSegmentName {
+			continue
+		}
+		segNum, parseErr := ParseSegmentNumber(name)
+		if parseErr != nil {
+			continue
+		}
+		present[segNum] = struct{}{}
+		if _, known := s.segmentRecipes[segNum]; !known {
+			s.segmentRecipes[segNum] = prevRecipe
+		}
+	}
+	for segNum := range s.segmentRecipes {
+		if _, ok := present[segNum]; !ok {
+			delete(s.segmentRecipes, segNum)
+		}
+	}
+
+	if strings.EqualFold(next.TargetCodecVideo, "copy") {
+		if rmErr := s.cleanStaleSegmentsErr(startSegment); rmErr != nil {
+			s.mu.Lock()
+			s.markStaleCleanupPendingLocked()
+			s.mu.Unlock()
+			return false, rmErr
+		}
+		s.mu.Lock()
+		s.clearStaleCleanupPendingLocked()
+		s.mu.Unlock()
+		return true, nil
+	}
+
+	cleaned := false
+	var firstErr error
+	for _, entry := range entries {
+		name := entry.Name()
+		if name == "stream.m3u8" || name == hlsInitSegmentName {
+			continue
+		}
+		segNum, parseErr := ParseSegmentNumber(name)
+		if parseErr != nil {
+			continue
+		}
+		segRecipe := s.segmentRecipes[segNum]
+		if segRecipe.compatibleWith(nextRecipe) {
+			continue
+		}
+		if segNum < startSegment && segRecipe.videoCodec == "copy" {
+			continue
+		}
+		if rmErr := os.Remove(filepath.Join(s.outputDir, name)); rmErr != nil && !os.IsNotExist(rmErr) {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("remove stale segment %s: %w", name, rmErr)
+			}
+			// Keep s.segmentRecipes[segNum] until removal actually succeeds.
+			continue
+		}
+		delete(s.segmentRecipes, segNum)
+		cleaned = true
+	}
+
+	if cleaned || firstErr != nil || !prevRecipe.compatibleWith(nextRecipe) || pendingCleanup {
+		if hasManifest {
+			if rmErr := os.Remove(filepath.Join(s.outputDir, "stream.m3u8")); rmErr != nil && !os.IsNotExist(rmErr) && firstErr == nil {
+				firstErr = fmt.Errorf("remove stale manifest stream.m3u8: %w", rmErr)
+			}
+		}
+	}
+	if firstErr != nil {
+		s.mu.Lock()
+		s.markStaleCleanupPendingLocked()
+		s.mu.Unlock()
+		return false, firstErr
+	}
+	if pendingCleanup {
+		s.mu.Lock()
+		s.clearStaleCleanupPendingLocked()
+		s.mu.Unlock()
+	}
+	return cleaned || !prevRecipe.compatibleWith(nextRecipe) || pendingCleanup, nil
 }
 
 // cleanSegmentsForAudioSwitch removes the manifest and every segment when next
@@ -6324,16 +6581,106 @@ func (s *TranscodeSession) cleanStaleOutputForRestart(previous, next TranscodeOp
 // can't always do that, since its recovery needs FFmpeg's playlist to list the
 // segment, so it keeps them (see cleanStaleOutputForRestart).
 //
-// The recipe is recorded before the replacement starts, so a restart that rolls
-// a failed switch back removes any segment written for the new track meanwhile.
-func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) bool {
+// The recipe is only advanced after cleanup succeeds, so a failed cleanup keeps
+// retrying until stale audio-track segments are actually removed.
+func (s *TranscodeSession) cleanSegmentsForAudioSwitch(next TranscodeOpts) (bool, error) {
 	previous, current := s.segmentAudioRecipe, audioRecipeKey(next)
-	s.segmentAudioRecipe = current
 	if previous == "" || previous == current || strings.EqualFold(next.TargetCodecVideo, "copy") {
+		s.segmentAudioRecipe = current
+		return false, nil
+	}
+	if err := s.cleanStaleSegmentsErr(0); err != nil {
+		s.mu.Lock()
+		s.markStaleCleanupPendingLocked()
+		s.mu.Unlock()
+		return false, err
+	}
+	s.segmentAudioRecipe = current
+	s.mu.Lock()
+	s.clearStaleCleanupPendingLocked()
+	s.mu.Unlock()
+	return true, nil
+}
+
+// pendingCleanupMaxAge bounds how long a stopped session with a pending
+// stale-output cleanup failure stays registered if its playback session is
+// never explicitly closed or expired.
+var pendingCleanupMaxAge = NoProgressSessionGrace
+
+func (s *TranscodeSession) markStaleCleanupPendingLocked() {
+	s.staleCleanupPending = true
+	if s.pendingCleanupSince.IsZero() {
+		s.pendingCleanupSince = time.Now()
+	}
+}
+
+func (s *TranscodeSession) clearStaleCleanupPendingLocked() {
+	s.staleCleanupPending = false
+	s.pendingCleanupSince = time.Time{}
+	s.pendingCleanupTarget = nil
+}
+
+func (s *TranscodeSession) pendingCleanupExpired(now time.Time, maxAge time.Duration) bool {
+	if s == nil || maxAge <= 0 {
 		return false
 	}
-	s.cleanStaleSegments(0)
-	return true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.staleCleanupPending && !s.running && s.restarting == nil && !s.closing &&
+		!s.pendingCleanupSince.IsZero() && !s.pendingCleanupSince.Add(maxAge).After(now)
+}
+
+// NeedsCleanupRecovery reports whether this session is stopped with a pending
+// stale-output cleanup failure that a lifecycle-locked restart can retry.
+func (s *TranscodeSession) NeedsCleanupRecovery() bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.staleCleanupPending && !s.running && s.restarting == nil && !s.closing
+}
+
+// RecoverPendingCleanup retries the failed restart whose stale-output cleanup
+// was blocked, using the previously requested target position (or the current
+// session start position when unset). Callers hold the per-session lifecycle
+// lock around this call. Check cancellation before committing to the restart.
+// Once started, the shared restart outlives the request and its deadline.
+func (s *TranscodeSession) RecoverPendingCleanup(ctx context.Context) error {
+	_, _, err := s.recoverPendingCleanup(ctx)
+	return err
+}
+
+// recoverPendingCleanup returns the saved target when it takes the restart.
+// The caller holds the lifecycle lock, just as for an ordinary seek.
+func (s *TranscodeSession) recoverPendingCleanup(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
+	if s == nil {
+		return SegmentRecoveryTarget{}, false, nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		s.mu.Unlock()
+		return SegmentRecoveryTarget{}, false, err
+	}
+	if !s.staleCleanupPending || s.running || s.restarting != nil || s.closing {
+		s.mu.Unlock()
+		return SegmentRecoveryTarget{}, false, nil
+	}
+	target := SegmentRecoveryTarget{
+		SeekSeconds:            s.opts.SeekSeconds,
+		StartSegmentNumber:     s.opts.StartSegmentNumber,
+		StreamOriginSeconds:    s.opts.StreamOriginSeconds,
+		CopySeekAnchorResolved: s.opts.CopySeekAnchorResolved,
+	}
+	if s.pendingCleanupTarget != nil {
+		target = *s.pendingCleanupTarget
+	}
+	s.mu.Unlock()
+	err := s.restart(context.WithoutCancel(ctx), target.SeekSeconds, target.StartSegmentNumber, target.StreamOriginSeconds, target.CopySeekAnchorResolved)
+	return target, true, err
 }
 
 // Restart kills the current ffmpeg process and starts a new one seeking to
@@ -6393,14 +6740,23 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 	if s.pastEndOfStream(segNum) {
 		return SegmentRecoveryTarget{}, false, pastEndOfStreamError(segNum)
 	}
+	copyVideo := s.IsCopyVideo()
+	if s.copyPlan == nil && !seenGeneration.IsZero() && s.runCoversSince(segNum, seenGeneration) {
+		return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
+	}
 	restartAt := segNum
-	if !s.IsCopyVideo() {
-		if !seenGeneration.IsZero() && s.encodedRunCoversSince(segNum, seenGeneration) {
-			return SegmentRecoveryTarget{StartSegmentNumber: segNum, Joined: true}, true, nil
-		}
+	if !copyVideo {
 		restartAt = s.lowestWaitingSegment(segNum)
 	}
 	target, ok, err := s.ResolveSegmentRecoveryTarget(ctx, restartAt)
+	if !ok && copyVideo && s.copyPlan == nil && (err == nil || errors.Is(err, errManifestTimelineRead)) {
+		// A surviving playlist can still place a newer seek. If cleanup
+		// left it missing or unreadable, retry the saved seek. Keep the
+		// original read error when there is no pending cleanup.
+		if saved, retried, retryErr := s.recoverPendingCleanup(ctx); retried || retryErr != nil {
+			return saved, retried, retryErr
+		}
+	}
 	if err != nil || !ok {
 		return SegmentRecoveryTarget{}, ok, err
 	}
@@ -6492,11 +6848,14 @@ func (s *TranscodeSession) gpuSubtitleScaleFailedLocked() bool {
 
 // crashState reports, in one read, whether FFmpeg exited with an error and has
 // not been restarted, and whether the next restart can recover by changing
-// the decoder, subtitle compositor or scaler.
+// the decoder, subtitle compositor or scaler. A session stopped with a pending
+// stale-output cleanup failure is not a crashed encode: keeping it registered
+// preserves its pending restart target until a retry cleans up or the session
+// expires.
 func (s *TranscodeSession) crashState() (crashed, restartsOnCPU bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || s.waitErr == nil {
+	if s.running || s.waitErr == nil || s.staleCleanupPending || errors.Is(s.waitErr, ErrTranscodeCleanupFailed) {
 		return false, false
 	}
 	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked() || s.gpuSubtitleScaleFailedLocked()
@@ -6538,6 +6897,9 @@ func (s *TranscodeSession) restart(
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
 	s.restarting = flight
 	opts := s.opts
+	// The run being replaced used these options. Keep them before the
+	// fallbacks below change the recipe opts describes.
+	previousOpts := opts
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
 	compositeOnCPU := !scaleFailed && s.gpuCompositeFailedLocked()
 	decodeOnCPU := !scaleFailed && s.gpuDecodeFailedFilterSetupLocked()
@@ -6641,8 +7003,6 @@ func (s *TranscodeSession) restart(
 	hwWorkloadDevice := s.hwWorkloadDevice
 	s.mu.Unlock()
 
-	previousOpts := opts
-
 	opts.vulkanQueue, opts.vulkanQueueRetry = false, false
 	opts.SeekSeconds = seekSeconds
 	opts.StartSegmentNumber = startSegment
@@ -6657,6 +7017,8 @@ func (s *TranscodeSession) restart(
 	opts.FastStart = false // a seek restart is not a fresh start
 	// The first frame cannot establish orientation after a seek.
 	opts.resetHigh10NVDEC()
+	opts.vtOrientation = vtOrientationUnset
+	opts, _ = resolveVideoToolboxSAROrientationContext(context.WithoutCancel(ctx), opts)
 	if subtitleRenditionActive(opts) {
 		s.mu.Lock()
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
@@ -6666,15 +7028,37 @@ func (s *TranscodeSession) restart(
 	// Old segments are only reusable when this generation emits the same recipe
 	// as the previous one; otherwise they, and the manifest describing them,
 	// have to go before the replacement process starts.
+	var cleanErr error
 	if s.copyGroups != nil {
 		// Segments already assembled belong to the plan, not to a run, so
 		// they stay; only the previous run's groups go.
 		opts.copyGroupPrefix = s.copyGroups.startRun(startSegment, audioRecipeKey(opts), generation)
-	} else if s.cleanSegmentsForAudioSwitch(opts) {
+	} else if audioCleaned, err := s.cleanSegmentsForAudioSwitch(opts); err != nil {
+		cleanErr = err
+	} else if audioCleaned {
 		log.Printf("playback: cleaned transcode output of the previous audio track before restart at segment %d", startSegment)
-	} else if s.cleanStaleOutputForRestart(previousOpts, opts, startSegment) {
-		log.Printf("playback: cleaned stale transcode output at/after segment %d before restart (video %q -> %q)",
+	} else if staleCleaned, err := s.cleanStaleOutputForRestartErr(previousOpts, opts, startSegment); err != nil {
+		cleanErr = err
+	} else if staleCleaned {
+		log.Printf("playback: cleaned stale transcode output before restart at segment %d (video %q -> %q)",
 			startSegment, previousOpts.TargetCodecVideo, opts.TargetCodecVideo)
+	}
+	if cleanErr != nil {
+		wrapped := fmt.Errorf("%w: %w", ErrTranscodeCleanupFailed, cleanErr)
+		s.mu.Lock()
+		s.markStaleCleanupPendingLocked()
+		s.pendingCleanupTarget = &SegmentRecoveryTarget{
+			SeekSeconds:            seekSeconds,
+			StartSegmentNumber:     startSegment,
+			StreamOriginSeconds:    streamOriginSeconds,
+			CopySeekAnchorResolved: copySeekAnchorResolved,
+		}
+		flight.err = wrapped
+		s.restarting = nil
+		s.waitErr = wrapped
+		s.mu.Unlock()
+		close(flight.done)
+		return wrapped
 	}
 
 	// The previous process released its reservation before closing done. Keep
@@ -6835,10 +7219,14 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 
 	deadline := time.After(timeout)
 	for {
-		info, statErr := os.Stat(segPath)
-		segReady := statErr == nil && info.Size() > 0
-		if segReady {
-			return segPath, nil
+		s.mu.Lock()
+		blocked := s.staleCleanupPending && clean != hlsInitSegmentName
+		s.mu.Unlock()
+		if !blocked {
+			info, statErr := os.Stat(segPath)
+			if statErr == nil && info.Size() > 0 {
+				return segPath, nil
+			}
 		}
 
 		s.mu.Lock()
@@ -6857,6 +7245,9 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 		}
 
 		if !running && waitErr != nil {
+			if errors.Is(waitErr, ErrTranscodeCleanupFailed) {
+				return "", waitErr
+			}
 			return "", fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
 		}
 		// If ffmpeg finished cleanly but the segment doesn't exist,
@@ -6912,6 +7303,9 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 			return nil, ErrSegmentNotFound
 		}
 		if !running && waitErr != nil {
+			if errors.Is(waitErr, ErrTranscodeCleanupFailed) {
+				return nil, waitErr
+			}
 			return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
 		}
 		if !running {
@@ -7140,6 +7534,8 @@ func (s *TranscodeSession) manifestTimeoutError(timeout time.Duration) error {
 	stderr := truncateStderr(retained)
 
 	switch {
+	case errors.Is(waitErr, ErrTranscodeCleanupFailed):
+		return waitErr
 	case waitErr != nil && stderr != "":
 		return classifyGenerationFailure(fmt.Errorf("%w after %s: ffmpeg exited: %w (stderr: %s)", ErrManifestNotReady, timeout, waitErr, stderr), opts, retained)
 	case waitErr != nil:
@@ -7179,6 +7575,9 @@ func (s *TranscodeSession) SegmentStartTime(segNum int) (float64, bool, error) {
 	return 0, false, nil
 }
 
+// Distinguish playlist I/O failures from parse and copy-anchor probe errors.
+var errManifestTimelineRead = errors.New("read manifest")
+
 func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline, error) {
 	s.mu.Lock()
 	manifestPath := filepath.Join(s.outputDir, "stream.m3u8")
@@ -7198,7 +7597,7 @@ func (s *TranscodeSession) manifestTimelineSnapshot() (float64, manifestTimeline
 		if os.IsNotExist(err) {
 			return 0, manifestTimeline{}, ErrManifestNotReady
 		}
-		return 0, manifestTimeline{}, fmt.Errorf("read manifest: %w", err)
+		return 0, manifestTimeline{}, fmt.Errorf("%w: %w", errManifestTimelineRead, err)
 	}
 
 	timeline, err := s.fileTimeline(manifest)

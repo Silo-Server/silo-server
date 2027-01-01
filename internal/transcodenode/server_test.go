@@ -1182,3 +1182,358 @@ func TestWithdrawnSourceEndsItsSession(t *testing.T) {
 		t.Fatal("the node still serves a session whose source was withdrawn")
 	}
 }
+
+func TestTranscodeNodeCleanupErrorReturns503(t *testing.T) {
+	t.Run("writeReconstructFailure", func(t *testing.T) {
+		cleanupRec := httptest.NewRecorder()
+		writeReconstructFailure(cleanupRec, fmt.Errorf("%w: permission denied", playback.ErrTranscodeCleanupFailed))
+		if cleanupRec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("writeReconstructFailure(cleanup) status = %d, want 503", cleanupRec.Code)
+		}
+
+		unrelatedRec := httptest.NewRecorder()
+		writeReconstructFailure(unrelatedRec, errors.New("unrelated failure"))
+		if unrelatedRec.Code != http.StatusNotFound {
+			t.Fatalf("writeReconstructFailure(unrelated) status = %d, want 404", unrelatedRec.Code)
+		}
+	})
+
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	binDir := t.TempDir()
+	ffmpegPath := filepath.Join(binDir, "ffmpeg")
+	ffprobePath := filepath.Join(binDir, "ffprobe")
+	ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+	ffmpegScript := "#!/bin/sh\n" +
+		"start_num=0\n" +
+		"prev=''\n" +
+		"last=''\n" +
+		"for arg in \"$@\"; do\n" +
+		"  case \"$arg\" in\n" +
+		"    -h) exit 0;;\n" +
+		"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+		"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+		"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+		"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+		"  esac\n" +
+		"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+		"  prev=\"$arg\"\n" +
+		"  last=\"$arg\"\n" +
+		"done\n" +
+		"dir=$(dirname \"$last\")\n" +
+		"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+		"printf 'clean-64-45' > \"$dir/$seg\" 2>/dev/null || true\n" +
+		"printf '#EXTM3U\\n#EXT-X-TARGETDURATION:2\\n#EXT-X-MEDIA-SEQUENCE:%s\\n#EXTINF:2,\\n%s\\n' \"$start_num\" \"$seg\" > \"$last\" 2>/dev/null || true\n" +
+		"exit 0\n"
+	if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mediaPath := filepath.Join(t.TempDir(), "anamorphic.mkv")
+	if err := os.WriteFile(mediaPath, []byte("media"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, mode := range []struct {
+		name     string
+		perm     os.FileMode
+		manifest bool
+	}{
+		{name: "handleSegment_0500_remove_denied", perm: 0o500},
+		{name: "handleSegment_0300_readdir_denied", perm: 0o300},
+		{name: "handleManifest_pending_seek", perm: 0o500, manifest: true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			_ = os.Remove(ffprobePath)
+			const transportID = "node-vt-cleanup"
+			s := newTestServer(t)
+			s.watcher.Config().Playback.FFmpegPath = ffmpegPath
+			s.watcher.Config().Playback.HWAccel = "videotoolbox"
+
+			outDir := s.sessionOutputDir(transportID)
+			opts := playback.TranscodeOpts{
+				FFmpegPath:             ffmpegPath,
+				InputPath:              mediaPath,
+				OutputDir:              outDir,
+				SessionID:              transportID,
+				SourceVideoCodec:       "h264",
+				SourceVideoProfile:     "High 10",
+				SourceVideoBitDepth:    10,
+				SourceVideoProgressive: true,
+				SourceVideoWidth:       720,
+				SourceVideoHeight:      576,
+				SourceVideoAspectRatio: "16:9",
+				TargetCodecVideo:       "h264",
+				TargetCodecAudio:       "aac",
+				TargetResolution:       "480p",
+				TargetBitrateKbps:      2000,
+				SegmentDuration:        2,
+				TotalDuration:          120,
+				StartSegmentNumber:     3,
+				HWAccel:                "videotoolbox",
+			}
+			if mode.manifest {
+				opts.TotalDuration = 0 // Read FFmpeg's actual playlist, not a synthetic VOD timeline.
+			}
+			session, err := playback.StartTranscode(context.Background(), opts)
+			if err != nil {
+				t.Fatalf("StartTranscode() error: %v", err)
+			}
+			<-session.Done()
+			t.Cleanup(func() {
+				_ = os.Chmod(outDir, 0o700)
+				_ = session.Close()
+			})
+
+			if err := os.WriteFile(filepath.Join(outDir, "seg_00004.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(outDir, mode.perm); err != nil {
+				t.Fatalf("chmod %o: %v", mode.perm, err)
+			}
+
+			s.mu.Lock()
+			s.sessions[transportID] = session
+			s.mu.Unlock()
+
+			if mode.manifest {
+				if err := session.Restart(t.Context(), 20, 10); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+					t.Fatalf("seek error = %v, want pending cleanup", err)
+				}
+				manifest := func() *httptest.ResponseRecorder {
+					rec := httptest.NewRecorder()
+					req := httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/master.m3u8", nil)
+					s.handleManifest(rec, withNodeRouteParams(req, map[string]string{"session_id": transportID}))
+					return rec
+				}
+				if rec := manifest(); rec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("blocked manifest status = %d body=%q, want 503", rec.Code, rec.Body.String())
+				}
+				if err := os.Chmod(outDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				rec := manifest()
+				body := rec.Body.String()
+				if rec.Code != http.StatusOK || !strings.Contains(body, "seg_00010.ts") || strings.Contains(body, "seg_00003.ts") {
+					t.Fatalf("recovered manifest status = %d body=%q, want 200 at pending segment 10", rec.Code, body)
+				}
+				if _, err := os.Stat(filepath.Join(outDir, "seg_00004.ts")); !os.IsNotExist(err) {
+					t.Fatalf("stale segment survived playlist recovery: %v", err)
+				}
+				return
+			}
+
+			// Exercise a missing segment without seeding a cleanup failure.
+			segReq := withNodeRouteParams(
+				httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00002.ts", nil),
+				map[string]string{"session_id": transportID, "name": "seg_00002.ts"},
+			)
+			rec := httptest.NewRecorder()
+			s.handleSegment(rec, segReq)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("node initial handleSegment under %o status = %d body=%q, want 503", mode.perm, rec.Code, rec.Body.String())
+			}
+			if mode.perm == 0o300 {
+				staleReq := withNodeRouteParams(
+					httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00004.ts", nil),
+					map[string]string{"session_id": transportID, "name": "seg_00004.ts"},
+				)
+				staleRec := httptest.NewRecorder()
+				s.handleSegment(staleRec, staleReq)
+				if staleRec.Code != http.StatusServiceUnavailable {
+					t.Fatalf("node initial stale handleSegment under 0300 status = %d body=%q, want 503", staleRec.Code, staleRec.Body.String())
+				}
+			}
+
+			// Restore permissions and verify direct segment retry recovers
+			// cleanly without manual Restart(), purging stale seg_00004.ts.
+			if err := os.Chmod(outDir, 0o700); err != nil {
+				t.Fatalf("restore chmod 0700: %v", err)
+			}
+			okReq := withNodeRouteParams(
+				httptest.NewRequest(http.MethodGet, "/transcode/"+transportID+"/segment/seg_00002.ts", nil),
+				map[string]string{"session_id": transportID, "name": "seg_00002.ts"},
+			)
+			okRec := httptest.NewRecorder()
+			s.handleSegment(okRec, okReq)
+			if okRec.Code != http.StatusOK {
+				t.Fatalf("post-recovery node handleSegment status = %d body=%q, want 200", okRec.Code, okRec.Body.String())
+			}
+			if _, statErr := os.Stat(filepath.Join(outDir, "seg_00004.ts")); !os.IsNotExist(statErr) {
+				t.Fatalf("stale seg_00004.ts survived node recovery under %o, stat err = %v", mode.perm, statErr)
+			}
+		})
+	}
+}
+
+func TestNodeRecoverCleanupLockedRespectsCancellationAndIdleReap(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses directory permission checks")
+	}
+
+	binDir := t.TempDir()
+	ffmpegPath := filepath.Join(binDir, "ffmpeg")
+	ffprobePath := filepath.Join(binDir, "ffprobe")
+	launchLog := filepath.Join(binDir, "launches.log")
+
+	ffprobeScript := "#!/bin/sh\nprintf '{\"streams\":[{\"width\":720,\"height\":576}],\"frames\":[{}]}\\n'\n"
+	ffmpegScript := "#!/bin/sh\n" +
+		"start_num=0\n" +
+		"prev=''\n" +
+		"last=''\n" +
+		"for arg in \"$@\"; do\n" +
+		"  case \"$arg\" in\n" +
+		"    -h) exit 0;;\n" +
+		"    -hwaccels) printf 'Hardware acceleration methods:\\nvideotoolbox\\n'; exit 0;;\n" +
+		"    -encoders) printf ' V..... h264_videotoolbox\\n V..... libx264\\n'; exit 0;;\n" +
+		"    -filters) printf ' ... scale V->V\\n'; exit 0;;\n" +
+		"    null) printf 'Output #0, null, to pipe:\\n  Stream #0:0: Video: wrapped_avframe, yuv420p10le(progressive), 600x480 [SAR 64:45 DAR 16:9], q=2-31\\n' >&2; exit 0;;\n" +
+		"  esac\n" +
+		"  if [ \"$prev\" = \"-start_number\" ]; then start_num=\"$arg\"; fi\n" +
+		"  prev=\"$arg\"\n" +
+		"  last=\"$arg\"\n" +
+		"done\n" +
+		"printf 'launch:%s\\n' \"$start_num\" >> \"" + launchLog + "\"\n" +
+		"dir=$(dirname \"$last\")\n" +
+		"seg=$(printf 'seg_%05d.ts' \"$start_num\")\n" +
+		"printf 'clean-%s' \"$start_num\" > \"$dir/$seg\"\n" +
+		"exit 0\n"
+
+	if err := os.WriteFile(ffmpegPath, []byte(ffmpegScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	mediaPath := filepath.Join(t.TempDir(), "high10.mkv")
+	if err := os.WriteFile(mediaPath, []byte("fixture"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newTestServer(t)
+	s.watcher.Config().Playback.FFmpegPath = ffmpegPath
+	s.watcher.Config().Playback.HWAccel = "videotoolbox"
+	const transportID = "node-cancel-and-reap"
+	outDir := s.sessionOutputDir(transportID)
+	if err := os.MkdirAll(outDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(outDir, 0o700) })
+
+	opts := playback.TranscodeOpts{
+		FFmpegPath:             ffmpegPath,
+		InputPath:              mediaPath,
+		OutputDir:              outDir,
+		SessionID:              transportID,
+		SourceVideoCodec:       "h264",
+		SourceVideoProfile:     "High 10",
+		SourceVideoBitDepth:    10,
+		SourceVideoProgressive: true,
+		SourceVideoWidth:       720,
+		SourceVideoHeight:      576,
+		SourceVideoAspectRatio: "16:9",
+		TargetCodecVideo:       "h264",
+		TargetCodecAudio:       "aac",
+		TargetResolution:       "480p",
+		TargetBitrateKbps:      2000,
+		SegmentDuration:        2,
+		TotalDuration:          120,
+		StartSegmentNumber:     3,
+		HWAccel:                "videotoolbox",
+	}
+	session, err := playback.StartTranscode(context.Background(), opts)
+	if err != nil {
+		t.Fatalf("StartTranscode() error: %v", err)
+	}
+	<-session.Done()
+	t.Cleanup(func() {
+		_ = os.Chmod(outDir, 0o700)
+		_ = session.Close()
+	})
+
+	if err := os.Remove(launchLog); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "seg_00004.ts"), []byte("stale-no-sar"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ffprobePath, []byte(ffprobeScript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(outDir, 0o500); err != nil {
+		t.Fatalf("chmod 0500: %v", err)
+	}
+	if err := session.Restart(context.Background(), 20.0, 10); !errors.Is(err, playback.ErrTranscodeCleanupFailed) {
+		t.Fatalf("Restart(10) under 0500 = %v, want ErrTranscodeCleanupFailed", err)
+	}
+	if err := os.Chmod(outDir, 0o700); err != nil {
+		t.Fatalf("restore chmod 0700: %v", err)
+	}
+
+	s.mu.Lock()
+	s.sessions[transportID] = session
+	s.lastAccess[transportID] = time.Now()
+	s.mu.Unlock()
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := s.recoverCleanupLocked(canceledCtx, transportID, session); !errors.Is(err, context.Canceled) {
+		t.Fatalf("recoverCleanupLocked(canceled) = %v, want context.Canceled", err)
+	}
+
+	errCh := make(chan error, 1)
+	func() {
+		unlock := s.lockSessionLifecycle(transportID)
+		defer unlock()
+		waitCtx, cancelWait := context.WithCancel(t.Context())
+		defer cancelWait()
+		go func() {
+			errCh <- s.recoverCleanupLocked(waitCtx, transportID, session)
+		}()
+
+		// Our reference keeps the lock alive. The second reference means
+		// recovery passed its first cancellation check and reached the lock.
+		poll := time.NewTicker(time.Millisecond)
+		defer poll.Stop()
+		deadline := time.After(2 * time.Second)
+		for {
+			s.lifecycleMu.Lock()
+			refs := s.lifecycleLocks[transportID].refs
+			s.lifecycleMu.Unlock()
+			if refs == 2 {
+				return
+			}
+			select {
+			case <-poll.C:
+			case <-deadline:
+				t.Fatalf("lifecycle references = %d, want 2", refs)
+			}
+		}
+	}()
+
+	if err := <-errCh; !errors.Is(err, context.Canceled) {
+		t.Fatalf("recoverCleanupLocked(canceled while waiting on lock) = %v, want context.Canceled", err)
+	}
+	if data, err := os.ReadFile(launchLog); !os.IsNotExist(err) {
+		t.Fatalf("canceled node cleanup retry launched FFmpeg: %q (err=%v)", string(data), err)
+	}
+	if !session.NeedsCleanupRecovery() {
+		t.Fatal("NeedsCleanupRecovery() = false after canceled node retries, want true")
+	}
+
+	// Bounded eventual expiration: an idle pending-cleanup session on the node
+	// is reaped once lastAccess ages past sessionIdleTTL.
+	s.mu.Lock()
+	s.lastAccess[transportID] = time.Now().Add(-sessionIdleTTL - time.Minute)
+	s.mu.Unlock()
+	s.reapIdleSessions(sessionIdleTTL)
+
+	s.mu.RLock()
+	_, stillRegistered := s.sessions[transportID]
+	s.mu.RUnlock()
+	if stillRegistered {
+		t.Fatal("idle pending-cleanup session survived reapIdleSessions")
+	}
+}

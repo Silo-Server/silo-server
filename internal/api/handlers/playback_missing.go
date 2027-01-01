@@ -126,7 +126,7 @@ func writePlaybackReconstructionError(w http.ResponseWriter, r *http.Request, st
 	switch {
 	case errors.Is(err, errPlaybackSessionEnded):
 		writeDeniedPlaybackSession(w, r, store, sessionID)
-	case errors.Is(err, playback.ErrKeyframePlanUnavailable):
+	case errors.Is(err, playback.ErrKeyframePlanUnavailable), errors.Is(err, playback.ErrTranscodeCleanupFailed):
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "Transcode session is temporarily unavailable")
 	case errors.Is(err, playback.ErrKeyframePlanChanged):
 		writePlaybackSessionEnded(w)

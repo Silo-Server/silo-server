@@ -137,6 +137,7 @@ type SourceExecutionMetadataV3 struct {
 	VideoProgressive           bool
 	VideoWidth                 int
 	VideoHeight                int
+	VideoAspectRatio           string
 	VideoFrameRate             float64
 	SoftwareVideoDecode        bool
 	DurationSeconds            float64

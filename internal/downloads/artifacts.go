@@ -1367,6 +1367,7 @@ func (m *ArtifactManager) buildOpts(file *models.MediaFile, a *Artifact) playbac
 		SourceVideoProgressive:     playback.SourceVideoProgressive(file),
 		SourceVideoWidth:           sourceVideoWidth,
 		SourceVideoHeight:          sourceVideoHeight,
+		SourceVideoAspectRatio:     playback.SourceVideoAspectRatio(file),
 		SoftwareVideoDecode:        playback.RequiresSoftwareVideoDecode(sourceVideoCodec, sourceVideoProfile, sourceVideoBitDepth),
 		TargetCodecVideo:           a.CodecVideo,
 		TargetCodecAudio:           a.CodecAudio,

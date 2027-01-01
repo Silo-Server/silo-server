@@ -1139,7 +1139,8 @@ func writeCompatTranscodeError(w http.ResponseWriter, err error) {
 		errors.Is(err, errAudioDownmixCapabilityUnavailable),
 		errors.Is(err, errCompatRecipeSourceMismatch),
 		errors.Is(err, playback.ErrToneMapSourceValidationUnavailable),
-		errors.Is(err, playback.ErrToneMapExecutorUnavailable):
+		errors.Is(err, playback.ErrToneMapExecutorUnavailable),
+		errors.Is(err, playback.ErrTranscodeCleanupFailed):
 		slog.Warn("compat transcode unavailable", "component", "jellycompat", "error", err)
 		writeError(w, http.StatusServiceUnavailable, "TranscodeUnavailable", "Transcode is temporarily unavailable")
 	case errors.Is(err, tonemap.ErrSourceRevisionChanged):
@@ -1662,7 +1663,9 @@ func hlsSegmentErrorResponse(err error) (status int, code, message string) {
 		return http.StatusUnsupportedMediaType, "TranscodeUnsupported", "The media source changed; refresh playback information"
 	case errors.Is(err, playback.ErrToneMapSourceValidationUnavailable):
 		return http.StatusServiceUnavailable, "TranscodeUnavailable", "Transcode is temporarily unavailable"
-	case errors.Is(err, playback.ErrToneMapExecutorUnavailable):
+	case errors.Is(err, playback.ErrToneMapExecutorUnavailable),
+		errors.Is(err, playback.ErrTranscodeCleanupFailed),
+		errors.Is(err, playback.ErrSegmentDirUnavailable):
 		return http.StatusServiceUnavailable, "TranscodeUnavailable", "Transcode is temporarily unavailable"
 	case errors.Is(err, playback.ErrManifestNotReady):
 		return http.StatusServiceUnavailable, "NotReady", "Transcode playlist not ready"
@@ -3317,10 +3320,13 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// transcode. Either the play has already ended, or its session expired
 		// and the play can still resume, which a teardown here would prevent by
 		// deleting its row.
-		// Temporary file lookup and keyframe read failures need the same
-		// play and recipe when the client retries the manifest.
+		// Temporary file lookup, keyframe read, stale-output cleanup, and
+		// active-restart manifest failures need the same play and recipe when
+		// the client retries the manifest.
 		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
 			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
+			!errors.Is(err, playback.ErrTranscodeCleanupFailed) &&
+			!errors.Is(err, playback.ErrManifestRestartInProgress) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
 			h.teardownPlaySession(ctx, playSession, nil, nil)
 		}
@@ -3360,7 +3366,9 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		if requestErr := ctx.Err(); requestErr != nil && errors.Is(err, requestErr) {
 			return nil, fmt.Errorf("%w: %w", playback.ErrManifestNotReady, err)
 		}
-		h.teardownPlaySession(ctx, playSession, nil, nil)
+		if !errors.Is(err, playback.ErrTranscodeCleanupFailed) && !errors.Is(err, playback.ErrManifestRestartInProgress) {
+			h.teardownPlaySession(ctx, playSession, nil, nil)
+		}
 		return nil, err
 	}
 	return manifest, nil
@@ -3416,10 +3424,23 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	sourceAudioChannels := compatHLSRecipeSourceAudioChannels(source)
 	audioTrackIndex := compatAudioTrackIndexOrDefault(source)
 	if existing := h.tm.GetTranscodeSession(upstreamSessionID); existing != nil && compatTranscodeSessionUsesToneMapMode(existing, requiredToneMapMode) {
-		if compatLiveTranscodeMatchesAudioSource(existing, source) {
-			return existing, nil
+		if !compatLiveTranscodeMatchesAudioSource(existing, source) {
+			return nil, errCompatRecipeSourceMismatch
 		}
-		return nil, errCompatRecipeSourceMismatch
+		if existing.NeedsCleanupRecovery() {
+			if err := h.tm.RecoverCleanupLocked(ctx, upstreamSessionID, existing); err != nil {
+				if errors.Is(err, playback.ErrSessionSuperseded) {
+					if replaced := h.tm.GetTranscodeSession(upstreamSessionID); replaced != nil &&
+						compatTranscodeSessionUsesToneMapMode(replaced, requiredToneMapMode) &&
+						compatLiveTranscodeMatchesAudioSource(replaced, source) {
+						return replaced, nil
+					}
+					return nil, playback.ErrManifestRestartInProgress
+				}
+				return nil, err
+			}
+		}
+		return existing, nil
 	}
 	if err := h.requireLocalAudioDownmixCapability(ctx, sourceAudioChannels); err != nil {
 		return nil, err
@@ -3441,9 +3462,12 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 			if requiredToneMapMode != "" && ps.Recipe.ToneMapMode != requiredToneMapMode {
 				// Fall through to build a newly validated recipe in the required mode.
 			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil &&
-				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
-				// A fresh start could bypass tone-map validation or replace the
-				// player's planned playlist with different segment boundaries.
+				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume ||
+					errors.Is(reconstructErr, playback.ErrKeyframePlanChanged) ||
+					errors.Is(reconstructErr, playback.ErrTranscodeCleanupFailed)) {
+				// A fresh start could bypass tone-map validation, replace the
+				// player's planned playlist with different segment boundaries,
+				// or inherit uncleaned stale segments in the same output dir.
 				return nil, reconstructErr
 			} else if reconstructed != nil && compatTranscodeSessionUsesToneMapMode(reconstructed, requiredToneMapMode) {
 				// ReconstructTranscodeWithError may return a runtime that raced into
@@ -3513,6 +3537,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		SourceVideoProgressive: playback.SourceVideoProgressive(file),
 		SourceVideoWidth:       sourceVideoWidth,
 		SourceVideoHeight:      sourceVideoHeight,
+		SourceVideoAspectRatio: playback.SourceVideoAspectRatio(file),
 		SourceFrameRate:        playback.FileFrameRate(file),
 		OutputDir:              filepath.Join(h.TranscodeDir, upstreamSessionID),
 		SeekSeconds:            initialSeekSeconds,
