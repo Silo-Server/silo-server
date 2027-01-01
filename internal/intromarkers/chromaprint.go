@@ -25,7 +25,7 @@ func NewChromaprintExtractor(config Config) *ChromaprintExtractor {
 // fingerprintRequest is the sampling request for the audio in a window of a
 // candidate's file. Its arguments are part of the fingerprint cache contract:
 // see docs/architecture/media-sampling.md before changing them.
-func fingerprintRequest(ctx context.Context, candidate Candidate, window fingerprintWindow) mediasample.Request {
+func fingerprintRequest(candidate Candidate, window fingerprintWindow) mediasample.Request {
 	return mediasample.Request{
 		Input:  candidate.FilePath,
 		Window: &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration()},
@@ -33,7 +33,7 @@ func fingerprintRequest(ctx context.Context, candidate Candidate, window fingerp
 		// Detection parallelism comes from running several files at once, so
 		// each ffmpeg decodes on one thread.
 		Threads:    1,
-		Background: backgroundAnalysis(ctx),
+		Background: true,
 	}
 }
 
@@ -51,7 +51,7 @@ func (e *ChromaprintExtractor) Extract(ctx context.Context, candidate Candidate)
 	if window.empty() {
 		return Fingerprint{}, false, nil
 	}
-	req := fingerprintRequest(ctx, candidate, window)
+	req := fingerprintRequest(candidate, window)
 	req.Audio.Silence = headSilenceParams()
 	result, err := runAnalysis(ctx, e.config, analysisRunner(e.config), req)
 	if err != nil {
@@ -83,21 +83,17 @@ func (e *ChromaprintExtractor) extractWindow(ctx context.Context, candidate Cand
 	if window.empty() {
 		return nil, nil
 	}
-	result, err := runAnalysis(ctx, e.config, analysisRunner(e.config), fingerprintRequest(ctx, candidate, window))
+	result, err := runAnalysis(ctx, e.config, analysisRunner(e.config), fingerprintRequest(candidate, window))
 	if err != nil {
 		return nil, fmt.Errorf("extracting chromaprint for file %d: %w", candidate.FileID, err)
 	}
 	return result.Fingerprint, nil
 }
 
-// backgroundAnalysis reports whether analysis under ctx is background work,
-// whose ffmpeg runs at lowered process priority. Only analysis a viewer is
-// waiting on (see WithPlaybackPriority) runs at normal priority.
-func backgroundAnalysis(ctx context.Context) bool {
-	return !mediasample.Interactive(ctx)
-}
-
-// analysisRunner runs intro detection's ffmpeg processes. Its requests go
+// analysisRunner runs intro detection's ffmpeg processes. Marker analysis
+// always sets Request.Background so its ffmpeg processes yield CPU and disk
+// I/O to active playback and transcoding, even for playback-triggered runs
+// using the reserved limiter slot (see WithPlaybackPriority). Its requests go
 // through runAnalysis, which gives them their deadlines.
 func analysisRunner(cfg Config) mediasample.Runner {
 	return mediasample.Runner{FFmpegPath: cfg.FFmpegPath, Workload: processmetrics.Analysis}

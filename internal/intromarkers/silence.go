@@ -20,6 +20,19 @@ func NewSilenceBoundaryRefiner(config Config) *SilenceBoundaryRefiner {
 	return &SilenceBoundaryRefiner{config: config.normalized()}
 }
 
+func silenceRefinementRequest(candidate Candidate, windowStart, windowEnd float64, cfg Config) mediasample.Request {
+	return mediasample.Request{
+		Input:  candidate.FilePath,
+		Window: &mediasample.Window{StartSeconds: windowStart, DurationSeconds: windowEnd - windowStart},
+		Audio: &mediasample.AudioOutput{Silence: &mediasample.SilenceParams{
+			NoiseDB:    *cfg.SilenceNoiseThresholdDB,
+			MinSeconds: cfg.SilenceMinimumDurationSeconds,
+		}},
+		Threads:    1,
+		Background: true,
+	}
+}
+
 func (r *SilenceBoundaryRefiner) RefineChapterEnd(ctx context.Context, candidate Candidate, segment Segment) (Segment, bool, error) {
 	cfg := r.config.normalized()
 	if !cfg.SilenceRefinementEnabled {
@@ -38,16 +51,7 @@ func (r *SilenceBoundaryRefiner) RefineChapterEnd(ctx context.Context, candidate
 		return segment, false, nil
 	}
 
-	result, err := runAnalysis(ctx, cfg, analysisRunner(cfg), mediasample.Request{
-		Input:  candidate.FilePath,
-		Window: &mediasample.Window{StartSeconds: windowStart, DurationSeconds: windowEnd - windowStart},
-		Audio: &mediasample.AudioOutput{Silence: &mediasample.SilenceParams{
-			NoiseDB:    *cfg.SilenceNoiseThresholdDB,
-			MinSeconds: cfg.SilenceMinimumDurationSeconds,
-		}},
-		Threads:    1,
-		Background: backgroundAnalysis(ctx),
-	})
+	result, err := runAnalysis(ctx, cfg, analysisRunner(cfg), silenceRefinementRequest(candidate, windowStart, windowEnd, cfg))
 	if err != nil {
 		return segment, false, fmt.Errorf("detecting intro boundary silence for file %d: %w", candidate.FileID, err)
 	}
