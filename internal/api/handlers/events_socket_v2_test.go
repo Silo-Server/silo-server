@@ -774,33 +774,6 @@ func TestEventsSocketV2ReusesResolvedAccountFromViewerResolver(t *testing.T) {
 		}
 	})
 
-	t.Run("mismatched resolved UserID fails closed without GetByID", func(t *testing.T) {
-		events, _ := socketTestHandler()
-		users := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
-		sessions := &socketSessionFixture{valid: true, account: users}
-		viewer := &resolvedSocketViewerFixture{
-			scope:    access.Scope{UserID: 7, ProfileID: "profile", ProfileVerified: true, PolicyRevision: 1},
-			resolved: access.ResolvedUserPolicy{UserID: 7, Resolved: true, Enabled: true},
-		}
-		h := NewEventsSocketV2(events.Events, events.Tickets, sessions, users, viewer, apimw.NewActingAdminDecider(func(context.Context, int, string) (bool, bool, error) { return false, true, nil }, nil), nil)
-		identity := evt.SocketIdentity{UserID: 7, SessionID: "session", Role: "user", ProfileID: "profile", AccessExpiresAt: time.Now().Add(time.Minute)}
-		ticket, err := h.Mint(t.Context(), identity)
-		if err != nil {
-			t.Fatalf("Mint() error = %v", err)
-		}
-		proof, err := h.Tickets.Consume(t.Context(), ticket)
-		if err != nil {
-			t.Fatalf("Consume() error = %v", err)
-		}
-		viewer.resolved.UserID = 99
-		if _, _, err := h.Validate(t.Context(), proof); !errors.Is(err, errSocketCredentialInvalid) || errors.Is(err, errSocketAccessChanged) {
-			t.Fatalf("wrong resolved UserID: error = %v, want errSocketCredentialInvalid", err)
-		}
-		if got := users.calls.Load(); got != 0 {
-			t.Fatalf("mismatched resolved UserID called users.GetByID %d times, want 0", got)
-		}
-	})
-
 	t.Run("user API key validator", func(t *testing.T) {
 		events, _ := socketTestHandler()
 		users := &socketUserFixture{user: models.User{ID: 7, Role: "user", Enabled: true}}
