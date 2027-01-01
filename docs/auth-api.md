@@ -1156,15 +1156,15 @@ administrator, uses two-step sign-in, those callers get 403 `permission_denied`.
 
 `approveDeviceLogin` takes an optional boolean `nearby`. It is the app's own statement that it
 found the device on the local network and that the person confirmed it there. With
-`nearby: true`, a second step older than 10 minutes is enough if all of this holds:
+`nearby: true`, a session opened with a password, a provider or the person's own device key
+needs a code given in it at any time, not in the last 10 minutes. The code must have been for
+the second factors the account has now: after a new authenticator app or new recovery codes, a
+new code is needed even if the last one is recent. Any other session, such as one opened by a
+device sign-in, keeps the 10-minute rule.
 
-- the request is an ordinary device sign-in, not a handoff or a Quick Connect request;
-- the session was opened with a password, a provider or the person's own device key;
-- a code was given in this session, for the second factors the account has now. After a new
-  authenticator app or new recovery codes, a new code is needed.
-
-Otherwise the answer is the same 403 as without `nearby`. A session that may not approve at
-all still gets `permission_denied`. The approval does not count as a second step: the device's
+Without the code it needs, the answer is the same 403 `recent_second_factor_required` as
+without `nearby`. A session that may not approve at all still gets `permission_denied`. As
+without `nearby`, a handoff or Quick Connect request is 409 `conflict` here. The approval does not count as a second step: the device's
 session starts without one, and other actions in the approving session still need a recent code.
 
 The server cannot check the statement. It does not know whether either end is a phone or a TV,

@@ -321,7 +321,7 @@ export interface paths {
     put?: never;
     /**
      * Prove the second step again in this session, for actions that need a recent one.
-     * @description An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, create an administrator or make an account one, create or resend an invitation for an administrator, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. Without one those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent.
+     * @description An account with two-step sign-in needs a second step proved in the last 10 minutes to create an API key, create an administrator or make an account one, create or resend an invitation for an administrator, link or unlink a sign-in, approve a device sign-in, a Quick Connect code or a waiting app device, enroll app keys, replace the person key, bind a passkey that approves app devices, make an app code, transfer ownership, act as another account, set or reset another account's credentials, or change another account's email address. One exception: approveDeviceLogin with nearby accepts an older step, under the conditions it lists. Without the step they need those operations are 403 recent_second_factor_required, whose second_factor member lists the methods: call this and send the request again, enrollAppKeys with a fresh challenge. A two-step sign-in counts as proved when it completes. Any profile of the account may call it, from the account's own login session only: an API key, an administrator acting as the account, a session another app's key or demo sign-in opened, and a caller who is not an administrator while the server is in demo mode are 403 permission_denied. An account without two-step sign-in is 409 conflict and needs no such step. A wrong or already used code is 422 at body.code, and too many are 429 rate_limited with Retry-After. Spends the second_factor rate-limit budget. A recovery code used here is spent.
      */
     post: operations["verifySecondFactor"];
     delete?: never;
@@ -9874,7 +9874,7 @@ export interface paths {
     put?: never;
     /**
      * Approve a pairing request as the caller's account.
-     * @description Only a signed-in login session decides: an API key or an impersonation session is 403 permission_denied, because an approval gives the device a login session of the account.
+     * @description Only a signed-in login session decides: an API key or an impersonation session is 403 permission_denied, because an approval gives the device a login session of the account. For an account with two-step sign-in the session also needs a second step proved in the last 10 minutes: 403 recent_second_factor_required otherwise, see verifySecondFactor. With nearby true, a session opened with a password, a provider or the person's own device key needs a second step proved at any time instead, but for the account's current second factors: after a new authenticator app or new recovery codes even a recent one is refused the same way. Any other session keeps the 10-minute rule.
      */
     post: operations["approveDeviceLogin"];
     delete?: never;
@@ -36546,7 +36546,7 @@ export interface components {
        */
       code?: string;
       /**
-       * @description The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it replaces the recent second step in a session the person opened with a password, a provider or their own device key and in which a code was given for the account's current second factors. The server cannot check it. Leave it out for a typed code, a QR code or a link
+       * @description The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it changes which second step approveDeviceLogin asks for, as described there. The server cannot check it. Leave it out for a typed code, a QR code or a link
        * @example true
        */
       nearby?: boolean;

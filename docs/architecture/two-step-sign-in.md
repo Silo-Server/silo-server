@@ -123,8 +123,10 @@ identities.
 ## The fresh step
 
 A stolen session must not become lasting access. `auth.RequireFreshSecondFactor`
-is the one rule for actions that hand out or change access, and it runs inside the
-service and transaction that make the change, so every surface gets it. The list
+is the rule for actions that hand out or change access, and it runs inside the
+service and transaction that make the change, so every surface gets it. Its one
+exception is approving a [nearby device](../auth-api.md#approving-a-nearby-device),
+which takes an older step (`requireSecondFactorForNearby`). The list
 is in [Authentication API](../auth-api.md#actions-that-need-a-recent-second-step).
 
 It judges the acting account, the request's account, and an administrator acting
@@ -157,7 +159,7 @@ in write it, so no session inherits it from the session that approved it.
 `auth_sessions.second_factor_generation` is written with it and holds the generation of the
 account's factors at that moment. Only the approval of a
 [nearby device](../auth-api.md#approving-a-nearby-device) reads it: that approval accepts an
-old step, but not one given for factors that have changed since.
+old step, but not even a recent one given for factors that have changed since.
 
 ## Deploying and rolling back
 

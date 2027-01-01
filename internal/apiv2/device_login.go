@@ -222,7 +222,7 @@ type ApproveDeviceLoginInput struct {
 	Body    struct {
 		Token  string `json:"token,omitempty" doc:"Browser code from the verification link" example:"br0ws3rc0d3"`
 		Code   string `json:"code,omitempty" doc:"User code the person typed" example:"ABCD-1234"`
-		Nearby bool   `json:"nearby,omitempty" doc:"The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it replaces the recent second step in a session the person opened with a password, a provider or their own device key and in which a code was given for the account's current second factors. The server cannot check it. Leave it out for a typed code, a QR code or a link" example:"true"`
+		Nearby bool   `json:"nearby,omitempty" doc:"The app's own statement that it found the device on the local network and the person confirmed it there. For an account with two-step sign-in it changes which second step approveDeviceLogin asks for, as described there. The server cannot check it. Leave it out for a typed code, a QR code or a link" example:"true"`
 	}
 }
 
@@ -283,7 +283,7 @@ func registerDeviceLogin(reg *Registry) {
 	}, reg.getDeviceLogin)
 	approve := humaOp(http.MethodPost, Prefix+"/auth/device/approve", "approveDeviceLogin", "device-login",
 		"Approve a pairing request as the caller's account.")
-	approve.Description = deviceDecisionSessionRule
+	approve.Description = deviceDecisionSessionRule + " For an account with two-step sign-in the session also needs a second step proved in the last 10 minutes: 403 recent_second_factor_required otherwise, see verifySecondFactor. With nearby true, a session opened with a password, a provider or the person's own device key needs a second step proved at any time instead, but for the account's current second factors: after a new authenticator app or new recovery codes even a recent one is refused the same way. Any other session keeps the 10-minute rule."
 	approve.Errors = []int{http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusGone}
 	// The decisions take a user code too, so they spend the lookup's
 	// guessing budget rather than only the generic authenticated limiter.
