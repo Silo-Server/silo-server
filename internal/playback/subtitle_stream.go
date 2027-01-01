@@ -356,15 +356,10 @@ func readSupDecoderReset(ctx context.Context, f io.Reader, position float64) (re
 }
 
 // readSupFirstCue returns the time, in seconds, of the first segment in a
-// .sup file.
-func readSupFirstCue(path string) (float64, error) {
-	f, err := fspath.Open(path)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = f.Close() }()
+// .sup stream.
+func readSupFirstCue(r io.Reader) (float64, error) {
 	header := make([]byte, supSegmentHeaderBytes)
-	if _, err := io.ReadFull(f, header); err != nil {
+	if _, err := io.ReadFull(r, header); err != nil {
 		return 0, err
 	}
 	_, at, _, err := parseSupSegmentHeader(header)
