@@ -184,6 +184,11 @@ func preferredHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerR
 		return PlannerResultV3{}, false
 	}
 	hls.PreferredHLSCopy = true
+	// The search above hid the original, which would name its container as a
+	// reason it was passed over.
+	if len(planned.AdaptationReasons) > 0 {
+		hls.AdaptationReasons = planned.AdaptationReasons
+	}
 	return hls, true
 }
 

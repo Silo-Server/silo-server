@@ -1,6 +1,7 @@
 package playback
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -66,8 +67,9 @@ func TestPlanPlaybackV3ClientCachePrefersUnconvertedHLSCopy(t *testing.T) {
 		req := request(hlsFeatures...)
 		progressive := req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3]
 		progressive.AudioDecodeCodecs, progressive.Features = []string{"aac"}, progressiveFeatures
-		delete(req.ClientPlaybackContext.Deliveries, DeliveryClassOriginalHTTPV3)
 		req.ClientPlaybackContext.Deliveries[DeliveryClassProgressiveV3] = progressive
+		progressive.Features = nil
+		req.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3] = progressive
 		req.Capabilities.CodecsAudio = []string{"aac"}
 		return req
 	}
@@ -75,6 +77,11 @@ func TestPlanPlaybackV3ClientCachePrefersUnconvertedHLSCopy(t *testing.T) {
 		t.Helper()
 		if result.Plan == nil || result.Plan.Delivery != delivery || !result.TranscodeAudio || result.OptionalRoute() != (delivery == DeliveryRemuxHLSV3) {
 			t.Fatalf("want %s with converted audio, got %s", delivery, ExplainPlannerResultV3(result))
+		}
+		// Administrators see why the original was passed over, whichever copy
+		// replaced it.
+		if !slices.Equal(result.AdaptationReasons, []string{AdaptationAudioCodecUnsupported}) {
+			t.Fatalf("%s reasons = %v, want the audio codec alone", delivery, result.AdaptationReasons)
 		}
 	}
 	wantConverted(plan(remux(nil, FeatureHLSClientCacheV3), "truehd"), DeliveryRemuxHLSV3)
