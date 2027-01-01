@@ -105,23 +105,25 @@ type matchSidecars struct {
 // fingerprints of the files its local provider is about to read, and the IDs
 // they declare. It returns nil, which records nothing, when the match is not an
 // initial match in a library with local providers, or when any read fails (the
-// scan's first check then records the item, as it does today).
-func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) *matchSidecars {
+// scan's first check then records the item, as it does today). seen is the same
+// view, and is also returned when a read failed: it still tells whether the
+// item's own files changed (itemChanged).
+func (s *MetadataService) snapshotMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) (record, seen *matchSidecars) {
 	if req.Mode != ModeInitialMatch || req.Hints == nil || s.localSidecars == nil || folderID <= 0 {
-		return nil
+		return nil, nil
 	}
 	m, err := s.newMatchSidecars(ctx, req, contentType, folderID, libraryRoots)
 	if err != nil {
 		slog.DebugContext(ctx, "metadata: match recorded no local sidecar fingerprint", "component", "metadata",
 			"folder_id", folderID, "content_id", req.ContentID, "error", err)
-		return nil
+		return nil, m
 	}
 	if m == nil {
 		// No local provider in the library: nothing to record.
-		return nil
+		return nil, nil
 	}
 	m.at(ctx, matchSidecarFirstStamp)
-	return m
+	return m, m
 }
 
 func (s *MetadataService) newMatchSidecars(ctx context.Context, req ProcessRequest, contentType string, folderID int, libraryRoots []string) (*matchSidecars, error) {
@@ -163,20 +165,21 @@ func (s *MetadataService) newMatchSidecars(ctx context.Context, req ProcessReque
 		)
 	}
 	if m.first, err = m.stamp(ctx); err != nil {
-		return nil, err
+		return m, err
 	}
 	// The same call the scan's first check makes, after the fingerprint, so
 	// the IDs are never newer than the files the stamp covers.
 	if len(m.itemSources) > 0 {
 		if m.declared, err = s.localDeclaredProviderIDs(ctx, m.itemSources, m.itemReq); err != nil {
-			return nil, err
+			return m, err
 		}
 	}
 	return m, nil
 }
 
 // stamp fingerprints the files the match's reads cover, by the walk the scan's
-// check uses.
+// check uses. When only a child's file cannot be read, it still returns the
+// item's fingerprint with the error.
 func (m *matchSidecars) stamp(ctx context.Context) (sidecarStamp, error) {
 	var stamp sidecarStamp
 	var err error
@@ -190,12 +193,22 @@ func (m *matchSidecars) stamp(ctx context.Context) (sidecarStamp, error) {
 	}
 	inScope := func(string) bool { return true }
 	if stamp.seasons, err = localSeasonFingerprints(ctx, m.seasonSources, m.childCtx, nil, inScope); err != nil {
-		return sidecarStamp{}, err
+		return stamp, err
 	}
 	if stamp.episodes, err = localEpisodeFingerprints(ctx, m.episodeSources, m.childCtx, nil, inScope); err != nil {
-		return sidecarStamp{}, err
+		return stamp, err
 	}
 	return stamp, nil
+}
+
+// itemChanged reports whether the item's files are no longer the ones the match
+// was about to read, or cannot be read.
+func (m *matchSidecars) itemChanged(ctx context.Context) bool {
+	if m == nil || len(m.itemSources) == 0 {
+		return false
+	}
+	now, err := itemSidecarFingerprint(ctx, m.itemSources, m.itemReq)
+	return err != nil || now != m.first.item
 }
 
 // settle takes the second stamp, after the match's last provider read, and

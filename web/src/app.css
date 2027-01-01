@@ -3252,6 +3252,31 @@ html[data-navigation-direction]::view-transition-new(main-content) {
   }
 }
 
+/* The row a settings search result opened (lib/settingReveal.ts). */
+[data-setting-revealed] {
+  outline: none;
+  border-radius: 0.5rem;
+  background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+  box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--primary) 12%, transparent);
+  animation: setting-revealed 2.5s ease-out;
+}
+@keyframes setting-revealed {
+  from,
+  60% {
+    background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+    box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 0.5rem transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-setting-revealed] {
+    animation: none;
+  }
+}
+
 /* A settings section: no surface of its own, a hairline above it. Outside any
    layer on purpose, so it also wins over a page's `space-y-*` margin and every
    section is spaced the same on every page. A section nested in another keeps

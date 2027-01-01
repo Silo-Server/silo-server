@@ -232,6 +232,12 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
 	}
+	if n := e.recentHistoryLimit(def, consumed, limit); e.cursorPage && n > 0 {
+		recent := *e
+		// Only the SQL changes. SourceArgs may also carry search terms.
+		recent.SourceCTE, _ = historyCursorProjection(access, e.SnapshotAt, def.MediaScope, n)
+		e = &recent
+	}
 	plan, err := e.buildPreviewPagePlan(def, access, limit, 0)
 	if err != nil {
 		return previewPagePlan{}, 0, false, err
@@ -244,8 +250,9 @@ func (e *QueryExecutor) prepareCursorPagePlan(ctx context.Context, def QueryDefi
 
 // PreviewCursorPage uses a SQL keyset, including the identity tie breaker.
 // Episode optimizations preserve the general relation's typed tuple.
-// The total is Count's, except on a streamed date-viewed page, which reports
-// an estimate, exact only when the first page holds the whole result.
+// A first page that holds the whole list reports its length as the total. Any
+// other total is Count's, except on a streamed date-viewed page, which reports
+// an estimate.
 // Page rows and optional count share
 // one database snapshot; later pages observe live updates, not a retained snapshot.
 func (e *QueryExecutor) PreviewCursorPage(ctx context.Context, def QueryDefinition, access AccessFilter, limit int, after *QueryCursor, includeTotal bool) (QueryCursorPage, error) {
@@ -281,11 +288,12 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 	if estimateTotal {
 		includeTotal = false
 	}
-	// A lone page statement already reads one snapshot; only the count needs
-	// a transaction to share it.
+	// A lone page statement already reads one snapshot. The count, and the
+	// further reads a short history page needs, take a transaction to share it.
+	read := e.recentHistoryLimit(def, consumed, plan.limit)
 	var q rowQuerier = e.Pool
 	var tx pgx.Tx
-	if includeTotal {
+	if includeTotal || read > 0 {
 		if tx, err = e.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}); err != nil {
 			return QueryCursorPage{}, err
 		}
@@ -299,7 +307,56 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 		}
 		return QueryCursorPage{}, err
 	}
-	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit}
+	var total int
+	if includeTotal && after == nil && read == 0 && len(items) <= plan.limit {
+		// No row came back past the limit, so this first page is the whole
+		// list and its length is the total. A history page read from only
+		// recent plays (read > 0) can miss titles, so it still counts.
+		total = len(items)
+	} else if includeTotal {
+		countSQL, countArgs, err := e.buildCountQuery(def, access)
+		if err != nil {
+			return QueryCursorPage{}, err
+		}
+		if err := e.queryRow(ctx, tx, countSQL, countArgs).Scan(&total); err != nil {
+			return QueryCursorPage{}, fmt.Errorf("counting cursor page: %w", err)
+		}
+	}
+	// The extra row proves no older play can affect the page or has_more.
+	// An exact count can also prove the first page holds the whole result.
+	complete := func() bool {
+		return len(items) > plan.limit || includeTotal && after == nil && len(items) == total
+	}
+	if read > 0 && !complete() {
+		// Most viewers have few plays, and the prefix already read them all.
+		played, err := e.historyPlayCount(ctx, q, access)
+		if err != nil {
+			return QueryCursorPage{}, err
+		}
+		// A viewer who binges a few shows needs more plays than the prefix,
+		// but rarely all of them. Widen once before reading everything.
+		for _, plays := range []int{historyWiderPlays, 0} {
+			if complete() || played <= read {
+				break
+			}
+			read = plays
+			wider := *e
+			wider.SourceCTE, _ = historyCursorProjection(access, e.SnapshotAt, def.MediaScope, plays)
+			full, err := wider.buildPreviewPagePlan(def, access, plan.limit, 0)
+			if err != nil {
+				return QueryCursorPage{}, err
+			}
+			sql, args, err = full.cursorSQL(after)
+			if err != nil {
+				return QueryCursorPage{}, err
+			}
+			items, keys, err = e.queryCursorPageRows(ctx, q, full, sql, args)
+			if err != nil {
+				return QueryCursorPage{}, err
+			}
+		}
+	}
+	result := QueryCursorPage{Items: items, HasMore: len(items) > plan.limit, Total: total, TotalExact: includeTotal}
 	if result.HasMore {
 		result.Items = items[:plan.limit]
 	}
@@ -319,15 +376,7 @@ func (e *QueryExecutor) executeCursorPage(ctx context.Context, def QueryDefiniti
 		}
 		result.TotalExact = after == nil && !result.HasMore
 	}
-	if includeTotal {
-		countSQL, countArgs, err := e.buildCountQuery(def, access)
-		if err != nil {
-			return QueryCursorPage{}, err
-		}
-		if err := e.queryRow(ctx, tx, countSQL, countArgs).Scan(&result.Total); err != nil {
-			return QueryCursorPage{}, fmt.Errorf("counting cursor page: %w", err)
-		}
-		result.TotalExact = true
+	if tx != nil {
 		if err := tx.Commit(ctx); err != nil {
 			return QueryCursorPage{}, err
 		}

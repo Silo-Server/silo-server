@@ -1,3 +1,5 @@
+# A library scan leaves database connections for the people browsing.
+./internal/database TestBackgroundShareLeavesConnectionsForRequestsDB
 # A busy catalog must not prevent the primary from starting.
 ./internal/database TestBusyEpisodeSortStartupDB
 # Upgrading repairs stale coverage left by ordinary anchor moves.

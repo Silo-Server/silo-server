@@ -171,6 +171,9 @@ func (f *mkvProbeFile) readBlock(ctx context.Context, group mkvBlockGroup, clock
 		if needFirst && t.first.end == 0 {
 			t.first = firstSpan
 			t.start = ts
+			if t.entry.Type == matroska.TrackTypeAudio {
+				t.start = float64(pts) * f.tickSeconds // FFmpeg 8.1 adds the priming back.
+			}
 		}
 		if tailBuf != nil {
 			if !payload.readInto(ctx, f.r, tailBuf) {
@@ -240,8 +243,8 @@ func firstLacedFrame(r io.ReaderAt, payload byteSpan, lace byte) (byteSpan, bool
 		dataStart := payload.start + pos
 		return byteSpan{dataStart, dataStart + firstSize}, true
 	case 3: // EBML lacing
-		if nMinus1 == 0 {
-			return byteSpan{payload.start + 1, payload.end}, true
+		if nMinus1 == 0 { // FFmpeg expects a size here and drops the block.
+			return byteSpan{}, false
 		}
 		pos := int64(1)
 		u0, w, ok := matroska.ReadVint(buf[pos:avail], false)

@@ -340,6 +340,7 @@ function usePreviewQuery(key: string, body: string, enabled: boolean) {
  */
 export function ChannelPreviewPane({
   draft,
+  librariesGone,
   channelId,
   stored,
   firstSeed,
@@ -348,6 +349,8 @@ export function ChannelPreviewPane({
   channel,
 }: {
   draft: RuleDraft;
+  /** Every library the draft names was deleted: there is nothing to preview until one is chosen. */
+  librariesGone: boolean;
   channelId: string | undefined;
   stored: AdminTvScheduleRule | undefined;
   /** The shuffle order a channel's first rule is previewed and saved with. */
@@ -361,7 +364,7 @@ export function ChannelPreviewPane({
 }) {
   const t = useT();
   const headingId = useId();
-  const empty = selectsNothing(draft);
+  const empty = librariesGone || selectsNothing(draft);
   // Asked for only once the admin has stopped changing the rule.
   const fullNow = JSON.stringify({
     ...rulePreviewBody(draft, stored, firstSeed, guideMinSeconds, resaving),

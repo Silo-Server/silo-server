@@ -1,6 +1,7 @@
 import { t, type MessageKey } from "@/i18n";
 import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
 import { ALL_DEVICE_SETTING_KEYS } from "@/lib/settingsDisplay";
+import { withSubtitleSettingsInOrder } from "@/lib/subtitleSettings";
 
 /**
  * Device settings, grouped by what they affect rather than by manifest order.
@@ -62,6 +63,7 @@ const EXPLICIT_GROUPS: Partial<Record<string, DeviceSettingGroupId>> = {
   "ui.theme_music_loop": "sound",
   "playback.audio_language": "sound",
   "playback.subtitle_language": "subtitles",
+  "playback.subtitle_fallback_language": "subtitles",
   "playback.subtitle_mode": "subtitles",
   "playback.show_forced_subtitles": "subtitles",
   "playback.subtitle_appearance": "subtitles",
@@ -231,7 +233,7 @@ export function groupDeviceSettings(
 ): DeviceSettingGroup[] {
   const platform = manifestPlatformFor(options?.devicePlatform);
   const byGroup = new Map<DeviceSettingGroupId, SettingKey[]>();
-  for (const key of keys) {
+  for (const key of withSubtitleSettingsInOrder(keys, (key) => key)) {
     if (
       options?.devicePlatform !== undefined &&
       !settingAppliesToPlatform(key, platform) &&
