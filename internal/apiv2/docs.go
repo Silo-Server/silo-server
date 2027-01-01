@@ -36,6 +36,8 @@ var docsLicense []byte
 //go:embed docsui/NOTICE
 var docsNotice []byte
 
+var docsLicenseNotices = bytes.Join([][]byte{docsLicense, docsNotice, docsScriptLicenses}, []byte("\n"))
+
 const (
 	docsHTMLMediaType      = "text/html"
 	docsScriptMediaType    = "text/javascript"
@@ -46,65 +48,54 @@ const (
 
 const docsContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
-type docsAsset struct {
+// docsAssets are the viewer's files, each named by a weak tag of its bytes.
+var docsAssets = []struct {
 	path, id, mediaType string
 	static              func() staticBody
+}{
+	{"/docs", "APIDocs", docsHTMLMediaType, docsStatic(docsHTML)},
+	{"/docs/init.js", "APIDocsInitializer", docsScriptMediaType, docsStatic(docsInitializer)},
+	{"/docs/swagger-ui-bundle.js", "APIDocsScript", docsScriptMediaType, docsStatic(docsScript)},
+	{"/docs/swagger-ui.css", "APIDocsStylesheet", "text/css", docsStatic(docsStylesheet)},
+	{"/docs/swagger-ui-bundle.js.LICENSE.txt", "APIDocsScriptLicenses", docsTextMediaType, docsStatic(docsLicenseNotices)},
 }
 
-func lazyDocsStatic(raw func() []byte) func() staticBody {
+// docsStatic tags raw on the first request, because hashing reads all of it
+// into memory.
+func docsStatic(raw []byte) func() staticBody {
 	return sync.OnceValue(func() staticBody {
-		data := raw()
-		return staticBody{body: httpstream.NewImmutableBody(data), tag: httpetag.WeakContentTag(data)}
+		return staticBody{body: httpstream.NewImmutableBody(raw), tag: httpetag.WeakContentTag(raw)}
 	})
 }
 
-// docsAssets are the viewer's files, each named by a weak tag of its bytes,
-// computed lazily on first request so idle servers never hash or fault the
-// bundled viewer assets.
-var docsAssets = []docsAsset{
-	{"/docs", "APIDocs", docsHTMLMediaType, lazyDocsStatic(func() []byte { return docsHTML })},
-	{"/docs/init.js", "APIDocsInitializer", docsScriptMediaType, lazyDocsStatic(func() []byte { return docsInitializer })},
-	{"/docs/swagger-ui-bundle.js", "APIDocsScript", docsScriptMediaType, lazyDocsStatic(func() []byte { return docsScript })},
-	{"/docs/swagger-ui.css", "APIDocsStylesheet", "text/css", lazyDocsStatic(func() []byte { return docsStylesheet })},
-	{"/docs/swagger-ui-bundle.js.LICENSE.txt", "APIDocsScriptLicenses", docsTextMediaType, lazyDocsStatic(func() []byte {
-		return bytes.Join([][]byte{docsLicense, docsNotice, docsScriptLicenses}, []byte("\n"))
-	})},
-}
-
 func registerAPIDocs(reg *Registry) {
-	var problemSchema *huma.Schema
-	if !reg.runtimeOnly {
-		problemSchema = reg.api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[Problem](), true, "")
-	}
+	problemSchema := reg.api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[Problem](), true, "")
 	for _, asset := range docsAssets {
-		asset := asset
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			verb := strings.ToLower(method)
 			op := Operation{Operation: humaOp(method, Prefix+asset.path, verb+asset.id, "system", "Serve the bundled API documentation viewer asset."), Class: ClassPublic}
-			if !reg.runtimeOnly {
-				op.Parameters = []*huma.Param{
-					ifMatchOptionalParam(),
-					{
-						Name:        ifNoneMatchField,
-						In:          paramInHeader,
-						Description: "Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified.",
-						Schema:      &huma.Schema{Type: huma.TypeString},
-					},
-				}
-				headers := map[string]*huma.Header{
-					docsCacheControlHeader: {Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{docsCachePolicy}}},
-					etagField:              {Description: "Weak validator derived from the bundled asset's bytes.", Schema: &huma.Schema{Type: huma.TypeString}},
-				}
-				response := &huma.Response{Description: "Bundled API documentation asset", Headers: headers}
-				if method == http.MethodGet {
-					response.Content = map[string]*huma.MediaType{asset.mediaType: {Schema: &huma.Schema{Type: huma.TypeString}}}
-				}
-				op.Responses = map[string]*huma.Response{
-					"200": response,
-					"304": {Description: "Bundled API documentation asset unchanged", Headers: headers},
-					"400": {Description: "Malformed If-Match or If-None-Match", Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
-					"412": {Description: "If-Match named no tag that strongly matches the asset; only * passes a weak tag", Headers: map[string]*huma.Header{etagField: headers[etagField]}, Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
-				}
+			op.Parameters = []*huma.Param{
+				ifMatchOptionalParam(),
+				{
+					Name:        ifNoneMatchField,
+					In:          paramInHeader,
+					Description: "Entity-tag list for revalidation; a tag that weakly matches the asset answers 304 Not Modified.",
+					Schema:      &huma.Schema{Type: huma.TypeString},
+				},
+			}
+			headers := map[string]*huma.Header{
+				docsCacheControlHeader: {Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{docsCachePolicy}}},
+				etagField:              {Description: "Weak validator derived from the bundled asset's bytes.", Schema: &huma.Schema{Type: huma.TypeString}},
+			}
+			response := &huma.Response{Description: "Bundled API documentation asset", Headers: headers}
+			if method == http.MethodGet {
+				response.Content = map[string]*huma.MediaType{asset.mediaType: {Schema: &huma.Schema{Type: huma.TypeString}}}
+			}
+			op.Responses = map[string]*huma.Response{
+				"200": response,
+				"304": {Description: "Bundled API documentation asset unchanged", Headers: headers},
+				"400": {Description: "Malformed If-Match or If-None-Match", Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
+				"412": {Description: "If-Match named no tag that strongly matches the asset; only * passes a weak tag", Headers: map[string]*huma.Header{etagField: headers[etagField]}, Content: map[string]*huma.MediaType{problemContentType: {Schema: problemSchema}}},
 			}
 			RegisterRaw(reg, RawOperation{Operation: op, Protocol: "api-documentation", Reason: "The viewer serves HTML, JavaScript and CSS bytes without JSON negotiation."}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				h := w.Header()

@@ -255,9 +255,8 @@ func decodeDecision(name DecisionName, raw []byte, out any) error {
 
 func (e *Engine) swap(ctx context.Context, modules []ModuleSource, decisions map[DecisionName]string, revision int64) error {
 	// Same sandbox as CompileCheck: a stored source must not gain builtins at
-	// runtime that save-time validation would reject. Compile the policy
-	// modules once and share the resulting *ast.Compiler across all prepared
-	// decision queries instead of keeping one full AST/rule index per query.
+	// runtime that save-time validation would reject. The queries share one
+	// compiler; each would otherwise keep its own copy of every module.
 	caps := LockedCapabilities()
 	parsed := make(map[string]*ast.Module, len(modules))
 	for _, module := range modules {

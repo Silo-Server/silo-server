@@ -403,112 +403,10 @@ type sharedListing struct {
 	names   map[string][]string
 }
 
-type sharedListingCache struct {
-	mu    sync.Mutex
-	dirs  map[string]sharedListing
-	timer *time.Timer
-	gen   uint64
-	ttl   time.Duration
-	now   func() time.Time
-}
-
-func (c *sharedListingCache) clock() time.Time {
-	if c.now != nil {
-		return c.now()
-	}
-	return time.Now()
-}
-
-func (c *sharedListingCache) entryTTL() time.Duration {
-	if c.ttl > 0 {
-		return c.ttl
-	}
-	return sharedListingTTL
-}
-
-func (c *sharedListingCache) get(dir string, modTime, now time.Time) (map[string][]string, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	cached, ok := c.dirs[dir]
-	if !ok {
-		return nil, false
-	}
-	if !now.Before(cached.expires) {
-		delete(c.dirs, dir)
-		if len(c.dirs) == 0 {
-			c.resetEmptyLocked()
-		}
-		return nil, false
-	}
-	if !cached.modTime.Equal(modTime) {
-		return nil, false
-	}
-	return cached.names, true
-}
-
-func (c *sharedListingCache) put(dir string, modTime, now time.Time, names map[string][]string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.dirs == nil {
-		c.dirs = make(map[string]sharedListing)
-	}
-	if _, ok := c.dirs[dir]; !ok && len(c.dirs) >= sharedListingMaxDirs {
-		for key, entry := range c.dirs {
-			if !now.Before(entry.expires) {
-				delete(c.dirs, key)
-			}
-		}
-		if len(c.dirs) >= sharedListingMaxDirs {
-			for key := range c.dirs {
-				delete(c.dirs, key)
-				break
-			}
-		}
-	}
-	ttl := c.entryTTL()
-	c.dirs[dir] = sharedListing{modTime: modTime, expires: now.Add(ttl), names: names}
-	if c.timer == nil {
-		gen := c.gen
-		c.timer = time.AfterFunc(ttl, func() { c.expire(gen) })
-	}
-}
-
-func (c *sharedListingCache) resetEmptyLocked() {
-	if c.timer != nil {
-		c.timer.Stop()
-		c.timer = nil
-		c.gen++
-	}
-	c.dirs = nil
-}
-
-func (c *sharedListingCache) expire(gen uint64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.gen != gen || c.timer == nil {
-		return
-	}
-	now := c.clock()
-	var earliest time.Time
-	for key, entry := range c.dirs {
-		if !now.Before(entry.expires) {
-			delete(c.dirs, key)
-			continue
-		}
-		if earliest.IsZero() || entry.expires.Before(earliest) {
-			earliest = entry.expires
-		}
-	}
-	if len(c.dirs) == 0 {
-		c.dirs = nil
-		c.timer = nil
-		return
-	}
-	wait := max(earliest.Sub(now), time.Millisecond)
-	c.timer.Reset(wait)
-}
-
-var sharedListings = &sharedListingCache{}
+var sharedListings = struct {
+	sync.Mutex
+	dirs map[string]sharedListing
+}{dirs: make(map[string]sharedListing)}
 
 // listDirectory returns dir's entries keyed by lower-cased name, each key's
 // entries sorted so the choice among case variants is stable.
@@ -518,8 +416,11 @@ func listDirectory(dir string) (map[string][]string, error) {
 		return nil, err
 	}
 	now := time.Now()
-	if cached, ok := sharedListings.get(dir, info.ModTime(), now); ok {
-		return cached, nil
+	sharedListings.Lock()
+	cached, ok := sharedListings.dirs[dir]
+	sharedListings.Unlock()
+	if ok && cached.modTime.Equal(info.ModTime()) && now.Before(cached.expires) {
+		return cached.names, nil
 	}
 
 	d, err := fspath.Open(dir)
@@ -545,7 +446,15 @@ func listDirectory(dir string) (map[string][]string, error) {
 		}
 	}
 	if len(entries) >= sharedListingMinEntries && now.Sub(info.ModTime()) > sharedListingSettle {
-		sharedListings.put(dir, info.ModTime(), now, names)
+		sharedListings.Lock()
+		if _, ok := sharedListings.dirs[dir]; !ok && len(sharedListings.dirs) >= sharedListingMaxDirs {
+			for key := range sharedListings.dirs {
+				delete(sharedListings.dirs, key)
+				break
+			}
+		}
+		sharedListings.dirs[dir] = sharedListing{modTime: info.ModTime(), expires: now.Add(sharedListingTTL), names: names}
+		sharedListings.Unlock()
 	}
 	return names, nil
 }

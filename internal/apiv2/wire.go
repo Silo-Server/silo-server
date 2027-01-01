@@ -112,19 +112,9 @@ type ID string
 // IDFromInt renders an internal integer key as an opaque ID.
 func IDFromInt(v int64) ID { return ID(fmt.Sprint(v)) }
 
-// Immutable backing values shared across SchemaProvider copies. Huma's
-// SchemaFromField mutates the returned *huma.Schema in place (Description,
-// Examples, Default, Nullable, PrecomputeMessages), so each Schema() call must
-// return a fresh *huma.Schema copy while reusing these read-only fields.
-var (
-	minLengthOne       = 1
-	idExamples         = []any{"1"}
-	permissionExamples = []any{string(examplePermission)}
-)
-
 // Schema describes ID as an opaque string.
 func (ID) Schema(_ huma.Registry) *huma.Schema {
-	return &huma.Schema{Type: huma.TypeString, MinLength: &minLengthOne, Description: "Opaque identifier", Examples: idExamples}
+	return &huma.Schema{Type: huma.TypeString, MinLength: ptr(1), Description: "Opaque identifier", Examples: []any{"1"}}
 }
 
 // Permission is one assignable permission name. It is a plain string on the
@@ -137,7 +127,7 @@ const examplePermission Permission = "marker_edit"
 
 // Schema describes Permission as a plain string.
 func (Permission) Schema(_ huma.Registry) *huma.Schema {
-	return &huma.Schema{Type: huma.TypeString, Description: "Assignable permission name", Examples: permissionExamples}
+	return &huma.Schema{Type: huma.TypeString, Description: "Assignable permission name", Examples: []any{string(examplePermission)}}
 }
 
 // permissionsOf renders permission names; the result is never null.

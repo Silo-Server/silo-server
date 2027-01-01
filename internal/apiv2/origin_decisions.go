@@ -287,6 +287,9 @@ var (
 // check?}} so another party can check a table against the server's.
 const extOriginDecisions = "x-silo-origin-decisions"
 
+// metaOriginDecisions carries OriginDecisions to the gate.
+const metaOriginDecisions = "silo.origin_decisions"
+
 // checkOriginDecisions refuses a decision without its reason, an own-only
 // decision without its check, a check on any other verdict, an unknown
 // verdict, and a decision on a class no gate runs for or no such session
@@ -319,9 +322,10 @@ func checkOriginDecisions(op Operation) error {
 	return nil
 }
 
-// recordOriginDecisions copies the decisions onto the operation's OpenAPI
-// extensions for the document; runtime gates read them from operationMeta.
+// recordOriginDecisions copies the decisions onto the operation's metadata
+// for the gate and its extensions for the document.
 func recordOriginDecisions(op *Operation) {
+	op.Metadata[metaOriginDecisions] = op.Origins
 	if op.Origins.empty() {
 		return
 	}
@@ -517,9 +521,6 @@ func withRawOrigins(raw RawOperation, d OriginDecisions) RawOperation {
 // recordOrigins keeps each operation's decisions for the capability reads
 // that describe it.
 func (reg *Registry) recordOrigins(operationID string, d OriginDecisions) {
-	if d.empty() {
-		return
-	}
 	reg.mu.Lock()
 	defer reg.mu.Unlock()
 	if reg.origins == nil {

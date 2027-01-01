@@ -14,8 +14,7 @@ import (
 const openAPICachePolicy = "public, max-age=300"
 
 // openAPIDocument is the committed artifact under a weak tag carrying the
-// digest /api/v2/system/info reports. Built lazily so idle servers never hash
-// or fault the embedded OpenAPI bytes.
+// digest /api/v2/system/info reports.
 var openAPIDocument = sync.OnceValue(func() staticBody {
 	return staticBody{
 		body: httpstream.NewImmutableBody(contracts.OpenAPI),
@@ -77,8 +76,7 @@ func registerOpenAPIDocument(reg *Registry) {
 }
 
 func getOpenAPIDocument(ctx context.Context, in *OpenAPIDocumentInput) (*OpenAPIDocumentOutput, error) {
-	doc := openAPIDocument()
-	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, doc)
+	status, body, err := staticDocument(ctx, in.IfMatch, in.IfNoneMatch, openAPIDocument())
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +84,7 @@ func getOpenAPIDocument(ctx context.Context, in *OpenAPIDocumentInput) (*OpenAPI
 		Status:       status,
 		ContentType:  mediaTypeJSON,
 		CacheControl: openAPICachePolicy,
-		ETag:         doc.tag.String(),
+		ETag:         openAPIDocument().tag.String(),
 		Body:         body,
 	}, nil
 }

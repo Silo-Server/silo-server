@@ -291,8 +291,6 @@ const putProfileSetDescription = "Makes the account's household profiles match a
 	"501 capability_unsupported where profiles are not kept in PostgreSQL."
 
 func registerProfileSet(reg *Registry) {
-	schemas := reg.api.OpenAPI().Components.Schemas
-	putBodySchema := schemas.Schema(reflect.TypeFor[ProfileSetPutBody](), true, "")
 	put := humaOp(http.MethodPut, Prefix+"/profiles/set", "putProfileSet", "profiles",
 		"Make the account's household profiles match a versioned profile set.")
 	put.Description = putProfileSetDescription
@@ -300,9 +298,7 @@ func registerProfileSet(reg *Registry) {
 	put.Metadata = map[string]any{metaAttachSession: true, metaOptionalViewerScope: true}
 	putOp := Operation{Operation: put, Class: ClassPublic, RetrySafety: RetrySafetyNonRetryable, ServiceBacked: true, Audited: true,
 		RateLimitBucket: bucketProfileSet, MaxBodyBytes: maxProfileSetBodyBytes}
-	Register(reg, putOp, func(ctx context.Context, in *ProfileSetPutInput) (*ProfileSetPutOutput, error) {
-		return reg.putProfileSet(ctx, in, schemas, putBodySchema)
-	})
+	Register(reg, putOp, reg.putProfileSet)
 	declareRetryAfter(reg, "Seconds to wait before sending the set again.", putOp)
 
 	get := humaOp(http.MethodGet, Prefix+"/profiles/set", "getProfileSet", "profiles",
@@ -328,7 +324,7 @@ func (reg *Registry) profileSetService() (ProfileSetService, error) {
 	return svc, nil
 }
 
-func (reg *Registry) putProfileSet(ctx context.Context, in *ProfileSetPutInput, schemas huma.Registry, putBodySchema *huma.Schema) (*ProfileSetPutOutput, error) {
+func (reg *Registry) putProfileSet(ctx context.Context, in *ProfileSetPutInput) (*ProfileSetPutOutput, error) {
 	if p := rejectNonNullableNulls(in.RawBody, nil); p != nil {
 		return nil, p
 	}
@@ -356,7 +352,7 @@ func (reg *Registry) putProfileSet(ctx context.Context, in *ProfileSetPutInput, 
 	}
 	var cmd handlers.ProfileSetCommand
 	if signed {
-		cmd, err = reg.signedProfileSet(ctx, in.RawBody, schemas, putBodySchema)
+		cmd, err = reg.signedProfileSet(ctx, in.RawBody)
 	} else {
 		cmd, err = reg.sessionProfileSet(ctx, in.RawBody)
 	}
@@ -397,7 +393,7 @@ func (reg *Registry) spendAccountBudget(ctx context.Context, bucket string, acco
 
 // signedProfileSet verifies a signed set: the switch, the envelope, the
 // signature on its challenge, and the account it names.
-func (reg *Registry) signedProfileSet(ctx context.Context, raw []byte, schemas huma.Registry, putBodySchema *huma.Schema) (handlers.ProfileSetCommand, error) {
+func (reg *Registry) signedProfileSet(ctx context.Context, raw []byte) (handlers.ProfileSetCommand, error) {
 	svc, err := reg.appKeysOn(ctx)
 	if err != nil {
 		return handlers.ProfileSetCommand{}, err
@@ -414,7 +410,7 @@ func (reg *Registry) signedProfileSet(ctx context.Context, raw []byte, schemas h
 	if err != nil {
 		return handlers.ProfileSetCommand{}, profileSetProblem(err)
 	}
-	if p := validateSignedProfileSet(authority, schemas, putBodySchema); p != nil {
+	if p := reg.validateSignedProfileSet(authority); p != nil {
 		return handlers.ProfileSetCommand{}, p
 	}
 	return handlers.ProfileSetCommand{UserID: authority.UserID, Set: authority.Set, Pairs: authority.Pairs,
@@ -429,7 +425,7 @@ func (reg *Registry) signedProfileSet(ctx context.Context, raw []byte, schemas h
 // what a set may hold, and a refusal names the same member with the same
 // code in both: body.set.selected[2].name, though in this form the set
 // traveled inside the payload.
-func validateSignedProfileSet(authority *auth.ProfileSetAuthority, schemas huma.Registry, putBodySchema *huma.Schema) *Problem {
+func (reg *Registry) validateSignedProfileSet(authority *auth.ProfileSetAuthority) *Problem {
 	members := map[string]json.RawMessage{"set": authority.Set}
 	if authority.Pairs != nil {
 		members["pairs"] = authority.Pairs
@@ -446,10 +442,11 @@ func validateSignedProfileSet(authority *auth.ProfileSetAuthority, schemas huma.
 	if err != nil {
 		return validationProblem(locationBody+".set", codeInvalid, "The set is not valid JSON.")
 	}
+	registry := reg.api.OpenAPI().Components.Schemas
 	path := huma.NewPathBuffer([]byte{}, 0)
 	path.Push(locationBody)
 	var result huma.ValidateResult
-	huma.Validate(schemas, putBodySchema, path, huma.ModeWriteToServer, value, &result)
+	huma.Validate(registry, registry.Schema(reflect.TypeFor[ProfileSetPutBody](), true, ""), path, huma.ModeWriteToServer, value, &result)
 	if len(result.Errors) > 0 {
 		p := NewProblem(TypeValidationFailed, validationSummary)
 		for _, err := range result.Errors {

@@ -38,12 +38,8 @@ const maxNFOBytes = 4 << 20
 
 // maxCacheEntries bounds each of the provider's caches. The provider lives
 // as long as its cached provider chain, so the caches only need to cover what
-// one metadata pass touches several times, and release their maps once the
-// cache goes idle for cacheIdleAfter.
-const (
-	maxCacheEntries = 256
-	cacheIdleAfter  = 2 * time.Minute
-)
+// one metadata pass touches several times.
+const maxCacheEntries = 256
 
 // stackPartRe matches a stacked part with the part tokens the scanner groups
 // into one multi-part movie (naming's presentationPartRe: cd, disc, part, pt
@@ -91,41 +87,18 @@ func stackBaseName(base string) string {
 	return name
 }
 
-// boundedCache is a small mutex-guarded map that starts over when full and
-// releases its backing map once unused for idleAfter (default cacheIdleAfter).
-// Keys change with what they describe (a file's content, a directory's
+// boundedCache is a small mutex-guarded map that starts over when full. Keys
+// change with what they describe (a file's content, a directory's
 // modification time), so a change is a miss.
 type boundedCache[K comparable, V any] struct {
-	mu        sync.Mutex
-	entries   map[K]V
-	lastUsed  time.Time
-	idleAfter time.Duration
-	now       func() time.Time
-	timer     *time.Timer
-	gen       uint64
-}
-
-func (c *boundedCache[K, V]) clock() time.Time {
-	if c.now != nil {
-		return c.now()
-	}
-	return time.Now()
-}
-
-func (c *boundedCache[K, V]) idleDuration() time.Duration {
-	if c.idleAfter > 0 {
-		return c.idleAfter
-	}
-	return cacheIdleAfter
+	mu      sync.Mutex
+	entries map[K]V
 }
 
 func (c *boundedCache[K, V]) get(key K) (V, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	value, ok := c.entries[key]
-	if ok {
-		c.lastUsed = c.clock()
-	}
 	return value, ok
 }
 
@@ -136,30 +109,6 @@ func (c *boundedCache[K, V]) put(key K, value V) {
 		c.entries = make(map[K]V)
 	}
 	c.entries[key] = value
-	c.lastUsed = c.clock()
-	if c.timer == nil {
-		gen := c.gen
-		c.timer = time.AfterFunc(c.idleDuration(), func() { c.expire(gen) })
-	}
-}
-
-func (c *boundedCache[K, V]) expire(gen uint64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.gen != gen || c.timer == nil {
-		return
-	}
-	if len(c.entries) == 0 {
-		c.entries = nil
-		c.timer = nil
-		return
-	}
-	if left := c.idleDuration() - c.clock().Sub(c.lastUsed); left > 0 {
-		c.timer.Reset(left)
-		return
-	}
-	c.entries = nil
-	c.timer = nil
 }
 
 // listingSettleTime is how long a directory with coarse timestamps must go

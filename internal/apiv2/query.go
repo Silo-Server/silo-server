@@ -58,24 +58,12 @@ type queryParam struct {
 	boolean bool
 }
 
-// queryParams returns the declared query parameter shapes for op, preferring
-// the precomputed map captured on operationMeta during releaseDocs.
+// queryParams reads the declared query parameters off the OpenAPI operation.
 func queryParams(op *huma.Operation) map[string]queryParam {
-	if m := opMeta(op); m != nil && m.queryParamsReady {
-		return m.queryParams
-	}
-	return scanQueryParams(op)
-}
-
-// scanQueryParams reads the declared query parameters off the OpenAPI operation.
-func scanQueryParams(op *huma.Operation) map[string]queryParam {
-	var out map[string]queryParam
+	out := map[string]queryParam{}
 	for _, p := range op.Parameters {
 		if p.In != paramInQuery || p.Schema == nil {
 			continue
-		}
-		if out == nil {
-			out = make(map[string]queryParam)
 		}
 		out[p.Name] = queryParam{array: p.Schema.Type == huma.TypeArray, boolean: p.Schema.Type == huma.TypeBoolean}
 	}

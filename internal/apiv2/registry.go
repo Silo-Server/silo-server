@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,49 +47,40 @@ var classes = map[Class]bool{
 	ClassActingAdmin: true, ClassPermissionGated: true,
 }
 
-// metaOp is the sole key the registry stores on a Huma operation's Metadata
-// map, holding a compact *operationMeta struct instead of ~20 per-key map
-// entries per operation.
-const metaOp = "silo.op"
-
-// operationMeta holds the per-operation runtime declarations read by request
-// middleware. Storing one typed struct under metaOp avoids ~20-entry map
-// allocations per registered operation and eliminates repeated map hashing on
-// the request hot path.
-type operationMeta struct {
-	class               Class
-	permission          string
-	rateLimitBucket     string
-	formSchema          string
-	origins             OriginDecisions
-	deprecation         *Deprecation
-	maxBodyBytes        int64
-	queryParams         map[string]queryParam
-	queryParamsReady    bool
-	succeedsWithGzip    bool
-	libraryScoped       bool
-	demoRestricted      bool
-	sameOrigin          bool
-	profileOptional     bool
-	householdGate       bool
-	blankBodyAbsent     bool
-	bodyNoMediaType     bool
-	identityOnly        bool
-	weakValidator       bool
-	untimed             bool
-	quietLog            bool
-	directDownloadLink  bool
-	attachSession       bool
-	optionalViewerScope bool
-}
-
-func opMeta(op *huma.Operation) *operationMeta {
-	if op == nil || op.Metadata == nil {
-		return nil
-	}
-	m, _ := op.Metadata[metaOp].(*operationMeta)
-	return m
-}
+// Metadata keys the registry stores on the Huma operation so the gate can
+// read the declaration at request time.
+const (
+	metaClass           = "silo.class"
+	metaQuietLog        = "silo.quiet_log"
+	metaPermission      = "silo.permission"
+	metaLibraryScoped   = "silo.library_scoped"
+	metaDemoRestricted  = "silo.demo_restricted"
+	metaSameOrigin      = "silo.same_origin"
+	metaProfileOptional = "silo.profile_optional"
+	metaHouseholdGate   = "silo.household_profile_gate"
+	metaMaxBodyBytes    = "silo.max_body_bytes"
+	metaRateLimitBucket = "silo.rate_limit_bucket"
+	metaGuarded         = "silo.guarded"
+	metaConditional     = "silo.conditional"
+	metaCreateOnly      = "silo.create_only"
+	metaRetrySafety     = "silo.retry_safety"
+	metaDeprecation     = "silo.deprecation"
+	metaBlankBodyAbsent = "silo.blank_body_absent"
+	metaBodyNoMediaType = "silo.body_no_media_type"
+	// metaIdentityOnly marks an operation whose output declares a strong ETag:
+	// its responses are served identity-encoded (IdentityEncoded), so a
+	// request that forbids identity is refused up front (encodingGuard).
+	metaIdentityOnly = "silo.identity_only"
+	// metaWeakValidator marks a WeakValidator read, whose 304 encodingGuard
+	// gives the Vary its compressed 200 carries.
+	metaWeakValidator = "silo.weak_validator"
+	// metaFormSchema names the multipart form type of an operation whose
+	// RawBody is a huma.MultipartFormFiles[T]; the document hook registers
+	// the form under that name so the request schema is not anonymous.
+	metaFormSchema = "silo.form_schema"
+	// metaUntimed marks an operation the duration histogram leaves out.
+	metaUntimed = "silo.untimed"
+)
 
 // RetrySafety is the mutation retry-safety strategy an operation declares
 // (docs/architecture/api-contract.md, "Mutation retry safety"): what keeps a
@@ -309,12 +299,6 @@ type Registry struct {
 	// documentCapabilityScope, documentConcurrencyResponses) that already ran
 	// when building the snapshot and GenerateOpenAPI.
 	fromSnapshot bool
-	// runtimeOnly is true on the single-pass production listener path: it skips
-	// startup validation and OpenAPI-only documentation metadata
-	// (documentDeclaration, Extensions, Security, Errors, Summary, Description,
-	// Tags, and raw OpenAPI descriptions) because production serves the
-	// committed OpenAPI artifact directly.
-	runtimeOnly bool
 
 	mu                      sync.Mutex
 	ops                     []Declared
@@ -379,49 +363,41 @@ func Register[I, O any](reg *Registry, op Operation, handler func(context.Contex
 // and documentOperation are not generic because the compiler copies Register
 // for every operation, and there are more than a thousand.
 func (reg *Registry) prepareOperation(op *Operation, inType, outType reflect.Type) map[string]string {
-	skipDocs := reg.fromSnapshot || reg.runtimeOnly
-	if !skipDocs {
+	if !reg.fromSnapshot {
 		validateRegistration(*op, inType, outType)
 	}
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata[metaClass] = op.Class
+	op.Metadata[metaPermission] = op.Permission
+	op.Metadata[metaLibraryScoped] = op.LibraryScoped
+	op.Metadata[metaDemoRestricted] = op.DemoRestricted
+	recordOriginDecisions(op)
+	op.Metadata[metaSameOrigin] = op.SameOrigin
+	op.Metadata[metaProfileOptional] = op.ProfileOptional
+	op.Metadata[metaHouseholdGate] = op.HouseholdProfileGate
+	op.Metadata[metaRateLimitBucket] = op.RateLimitBucket
+	op.Metadata[metaGuarded] = op.Guarded
+	op.Metadata[metaConditional] = op.Conditional
+	op.Metadata[metaCreateOnly] = op.CreateOnly
+	op.Metadata[metaRetrySafety] = string(op.RetrySafety)
+	op.Metadata[metaBlankBodyAbsent] = op.BlankBodyIsAbsent
+	op.Metadata[metaBodyNoMediaType] = op.BodyMayLackMediaType
+	op.Metadata[metaUntimed] = op.Untimed
+	if op.Deprecation != nil {
+		op.Metadata[metaDeprecation] = op.Deprecation
+	}
+	op.Metadata[metaIdentityOnly] = op.GuardedReceipt || (declaresHeader(outType, etagField) && !op.WeakValidator)
+	op.Metadata[metaWeakValidator] = op.WeakValidator
+	documentDeclaration(op, inType)
 	limit := op.MaxBodyBytes
 	if limit == 0 {
 		limit = MaxJSONBodyBytes
 	}
-	meta := &operationMeta{
-		class:           op.Class,
-		permission:      op.Permission,
-		rateLimitBucket: op.RateLimitBucket,
-		formSchema:      multipartFormName(inType),
-		origins:         op.Origins,
-		deprecation:     op.Deprecation,
-		maxBodyBytes:    limit,
-		libraryScoped:   op.LibraryScoped,
-		demoRestricted:  op.DemoRestricted,
-		sameOrigin:      op.SameOrigin,
-		profileOptional: op.ProfileOptional,
-		householdGate:   op.HouseholdProfileGate,
-		blankBodyAbsent: op.BlankBodyIsAbsent,
-		bodyNoMediaType: op.BodyMayLackMediaType,
-		identityOnly:    op.GuardedReceipt || (declaresHeader(outType, etagField) && !op.WeakValidator),
-		weakValidator:   op.WeakValidator,
-		untimed:         op.Untimed,
-	}
-	if op.Metadata != nil {
-		meta.directDownloadLink, _ = op.Metadata[metaDirectDownloadLink].(bool)
-		meta.attachSession, _ = op.Metadata[metaAttachSession].(bool)
-		meta.optionalViewerScope, _ = op.Metadata[metaOptionalViewerScope].(bool)
-	}
-	op.Metadata = map[string]any{metaOp: meta}
-	if reg.runtimeOnly {
-		op.Summary = ""
-		op.Description = ""
-		op.Tags = nil
-		op.Extensions = nil
-		op.Security = nil
-		op.Errors = nil
-	} else {
-		recordOriginDecisions(op)
-		documentDeclaration(op, inType)
+	op.Metadata[metaMaxBodyBytes] = limit
+	if name := multipartFormName(inType); name != "" {
+		op.Metadata[metaFormSchema] = name
 	}
 	// Huma reads through a LimitReader and reports "too large" when the count
 	// reaches the limit, so a body of exactly N bytes needs N+1. Every limit
@@ -445,7 +421,7 @@ func (reg *Registry) prepareOperation(op *Operation, inType, outType reflect.Typ
 	// the copy it rewrites, so the declared descriptions are read first and
 	// restored after.
 	var descriptions map[string]string
-	if !skipDocs {
+	if !reg.fromSnapshot {
 		descriptions = declaredResponseDescriptions(*op)
 	}
 	return descriptions
@@ -453,24 +429,11 @@ func (reg *Registry) prepareOperation(op *Operation, inType, outType reflect.Typ
 
 // documentOperation completes the OpenAPI document after Huma registered op.
 func (reg *Registry) documentOperation(op Operation, outType reflect.Type, descriptions map[string]string) {
-	if !reg.fromSnapshot && !reg.runtimeOnly {
+	if !reg.fromSnapshot {
 		documentCapabilityScope(reg, op, outType)
 		documentDeclaredResponseDescriptions(reg.api.OpenAPI(), op, descriptions)
 		documentConcurrencyResponses(reg.api.OpenAPI(), op)
 	}
-}
-
-// releaseRegistrationState drops fields only needed while building the router
-// so handlers capturing *Registry (for deps, origins and permissionOps) do not
-// pin the Huma API, route tables or OpenAPI scratch state on the idle heap.
-func (reg *Registry) releaseRegistrationState() {
-	reg.mu.Lock()
-	reg.api = nil
-	reg.ops = nil
-	reg.routes = nil
-	reg.sameOriginPaths = nil
-	reg.publicCapabilitySchemas = nil
-	reg.mu.Unlock()
 }
 
 func validateRegistration(op Operation, inType, outType reflect.Type) {
@@ -910,10 +873,6 @@ func (reg *Registry) AllowedMethods(path string) []string {
 			found[d.Method] = true
 		}
 	}
-	return orderedMethods(found)
-}
-
-func orderedMethods(found map[string]bool) []string {
 	out := make([]string, 0, len(found))
 	for _, m := range methodOrder {
 		if found[m] {
@@ -929,101 +888,16 @@ func orderedMethods(found map[string]bool) []string {
 	return append(out, rest...)
 }
 
-type pathMethods struct {
-	pattern string
-	methods []string
-}
-
-// allowedMethodsTable answers 405 Allow headers without capturing *Registry or
-// retaining every Declared operation struct.
-type allowedMethodsTable struct {
-	exact    map[string][]string
-	patterns []pathMethods
-}
-
-func newAllowedMethodsTable(declared []Declared) *allowedMethodsTable {
-	byPath := make(map[string]map[string]bool, len(declared))
-	for _, d := range declared {
-		p := strings.TrimSuffix(d.Path, "/")
-		methods := byPath[p]
-		if methods == nil {
-			methods = make(map[string]bool, 2)
-			byPath[p] = methods
-		}
-		methods[d.Method] = true
-	}
-	t := &allowedMethodsTable{exact: make(map[string][]string)}
-	for p, methods := range byPath {
-		ordered := orderedMethods(methods)
-		if strings.Contains(p, "{") {
-			t.patterns = append(t.patterns, pathMethods{pattern: p, methods: ordered})
-		} else {
-			t.exact[p] = ordered
-		}
-	}
-	return t
-}
-
-func (t *allowedMethodsTable) allowed(path string) []string {
-	normalized := strings.TrimSuffix(path, "/")
-	exact := t.exact[normalized]
-	var matched []string
-	var found map[string]bool
-	for _, pm := range t.patterns {
-		if !pathMatches(pm.pattern, normalized) {
-			continue
-		}
-		if len(exact) == 0 && len(matched) == 0 && found == nil {
-			matched = pm.methods
-			continue
-		}
-		if found == nil {
-			found = make(map[string]bool, len(exact)+len(matched)+len(pm.methods))
-			for _, m := range exact {
-				found[m] = true
-			}
-			for _, m := range matched {
-				found[m] = true
-			}
-		}
-		for _, m := range pm.methods {
-			found[m] = true
-		}
-	}
-	if found != nil {
-		return orderedMethods(found)
-	}
-	if len(matched) > 0 {
-		return matched
-	}
-	return exact
-}
-
-func (t *allowedMethodsTable) methodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	p := NewProblem(TypeMethodNotAllowed, "The method is not supported at this path.")
-	methods := t.allowed(r.URL.Path)
-	if len(methods) == 0 {
-		methods = pluginContentAllowedMethods(r.URL.Path)
-	}
-	if allow := strings.Join(methods, ", "); allow != "" {
-		p = p.WithHeader("Allow", allow)
-	}
-	writeProblem(w, r, p)
-}
-
-func matchesAnyPath(patterns []string, path string) bool {
-	for _, pattern := range patterns {
+// sameOriginPath reports whether path is an instance of a SameOrigin
+// operation's path. Few operations set it, so the scan is cheap enough for
+// every request.
+func (reg *Registry) sameOriginPath(path string) bool {
+	for _, pattern := range reg.sameOriginPaths {
 		if pathMatches(pattern, path) {
 			return true
 		}
 	}
 	return false
-}
-
-func (reg *Registry) snapshotSameOriginPaths() []string {
-	reg.mu.Lock()
-	defer reg.mu.Unlock()
-	return slices.Clone(reg.sameOriginPaths)
 }
 
 // pathMatches reports whether a concrete request path is an instance of a

@@ -106,11 +106,7 @@ const (
 	// renditionStartTimes bounds the source start times kept for copy remux
 	// renditions.
 	renditionStartTimes = 1024
-	// renditionIdleTime matches embeddedsub.Cache's idle expiry so unused
-	// converted cue windows and probed start times are released when playback
-	// goes quiet.
-	renditionIdleTime = 30 * time.Minute
-	subtitleCodecTx3g = "tx3g"
+	subtitleCodecTx3g   = "tx3g"
 )
 
 var (
@@ -700,28 +696,23 @@ type renditionCueKey struct {
 }
 
 // renditionCueCache keeps converted windows up to a byte budget, evicting the
-// least recently used and dropping windows unused for idleTime. Concurrent
-// misses for one window share one read, which stops when the last of them
-// gives up, and at most maxLoads reads run at once. Errors are not kept.
+// least recently used. Concurrent misses for one window share one read, which
+// stops when the last of them gives up, and at most maxLoads reads run at
+// once. Errors are not kept.
 type renditionCueCache struct {
 	maxBytes int64
 	maxLoads int
-	idleTime time.Duration
-	now      func() time.Time
 
 	mu      sync.Mutex
 	used    int64
 	lru     *list.List // of renditionCueKey, most recent first
 	entries map[renditionCueKey]*renditionCueEntry
 	loading map[renditionCueKey]*renditionCueLoad
-	// expiry runs expire while the cache holds entries; nil when empty.
-	expiry *time.Timer
 }
 
 type renditionCueEntry struct {
 	cues []byte
 	elem *list.Element
-	used time.Time
 }
 
 type renditionCueLoad struct {
@@ -741,8 +732,6 @@ func newRenditionCueCache(maxBytes int64, maxLoads int) *renditionCueCache {
 	return &renditionCueCache{
 		maxBytes: maxBytes,
 		maxLoads: maxLoads,
-		idleTime: renditionIdleTime,
-		now:      time.Now,
 		lru:      list.New(),
 		entries:  map[renditionCueKey]*renditionCueEntry{},
 		loading:  map[renditionCueKey]*renditionCueLoad{},
@@ -755,7 +744,6 @@ func newRenditionCueCache(maxBytes int64, maxLoads int) *renditionCueCache {
 func (c *renditionCueCache) get(ctx context.Context, key renditionCueKey, read func(context.Context) ([]byte, error)) ([]byte, error) {
 	c.mu.Lock()
 	if e, ok := c.entries[key]; ok {
-		e.used = c.now()
 		c.lru.MoveToFront(e.elem)
 		c.mu.Unlock()
 		return e.cues, nil
@@ -816,72 +804,29 @@ func (c *renditionCueCache) load(ctx context.Context, key renditionCueKey, load 
 
 // add stores cues under key and evicts down to the budget. c.mu is held.
 func (c *renditionCueCache) add(key renditionCueKey, cues []byte) {
-	if e, ok := c.entries[key]; ok {
-		e.used = c.now()
-		c.lru.MoveToFront(e.elem)
-		return
-	}
 	size := int64(len(cues)) + int64(len(key.path)) + 128
 	if size > c.maxBytes {
 		return
 	}
-	c.entries[key] = &renditionCueEntry{cues: cues, elem: c.lru.PushFront(key), used: c.now()}
+	c.entries[key] = &renditionCueEntry{cues: cues, elem: c.lru.PushFront(key)}
 	c.used += size
 	for c.used > c.maxBytes {
-		c.evictOldest()
+		oldest, _ := c.lru.Remove(c.lru.Back()).(renditionCueKey)
+		c.used -= int64(len(c.entries[oldest].cues)) + int64(len(oldest.path)) + 128
+		delete(c.entries, oldest)
 	}
-	if c.expiry == nil && c.idleTime > 0 && len(c.entries) > 0 {
-		c.expiry = time.AfterFunc(c.idleTime, c.expire)
-	}
-}
-
-func (c *renditionCueCache) evictOldest() {
-	oldest, _ := c.lru.Remove(c.lru.Back()).(renditionCueKey)
-	c.used -= int64(len(c.entries[oldest].cues)) + int64(len(oldest.path)) + 128
-	delete(c.entries, oldest)
-}
-
-// expire drops windows unused for idleTime and reschedules for the next one
-// due, clearing the timer and shrinking the map once empty.
-func (c *renditionCueCache) expire() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.expiry == nil {
-		return
-	}
-	now := c.now()
-	for c.lru.Len() > 0 {
-		oldest, _ := c.lru.Back().Value.(renditionCueKey)
-		if left := c.idleTime - now.Sub(c.entries[oldest].used); left > 0 {
-			c.expiry.Reset(left)
-			return
-		}
-		c.evictOldest()
-	}
-	c.entries = map[renditionCueKey]*renditionCueEntry{}
-	c.expiry = nil
 }
 
 // renditionStartCache keeps sources' start times (SubtitleSourceStartTime)
-// by file version, up to a count, dropping entries unused for idleTime; it
-// forgets them all when full. Concurrent misses for one version share one
-// ffprobe run. Errors are not kept.
+// by file version, up to a count; it forgets them all when full. Concurrent
+// misses for one version share one ffprobe run. Errors are not kept.
 type renditionStartCache struct {
-	max      int
-	idleTime time.Duration
-	now      func() time.Time
-	probe    func(ctx context.Context, ffmpegPath, path string) (time.Duration, error)
-	slots    chan struct{}
+	max   int
+	slots chan struct{}
 
 	mu      sync.Mutex
-	times   map[renditionStartKey]renditionStartEntry
+	times   map[renditionStartKey]time.Duration
 	loading map[renditionStartKey]*renditionStartLoad
-	expiry  *time.Timer
-}
-
-type renditionStartEntry struct {
-	start time.Duration
-	used  time.Time
 }
 
 type renditionStartKey struct {
@@ -896,15 +841,7 @@ type renditionStartLoad struct {
 }
 
 func newRenditionStartCache(maxEntries int) *renditionStartCache {
-	return &renditionStartCache{
-		max:      maxEntries,
-		idleTime: renditionIdleTime,
-		now:      time.Now,
-		probe:    SubtitleSourceStartTime,
-		slots:    make(chan struct{}, renditionConversions),
-		times:    map[renditionStartKey]renditionStartEntry{},
-		loading:  map[renditionStartKey]*renditionStartLoad{},
-	}
+	return &renditionStartCache{max: maxEntries, slots: make(chan struct{}, renditionConversions), times: map[renditionStartKey]time.Duration{}, loading: map[renditionStartKey]*renditionStartLoad{}}
 }
 
 // get returns the start time of the file version idx describes, running
@@ -913,11 +850,9 @@ func newRenditionStartCache(maxEntries int) *renditionStartCache {
 func (c *renditionStartCache) get(ctx context.Context, ffmpegPath, path string, idx *embeddedsub.Index) (time.Duration, error) {
 	key := renditionStartKey{path: path, size: idx.Size, mtime: idx.ModTime.UnixNano()}
 	c.mu.Lock()
-	if entry, ok := c.times[key]; ok {
-		entry.used = c.now()
-		c.times[key] = entry
+	if start, ok := c.times[key]; ok {
 		c.mu.Unlock()
-		return entry.start, nil
+		return start, nil
 	}
 	load, loading := c.loading[key]
 	if !loading {
@@ -936,17 +871,14 @@ func (c *renditionStartCache) get(ctx context.Context, ffmpegPath, path string, 
 			defer func() { <-c.slots }()
 			probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), subtitleOriginProbeTimeout)
 			defer cancel()
-			start, err := c.probe(probeCtx, ffmpegPath, path)
+			start, err := SubtitleSourceStartTime(probeCtx, ffmpegPath, path)
 			c.mu.Lock()
 			delete(c.loading, key)
 			if err == nil {
 				if len(c.times) >= c.max {
 					clear(c.times)
 				}
-				c.times[key] = renditionStartEntry{start: start, used: c.now()}
-				if c.expiry == nil && c.idleTime > 0 {
-					c.expiry = time.AfterFunc(c.idleTime, c.expire)
-				}
+				c.times[key] = start
 			}
 			c.mu.Unlock()
 			load.start, load.err = start, err
@@ -959,32 +891,6 @@ func (c *renditionStartCache) get(ctx context.Context, ffmpegPath, path string, 
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
-}
-
-func (c *renditionStartCache) expire() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.expiry == nil {
-		return
-	}
-	now := c.now()
-	var next time.Duration
-	for key, entry := range c.times {
-		left := c.idleTime - now.Sub(entry.used)
-		if left <= 0 {
-			delete(c.times, key)
-			continue
-		}
-		if next == 0 || left < next {
-			next = left
-		}
-	}
-	if len(c.times) == 0 {
-		c.times = map[renditionStartKey]renditionStartEntry{}
-		c.expiry = nil
-		return
-	}
-	c.expiry.Reset(next)
 }
 
 // CueIndexedSubtitles is what a source's index says about on-demand

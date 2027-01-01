@@ -3,7 +3,6 @@ package middleware
 import (
 	"net/http"
 	"path"
-	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/auth"
 )
@@ -20,56 +19,52 @@ import (
 // docs/architecture/device-login.md#remote-playback-handoff.
 var remotePlaybackRoutes = []scopeRoute{
 	// The session itself.
-	{http.MethodGet, `^/api/v2/account/me$`},
-	{http.MethodPost, `^/api/v2/auth/logout$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/account/me$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/auth/logout$`)},
 	// GET /profiles lists only the bound profile to a handoff.
-	{http.MethodGet, `^/api/v2/profiles$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/profiles$`)},
 	// Playback, its control socket and its media.
-	{http.MethodGet, `^/api/v2/playback/capabilities$`},
-	{http.MethodPost, `^/api/v2/playback/(start|route-events)$`},
-	{http.MethodDelete, `^/api/v2/playback/[^/]+$`},
-	{http.MethodPost, `^/api/v2/playback/[^/]+/(progress|replan)$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/playback/capabilities$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/playback/(start|route-events)$`)},
+	{http.MethodDelete, lazyRegexp(`^/api/v2/playback/[^/]+$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/playback/[^/]+/(progress|replan)$`)},
 	// The HLS routes, also in the form that carries the stream reference as a
 	// path segment (st/{st}/).
-	{http.MethodGet, `^/api/v2/playback/transcode/[^/]+/(st/[^/]+/)?(master\.m3u8|segment/[^/]+)$`},
-	{http.MethodHead, `^/api/v2/playback/transcode/[^/]+/(st/[^/]+/)?master\.m3u8$`},
-	{http.MethodGet, `^/api/v2/playback/sessions/control/capabilities$`},
-	{http.MethodPost, `^/api/v2/playback/sessions/[^/]+/control/ws-ticket$`},
-	{http.MethodGet, `^/api/v2/stream/[^/]+(/subtitles/[^/]+(/fonts)?)?$`},
-	{http.MethodHead, `^/api/v2/stream/[^/]+(/subtitles/[^/]+)?$`},
-	{http.MethodGet, `^/api/v2/watch/[^/]+(/trickplay)?$`},
-	{http.MethodGet, `^/api/v2/markers/(items|files)/[^/]+$`},
-	{http.MethodGet, `^/api/v2/sync/progress/(capabilities|snapshots/[^/]+)$`},
-	{http.MethodPost, `^/api/v2/sync/progress(/snapshots)?$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/playback/transcode/[^/]+/(st/[^/]+/)?(master\.m3u8|segment/[^/]+)$`)},
+	{http.MethodHead, lazyRegexp(`^/api/v2/playback/transcode/[^/]+/(st/[^/]+/)?master\.m3u8$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/playback/sessions/control/capabilities$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/playback/sessions/[^/]+/control/ws-ticket$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/stream/[^/]+(/subtitles/[^/]+(/fonts)?)?$`)},
+	{http.MethodHead, lazyRegexp(`^/api/v2/stream/[^/]+(/subtitles/[^/]+)?$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/watch/[^/]+(/trickplay)?$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/markers/(items|files)/[^/]+$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/sync/progress/(capabilities|snapshots/[^/]+)$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/sync/progress(/snapshots)?$`)},
 	// The bound profile's own track choices.
-	{http.MethodGet, `^/api/v2/(audio|subtitle)-prefs/[^/]+$`},
-	{http.MethodPut, `^/api/v2/(audio|subtitle)-prefs/[^/]+$`},
-	{http.MethodDelete, `^/api/v2/(audio|subtitle)-prefs/[^/]+$`},
-	{http.MethodGet, `^/api/v2/library-playback-prefs$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/(audio|subtitle)-prefs/[^/]+$`)},
+	{http.MethodPut, lazyRegexp(`^/api/v2/(audio|subtitle)-prefs/[^/]+$`)},
+	{http.MethodDelete, lazyRegexp(`^/api/v2/(audio|subtitle)-prefs/[^/]+$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/library-playback-prefs$`)},
 	// Subtitles found or made while playing, and their sync and timing.
-	{http.MethodGet, `^/api/v2/subtitles/(providers/status|sync/status|ai/(status|quota|jobs(/[^/]+)?)|[0-9]+)$`},
-	{http.MethodPost, `^/api/v2/subtitles/(search|download|detect-language|ai/translate|ai/jobs/[^/]+/cancel)$`},
-	{http.MethodGet, `^/api/v2/subtitles/([0-9]+/sync(/[^/]+)?|stored/[^/]+/(sync|metadata))$`},
-	{http.MethodPost, `^/api/v2/subtitles/([0-9]+/sync/[^/]+|stored/[^/]+/sync)$`},
-	{http.MethodPut, `^/api/v2/subtitles/([0-9]+/sync/[^/]+|stored/[^/]+)/timing$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/subtitles/(providers/status|sync/status|ai/(status|quota|jobs(/[^/]+)?)|[0-9]+)$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/subtitles/(search|download|detect-language|ai/translate|ai/jobs/[^/]+/cancel)$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/subtitles/([0-9]+/sync(/[^/]+)?|stored/[^/]+/(sync|metadata))$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/subtitles/([0-9]+/sync/[^/]+|stored/[^/]+/sync)$`)},
+	{http.MethodPut, lazyRegexp(`^/api/v2/subtitles/([0-9]+/sync/[^/]+|stored/[^/]+)/timing$`)},
 	// Next up, and browsing the bound profile's libraries on the device.
-	{http.MethodGet, `^/api/v2/home/(capabilities|layout|sections(/[^/]+/items)?)$`},
-	{http.MethodGet, `^/api/v2/catalog(/(filters(/search)?|search/capabilities|people(/[^/]+)?|works/[^/]+|items/[^/]+(/(episodes|versions))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`},
-	{http.MethodPost, `^/api/v2/catalog/query$`},
-	{http.MethodGet, `^/api/v2/library/[^/]+/(layout|sections(/[^/]+/items)?|collections(/[^/]+/items)?)$`},
-	{http.MethodGet, `^/api/v2/user/libraries(/capabilities)?$`},
-	{http.MethodGet, `^/api/v2/images/capabilities$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/home/(capabilities|layout|sections(/[^/]+/items)?)$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/catalog(/(filters(/search)?|search/capabilities|people(/[^/]+)?|works/[^/]+|items/[^/]+(/(episodes|versions))?|series/[^/]+/seasons(/[0-9]+(/episodes)?)?))?$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/catalog/query$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/library/[^/]+/(layout|sections(/[^/]+/items)?|collections(/[^/]+/items)?)$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/user/libraries(/capabilities)?$`)},
+	{http.MethodGet, lazyRegexp(`^/api/v2/images/capabilities$`)},
 	// Settings the player reads; writes are refused.
-	{http.MethodGet, `^/api/v2/settings/(contract(/capabilities)?|values/effective|subtitle-appearance/effective|overlay-config)$`},
-	{http.MethodPost, `^/api/v2/settings/values/effective$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/settings/(contract(/capabilities)?|values/effective|subtitle-appearance/effective|overlay-config)$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/settings/values/effective$`)},
 	// The events socket the TV apps keep open.
-	{http.MethodGet, `^/api/v2/events/capabilities$`},
-	{http.MethodPost, `^/api/v2/events/ws-ticket$`},
+	{http.MethodGet, lazyRegexp(`^/api/v2/events/capabilities$`)},
+	{http.MethodPost, lazyRegexp(`^/api/v2/events/ws-ticket$`)},
 }
-
-var compiledRemotePlaybackMatcher = sync.OnceValue(func() *scopeRouteMatcher {
-	return compileScopeMatcher(remotePlaybackRoutes)
-})
 
 // remotePlaybackAllowsRoute reports whether a remote-playback session may
 // call method on urlPath. It never cleans the path: a `..` or doubled-slash
@@ -80,7 +75,12 @@ func remotePlaybackAllowsRoute(method, urlPath string) bool {
 	if urlPath == "" || path.Clean(urlPath) != urlPath {
 		return false
 	}
-	return compiledRemotePlaybackMatcher().allows(method, urlPath)
+	for _, route := range remotePlaybackRoutes {
+		if route.method == method && route.pattern().MatchString(urlPath) {
+			return true
+		}
+	}
+	return false
 }
 
 // narrowRemotePlayback applies a remote-playback session's authority to a

@@ -2,8 +2,8 @@ package sections
 
 import (
 	"context"
+	"strconv"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -67,40 +67,26 @@ func TestCachedEditorialCandidatesSeparatesNilAndEmptyLibraryScope(t *testing.T)
 	}
 }
 
-func TestEditorialCandidateCacheBoundsAndTTLExpiry(t *testing.T) {
+func TestEditorialCandidateCacheStaysBounded(t *testing.T) {
 	t.Parallel()
 
-	synctest.Test(t, func(t *testing.T) {
-		c := newEditorialCandidateCacheWithMaxEntries(3)
-		now := time.Now()
-		c.set("k1", []string{"1"}, now, 25*time.Millisecond)
-		time.Sleep(2 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		c.set("k2", []string{"2"}, now, 25*time.Millisecond)
-		time.Sleep(2 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		c.set("k3", []string{"3"}, now, 25*time.Millisecond)
-		// Touch k1 so k2 becomes the least recently used entry.
-		time.Sleep(2 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		if _, ok := c.get("k1", now); !ok {
-			t.Fatal("expected k1 hit")
-		}
-		c.set("k4", []string{"4"}, now, 25*time.Millisecond)
+	now := time.Date(2026, 5, 2, 12, 0, 0, 0, time.UTC)
+	c := newEditorialCandidateCache()
+	for i := range editorialCandidateCacheMax + 1 {
+		c.set(strconv.Itoa(i), []string{"name"}, now.Add(time.Hour+time.Duration(i)))
+	}
+	// Replacing a scope in a full cache pushes no other out.
+	c.set("2", []string{"new"}, now.Add(2*time.Hour))
 
-		c.mu.Lock()
-		count := len(c.entries)
-		_, hasK2 := c.entries["k2"]
-		c.mu.Unlock()
-		if count != 3 || hasK2 {
-			t.Fatalf("after bounded insert: len=%d hasK2=%v, want len=3 and k2 evicted", count, hasK2)
+	if len(c.entries) != editorialCandidateCacheMax {
+		t.Fatalf("%d scopes kept, want %d", len(c.entries), editorialCandidateCacheMax)
+	}
+	if _, ok := c.get("0", now); ok {
+		t.Error("the scope closest to expiring was kept")
+	}
+	for _, key := range []string{"1", "2", strconv.Itoa(editorialCandidateCacheMax)} {
+		if _, ok := c.get(key, now); !ok {
+			t.Errorf("scope %s was dropped", key)
 		}
-
-		// TTL expiry timer releases expired entries and stops itself once empty.
-		time.Sleep(35 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		synctest.Wait()
-		c.mu.Lock()
-		empty := len(c.entries) == 0 && c.expiry == nil
-		c.mu.Unlock()
-		if !empty {
-			t.Fatal("editorialCandidateCache did not expire entries after TTL")
-		}
-	})
+	}
 }

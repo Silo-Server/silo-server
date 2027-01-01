@@ -151,9 +151,7 @@ func registerDiagnosticsIngress(reg *Registry) {
 	registered := registeredOperation(reg.api.OpenAPI(), upload)
 	registered.RequestBody = requestBody
 	for status, headers := range responseHeaders {
-		if resp := registered.Responses[status]; resp != nil {
-			resp.Headers = headers
-		}
+		registered.Responses[status].Headers = headers
 	}
 
 }

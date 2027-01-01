@@ -11,13 +11,11 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// queryCachePruneInterval is the least time between lookup-driven sweeps that
-// drop expired entries. An idle expiry timer also clears and shrinks the cache
-// once its entries expire with no further lookups.
-const (
-	queryCachePruneInterval = time.Minute
-	queryCacheExpiryGrace   = 5 * time.Second
-)
+// queryCachePruneInterval is the least time between sweeps that drop expired
+// entries. Without them a value nobody asks for again would stay until newer
+// values pushed it out of the budget. Sweeps run on lookups, so a cache that
+// gets none keeps its entries, still within its budget.
+const queryCachePruneInterval = time.Minute
 
 // queryCache holds values derived from catalog queries in memory, keyed by a
 // hash of the exact SQL and arguments that built them (queryCacheKey), so
@@ -29,7 +27,6 @@ const (
 // most cap(fills) loads run at once.
 type queryCache[V any] struct {
 	ttl         time.Duration
-	expiryGrace time.Duration
 	budget      int
 	loadTimeout time.Duration
 	weigh       func(V) int
@@ -46,10 +43,6 @@ type queryCache[V any] struct {
 	used int
 	// lastPrune is when expired entries were last swept.
 	lastPrune time.Time
-	// expiry sweeps expired entries and shrinks the map when the cache goes
-	// idle; nil when empty.
-	expiry    *time.Timer
-	expiryGen uint64
 }
 
 // queryCacheFlight carries a load's value through singleflight, whose results
@@ -65,10 +58,8 @@ type queryCacheItem[V any] struct {
 }
 
 func newQueryCache[V any](ttl time.Duration, budget, fillLimit int, loadTimeout time.Duration, weigh func(V) int) *queryCache[V] {
-	grace := min(queryCacheExpiryGrace, max(ttl/4, time.Millisecond))
 	c := &queryCache[V]{
 		ttl:         ttl,
-		expiryGrace: grace,
 		budget:      budget,
 		loadTimeout: loadTimeout,
 		weigh:       weigh,
@@ -126,16 +117,10 @@ func (c *queryCache[V]) lookup(key string) (V, bool) {
 	c.pruneExpiredLocked(now)
 	item, ok := c.entries[key]
 	if !ok {
-		if len(c.entries) == 0 && c.expiry != nil {
-			c.resetEmptyLocked()
-		}
 		return zero, false
 	}
 	if !now.Before(item.expires) {
 		c.removeLocked(item)
-		if len(c.entries) == 0 && c.expiry != nil {
-			c.resetEmptyLocked()
-		}
 		return zero, false
 	}
 	c.unlinkLocked(item)
@@ -201,56 +186,6 @@ func (c *queryCache[V]) storeLocked(key string, v V) {
 	for c.used > c.budget {
 		c.removeLocked(c.lru.prev)
 	}
-	c.armExpiryLocked()
-}
-
-func (c *queryCache[V]) armExpiryLocked() {
-	if c.expiry != nil || c.ttl <= 0 || len(c.entries) == 0 {
-		return
-	}
-	gen := c.expiryGen
-	c.expiry = time.AfterFunc(c.ttl+c.expiryGrace, func() { c.expireSweep(gen) })
-}
-
-func (c *queryCache[V]) resetEmptyLocked() {
-	if c.expiry != nil {
-		c.expiry.Stop()
-		c.expiry = nil
-		c.expiryGen++
-	}
-	c.entries = make(map[string]*queryCacheItem[V])
-}
-
-// expireSweep drops expired entries, shrinks the backing map once empty, and
-// reschedules for the next remaining entry's expiration otherwise.
-func (c *queryCache[V]) expireSweep(gen uint64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.expiryGen != gen || c.expiry == nil {
-		return
-	}
-	now := c.now()
-	c.lastPrune = now
-	var earliest time.Time
-	for item := c.lru.prev; item != &c.lru; {
-		prev := item.prev
-		if !now.Before(item.expires) {
-			c.removeLocked(item)
-		} else if earliest.IsZero() || item.expires.Before(earliest) {
-			earliest = item.expires
-		}
-		item = prev
-	}
-	if len(c.entries) == 0 {
-		c.entries = make(map[string]*queryCacheItem[V])
-		c.expiry = nil
-		return
-	}
-	wait := earliest.Sub(now) + c.expiryGrace
-	if wait <= 0 {
-		wait = max(c.expiryGrace, time.Millisecond)
-	}
-	c.expiry.Reset(wait)
 }
 
 // pruneExpiredLocked drops every expired entry, at most once per

@@ -576,47 +576,46 @@ func TestReleasedBasesTellNoCache(t *testing.T) {
 	}
 }
 
-func TestLineupCacheDropsAfterIdle(t *testing.T) {
+func TestLineupCacheLetsGoWhenIdle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		c := newLineupCache(time.Minute, budgetOf(DefaultLineupCacheBytes))
-		c.idleAfter = 30 * time.Millisecond
-
+		c := newLineupCache(2*lineupCacheIdle, budgetOf(DefaultLineupCacheBytes))
 		base := searchableBase(10)
-		if _, err := c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) { return base, nil }); err != nil {
-			t.Fatal(err)
+		read := func() {
+			t.Helper()
+			if _, err := c.base(t.Context(), false, func(*lineupBase) (*lineupBase, error) { return base, nil }); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.get(t.Context(), "v1", func() (lineup, error) { return buildView(viewer{profileID: "v1"}, base, nil), nil }); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if _, err := c.get(t.Context(), "v1", func() (lineup, error) { return buildView(viewer{profileID: "v1"}, base, nil), nil }); err != nil {
-			t.Fatal(err)
-		}
-
-		// Touching the cache at 15ms postpones expiry from 30ms to 45ms.
-		time.Sleep(15 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		if _, err := c.get(t.Context(), "v1", func() (lineup, error) { t.Error("unexpected rebuild before idle"); return lineup{}, nil }); err != nil {
-			t.Fatal(err)
-		}
-
-		// At 35ms (past the initial 30ms deadline, before the extended 45ms
-		// deadline), inspect under mu without calling get so the deadline is
-		// not extended again.
-		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		synctest.Wait()
-		c.mu.Lock()
-		stillWarm := c.shared != nil && len(c.entries) == 1 && c.idleTimer != nil
-		c.mu.Unlock()
-		if !stillWarm {
-			t.Fatal("lineup cache did not postpone idle expiry after lookup")
+		held := func() (bool, int) {
+			synctest.Wait()
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return c.shared != nil, len(c.entries)
 		}
 
-		time.Sleep(20 * time.Millisecond) //nolint:forbidigo // synctest fake clock.
-		synctest.Wait()
-		c.mu.Lock()
-		empty := c.shared == nil && len(c.entries) == 0 && c.bytes == 0 && c.baseBytes == 0 && c.idleTimer == nil
-		c.mu.Unlock()
-		if !empty {
-			t.Fatal("lineup cache did not release shared base and views after going idle")
+		read()
+		time.Sleep(lineupCacheIdle / 2) //nolint:forbidigo // synctest fake clock.
+		read()
+		time.Sleep(lineupCacheIdle - time.Second) //nolint:forbidigo // synctest fake clock.
+		if base, views := held(); !base || views != 1 {
+			t.Fatalf("base kept %v with %d views before the cache was idle for its time", base, views)
 		}
-		if base.grew.Load() != nil {
-			t.Error("idle-evicted shared base still notifies the cache when it grows")
+		time.Sleep(time.Second) //nolint:forbidigo // synctest fake clock.
+		if base, views := held(); base || views != 0 {
+			t.Fatalf("base kept %v with %d views after the cache was idle", base, views)
+		}
+
+		// The next read fills the cache and its timer runs again.
+		read()
+		if base, views := held(); !base || views != 1 {
+			t.Fatalf("base kept %v with %d views after a new read", base, views)
+		}
+		time.Sleep(lineupCacheIdle) //nolint:forbidigo // synctest fake clock.
+		if base, views := held(); base || views != 0 {
+			t.Fatalf("base kept %v with %d views after the cache was idle again", base, views)
 		}
 	})
 }

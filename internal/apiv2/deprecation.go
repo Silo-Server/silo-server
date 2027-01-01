@@ -122,10 +122,7 @@ type retirementHeadersKey struct{}
 // so success and gate errors both receive authoritative retirement headers before
 // anything reaches the client; downstream Link values remain alongside migration.
 func deprecationHeaders(ctx huma.Context, next func(huma.Context)) {
-	var d *Deprecation
-	if m := opMeta(ctx.Operation()); m != nil {
-		d = m.deprecation
-	}
+	d, _ := ctx.Operation().Metadata[metaDeprecation].(*Deprecation)
 	if d != nil {
 		if declared, ok := ctx.Context().Value(retirementHeadersKey{}).(http.Header); ok {
 			setDeprecationHeaders(declared, d)

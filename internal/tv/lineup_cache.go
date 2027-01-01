@@ -24,9 +24,8 @@ const (
 	// at the database. A change the cache is told of (InvalidateLineups)
 	// drops it at once; this bounds one it is not told of.
 	LineupCacheTTL = 30 * time.Second
-	// lineupCacheIdleAfter is how long the cache holds the shared base and
-	// profile views without a lookup before dropping them to release memory.
-	lineupCacheIdleAfter = 30 * time.Minute
+	// lineupCacheIdle is how long the cache holds on to lineups nobody reads.
+	lineupCacheIdle = 30 * time.Minute
 	// DefaultLineupCacheBytes is the budget of the cached lineups when the
 	// server sets none (tv.lineup_cache_mib): the shared base and every
 	// profile's view counted together (lineupBase.cost, lineup.cost).
@@ -72,10 +71,9 @@ const (
 // cached projection in a database snapshot (withVerifiedLineup). Live access
 // reads its inputs directly.
 type lineupCache struct {
-	ttl       time.Duration
-	idleAfter time.Duration
-	budget    func() int
-	now       func() time.Time
+	ttl    time.Duration
+	budget func() int
+	now    func() time.Time
 
 	// grow is what a base the cache keeps calls when it, or a view of it,
 	// holds more than it did (lineupBase.grew): trim, counting it.
@@ -103,9 +101,10 @@ type lineupCache struct {
 	upcoming  *upcomingHolder
 	baseBytes int
 
-	lastUsed  time.Time
-	idleTimer *time.Timer
-	idleGen   uint64
+	// used is when a lineup was last asked for, and idle the timer that
+	// drops them all once none has been for lineupCacheIdle.
+	used time.Time
+	idle *time.Timer
 }
 
 type lineupEntry struct {
@@ -157,57 +156,33 @@ type lineupLoad struct {
 var errLineupBuildPanicked = errors.New("tv: the lineup build panicked")
 
 func newLineupCache(ttl time.Duration, budget func() int) *lineupCache {
-	c := &lineupCache{ttl: ttl, idleAfter: lineupCacheIdleAfter, budget: budget, now: time.Now, entries: map[string]*list.Element{}, loading: map[string]*lineupLoad{},
+	c := &lineupCache{ttl: ttl, budget: budget, now: time.Now, entries: map[string]*list.Element{}, loading: map[string]*lineupLoad{},
 		baseLoading: map[bool]*baseLoad{}}
 	c.grow, c.warn = c.trim, slog.Warn
 	return c
 }
 
-// touchIdleLocked notes a use at now and arms the idle expiry timer while the
-// cache holds anything. The caller holds c.mu.
-func (c *lineupCache) touchIdleLocked(now time.Time) {
-	c.lastUsed = now
-	if c.idleAfter <= 0 || c.idleTimer != nil || (c.shared == nil && len(c.entries) == 0) {
-		return
-	}
-	gen := c.idleGen
-	c.idleTimer = time.AfterFunc(c.idleAfter, func() { c.expireIdle(gen) })
-}
-
-// stopIdleLocked disarms the idle expiry timer when the cache is empty. The
-// caller holds c.mu.
-func (c *lineupCache) stopIdleLocked() {
-	if c.idleTimer != nil {
-		c.idleTimer.Stop()
-		c.idleTimer = nil
-		c.idleGen++
+// keepAwakeLocked notes a read, and has everything let go once none has come
+// for lineupCacheIdle.
+func (c *lineupCache) keepAwakeLocked() {
+	c.used = c.now()
+	if c.idle == nil {
+		c.idle = time.AfterFunc(lineupCacheIdle, c.sleep)
 	}
 }
 
-// expireIdle drops the shared base and every cached view once no lookup has
-// arrived for idleAfter.
-func (c *lineupCache) expireIdle(gen uint64) {
+// sleep lets every lineup and the shared base go when no read has come for
+// lineupCacheIdle, and looks again later otherwise.
+func (c *lineupCache) sleep() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.idleGen != gen || c.idleTimer == nil {
+	if left := lineupCacheIdle - c.now().Sub(c.used); left > 0 {
+		c.idle = time.AfterFunc(left, c.sleep)
 		return
 	}
-	if c.shared == nil && len(c.entries) == 0 {
-		c.idleTimer = nil
-		return
-	}
-	if len(c.loading) > 0 || len(c.baseLoading) > 0 {
-		c.idleTimer.Reset(c.idleAfter)
-		return
-	}
-	if left := c.idleAfter - c.now().Sub(c.lastUsed); left > 0 {
-		c.idleTimer.Reset(left)
-		return
-	}
+	c.idle = nil
 	c.releaseBaseLocked()
 	c.invalidateViewsLocked()
-	c.entries = map[string]*list.Element{}
-	c.idleTimer = nil
 }
 
 // invalidate drops every cached lineup and base, and every build in flight
@@ -218,7 +193,6 @@ func (c *lineupCache) invalidate() {
 	c.baseEpoch++
 	c.releaseBaseLocked()
 	c.invalidateViewsLocked()
-	c.stopIdleLocked()
 }
 
 // invalidateViews drops every cached view and keeps the bases: a change to
@@ -238,9 +212,6 @@ func (c *lineupCache) invalidateViewsLocked() {
 	clear(c.entries)
 	c.order.Init()
 	c.bytes = 0
-	if c.shared == nil {
-		c.stopIdleLocked()
-	}
 }
 
 // base answers the shared base for whether live channels are offered,
@@ -250,9 +221,9 @@ func (c *lineupCache) invalidateViewsLocked() {
 func (c *lineupCache) base(ctx context.Context, offered bool, load func(kept *lineupBase) (*lineupBase, error)) (*lineupBase, error) {
 	for attempt := 0; ; attempt++ {
 		c.mu.Lock()
+		c.keepAwakeLocked()
 		if c.shared != nil && c.shared.offered == offered && c.freshLocked(c.shared) {
 			base := c.shared.base
-			c.touchIdleLocked(c.now())
 			c.mu.Unlock()
 			return base, nil
 		}
@@ -319,9 +290,6 @@ func (c *lineupCache) keepBaseLocked(entry *baseEntry) {
 	}
 	c.shared = entry
 	c.evictLocked()
-	if c.shared != nil || len(c.entries) > 0 {
-		c.touchIdleLocked(entry.at)
-	}
 }
 
 // baseKeptLocked reports whether a view built on base may be kept and
@@ -360,9 +328,6 @@ func (c *lineupCache) releaseBaseLocked() {
 	c.baseBytes = c.sharedCostLocked()
 	base.grew.Store(nil)
 	c.dropViewsOfLocked(base)
-	if len(c.entries) == 0 {
-		c.stopIdleLocked()
-	}
 }
 
 // trim lets go what no longer fits the budget, which may have shrunk, or
@@ -395,11 +360,11 @@ func (c *lineupCache) dropViewsOfLocked(base *lineupBase) {
 func (c *lineupCache) get(ctx context.Context, key string, load func() (lineup, error)) (lineup, error) {
 	for attempt := 0; ; attempt++ {
 		c.mu.Lock()
+		c.keepAwakeLocked()
 		if elem, ok := c.entries[key]; ok {
 			entry, _ := elem.Value.(*lineupEntry) // every element is one
 			if entry.epoch == c.epoch && c.now().Sub(entry.at) < c.ttl && c.baseKeptLocked(entry.l.base) {
 				c.order.MoveToFront(elem)
-				c.touchIdleLocked(c.now())
 				c.mu.Unlock()
 				return entry.l, nil
 			}
@@ -465,9 +430,6 @@ func (c *lineupCache) lead(key string, load func() (lineup, error)) (lineup, err
 func (c *lineupCache) addLocked(entry *lineupEntry) {
 	c.entries[entry.key] = c.order.PushFront(entry)
 	c.evictLocked()
-	if c.shared != nil || len(c.entries) > 0 {
-		c.touchIdleLocked(entry.at)
-	}
 }
 
 // sharedCostLocked is what the shared base and the snapshot of what is
@@ -548,9 +510,6 @@ func (c *lineupCache) evictLocked() {
 		c.removeLocked(c.order.Back())
 	}
 	if base == nil {
-		if len(c.entries) == 0 {
-			c.stopIdleLocked()
-		}
 		return
 	}
 	if c.baseBytes > budget {
@@ -583,9 +542,6 @@ func (c *lineupCache) removeLocked(elem *list.Element) {
 	delete(c.entries, entry.key)
 	c.bytes -= entry.cost()
 	entry.forget()
-	if c.shared == nil && len(c.entries) == 0 {
-		c.stopIdleLocked()
-	}
 }
 
 // forget stops a base of the entry's own, which the cache lets go with it,

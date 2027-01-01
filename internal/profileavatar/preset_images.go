@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
@@ -20,56 +19,31 @@ const presetImageExt = ".png"
 type PresetImages struct {
 	files  fs.FS
 	signer *artworkurl.Signer
-	// mu guards keys, populated lazily per preset ID so idle servers never
-	// read and hash all bundled PNGs at startup.
-	mu sync.RWMutex
-	// keys maps a preset ID to its signed key, <id>.<revision>.png, or ""
-	// when the picture is missing from files. The revision is a digest of the
-	// picture, so replicas on different builds agree on a link exactly when
-	// they hold the same bytes.
+	// keys maps a preset ID to its signed key, <id>.<revision>.png. The
+	// revision is a digest of the picture, so replicas on different builds
+	// agree on a link exactly when they hold the same bytes.
 	keys map[string]string
 }
 
-// NewPresetImages returns a PresetImages backed by files, the built frontend.
-// Picture digests are computed lazily on first use per preset ID; a preset
+// NewPresetImages reads the pictures from files, the built frontend. A preset
 // whose picture is missing from the build gets no link.
 func NewPresetImages(files fs.FS, signer *artworkurl.Signer) *PresetImages {
 	if files == nil || signer == nil {
 		return nil
 	}
-	return &PresetImages{files: files, signer: signer}
+	p := &PresetImages{files: files, signer: signer, keys: make(map[string]string, len(presetIDs))}
+	for id := range presetIDs {
+		data, err := fs.ReadFile(files, presetFile(id))
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(data)
+		p.keys[id] = id + "." + hex.EncodeToString(sum[:16]) + presetImageExt
+	}
+	return p
 }
 
 func presetFile(id string) string { return strings.TrimPrefix(PresetURL(id), "/") }
-
-func (p *PresetImages) keyFor(id string) string {
-	if !knownPreset(id) {
-		return ""
-	}
-	p.mu.RLock()
-	key, cached := p.keys[id]
-	p.mu.RUnlock()
-	if cached {
-		return key
-	}
-
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if key, cached := p.keys[id]; cached {
-		return key
-	}
-
-	var computed string
-	if data, err := fs.ReadFile(p.files, presetFile(id)); err == nil {
-		sum := sha256.Sum256(data)
-		computed = id + "." + hex.EncodeToString(sum[:16]) + presetImageExt
-	}
-	if p.keys == nil {
-		p.keys = make(map[string]string)
-	}
-	p.keys[id] = computed
-	return computed
-}
 
 // URL returns a signed link to the picture of ref, a preset ID with or without
 // PresetPrefix, or "" when this build has none.
@@ -77,8 +51,8 @@ func (p *PresetImages) URL(ref string) string {
 	if p == nil {
 		return ""
 	}
-	key := p.keyFor(strings.TrimPrefix(ref, PresetPrefix))
-	if key == "" {
+	key, ok := p.keys[strings.TrimPrefix(ref, PresetPrefix)]
+	if !ok {
 		return ""
 	}
 	url, _ := p.signer.Sign(key, time.Now())
@@ -93,7 +67,7 @@ func (p *PresetImages) Open(key string, exp int64, sig string, now time.Time) ([
 		return nil, false
 	}
 	id, _, _ := strings.Cut(key, ".")
-	if expected := p.keyFor(id); expected == "" || expected != key {
+	if p.keys[id] != key {
 		return nil, false
 	}
 	data, err := fs.ReadFile(p.files, presetFile(id))

@@ -62,8 +62,7 @@ func IdentityEncoded(r *http.Request, h http.Header) bool {
 // compresses, so the guard lets it through and gives its 304 the Vary that
 // the compressor adds only to the 200 (httpstream.AddVary).
 func encodingGuard(ctx huma.Context, next func(huma.Context)) {
-	m := opMeta(ctx.Operation())
-	if m != nil && m.identityOnly {
+	if identityOnly, _ := ctx.Operation().Metadata[metaIdentityOnly].(bool); identityOnly {
 		r, w := humachi.Unwrap(ctx)
 		if values, present := r.Header["Accept-Encoding"]; present && identityForbidden(strings.Join(values, ",")) {
 			writeProblem(w, r, NewProblem(TypeNotAcceptable,
@@ -72,7 +71,7 @@ func encodingGuard(ctx huma.Context, next func(huma.Context)) {
 		}
 	}
 	next(ctx)
-	if m != nil && m.weakValidator && ctx.Status() == http.StatusNotModified {
+	if weak, _ := ctx.Operation().Metadata[metaWeakValidator].(bool); weak && ctx.Status() == http.StatusNotModified {
 		_, w := humachi.Unwrap(ctx)
 		httpstream.AddVary(w.Header(), "Accept-Encoding")
 	}

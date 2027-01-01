@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
-	"sync"
 
 	"golang.org/x/text/language"
 )
@@ -59,48 +58,39 @@ var presetIDs = func() map[string]struct{} {
 //go:embed labels.json
 var labelData []byte
 
-type labelCatalog struct {
-	labels  map[string]map[string]string
-	locales []string
-	matcher language.Matcher
-}
-
 // Only the plain avatar labels are needed, even on builds without a web UI.
-// Unmarshaled lazily on first lookup so idle servers do not fault or retain
-// the localized map until a catalog is requested.
-var loadLabels = sync.OnceValue(func() *labelCatalog {
+var labels = func() map[string]map[string]string {
 	var values map[string]map[string]string
 	if err := json.Unmarshal(labelData, &values); err != nil {
 		panic(err)
 	}
-	// Go's matcher prefers en-XA over en for tags such as en-GB, so pseudo-locales
-	// must never be candidates. localizedLabels still serves them by exact name.
-	locales := slices.DeleteFunc(slices.Sorted(maps.Keys(values)), func(locale string) bool {
-		return locale == "en-XA" || locale == "ar-XB"
-	})
+	return values
+}()
+
+// Go's matcher prefers en-XA over en for tags such as en-GB, so pseudo-locales
+// must never be candidates. localizedLabels still serves them by exact name.
+var locales = slices.DeleteFunc(slices.Sorted(maps.Keys(labels)), func(locale string) bool {
+	return locale == "en-XA" || locale == "ar-XB"
+})
+var matcher = func() language.Matcher {
 	tags := make([]language.Tag, len(locales))
 	for i, locale := range locales {
 		tags[i] = language.MustParse(locale)
 	}
-	return &labelCatalog{
-		labels:  values,
-		locales: locales,
-		matcher: language.NewMatcher(tags),
-	}
-})
+	return language.NewMatcher(tags)
+}()
 
 func localizedLabels(locale string) map[string]string {
-	c := loadLabels()
-	if names, ok := c.labels[locale]; ok {
+	if names, ok := labels[locale]; ok {
 		return names
 	}
 	tag, err := language.Parse(locale)
 	if err == nil {
-		if _, i, confidence := c.matcher.Match(tag); confidence != language.No {
-			return c.labels[c.locales[i]]
+		if _, i, confidence := matcher.Match(tag); confidence != language.No {
+			return labels[locales[i]]
 		}
 	}
-	return c.labels["en"]
+	return labels["en"]
 }
 
 type AvatarPreset struct {
