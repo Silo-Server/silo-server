@@ -130,6 +130,14 @@ export const FEATURE_PLAN_INVALIDATED_V3 = "plan_invalidated_v1";
  */
 export const FEATURE_PROGRESSIVE_RANGE_REFUSAL_V3 = "progressive_range_refusal_v1";
 
+/**
+ * `hls` delivery feature: the client keeps the segments it downloads
+ * (`DiskBuffer`). The server then lists a copied title from its beginning
+ * wherever playback starts, and prefers an unconverted HLS copy over the
+ * original file, whose bytes the media element does not share.
+ */
+export const FEATURE_HLS_CLIENT_CACHE_V3 = "hls_client_cache_v1";
+
 /** This delivery can copy only 8-bit H.264, even if another decoder accepts High 10. */
 export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
 
@@ -138,6 +146,14 @@ export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
  * onto the file's own audio tracks, so a non-default track needs no remux.
  */
 export const CLAIM_CLIENT_SELECTED_AUDIO_TRACK_V3 = "client_selected_audio_track_v1";
+export const CLAIM_NATIVE_MP4_DEFAULT_AUDIO_V3 = "native_mp4_default_audio_v1";
+
+/**
+ * Prefix of the per-codec `original_http` validated claims, completed as
+ * `<prefix><codec>_v1`: the client accepts HDR and Dolby Vision originals in
+ * that codec and resolves presentation for the live output itself.
+ */
+export const CLAIM_CLIENT_MANAGED_CODEC_RANGE_PREFIX_V3 = "client_managed_dynamic_range_";
 
 /**
  * The legacy source-preserving quality label. Servers before the v2 menu
@@ -316,6 +332,9 @@ export interface ClientPlaybackContextV3 {
 // Requests
 // ---------------------------------------------------------------------------
 
+/** `tv`: a play a client started from a TV channel after tuning it. */
+export type PlayOriginV3 = "library" | "tv";
+
 export interface StartRequestV3 {
   watch_party_preparation?: { room_id: string; transition_id: string };
   protocol_version: number;
@@ -328,6 +347,8 @@ export interface StartRequestV3 {
   subtitle_fidelity_preference: SubtitleFidelityV3;
   start_position?: number;
   progress_persistence?: ProgressPersistenceV3;
+  /** What the play came from; omitted means `library`. `tv` needs client-owned progress. */
+  origin?: PlayOriginV3;
   audio_track_id?: string;
   audio_track_index?: number;
   subtitle_track_id?: string;

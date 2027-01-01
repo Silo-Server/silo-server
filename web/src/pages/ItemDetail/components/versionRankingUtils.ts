@@ -248,6 +248,34 @@ export function selectDefaultPlaybackVariantVersion(
   return laterPart ?? selectDefaultVersion(edition.versions, qualityPreference);
 }
 
+// Two versions whose lengths differ by no more than this fill the same slot.
+const SLOT_LENGTH_TOLERANCE_SECONDS = 5;
+
+/**
+ * The file a channel starts for the program on air: what Version Auto plays of
+ * the scheduled file's edition, among the versions as long as that file. The
+ * slot was laid out for its length, so a longer or shorter one is left for the
+ * server to fall back to.
+ */
+export function selectChannelVersion(
+  scheduledFileId: number,
+  versions: FileVersion[],
+  playbackVariants?: PlaybackVariant[],
+  qualityPreference?: string | null,
+): number {
+  const holds = (version: FileVersion) => version.file_id === scheduledFileId;
+  const edition = playbackEditions(versions, playbackVariants).find((e) => e.versions.some(holds));
+  const scheduled = edition?.versions.find(holds);
+  if (!edition || !scheduled || !(scheduled.duration > 0)) return scheduledFileId;
+  const sameLength = edition.versions.filter(
+    (version) =>
+      (version.presentation_part_total ?? 0) <= 1 &&
+      version.duration > 0 &&
+      Math.abs(version.duration - scheduled.duration) <= SLOT_LENGTH_TOLERANCE_SECONDS,
+  );
+  return selectDefaultVersion(sameLength, qualityPreference)?.file_id ?? scheduledFileId;
+}
+
 /** The parts of the presentation that holds `file`, in part order. */
 function presentationParts(file: FileVersion, variants?: PlaybackVariant[]) {
   const variant = variants?.find((v) =>

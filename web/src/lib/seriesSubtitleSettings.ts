@@ -5,7 +5,7 @@ import { SETTING_KEYS, type SettingKey } from "./settingsContract";
  *
  * The player writes these rows when the viewer picks a track (WatchPage).
  * "Auto" on the item page removes them through the server's subtitle-prefs
- * DELETE, which clears the language, mode, and forced rows at profile_series
+ * DELETE, which clears the language, fallback, mode, and forced rows at profile_series
  * in the same transaction. profile_series is the first scope in the
  * manifest's resolution order for these keys, so a key added here must also
  * be cleared by that DELETE (DeleteSubtitlePreference), or it would outrank

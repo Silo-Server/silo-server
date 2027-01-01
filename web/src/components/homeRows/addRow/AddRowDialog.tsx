@@ -14,12 +14,13 @@ import {
   pickerGroups,
   rowKindLabel,
   rowKindSentence,
+  withoutOnNow,
   type PickerCard,
 } from "@/lib/homeRows/catalog";
 import { canCopyToLibraries, copyTargetPages, libraryCopyIds } from "@/lib/homeRows/bulkCopy";
 import { pageLabel as labelOfPage, libraryPagesOf } from "@/lib/homeRows/pages";
 import { collectionIdOf } from "@/lib/homeRows/payloads";
-import { holdsCollections } from "@/lib/sectionTypes";
+import { holdsCollections, TV_ON_NOW_TYPE } from "@/lib/sectionTypes";
 import {
   canSaveDraft,
   DRAFT_FIELD_LABELS,
@@ -149,9 +150,9 @@ export function AddRowDialog({
   // The groups' names and cards come from plain helpers; rebuild them on a language change.
   const language = useAppLanguage();
   const groups = useMemo(
-    () => searchPickerGroups(pickerGroups(catalog), query),
+    () => searchPickerGroups(pickerGroups(editing ? withoutOnNow(catalog) : catalog), query),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the groups' language
-    [catalog, query, language],
+    [catalog, query, language, editing],
   );
   const typesOnPage = useMemo(
     () => new Set(adapter.rows.map((row) => row.sectionType)),
@@ -482,6 +483,7 @@ export function AddRowDialog({
             }
             previewOffText={previewOffText}
             collectionChoices={collectionChoices}
+            surface={adapter.surface}
             shows={
               editing
                 ? {
@@ -493,7 +495,11 @@ export function AddRowDialog({
                           ? "yours"
                           : "server"
                         : undefined,
-                    onChange: session?.kindLocked ? undefined : () => setStep("pick"),
+                    // An On Now row is not a section, so neither turns into the other.
+                    onChange:
+                      session?.kindLocked || draft.sectionType === TV_ON_NOW_TYPE
+                        ? undefined
+                        : () => setStep("pick"),
                   }
                 : undefined
             }

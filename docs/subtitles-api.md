@@ -17,7 +17,7 @@ authentication replay because the provider may already have processed the search
 Both operations require the acting administrator. The POST test is declared
 demo-restricted, but demo mode refuses only non-admin accounts, so it never
 blocks an administrator.
-The web settings and setup wizard use these typed inspection operations and save
+The web settings use these typed inspection operations and save
 through the guarded `PUT` described under
 [Guarded provider configuration transport](#guarded-provider-configuration-transport);
 a save applies only on the server that handled it. No native provider-administration
@@ -105,8 +105,8 @@ The connection check uploads a short bundled synthetic speech sample and
 requires nonempty speech with usable segment timestamps. It does not persist
 settings or guarantee that every future request will succeed. A completed check
 returns HTTP 200; inspect `success` for the provider outcome. Authentication
-failures report that the speech-to-text key needs replacing or clearing to use
-the shared Text AI key. Other recognized provider failures return fixed
+failures ask the administrator to replace the provider's API key in AI Services.
+Other recognized provider failures return fixed
 diagnostics without exposing credentials or provider response bodies.
 
 OpenRouter's [speech-to-text guide](https://openrouter.ai/docs/guides/overview/multimodal/stt)

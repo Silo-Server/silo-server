@@ -117,7 +117,11 @@ type observation struct {
 	pathPattern string
 	errorCode   string
 	authClass   string
-	userID      *int
+	// quiet writes the access line at debug level (RawOperation.QuietLog).
+	quiet  bool
+	userID *int
+	// playbackSessionID correlates request logs only. It is never a metric label.
+	playbackSessionID string
 	// untimed keeps the request out of requestDuration (metaUntimed).
 	untimed bool
 	// clientNamedByGate marks a request whose client name the origin gate set
@@ -131,6 +135,14 @@ type observationKey struct{}
 func observationFrom(ctx context.Context) *observation {
 	o, _ := ctx.Value(observationKey{}).(*observation)
 	return o
+}
+
+// unquiet keeps the access line of a RawOperation.QuietLog request at info
+// level. It does nothing on a listener that keeps no observation.
+func unquiet(r *http.Request) {
+	if o := observationFrom(r.Context()); o != nil {
+		o.quiet = false
+	}
 }
 
 // observe is the outermost v2 chi middleware after requestID: it records the
@@ -176,6 +188,9 @@ func observe(next http.Handler) http.Handler {
 				case status >= 500:
 					span.SetStatus(codes.Error, "server_error")
 				}
+			}
+			if o.quiet && sw.cutShort(r) {
+				o.quiet = false
 			}
 			report(r, o, status, aborted, sw.hijacked, sw.bytes, time.Since(start))
 		})
@@ -285,6 +300,19 @@ func (s *statusRecorder) ReadFrom(src io.Reader) (int64, error) {
 	})
 }
 
+// cutShort reports a body that ended before its declared length on a request
+// that is still live: its source failed after the status was sent, which
+// nothing else records. It is a best effort. net/http cancels the request of
+// a client that left, over HTTP/2 sometimes too late to tell the two apart,
+// and it cancels one that ran into the write timeout as well.
+func (s *statusRecorder) cutShort(r *http.Request) bool {
+	if r.Method == http.MethodHead || r.Context().Err() != nil {
+		return false
+	}
+	declared, err := strconv.ParseInt(s.Header().Get("Content-Length"), 10, 64)
+	return err == nil && s.bytes < declared
+}
+
 // FlushError commits the headers like the writer it wraps would, and passes
 // that writer's flush error to http.ResponseController callers.
 func (s *statusRecorder) FlushError() error {
@@ -362,8 +390,15 @@ func report(r *http.Request, o *observation, status int, aborted, hijacked bool,
 	if o.userID != nil {
 		attrs = append(attrs, "user_id", *o.userID)
 	}
+	if o.playbackSessionID != "" {
+		attrs = append(attrs, "playback_session_id", o.playbackSessionID)
+	}
 	attrs = append(attrs, o.db.LogAttrs()...)
-	slog.InfoContext(r.Context(), "apiv2 request", attrs...)
+	level := slog.LevelInfo
+	if o.quiet && status != http.StatusTooManyRequests && (status < http.StatusInternalServerError || status == http.StatusServiceUnavailable) {
+		level = slog.LevelDebug
+	}
+	slog.Log(r.Context(), level, "apiv2 request", attrs...)
 }
 
 // methodLabel folds the request method into a bounded label. The observe
@@ -439,6 +474,7 @@ func observeOperation(ctx huma.Context, next func(huma.Context)) {
 		if class, _ := op.Metadata[metaClass].(Class); class == ClassPublic {
 			o.authClass = authClassPublic
 		}
+		o.quiet, _ = op.Metadata[metaQuietLog].(bool)
 	}
 	next(ctx)
 }
@@ -467,6 +503,17 @@ func authClassFor(claims *auth.Claims) string {
 		return "session"
 	default:
 		return labelOther
+	}
+}
+
+// notePlaybackSession records the path ID after the service has verified
+// ownership. A terminal replan can omit the session ID from its response.
+func notePlaybackSession(ctx context.Context, sessionID ID) {
+	if lc := activitylog.GetPlaybackLogContext(ctx); lc != nil {
+		lc.PlaybackSessionID = string(sessionID)
+	}
+	if o := observationFrom(ctx); o != nil {
+		o.playbackSessionID = string(sessionID)
 	}
 }
 

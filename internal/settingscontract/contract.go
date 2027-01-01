@@ -262,6 +262,11 @@ type ValueSchema struct {
 	// Object.
 	SchemaRef string `json:"schema_ref,omitempty"`
 
+	// timeZone marks the string of a definition whose value is an IANA time
+	// zone name (timeZoneKeys). Definition.validate sets it when the manifest
+	// loads, so the one validation path checks the name as well as the shape.
+	timeZone bool
+
 	// compiledPattern is Pattern, compiled once when the manifest loads.
 	// ValidateValue runs per request, so it must not compile a regex per call.
 	compiledPattern *regexp.Regexp

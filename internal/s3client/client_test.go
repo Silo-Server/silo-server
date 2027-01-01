@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 
@@ -32,6 +33,35 @@ func newMutationFenceTestClient(httpClient mutationFenceHTTPClient) *Client {
 	client := NewClient(BucketConfig{Endpoint: "https://storage.invalid", Region: "us-east-1", Bucket: "artwork", PathStyle: true, AccessKey: "test", SecretKey: "test"})
 	client.s3Client = s3.New(client.s3Client.Options(), func(o *s3.Options) { o.HTTPClient = httpClient })
 	return client
+}
+
+// A caller that finds its object stored skips the PUT, so the check waits for
+// the fence too: otherwise it could reuse an object a storage move left behind.
+func TestObjectMatchesWaitsForTheFence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var heads atomic.Int32
+		client := newMutationFenceTestClient(func(*http.Request) (*http.Response, error) {
+			heads.Add(1)
+			return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: http.NoBody}, nil
+		})
+		release, err := client.BeginMutationFence(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := client.ObjectMatches(t.Context(), client.Bucket(), "k.webp", []byte("image"))
+			done <- err
+		}()
+		synctest.Wait()
+		if got := heads.Load(); got != 0 {
+			t.Fatalf("ObjectMatches passed an active fence: %d requests", got)
+		}
+		release()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // PutObjectChecked runs its check after the fence's wait, not before it, so a
@@ -413,6 +443,43 @@ func TestClientRetriesProviderRateLimits(t *testing.T) {
 	}
 }
 
+// Artwork waits out an outage but counts a refusal, so the two must not be
+// confused.
+func TestUnavailableSeparatesOutagesFromRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int   // answered
+		err    error // or not answered
+		want   bool
+	}{
+		{"server error", http.StatusServiceUnavailable, nil, true},
+		{"rate limit", http.StatusTooManyRequests, nil, true},
+		{"unreachable", 0, syscall.ECONNREFUSED, true},
+		{"no access", http.StatusForbidden, nil, false},
+		{"caller gave up", 0, context.Canceled, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				client := newMutationFenceTestClient(func(r *http.Request) (*http.Response, error) {
+					if errors.Is(tc.err, context.Canceled) {
+						cancel()
+					}
+					if tc.err != nil {
+						return nil, tc.err
+					}
+					return &http.Response{StatusCode: tc.status, Body: http.NoBody, Request: r}, nil
+				})
+				err := client.PutObject(ctx, client.Bucket(), "tmdb/poster.webp", []byte("poster"))
+				if err == nil || Unavailable(err) != tc.want {
+					t.Fatalf("Unavailable(%v) = %v, want %v", err, Unavailable(err), tc.want)
+				}
+			})
+		})
+	}
+}
+
 // DeleteObjectsChecked runs its check before every request it sends, so a
 // lock lost during a long delete stops it at the next batch.
 func TestDeleteObjectsCheckedStopsBeforeSend(t *testing.T) {
@@ -467,6 +534,36 @@ func TestDeleteObjectsCheckedStopsBeforeSend(t *testing.T) {
 		}
 		if got := strings.Count(requests[0].Body, "<Key>"); got != 1000 {
 			t.Fatalf("the batch named %d keys, want 1000", got)
+		}
+	})
+}
+
+// A backend can echo a signed URL in its error, and an endpoint can hold a
+// credential. The log keeps the operation, status and code, and drops both.
+func TestLogTextOmitsCredentials(t *testing.T) {
+	put := func(endpoint string) error {
+		client := NewClient(BucketConfig{Endpoint: endpoint, Region: "us-east-1", PathStyle: true, Bucket: "bucket", AccessKey: "key", SecretKey: "secret"})
+		return client.PutObject(t.Context(), "bucket", "poster.webp", []byte("poster"))
+	}
+	for name, tc := range map[string]struct{ code, message, wantCode string }{
+		"message": {"AccessDenied", "refused /b/k?X-Amz-Signature=planted", "AccessDenied"},
+		"code":    {"https://h/k?X-Amz-Signature=planted", "m", unrecognizedErrorCode},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = fmt.Fprintf(w, `<Error><Code>%s</Code><Message>%s</Message></Error>`, tc.code, tc.message)
+			}))
+			defer server.Close()
+			text := LogText(put(server.URL))
+			if strings.Contains(text, "planted") || !strings.Contains(text, "PutObject") || !strings.Contains(text, "403") || !strings.Contains(text, tc.wantCode) {
+				t.Fatalf("LogText() = %q", text)
+			}
+		})
+	}
+	t.Run("endpoint", func(t *testing.T) {
+		if text := LogText(put("http://127.0.0.1:1?token=planted")); strings.Contains(text, "planted") || !strings.Contains(text, "127.0.0.1") {
+			t.Fatalf("LogText() = %q", text)
 		}
 	})
 }

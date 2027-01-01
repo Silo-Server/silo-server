@@ -214,6 +214,8 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           make verify-actionlint verify-shellcheck
           python3 .github/actions/ci-tools/test_ci_tools.py
+          python3 scripts/release/test_release_version.py
+          python3 scripts/release/test_release_notes.py
           sh scripts/tests/intel-qsv-runtime.sh
       # Use the same Debian release as the omnibus image. No Redis daemon
       # or full image build is needed for the offline recovery tests.
@@ -659,6 +661,28 @@ jobs:
             echo "LD_LIBRARY_PATH=$RUNNER_TEMP/pg-client/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
           fi
 
+      # Shard 1 runs internal/api, whose live TV tests play a channel through
+      # FFmpeg; the hosted image has none, and a skipped listed test fails the job.
+      - name: Install FFmpeg
+        if: matrix.shard == 1 && hashFiles('scripts/ci/ffmpeg-tests.txt') != ''
+        timeout-minutes: 6
+        run: |
+          apt() {
+            sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 timeout -k 5 "$1" apt-get \
+              -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \
+              -o Dir::Etc::sourceparts=- "${@:2}"
+          }
+          # The mirror can stall for good in the middle of a download. Only the
+          # downloads are cut short and tried again, never the installation.
+          for attempt in 1 2 3; do
+            if apt 30 update && apt 60 install -y --no-install-recommends --download-only ffmpeg; then
+              apt 0 install -y --no-install-recommends --no-download ffmpeg # 0: no limit
+              exit
+            fi
+            echo "::warning::FFmpeg download attempt $attempt failed or stalled"
+          done
+          exit 1
+
       - name: Migrate the test database
         run: DATABASE_URL="$SILO_TEST_DATABASE_URL" go run ./scripts/ci/migrate/ --migrate-only
 
@@ -666,6 +690,17 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: make -f .ci-tools/.github/actions/ci-tools/go-checks.mk tests-shard
+
+      # A branch without the list or the packages has none of these tests.
+      - name: Run the live TV FFmpeg tests
+        if: matrix.shard == 1 && hashFiles('scripts/ci/ffmpeg-tests.txt') != ''
+        run: go run ./scripts/ci/dbpins -shared -list scripts/ci/ffmpeg-tests.txt
+
+      # The concurrency tests of these packages prove nothing without the race
+      # detector.
+      - name: Run the live TV concurrency tests with the race detector
+        if: matrix.shard == 3 && hashFiles('internal/livetv/hub/*.go') != ''
+        run: env -u SILO_TEST_DATABASE_URL go test -race -count=1 ./internal/livetv/hub/ ./internal/livetv/session/
 
       # Go contracts reads types from source, which needs cgo's output for every
       # package. Tests don't read it, so the save below would drop it.

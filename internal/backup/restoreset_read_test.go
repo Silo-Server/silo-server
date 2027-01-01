@@ -89,7 +89,7 @@ func testRestoreSet() (RestoreSetIndex, []testEntry) {
 // a rating.
 func testUserDocument(id int, avatar string) UserDocument {
 	return UserDocument{
-		Account: AccountEntry{ID: id, Username: "alice", Email: "alice@example.test", Role: "user", Permissions: []string{}},
+		Account: AccountEntry{ID: id, Username: "alice", Email: "alice@example.test", Role: "user", Permissions: []string{}, LiveTVTargets: []string{}},
 		Profiles: []ProfileEntry{{ID: "p1", Name: "Main", Avatar: avatar, IsPrimary: true, AllowedLibraryIDs: []int{},
 			Data: map[string]json.RawMessage{"ratings": json.RawMessage(`{"ratings":[{"item":"m1","rating":4,"rated_at":"2026-01-01T00:00:00Z"}]}`)}}},
 		Items: []ItemRef{{ContentID: "m1", Kind: "movie", Title: "One"}},
@@ -321,7 +321,9 @@ func TestReadRestoreSetRefusesHostileUserDocuments(t *testing.T) {
 		}
 	}
 	refuseAll(t, map[string]func(*RestoreSetIndex, *[]testEntry){
-		"users in a version 1 set": func(i *RestoreSetIndex, _ *[]testEntry) { i.Version = 1 },
+		"users in a version 1 set":                     func(i *RestoreSetIndex, _ *[]testEntry) { i.Version = 1 },
+		"Live TV targets in an older set":              func(i *RestoreSetIndex, _ *[]testEntry) { i.Version = 8 },
+		"a current account missing its Live TV limits": userCase(func(d *UserDocument) { d.Account.LiveTVTargets = nil }),
 		"an owner flag in a user document": replace("users/5.json", func(e *testEntry) {
 			e.data = bytes.Replace(e.data, []byte(`"role":"user"`), []byte(`"role":"user","is_owner":true`), 1)
 		}),
@@ -333,6 +335,7 @@ func TestReadRestoreSetRefusesHostileUserDocuments(t *testing.T) {
 		"user document of another account": replace("users/5.json", func(e *testEntry) {
 			e.data = mustJSON(testUserDocument(6, "upload:profile-avatars/5/p1/original.webp"))
 		}),
+		"a malformed Live TV target": userCase(func(d *UserDocument) { d.Account.LiveTVTargets = []string{"invalid"} }),
 		"an unknown role":            userCase(func(d *UserDocument) { d.Account.Role = "owner" }),
 		"unknown profile data":       userCase(func(d *UserDocument) { d.Profiles[0].Data["passwords"] = json.RawMessage(`{}`) }),
 		"repeated profile id":        userCase(func(d *UserDocument) { d.Profiles = append(d.Profiles, d.Profiles[0]) }),
@@ -426,11 +429,14 @@ func TestReadRestoreSetReadsEveryFormatVersion(t *testing.T) {
 			dropSection(i, e, SectionUsers)
 			dropTemplates(i, e)
 		}, true},
+		{"version 9 without Live TV targets", 9, func(*RestoreSetIndex, *[]testEntry) {}, true},
 		{"version 2 with home sections", 2, func(i *RestoreSetIndex, e *[]testEntry) { dropTemplates(i, e) }, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			index, entries := testRestoreSet()
 			index.Version = c.version
+			userCase(func(d *UserDocument) { d.Account.LiveTVTargets = nil })(&index, &entries)
+			resyncDigests(&index, entries)
 			c.edit(&index, &entries)
 			if err := read(index, entries); (err == nil) != c.ok {
 				t.Fatalf("read = %v, want ok %v", err, c.ok)

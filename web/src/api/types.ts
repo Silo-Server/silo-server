@@ -1220,6 +1220,7 @@ export interface ItemDetail {
   recap?: TimeRange | null;
   preview?: TimeRange | null;
   effective_subtitle_language?: string;
+  effective_subtitle_fallback_language?: string;
   effective_subtitle_mode?: string;
   effective_show_forced_subtitles?: boolean;
   effective_subtitle_track_signature?: SubtitleTrackSignature;
@@ -1255,6 +1256,7 @@ export interface WatchDetail {
   season_number?: number;
   episode_number?: number;
   effective_subtitle_language?: string;
+  effective_subtitle_fallback_language?: string;
   effective_subtitle_mode?: string;
   effective_show_forced_subtitles?: boolean;
   effective_subtitle_track_signature?: SubtitleTrackSignature;
@@ -2396,6 +2398,7 @@ export interface AccessGroup {
   transcode_allowed: boolean;
   audio_transcode_allowed: boolean;
   max_streams: number;
+  conditional_live_streams: number;
   max_transcodes: number;
   max_remote_stream_bitrate_kbps: number;
   max_local_stream_bitrate_kbps: number;
@@ -2419,6 +2422,7 @@ export interface AccessGroupInput {
   transcode_allowed?: boolean;
   audio_transcode_allowed?: boolean;
   max_streams?: number;
+  conditional_live_streams?: number;
   max_transcodes?: number;
   max_remote_stream_bitrate_kbps?: number;
   max_local_stream_bitrate_kbps?: number;
@@ -2435,6 +2439,7 @@ export interface AdminUserEffectivePolicy {
   library_ids: number[] | null;
   max_playback_quality: string;
   max_streams: number;
+  conditional_live_streams: number;
   max_transcodes: number;
   max_remote_stream_bitrate_kbps: number;
   max_local_stream_bitrate_kbps: number;
@@ -2466,6 +2471,9 @@ export interface AdminUser {
   access_group_id: number | null;
   max_playback_quality: string | null;
   max_streams: number | null;
+  conditional_live_streams: number | null;
+  reserved_live_streams: number;
+  live_stream_priority: number;
   max_transcodes: number | null;
   max_remote_stream_bitrate_kbps: number | null;
   max_local_stream_bitrate_kbps: number | null;
@@ -2513,6 +2521,7 @@ export interface CreateUserRequest {
   library_ids?: number[] | null;
   max_playback_quality?: string;
   max_streams?: number;
+  conditional_live_streams?: number;
   max_transcodes?: number;
   max_remote_stream_bitrate_kbps?: number;
   max_local_stream_bitrate_kbps?: number;
@@ -2542,6 +2551,9 @@ export interface UpdateUserRequest {
   access_group_id?: number | null;
   max_playback_quality?: string | null;
   max_streams?: number | null;
+  conditional_live_streams?: number | null;
+  reserved_live_streams?: number;
+  live_stream_priority?: number;
   max_transcodes?: number | null;
   max_remote_stream_bitrate_kbps?: number | null;
   max_local_stream_bitrate_kbps?: number | null;
@@ -2679,6 +2691,8 @@ export interface AdminSession {
   adaptation_reasons?: string[];
   /** Server-side identification of Jellyfin-ecosystem clients (the JF pill). */
   is_jellyfin_client?: boolean;
+  /** Where the client said the play came from: a TV channel or the library. */
+  origin?: "library" | "tv";
   /** Resolved playback workload and route. Node IDs/names are omitted when
    * that phase runs on the integrated API process (or direct play has no
    * executor). */
@@ -2898,7 +2912,9 @@ export type EventChannel =
   // Admin-only changes to the offline-download preparation queue.
   | "download_preparations"
   // Admin-only download.changed for managed device downloads.
-  | "downloads";
+  | "downloads"
+  // The profile's TV lineup or guide changed. Profile-bound, like notifications.
+  | "tv";
 
 export interface NotificationReasonFlags {
   // episode.available reasons
@@ -3106,6 +3122,7 @@ export interface EventsRejectedChannel {
 
 export interface EventsSubscribedMessage {
   type: "subscribed";
+  user_state_marker?: string;
   request_id?: string;
   channels: EventChannel[];
   rejected?: EventsRejectedChannel[];
@@ -3219,6 +3236,8 @@ export interface AdminPlaybackHistoryItem {
   media_transport?: "regular" | "direct" | null;
   compat_origin?: boolean | null;
   is_jellyfin_client?: boolean;
+  /** Where the client said the play came from: a TV channel or the library. */
+  origin?: "library" | "tv";
   routing_execution?: string | null;
   routing_execution_node_id?: number | null;
   routing_execution_node_name?: string | null;
@@ -3327,6 +3346,8 @@ export interface Library {
   trickplay_generate?: boolean;
   /** The server can generate seek-bar previews (public asset storage is configured). Absent from servers without seek previews. */
   trickplay_supported?: boolean;
+  /** Send the library's subtitle text to the server's AI text provider for Understory. Absent from servers without recaps. */
+  dialogue_processing_enabled?: boolean;
   /** Gather movies of one TMDB collection into a box set for movie pages and search. Absent from servers without box sets. */
   box_sets_enabled?: boolean;
   /** The fewest of a collection's movies that form a box set. */
@@ -3462,6 +3483,19 @@ export interface DeleteLibraryRootOverrideRequest {
   root_path: string;
 }
 
+/** A file that belongs to a series but to no episode. */
+export interface UnlinkedEpisodeFile {
+  file_id: string;
+  library_id: string;
+  /** The series the file belongs to. */
+  content_id: string;
+  title: string;
+  /** 0 when unknown. */
+  year: number;
+  library_name: string;
+  file_path: string;
+}
+
 export interface StaleMediaID {
   content_id: string;
   library_id: number;
@@ -3489,6 +3523,8 @@ export interface CreateLibraryRequest {
   trickplay_enabled?: boolean;
   /** Sent only when it changes, so a server without sidecar import never sees it. */
   trickplay_generate?: boolean;
+  /** Sent only when it changes, so a server without recaps never sees it. */
+  dialogue_processing_enabled?: boolean;
   /** The box set settings are sent only when they change, like trickplay_enabled. */
   box_sets_enabled?: boolean;
   box_set_min_movies?: number;
@@ -3597,11 +3633,20 @@ export type StorageTransitionFailureCategory =
   | "commit_failed"
   | "unknown";
 
+export type StorageTransitionFailureReason =
+  | "not_writable"
+  | "read_only"
+  | "storage_full"
+  | "unreachable"
+  | "access_denied"
+  | "bucket_not_found";
+
 export interface StorageTransitionJobResult {
   manual_restart_required?: boolean;
   phase?: StorageTransitionPhase;
   verified_objects?: number;
   failure_category?: StorageTransitionFailureCategory;
+  failure_reason?: StorageTransitionFailureReason;
 }
 
 export interface LibraryRefreshJobRequest {
@@ -4179,7 +4224,7 @@ export interface NodePathMapping {
 
 /** A node's build identity as reported on its health response. */
 export interface NodeBuildInfo {
-  /** Short revision, `+dirty` when built from a modified tree, or "unavailable". */
+  /** Release version on a release image, otherwise the short revision; `+dirty` when built from a modified tree, or "unavailable". */
   display?: string;
   revision?: string;
   dirty?: boolean;
@@ -4537,6 +4582,8 @@ export interface ResolvedSectionLayout extends SectionTitleKey {
 
 export interface HomeLayoutResponse {
   sections: ResolvedSectionLayout[];
+  /** Opaque response header for the initial user_state subscription. */
+  userStateMarker?: string;
 }
 
 export interface LibraryLayoutResponse {
@@ -4957,6 +5004,8 @@ export interface AdminServerStatus {
 export interface AdminArtworkStorageStatus {
   backend?: string;
   locked: boolean;
+  /** False when the lock state could not be read; then `locked: false` permits nothing. */
+  status_known?: boolean;
   private_locked?: boolean;
 }
 

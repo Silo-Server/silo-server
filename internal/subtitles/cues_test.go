@@ -31,3 +31,34 @@ func TestSRTBlankSeparatorWithSpaces(t *testing.T) {
 		})
 	}
 }
+
+func TestCleanCueText(t *testing.T) {
+	for _, tc := range []struct {
+		name, in, want string
+	}{
+		{"plain text stays", "Hello there", "Hello there"},
+		{"html italics", "<i>Hello</i>", "Hello"},
+		{"nested html", "<b><i>x</i></b>", "x"},
+		{"html attributes", `<font color="#ff0000">Red</font>`, "Red"},
+		{"webvtt class", "<c.yellow>Hello</c>", "Hello"},
+		{"webvtt timestamp", "Hello <00:01.000>there", "Hello there"},
+		{"webvtt timestamp with hours", "Hello <01:02:03.456>there", "Hello there"},
+		{"ass override at the start", `{\an8}Top line`, "Top line"},
+		{"ass override inside", `{\i1}Italic{\i0} text`, "Italic text"},
+		{"ass hard break", `First\NSecond`, "First Second"},
+		{"ass soft break", `First\nSecond`, "First Second"},
+		{"ampersand entity", "Tom &amp; Jerry", "Tom & Jerry"},
+		{"entities unescape after tags go", "a &lt;b&gt; c", "a <b> c"},
+		{"entities unescape once", "&amp;lt;", "&lt;"},
+		{"non-breaking space", "non&nbsp;breaking", "non breaking"},
+		{"bare angle brackets are text", "2 < 3 and 5 > 4", "2 < 3 and 5 > 4"},
+		{"trimmed", "  padded  ", "padded"},
+		{"only an override leaves nothing", `{\an8}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := CleanCueText(tc.in); got != tc.want {
+				t.Errorf("CleanCueText(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}

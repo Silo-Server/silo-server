@@ -17,7 +17,7 @@ fi
 # Acquire the lock after s6 forks its readiness monitor. The recovery helper
 # and server inherit it, so a restart cannot race either of them.
 # shellcheck disable=SC2016 # The daemon shell expands HOME and the arguments.
-exec_clean '' s6-notifyoncheck -d -n 0 -w 1000 bash -eu -c '
+exec_clean '' s6-notifyoncheck -d -n 0 -w 250 bash -eu -c '
   # Other accounts can contend for a lock even on a read-only descriptor.
   # Tighten any existing file in place so its inode stays locked.
   lock=/config/.redis.lock

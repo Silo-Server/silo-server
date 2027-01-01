@@ -425,6 +425,104 @@ func (e *QueryExecutor) episodeCatalogUserStateQuery(
 	}, true, nil
 }
 
+var errEpisodeFileSchemaMissing = errors.New("episode file sort schema unavailable")
+
+// Only the direct-file projection and its ordering function can trigger
+// a retry. Other references in the same statement must still fail.
+func episodeFileSchemaMissing(sql string, err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Position < 1 {
+		return false
+	}
+	if pgErr.Code == "42883" {
+		// In simple protocol pgx expands parameters before ORDER BY, so
+		// PostgreSQL's position refers to different SQL. The qualified
+		// signature is independent of the surrounding translated text.
+		return strings.Contains(pgErr.Message, "public.episode_catalog_file_order(integer, boolean)")
+	}
+	// The projection columns precede the first parameter in both protocols.
+	if pgErr.Code != "42703" {
+		return false
+	}
+	query := []rune(sql)
+	if int(pgErr.Position) > len(query) {
+		return false
+	}
+	at := string(query[pgErr.Position-1:])
+	return strings.HasPrefix(at, "ece.file_sort_override ") ||
+		strings.HasPrefix(at, "ece.direct_bitrate ") ||
+		strings.HasPrefix(at, "ece.direct_resolution_rank ")
+}
+
+// episodeFileCursorPlan orders a single library by the same direct-file
+// maxima as mediaFileSortJoin. The offset page's maxima also include files
+// spanning an episode and ignore nonpositive bitrates. File and time rules
+// can likewise differ, so leave those definitions on the general relation.
+func (e *QueryExecutor) episodeFileCursorPlan(def QueryDefinition, access AccessFilter, limit int) (previewPagePlan, bool, error) {
+	// Match the expression indexes. Both overrides can be NULL.
+	var key string
+	switch def.Sort.Field {
+	case querySortBitrate:
+		key = "CASE WHEN ece.file_sort_override THEN ece.direct_bitrate ELSE ece.max_bitrate END"
+	case querySortResolution:
+		key = "CASE WHEN ece.file_sort_override THEN ece.direct_resolution_rank ELSE ece.max_resolution_rank END"
+	default:
+		return previewPagePlan{}, false, nil
+	}
+	if !e.usesEpisodeCatalogQueries() || e.SourceCTE != "" || e.InlineRulePredicates ||
+		(def.MediaScope != "" && !isEpisodeCatalogScope(def.MediaScope)) ||
+		(e.BaseRelationSQL != "" && e.BaseRelationSQL != episodeCatalogBaseRelation) {
+		return previewPagePlan{}, false, nil
+	}
+	for _, group := range def.Groups {
+		for _, rule := range group.Rules {
+			if slices.Contains(episodeCatalogTitleDeclinedFields, rule.Field) {
+				return previewPagePlan{}, false, nil
+			}
+		}
+	}
+	q, ok, err := e.episodeCatalogEntriesQuery(def, access)
+	if err != nil || !ok || q.empty {
+		return previewPagePlan{}, false, err
+	}
+	desc := def.Sort.Order != querySortAsc
+	return previewPagePlan{
+		episodeFilePage: true,
+		fromClausePaged: fmt.Sprintf("FROM (SELECT ece.episode_id, ece.sort_key, %s AS file_key %s %s) ece", key, q.from, q.readWhere(limit+1)),
+		args:            q.args,
+		limit:           limit,
+		orderBy:         "ORDER BY " + episodeFileOrder(desc),
+		cursorTerms: []queryCursorTerm{
+			{expression: "ece.file_key", kind: cursorKindNumber, descending: desc, nullsLast: true},
+			{expression: "ece.sort_key", kind: cursorKindText, notNull: true},
+			{expression: "ece.episode_id", kind: cursorKindText, notNull: true},
+		},
+	}, true, nil
+}
+
+// The signed cursor still carries the raw, nullable file key. Only the SQL
+// order and seek use the indexes' non-null, ascending representation.
+func episodeFileOrder(desc bool) string {
+	return fmt.Sprintf("public.episode_catalog_file_order(ece.file_key, %t), ece.sort_key, ece.episode_id", desc)
+}
+
+// Compare the whole tuple in one range condition. A bound on the file key
+// alone still walks all earlier titles with the same resolution.
+func (p previewPagePlan) episodeFileSeek(after *QueryCursor, args []any) (string, []any, error) {
+	if after.Keys[1].Value == nil || after.Keys[2].Value == nil {
+		return "", nil, fmt.Errorf("%w: missing episode title key or ID", ErrCatalogCursorChanged)
+	}
+	desc := p.cursorTerms[0].descending
+	start := len(args) + 1
+	seek := fmt.Sprintf("(%s) > (public.episode_catalog_file_order($%d::integer, %t), $%d::text, $%d::text)",
+		episodeFileOrder(desc), start, desc, start+1, start+2)
+	var value any
+	if key := after.Keys[0].Value; key != nil {
+		value = *key
+	}
+	return seek, append(args, value, *after.Keys[1].Value, *after.Keys[2].Value), nil
+}
+
 func (e *QueryExecutor) episodeCatalogEntriesQuery(def QueryDefinition, access AccessFilter) (episodeCatalogQuery, bool, error) {
 	def = def.Normalize()
 	effectiveScope := e.Scope
