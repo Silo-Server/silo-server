@@ -31,6 +31,33 @@ const NotInOpenWatchTogetherRoomSQL = `NOT EXISTS (SELECT 1 FROM watch_together_
 	jsonb_each(CASE WHEN jsonb_typeof(r.runtime->'members') = 'object' THEN r.runtime->'members' ELSE '{}'::jsonb END) m
 	WHERE r.phase IN ('lobby', 'playing') AND m.value->>'session_id' = lc.session_id::text)`
 
+// LeftBehindSQL holds for lifecycle row lc and its attempt a when the session
+// was left behind: its last report was a pause, nothing has been heard from
+// its player or sent to it for $1 seconds, and its device has started another
+// native session since that last report. Only the apps that run one player per
+// device count: a browser's tabs share a device, and one it froze is silent but
+// not gone. The other session must come from the same app too: an iPad set up
+// from an iPhone's backup can carry its device id, but names itself Silo iPad.
+// A Cast receiver's play and a member of an open Watch Together room
+// are exempt, as from the paused timeout. The lifecycle sweep and its claim
+// both use it.
+//
+// Times are the database's: started_at is a server's clock, so the other
+// session's start is its attempt's created_at.
+const LeftBehindSQL = `lc.frontend = 'native' AND lc.state = 'paused'
+	AND a.expires_at > NOW() AND a.stopped_at IS NULL
+	AND COALESCE((a.last_sample->>'is_paused')::boolean, false)
+	AND GREATEST(a.updated_at, lc.updated_at, lc.activity_at) < NOW() - make_interval(secs => $1)
+	AND COALESCE(a.normalized_request #>> '{client_playback_context,output,current_sink}', '') <> '` + CastReceiverSinkV3 + `'
+	AND LOWER(lc.start_facts->>'device_platform') IN ('ios', 'tvos', 'android', 'android-tv', 'roku')
+	AND EXISTS (SELECT 1 FROM playback_v3_attempts newer
+		JOIN playback_session_lifecycle nl ON nl.session_id = newer.session_id AND nl.frontend = 'native'
+		WHERE newer.user_id = lc.user_id AND newer.session_id <> lc.session_id
+		  AND newer.created_at > GREATEST(a.updated_at, lc.updated_at)
+		  AND nl.start_facts->>'device_id' = NULLIF(lc.start_facts->>'device_id', '')
+		  AND nl.start_facts->>'client_name' IS NOT DISTINCT FROM lc.start_facts->>'client_name')
+	AND ` + NotInOpenWatchTogetherRoomSQL
+
 // ParsePausedSessionTimeout resolves a stored paused-session timeout. An
 // empty or unreadable value takes the default, so a row the admin never saved
 // still ends sessions; zero (or less) disables the timeout, and a value past

@@ -161,8 +161,7 @@ type Service struct {
 	viewMu sync.Mutex
 	views  map[string]channelView
 	reads  singleflight.Group
-	// storedReads are the reads of a stored image for a source that is off
-	// (serveStored), one per digest at a time.
+	// storedReads coalesces reads that don't need the provider (readStored).
 	storedReads singleflight.Group
 
 	storageWarned atomic.Int64
@@ -313,7 +312,7 @@ func (s *Service) Close() error {
 		<-s.stopped
 	}
 	if s.shared != nil {
-		s.shared.uploadWG.Wait()
+		s.shared.ioWG.Wait()
 		s.shared.urls.Close()
 	}
 	s.fetcher.closeIdle()
@@ -465,7 +464,7 @@ func (s *Service) candidateFor(ctx context.Context, channelID, digest string, ad
 // URLs signs an image URL for each channel or program that has a candidate
 // whose fetch has not failed. The list read touches no network.
 func (s *Service) URLs(ctx context.Context, channelIDs []string) map[string]string {
-	urls, _ := s.sign(ctx, channelIDs)
+	urls, _ := s.sign(ctx, channelIDs, true)
 	return urls
 }
 
@@ -474,7 +473,14 @@ func (s *Service) URLs(ctx context.Context, channelIDs []string) map[string]stri
 // it when it rendered the logo. A logo not stored yet has no entry, and
 // its client judges it from its pixels.
 func (s *Service) Logos(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
-	return s.sign(ctx, channelIDs)
+	return s.sign(ctx, channelIDs, true)
+}
+
+// ServerLogos is Logos for a reader that may reach only this server, such as
+// a monitoring tool: every URL is a path on it, also for an image in the
+// shared store, which the route reads from there.
+func (s *Service) ServerLogos(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
+	return s.sign(ctx, channelIDs, false)
 }
 
 // toneOfVariants judges the plate of a logo just rendered, from its largest
@@ -497,7 +503,8 @@ func (s *Service) diskTone(digest string) string {
 	return tone
 }
 
-func (s *Service) sign(ctx context.Context, channelIDs []string) (urls, tones map[string]string) {
+// sign is Logos and ServerLogos: direct allows the shared store's own URLs.
+func (s *Service) sign(ctx context.Context, channelIDs []string, direct bool) (urls, tones map[string]string) {
 	urls, tones = map[string]string{}, map[string]string{}
 	if s == nil || s.cache.Load() == nil || len(channelIDs) == 0 || s.cfg.Candidates == nil {
 		return urls, tones
@@ -515,7 +522,7 @@ func (s *Service) sign(ctx context.Context, channelIDs []string) (urls, tones ma
 		for _, id := range channelIDs {
 			views[id] = s.remember(id, candidates[id], now)
 		}
-		return s.sharedURLs(ctx, channelIDs, views, now)
+		return s.sharedURLs(ctx, channelIDs, views, now, direct)
 	}
 	for _, id := range channelIDs {
 		v := s.remember(id, candidates[id], now)
@@ -584,38 +591,45 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	if err := s.charge(r); err != nil {
 		return err
 	}
-	if admin {
-		c, err := s.named(r.Context(), channelID, digest, true)
-		if err != nil {
-			return err
-		}
-		if c.SourceOff {
-			// Its source is off: what is stored, never its provider.
-			return s.serveStored(w, r, cache, s.toFetch(r.Context(), channelID, digest, c, true), digest, size, exp)
-		}
-	}
-	if s.fetcher.fullFor(digest) {
+	// An administrator can read a stored logo even with its source off.
+	if !admin && s.fetcher.fullFor(digest) {
 		return ErrNotReady
 	}
 	c, err := s.named(r.Context(), channelID, digest, admin)
 	if err != nil {
 		return err
 	}
+	if admin && !c.SourceOff && s.fetcher.fullFor(digest) {
+		return ErrNotReady
+	}
 	if s.serve(w, r, cache, c, digest, size, exp, refresh) {
 		return nil
 	}
-	if s.fetcher.failedNow(digest, c) {
-		if s.storedShared(r.Context(), digest) {
-			// Its source is not asked now. What is stored is shown, however old.
-			return s.serveStored(w, r, cache, s.toFetch(r.Context(), channelID, digest, c, admin), digest, size, exp)
+	ctx, cancel := context.WithTimeout(r.Context(), waitForFetch)
+	defer cancel()
+	c = s.toFetch(ctx, channelID, digest, c, admin)
+	// A shared copy needs no provider slot. Read it before joining a
+	// refresh or waiting behind other images from the same host.
+	miss := ErrNotFound
+	if s.shared != nil {
+		if err := s.readStored(ctx, cache, c, digest); err != nil {
+			miss = err
 		}
-		return ErrNotFound
+		if s.serve(w, r, cache, c, digest, size, exp, refresh) {
+			return nil
+		}
 	}
-	job, err := s.fetcher.enqueue(digest, s.toFetch(r.Context(), channelID, digest, c, admin), false)
+	if ctx.Err() != nil || s.running.Err() != nil {
+		return ErrNotReady
+	}
+	if c.SourceOff || s.fetcher.failedNow(digest, c) {
+		return miss
+	}
+	job, err := s.fetcher.enqueue(digest, c, false)
 	if err != nil {
 		return ErrNotReady
 	}
-	if err := s.await(r, job); err != nil {
+	if err := s.await(ctx, job); err != nil {
 		return err
 	}
 	if s.serve(w, r, cache, c, digest, size, exp, refresh) {
@@ -665,17 +679,12 @@ func (s *Service) charge(r *http.Request) error {
 	return nil
 }
 
-// await waits for a job the request is a waiter of, for at most
-// waitForFetch, and stops waiting for it when it returns.
-func (s *Service) await(r *http.Request, job *job) error {
+// await waits for the request's job for at most waitForFetch.
+func (s *Service) await(ctx context.Context, job *job) error {
 	defer s.fetcher.leave(job)
-	timer := time.NewTimer(waitForFetch)
-	defer timer.Stop()
 	select {
 	case <-job.done:
-	case <-timer.C:
-		return ErrNotReady
-	case <-r.Context().Done():
+	case <-ctx.Done():
 		return ErrNotReady
 	}
 	var fail *failure

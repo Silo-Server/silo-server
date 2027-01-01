@@ -397,6 +397,8 @@ type PlaybackHandler struct {
 	// sends none.
 	SourceGrants    nodesource.FileGranter
 	signalsNotifier signalsChangedNotifier
+	// events tells Silo's own clients about a finished or stopped play. Optional.
+	events UserStateEvents
 	// completionObserver hears about each item a progress report marks
 	// watched; it takes a finished movie off the watchlist. Optional.
 	completionObserver      watchstate.CompletionObserver

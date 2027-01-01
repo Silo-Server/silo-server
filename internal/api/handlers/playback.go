@@ -396,6 +396,9 @@ type PlaybackHandler struct {
 	// starts; nil starts from the oldest pause.
 	pausedTimeoutCursorMu sync.Mutex
 	pausedTimeoutCursor   *pausedTimeoutCursor
+	// leftBehindCursor is the session id the left-behind sweep's next page
+	// starts after; "" starts over. Only the sweep uses it.
+	leftBehindCursor string
 }
 
 type PlaybackWatchScrobbler interface {
@@ -1179,6 +1182,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		if h.CompletionObserver != nil {
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
+		evt.PublishProfileState(context.WithoutCancel(ctx), h.EventsHub, session.UserID, session.ProfileID)
 	}
 	return err == nil && userstore.OrdersPlaybackSamples(store)
 }

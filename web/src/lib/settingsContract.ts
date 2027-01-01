@@ -9,7 +9,7 @@
  */
 
 export const SETTINGS_API_VERSION = 1;
-export const SETTINGS_REVISION = 39;
+export const SETTINGS_REVISION = 40;
 
 export interface SettingSuggestedOption {
   value: string;
@@ -257,6 +257,8 @@ export const SETTING_KEYS = {
   PLAYBACK_SUBTITLE_APPEARANCE: "playback.subtitle_appearance",
   /** Subtitle brightness */
   PLAYBACK_SUBTITLE_BRIGHTNESS: "playback.subtitle_brightness",
+  /** Fallback subtitle language */
+  PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE: "playback.subtitle_fallback_language",
   /** Preferred subtitle language */
   PLAYBACK_SUBTITLE_LANGUAGE: "playback.subtitle_language",
   /** Subtitles */
@@ -991,6 +993,23 @@ export const SETTING_DEFINITIONS: Record<SettingKey, SettingDefinition> = {
     category: "playback",
     control: "panel",
     platforms: ["web", "ios", "tvos", "macos", "android", "android_tv"],
+  },
+  "playback.subtitle_fallback_language": {
+    key: "playback.subtitle_fallback_language",
+    type: "language_tag",
+    nullable: true,
+    persistence: "remote",
+    introducedIn: 40,
+    scopes: ["profile", "profile_device", "profile_library", "profile_series"],
+    scopeIntroducedIn: [40, 40, 40, 40],
+    resolutionOrder: ["profile_series", "profile_library", "profile_device", "profile", "default"],
+    defaultValue: null,
+    label: "Fallback subtitle language",
+    description: "Used when a title has no subtitles in your preferred language.",
+    category: "playback",
+    control: "select",
+    suggestedOptions: "playback_subtitle_languages",
+    unsetLabel: "None",
   },
   "playback.subtitle_language": {
     key: "playback.subtitle_language",

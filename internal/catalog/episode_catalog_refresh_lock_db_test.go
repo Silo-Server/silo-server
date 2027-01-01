@@ -2,12 +2,14 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -79,7 +81,7 @@ func (f episodeCatalogRaceFixture) entry(t *testing.T) (sortKey string, resoluti
 // begin opens a transaction and returns it with its backend pid.
 func (f episodeCatalogRaceFixture) begin(t *testing.T) (pgx.Tx, int) {
 	t.Helper()
-	tx, err := f.pool.Begin(t.Context())
+	tx, err := f.pool.BeginTx(t.Context(), pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,13 +93,13 @@ func (f episodeCatalogRaceFixture) begin(t *testing.T) (pgx.Tx, int) {
 	return tx, pid
 }
 
-// updateFileBehind runs a file update that must block behind the open
+// updateBehind runs an update that must block behind the open
 // transaction holder, and returns once it is waiting on holder's locks.
-func (f episodeCatalogRaceFixture) updateFileBehind(t *testing.T, holder int, file int64, resolution string) <-chan error {
+func (f episodeCatalogRaceFixture) updateBehind(t *testing.T, holder int, sql string, args ...any) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.pool.Exec(t.Context(), "UPDATE media_files SET resolution = $1 WHERE id = $2", resolution, file)
+		_, err := f.pool.Exec(t.Context(), sql, args...)
 		done <- err
 	}()
 	for tick := time.Tick(10 * time.Millisecond); ; {
@@ -110,7 +112,7 @@ func (f episodeCatalogRaceFixture) updateFileBehind(t *testing.T, holder int, fi
 		}
 		select {
 		case err := <-done:
-			t.Fatalf("file update finished while the other transaction was open (err = %v)", err)
+			t.Fatalf("update finished while the other transaction was open (err = %v)", err)
 		case <-tick:
 		case <-t.Context().Done():
 			t.Fatal(t.Context().Err())
@@ -129,7 +131,7 @@ func TestEpisodeCatalogRefreshSerializesFileChangesPostgres(t *testing.T) {
 	if _, err := scan.Exec(ctx, "UPDATE media_files SET resolution = '1080p' WHERE id = $1", f.files[0]); err != nil {
 		t.Fatal(err)
 	}
-	other := f.updateFileBehind(t, pid, f.files[1], "2160p")
+	other := f.updateBehind(t, pid, "UPDATE media_files SET resolution = $1 WHERE id = $2", "2160p", f.files[1])
 	if _, err := scan.Exec(ctx, "UPDATE episodes SET title = 'Bravo' WHERE content_id = $1", f.episode); err != nil {
 		t.Fatalf("episode edit after the file update: %v", err)
 	}
@@ -141,5 +143,200 @@ func TestEpisodeCatalogRefreshSerializesFileChangesPostgres(t *testing.T) {
 	}
 	if key, codes := f.entry(t); key != "bravo" || fmt.Sprint(codes) != "[1080p 2160p]" {
 		t.Fatalf("entry after both file changes and the edit = %q %v, want bravo [1080p 2160p]", key, codes)
+	}
+}
+
+func (f episodeCatalogRaceFixture) removeLink(t *testing.T) int {
+	t.Helper()
+	var folder int
+	if err := f.pool.QueryRow(t.Context(), "DELETE FROM episode_libraries WHERE episode_id=$1 RETURNING media_folder_id", f.episode).Scan(&folder); err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+const restoreEpisodeLink = "INSERT INTO episode_libraries(episode_id,media_folder_id) VALUES($1,$2) ON CONFLICT DO NOTHING"
+
+// A fixed snapshot taken before the other writer commits must either
+// produce the right keys or fail with 40001 so the transaction can retry.
+func (f episodeCatalogRaceFixture) editWithOlderSnapshot(t *testing.T, first pgx.Tx, sql string, args ...any) {
+	t.Helper()
+	ctx := t.Context()
+	err := pgx.BeginTxFunc(ctx, f.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_current_snapshot()"); err != nil {
+			return err
+		}
+		if err := first.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		_, err := tx.Exec(ctx, sql, args...)
+		return err
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "40001" {
+		_, err = f.pool.Exec(ctx, sql, args...)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A file or series edit can see neither a new membership nor its entry
+// until the restore commits. Both edits must reach the new cursor keys.
+func TestEpisodeFileSortDuringMembershipRestorePostgres(t *testing.T) {
+	const fileEdit = `UPDATE media_files SET bitrate=3000, resolution='2160p'
+		WHERE id=(SELECT MAX(id) FROM media_files WHERE episode_id=$1)`
+	const seriesEdit = "UPDATE media_items SET year=2002 WHERE content_id=(SELECT series_id FROM episodes WHERE content_id=$1)"
+	for _, tc := range []struct{ name, edit, olderSnapshot string }{
+		{"file", fileEdit, ""},
+		{"series", seriesEdit, ""},
+		{"file with older snapshot", fileEdit, "edit"},
+		{"series with older snapshot", seriesEdit, "edit"},
+		{"restore with older snapshot", fileEdit, "restore"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newEpisodeCatalogRaceFixture(t)
+			ctx := t.Context()
+			folder := f.removeLink(t)
+			first, pid := f.begin(t)
+			firstSQL, firstArgs := restoreEpisodeLink, []any{f.episode, folder}
+			secondSQL, secondArgs := tc.edit, []any{f.episode}
+			if tc.olderSnapshot == "restore" {
+				firstSQL, secondSQL = secondSQL, firstSQL
+				firstArgs, secondArgs = secondArgs, firstArgs
+			}
+			if _, err := first.Exec(ctx, firstSQL, firstArgs...); err != nil {
+				t.Fatal(err)
+			}
+			if tc.olderSnapshot != "" {
+				f.editWithOlderSnapshot(t, first, secondSQL, secondArgs...)
+			} else {
+				done := f.updateBehind(t, pid, secondSQL, secondArgs...)
+				if err := first.Commit(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			}
+			var matches bool
+			if err := f.pool.QueryRow(ctx, `
+				SELECT ece.year = si.year AND
+					(CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END) IS NOT DISTINCT FROM mf.bitrate AND
+					(CASE WHEN file_sort_override THEN direct_resolution_rank ELSE max_resolution_rank END) = episode_catalog_resolution_rank(mf.resolution)
+				FROM episode_catalog_entries ece
+				JOIN media_items si ON si.content_id = ece.series_id
+				JOIN media_files mf USING (episode_id, media_folder_id)
+				WHERE ece.episode_id = $1 AND mf.id = $2`, f.episode, f.files[1]).Scan(&matches); err != nil {
+				t.Fatal(err)
+			}
+			if !matches {
+				t.Fatal("restored episode sort keys or year differ from committed inputs")
+			}
+		})
+	}
+}
+
+// A file writer can add the membership itself after a second writer
+// starts restoring it. Neither should wait for a key the other holds.
+func TestEpisodeFileSortConcurrentFirstLinkPostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	folder := f.removeLink(t)
+	writer, pid := f.begin(t)
+	if _, err := writer.Exec(ctx, "UPDATE media_files SET bitrate=3000 WHERE id=$1", f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+	other := f.updateBehind(t, pid, restoreEpisodeLink, f.episode, folder)
+	if _, err := writer.Exec(ctx, restoreEpisodeLink, f.episode, folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-other; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The restore consumes all held dates, even when only one file supplies
+// the oldest date. An edit can already own the other file before its
+// refresh needs the episode.
+func TestEpisodeFileSortHeldDateRestorePostgres(t *testing.T) {
+	t.Run("edit", func(t *testing.T) { testHeldDateRestore(t, false) })
+	t.Run("edit and link", func(t *testing.T) { testHeldDateRestore(t, true) })
+}
+
+func testHeldDateRestore(t *testing.T, linkFromWriter bool) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, "UPDATE media_files SET missing_since=now() WHERE episode_id=$1", f.episode); err != nil {
+		t.Fatal(err)
+	}
+	folder := f.removeLink(t)
+	if _, err := f.pool.Exec(ctx, "UPDATE media_files SET missing_since=NULL WHERE episode_id=$1", f.episode); err != nil {
+		t.Fatal(err)
+	}
+	writer, pid := f.begin(t)
+	var held time.Time
+	if err := writer.QueryRow(ctx, "SELECT held_episode_first_seen_at FROM media_files WHERE id=$1 FOR NO KEY UPDATE", f.files[1]).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	other := f.updateBehind(t, pid, restoreEpisodeLink, f.episode, folder)
+	if _, err := writer.Exec(ctx, "UPDATE media_files SET bitrate=3000 WHERE id=$1", f.files[1]); err != nil {
+		t.Fatal(err)
+	}
+	if linkFromWriter {
+		if _, err := writer.Exec(ctx, restoreEpisodeLink, f.episode, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-other; err != nil {
+		t.Fatal(err)
+	}
+	var ok bool
+	if err := f.pool.QueryRow(ctx, `
+		SELECT el.first_seen_at = $2 AND c.max_bitrate = 3000 AND NOT EXISTS (
+			SELECT 1 FROM media_files WHERE episode_id=$1 AND held_episode_first_seen_at IS NOT NULL)
+		FROM episode_libraries el JOIN episode_catalog_entries c USING (episode_id, media_folder_id)
+		WHERE el.episode_id=$1`, f.episode, held).Scan(&ok); err != nil || !ok {
+		t.Fatalf("restore lost the held date or the committed bitrate: %v", err)
+	}
+}
+
+// Changing the middle bitrate leaves both extrema unchanged. A writer with
+// an older snapshot then lowers the maximum below that new middle value.
+func TestEpisodeFileSortUnchangedExtremaPostgres(t *testing.T) {
+	f := newEpisodeCatalogRaceFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `
+		UPDATE media_files SET bitrate = CASE WHEN id = $1 THEN 1000 ELSE 3000 END
+		WHERE episode_id = $2`, f.files[0], f.episode); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO media_files(content_id, episode_id, media_folder_id, file_path, resolution, bitrate)
+		SELECT content_id, episode_id, media_folder_id, file_path || '.low.mkv', resolution, 500
+		FROM media_files WHERE id = $1`, f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	middle, _ := f.begin(t)
+	if _, err := middle.Exec(ctx, "UPDATE media_files SET bitrate=2000 WHERE id=$1", f.files[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.editWithOlderSnapshot(t, middle, "UPDATE media_files SET bitrate=1500 WHERE id=$1", f.files[1])
+
+	var stored, live int
+	if err := f.pool.QueryRow(ctx, `
+		SELECT CASE WHEN file_sort_override THEN direct_bitrate ELSE max_bitrate END,
+		       (SELECT max(bitrate) FROM media_files WHERE episode_id=$1 AND missing_since IS NULL)
+		FROM episode_catalog_entries WHERE episode_id=$1`, f.episode).Scan(&stored, &live); err != nil {
+		t.Fatal(err)
+	}
+	if stored != live || live != 2000 {
+		t.Fatalf("cursor bitrate = %d, live maximum = %d, want 2000", stored, live)
 	}
 }

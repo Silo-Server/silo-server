@@ -61,23 +61,43 @@ type NodeAdmission struct {
 	resume      func()
 }
 
+// admissionConnConfig builds a minimal dedicated connection config from pool
+// so the long-lived advisory-lock backend never inherits a pooled connection's
+// warm relcache, catcache, pgvector type registrations, or statement cache.
+// Because dialAdmissionConn connects with pgx.ConnectConfig directly, pool's
+// AfterConnect hook is not invoked.
+func admissionConnConfig(pool *pgxpool.Pool) *pgx.ConnConfig {
+	cfg := pool.Config().ConnConfig.Copy()
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	cfg.StatementCacheCapacity = 0
+	cfg.DescriptionCacheCapacity = 0
+	return cfg
+}
+
+func dialAdmissionConn(ctx context.Context, pool *pgxpool.Pool) (*pgx.Conn, error) {
+	connectCtx, cancel := context.WithTimeout(ctx, releaseTimeout)
+	defer cancel()
+	return pgx.ConnectConfig(connectCtx, admissionConnConfig(pool))
+}
+
 // AdmitNode waits for any transitioning owner, then admits this process before
 // it opens storage or starts writers. A failed acquisition destroys the session
 // because PostgreSQL may have granted the lock just before reporting an error.
 func AdmitNode(ctx context.Context, pool *pgxpool.Pool, key int64) (*NodeAdmission, error) {
-	conn, err := pool.Acquire(ctx)
+	conn, err := dialAdmissionConn(ctx, pool)
 	if err != nil {
 		return nil, fmt.Errorf("acquire storage admission connection: %w", err)
 	}
 	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock_shared($1)`, key); err != nil {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = conn.Hijack().Close(closeCtx)
+		_ = conn.Close(closeCtx)
 		cancel()
 		return nil, fmt.Errorf("acquire shared storage admission lock: %w", err)
 	}
-	// Detach from the pool so its shutdown cannot release the lock while old
-	// storage workers are still draining. Main keeps it until process exit.
-	return &NodeAdmission{pool: pool, conn: conn.Hijack(), key: key, lost: make(chan struct{})}, nil
+	// Dedicated session outside the pool so pool shutdown cannot release the
+	// lock while old storage workers are still draining, and the pinned backend
+	// stays minimal without inheriting pool relcache or statement caches.
+	return &NodeAdmission{pool: pool, conn: conn, key: key, lost: make(chan struct{})}, nil
 }
 
 // SetWriteGate installs the pause used while a failed session is replaced.
@@ -198,7 +218,7 @@ func (a *NodeAdmission) Probe(ctx context.Context) error {
 // while this node was out is caught by the rejoin check. A database that
 // cannot be reached leaves writes paused and the node rejoining.
 func (a *NodeAdmission) rejoinLocked(ctx context.Context) error {
-	conn, err := a.pool.Acquire(ctx)
+	conn, err := dialAdmissionConn(ctx, a.pool)
 	if err != nil {
 		a.pauseWritesLocked()
 		return fmt.Errorf("%w: %w", ErrAdmissionRejoining, err)
@@ -206,24 +226,25 @@ func (a *NodeAdmission) rejoinLocked(ctx context.Context) error {
 	var joined bool
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock_shared($1)`, a.key).Scan(&joined); err != nil {
 		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = conn.Hijack().Close(closeCtx)
+		_ = conn.Close(closeCtx)
 		cancel()
 		a.pauseWritesLocked()
 		return fmt.Errorf("%w: %w", ErrAdmissionRejoining, err)
 	}
 	if !joined {
-		conn.Release()
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = conn.Close(closeCtx)
+		cancel()
 		a.pauseWritesLocked()
 		a.markLost()
 		return fmt.Errorf("%w: another node owns a storage transition", ErrAdmissionLost)
 	}
-	session := conn.Hijack()
 	// The shared lock now keeps any transition from starting, but one may have
 	// committed and restarted while this node was out.
 	if a.check != nil {
 		if err := a.check(ctx); err != nil {
 			closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = session.Close(closeCtx)
+			_ = conn.Close(closeCtx)
 			cancel()
 			a.pauseWritesLocked()
 			if errors.Is(err, ErrStorageMoved) {
@@ -233,7 +254,7 @@ func (a *NodeAdmission) rejoinLocked(ctx context.Context) error {
 			return fmt.Errorf("%w: %w", ErrAdmissionRejoining, err)
 		}
 	}
-	a.conn = session
+	a.conn = conn
 	a.resumeWritesLocked()
 	slog.InfoContext(ctx, "storage node admission rejoined")
 	return nil

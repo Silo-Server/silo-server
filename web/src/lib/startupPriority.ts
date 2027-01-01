@@ -1,46 +1,56 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Lets background widgets wait until the page's first content has loaded.
- *
- * On a plain-HTTP server the browser opens at most six connections per origin,
- * so every request the shell starts on first load queues ahead of the ones the
- * page is waiting on. Widgets nobody looks at in the first second (the admin
- * activity indicator, unread badges) read this flag and start their requests
- * once Home has its first rows, or after a short fallback on any page.
+ * On HTTP/1.1 a browser typically has six connections per origin. Badges can
+ * start after the first cards, but the admin activity modules alone can fill
+ * all six connections while Home is still reading the rest of its rows.
  */
+type Milestone = "first-content" | "rows-settled";
 
-/** How long a widget waits at most when nothing marks the content loaded. */
+/** Both milestones share the original deadline, even if a row stalls. */
 const STARTUP_DEFER_FALLBACK_MS = 1500;
 
-let loaded = false;
+let reached: Milestone | undefined;
 let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 
-/** Mark the page's first content as loaded; deferred widgets start now. */
-export function markCriticalContentLoaded() {
-  if (loaded) return;
-  loaded = true;
+function releaseAll() {
+  markCriticalContentLoaded("rows-settled");
+}
+
+// The picker can stay open past the original fallback. Give the chosen
+// profile its own window, including when an earlier profile already loaded.
+export function beginHomeLoad() {
   if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-  fallbackTimer = undefined;
+  fallbackTimer = setTimeout(releaseAll, STARTUP_DEFER_FALLBACK_MS);
+  if (!reached) return;
+  reached = undefined;
+  for (const listener of listeners) listener();
+}
+
+/** Advance once per milestone. Refreshes leave mounted widgets in place. */
+export function markCriticalContentLoaded(milestone: Milestone = "first-content") {
+  if (reached === milestone || reached === "rows-settled") return;
+  reached = milestone;
+  if (milestone === "rows-settled") {
+    if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+    fallbackTimer = undefined;
+  }
   for (const listener of listeners) listener();
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  if (!loaded && fallbackTimer === undefined) {
-    fallbackTimer = setTimeout(markCriticalContentLoaded, STARTUP_DEFER_FALLBACK_MS);
+  if (reached !== "rows-settled" && fallbackTimer === undefined) {
+    fallbackTimer = setTimeout(releaseAll, STARTUP_DEFER_FALLBACK_MS);
   }
   return () => {
     listeners.delete(listener);
   };
 }
 
-function getSnapshot() {
-  return loaded;
-}
-
-/** True once the page's first content has loaded (or the fallback elapsed). */
-export function useCriticalContentLoaded(): boolean {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+/** True after the requested milestone or the startup deadline. */
+export function useCriticalContentLoaded(milestone: Milestone = "first-content"): boolean {
+  const ready = () => reached === "rows-settled" || reached === milestone;
+  return useSyncExternalStore(subscribe, ready, ready);
 }

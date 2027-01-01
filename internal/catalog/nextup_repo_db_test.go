@@ -11,6 +11,71 @@ import (
 	"github.com/Silo-Server/silo-server/internal/userstore/pgstore"
 )
 
+// In a full batch of specials, looking up each show's last regular episode
+// must not rescan the viewer's entire history. Older resume points cannot
+// suppress any of these series, and checking a long local show for newer ones
+// must not look up each of its episodes.
+func TestNextUpProgressReadBudgetPostgres(t *testing.T) {
+	pool, capture := openPlayableTargetPlanDB(t)
+	matchProductionProgressSchema(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+		CREATE TEMP TABLE media_items (content_id text COLLATE "C" PRIMARY KEY, title text);
+		INSERT INTO media_items SELECT 'series-tvdb-' || s, 'Series' FROM generate_series(1, 500) s;
+		INSERT INTO episodes
+			SELECT 'episode-tvdb-' || s || '-' || n, 'series-tvdb-' || s, CASE WHEN n = 0 THEN 0 ELSE 1 END, n
+			FROM generate_series(1, 500) s, generate_series(0, 18) n;
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number) VALUES
+			('local', 'series-tvdb-1', 1, 19), ('episode-tvdb-2-backfill', 'series-tvdb-300', 1, 19);
+		INSERT INTO media_items VALUES ('local-daily', 'Daily');
+		INSERT INTO episodes SELECT 'daily-' || n, 'local-daily', 1, n FROM generate_series(1, 4000) n;
+		INSERT INTO media_files SELECT row_number() OVER (), series_id, content_id, 1, '1080p' FROM episodes;
+		INSERT INTO user_watch_progress
+			SELECT 1, 'p', 'episode-tvdb-' || s || '-' || n, 0, true, now() - (2*s + n) * interval '1 minute'
+			FROM generate_series(1, 95) s, generate_series(0, 1) n;
+		INSERT INTO user_watch_progress VALUES
+			(1, 'p', 'daily-1', 0, true, now() - interval '1 day'),
+			(1, 'p', 'local', 60, false, now()), (1, 'p', 'episode-tvdb-2-backfill', 60, false, now());
+		INSERT INTO user_watch_progress
+			SELECT 1, 'p', 'a-movie-' || n, 0, true, now() - interval '1 year'
+			FROM generate_series(1, 9000) n;
+		INSERT INTO user_watch_progress
+			SELECT 1, 'p', 'resume-' || n, 60, false, now() - interval '1 year'
+			FROM generate_series(1, 3000) n;
+		INSERT INTO user_watch_progress
+			SELECT n, 'p', 'a-movie-' || n, 0, true, now() FROM generate_series(2, 70) n;
+		ANALYZE episodes; ANALYZE media_items; ANALYZE media_files; ANALYZE user_watch_progress;
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	q := NextUpQuery{UserID: 1, ProfileID: "p", Limit: 20}
+	repo := NewNextUpRepository(pool, nil)
+	rows, frontier, err := repo.listNextUpBatch(t.Context(), q, q.Limit, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != q.Limit || frontier == nil || frontier.n != nextUpAnchorMaxSeries {
+		t.Fatalf("expected a full Next Up page and batch, got %d results and frontier %+v", len(rows), frontier)
+	}
+
+	// The local episode holds series 1 back. The backfill belongs to a
+	// different series despite carrying the prefix of series 2.
+	if rows[0].ContentID != "episode-tvdb-2-2" {
+		t.Fatalf("first result = %s, want series 2 episode 2", rows[0].ContentID)
+	}
+
+	capture.query, capture.args = buildListNextUpQuery(q, q.Limit, nil)
+	plan, raw := explainOnePlayableTargetPlan(t, pool, capture, "next up")
+	// Allow several reads per watched episode, less than even one pass
+	// over either group of unrelated progress rows.
+	if read := plan.progressRowsRead(); read > 2000 {
+		t.Fatalf("Next Up read %.0f progress rows, want at most 2000\n%s", read, raw)
+	}
+	if scans := plan.progressScans(); scans > 2000 {
+		t.Fatalf("Next Up looked up progress %.0f times, want at most 2000\n%s", scans, raw)
+	}
+}
+
 // A special the profile watched must not decide where the regular seasons
 // resume: specials carry no airing position, so season 0 sorts before season 1
 // and anchoring on one offers the next special instead of the next episode.

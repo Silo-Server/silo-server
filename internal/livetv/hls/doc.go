@@ -14,15 +14,18 @@
 // are logged; every other line is counted, since it may quote what a stream
 // carries.
 //
-// FFmpeg writes transport stream segments and a short playlist of its own. A
-// copy of H.265 is fragmented MP4 instead (below).
-// The packager reads that playlist five times a second, takes each finished
-// segment into its index, and serves playlists from the index, cut to each
-// session's window and never shorter than the newest 24 seconds. A segment
-// that leaves the playlist stays fetchable for three target durations, for
-// a player that still holds a playlist listing it. A segment name is
-// served only when the index has it, and is opened through an os.Root of
-// the directory of the run that wrote it.
+// FFmpeg writes one transport stream to its standard output, and the packager
+// cuts it into segments (cutter.go), where FFmpeg's own HLS writer would. That
+// writer keeps a segment to itself until it is whole. The cutter has it on
+// disk as it comes, and notes parts of it for the players that begin on those
+// (quick.go). A copy of H.265 is fragmented MP4 instead (below), in segments
+// and a short playlist of FFmpeg's own, which the packager reads twenty times
+// a second. The packager takes each finished segment into its index, and
+// serves playlists from the index, cut to each session's window and never
+// shorter than the newest 24 seconds. A segment that leaves the playlist stays
+// fetchable for three target durations, for a player that still holds a
+// playlist listing it. A segment name is served only when the index has it,
+// and is opened through an os.Root of the directory of the run that wrote it.
 //
 // A source that sends in bursts leaves a player that sits close to live with
 // nothing between two of them. The packager measures the longest gap and its
@@ -30,32 +33,34 @@
 // when they came, for a session's window (settleDates); the playlists carry
 // no dates (renderPlaylist).
 //
-// A playlist's target duration is what its segments are: a player starts
-// three target durations from the end of a live playlist, so a target with
-// room to spare is distance from live. A transcode forces a keyframe every
-// two seconds and cuts every segment there, and declares two seconds. A copy
-// is cut at the stream's own keyframes, at the first after each multiple of
-// two seconds: with keyframes at least two seconds apart each segment is one
-// gap between them, and otherwise shorter than two seconds plus the widest
-// gap. Its epoch learns its target when its first segment is done, before
-// any of its playlists is served: that segment's length rounded up, two
-// seconds at least, which holds every later segment of evenly spaced
-// keyframes; and room for the widest gap when the latest 32 gaps the
-// packager has timed (from the video's presentation times, as it passes)
-// are uneven. A segment longer than its epoch's target ends the epoch, and
-// the next declares the cap, room for any gap a copy can hold, so keyframes
-// that vary cost one epoch; later epochs learn again, so one wide gap does
-// not hold every later target up. A copy's target is capped at six seconds
-// until longer segments have been validated across clients. A copy that
-// needs more once (a splice) gets a new epoch at six. One that needs
-// more again within ten minutes, a source whose keyframes are that far
-// apart, ends with ErrStreamChanged and is planned again as a transcode,
-// which cuts every two seconds. A first epoch that measured a gap between
-// keyframes past six seconds is given up at once. A playlist's target duration never changes,
-// as the HLS specification requires (RFC 8216, 6.2.1), and the live edge of
-// an epoch with a long target is four targets, so the playlist still holds
-// three when its oldest segment leaves (6.2.2). The rendition is ready, and
-// its sessions told to play, at livetv.ReadySegments segments.
+// A playlist's target duration is what its segments are: a player starts three
+// target durations from the end of a live playlist, so a target with room to
+// spare is distance from live. A transcode forces a keyframe every two seconds
+// and cuts every segment there, and declares two seconds. A copy is cut at the
+// stream's own keyframes, at the first after each multiple of two seconds: with
+// keyframes at least two seconds apart each segment is one gap between them,
+// and otherwise shorter than two seconds plus the widest gap. Its epoch learns
+// its target when its first segment is done, before any playlist of whole
+// segments is served: that segment's length rounded up, two seconds at least,
+// which holds every later segment of evenly spaced keyframes; and room for the
+// widest gap when the latest 32 gaps the packager has timed (from the video's
+// presentation times, as it passes) are uneven. Gaps timed until the rendition
+// is ready count too, and until a player was told it, a longer segment raises
+// it (roomier). After that, one ends the epoch, and the next declares the cap,
+// room for any gap a copy can hold, so keyframes that vary cost one epoch;
+// later epochs learn again, so one wide gap does not hold every later target
+// up. A copy's target is capped at six seconds until longer segments have been
+// validated across clients. A copy that needs more once (a splice) gets a new
+// epoch at six. One that needs more again within ten minutes, a source whose
+// keyframes are that far apart, ends with ErrStreamChanged and is planned again
+// as a transcode, which cuts every two seconds. A first epoch that measured a
+// gap between keyframes past six seconds is given up at once. A playlist's
+// target duration never changes, as the HLS specification requires (RFC 8216,
+// 6.2.1), and the live edge of an epoch with a long target is four targets, so
+// the playlist still holds three when its oldest segment leaves (6.2.2). The
+// rendition is ready, and its sessions told to play, at livetv.ReadySegments
+// segments; for a player that takes parts, at the first part
+// (livetv.QuickRendition).
 //
 // A new run starts, with a new directory, when:
 //
@@ -69,7 +74,7 @@
 //     it (below). The next epoch starts at that packet, with the latest
 //     current tables in front of it;
 //   - a copied segment was longer than the epoch's target duration;
-//   - packets of a copied picture are missing (takeLoss);
+//   - packets of a copied picture are missing and could not be mended (mender, takeLoss);
 //   - FFmpeg exited, or ran on flowing input without finishing a segment
 //     for 20 seconds. The clock runs only while input arrives, so a pause of
 //     the upstream is not a stall.
