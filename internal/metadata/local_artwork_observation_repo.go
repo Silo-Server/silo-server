@@ -396,11 +396,15 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 	// The season and episode queries read their targets from members alone.
 	// Joining it back to scoped lets a plan that expects one scoped row run the
 	// aggregate once per scoped row, which grows with the square of the scope.
+	// Nothing joins members after its filter either: PostgreSQL expects a few
+	// rows there even when thousands pass, and can then compare each with every
+	// title. So scoped checks that the series is matched.
 	case RefreshTargetSeason:
 		query = `
 			WITH scoped AS (
 				SELECT DISTINCT e.season_id AS content_id, e.series_id AS item_id
 				FROM media_files mf JOIN episodes e ON e.content_id = mf.episode_id
+				JOIN media_items mi ON mi.content_id = e.series_id AND mi.status = 'matched'
 				WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL AND e.season_id IS NOT NULL
 				  AND (` + scope + `)
 			), members AS (
@@ -410,7 +414,6 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 				GROUP BY scoped.content_id, scoped.item_id
 			)
 			SELECT members.content_id, members.item_id FROM members
-			JOIN media_items mi ON mi.content_id = members.item_id AND mi.status = 'matched'
 			WHERE $1 = ANY(members.folders)
 			  AND (
 			    (cardinality(members.folders) > 1
@@ -426,6 +429,7 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 			WITH scoped AS (
 				SELECT DISTINCT e.content_id, e.series_id AS item_id
 				FROM media_files mf JOIN episodes e ON e.content_id = mf.episode_id
+				JOIN media_items mi ON mi.content_id = e.series_id AND mi.status = 'matched'
 				WHERE mf.media_folder_id = $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL
 				  AND (` + scope + `)
 			), members AS (
@@ -434,7 +438,6 @@ func (r *LocalSidecarRepository) ReconcileTargets(ctx context.Context, q reconci
 				GROUP BY scoped.content_id, scoped.item_id
 			)
 			SELECT members.content_id, members.item_id FROM members
-			JOIN media_items mi ON mi.content_id = members.item_id AND mi.status = 'matched'
 			WHERE $1 = ANY(members.folders)
 			  AND (
 			    (cardinality(members.folders) > 1
