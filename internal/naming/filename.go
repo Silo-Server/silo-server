@@ -11,11 +11,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
-// maxEpisodeNumberDigits bounds the episode numbers this package reports.
-// Absolute-numbered shows reach four digits (One Piece S23E1162), so five
-// leaves room to spare; a longer run is not an episode number and must not be
-// handed to the catalog, whose episode columns are 32-bit.
+// maxEpisodeNumberDigits bounds an episode number written without an S01E02
+// code. Absolute-numbered shows reach four digits (One Piece S23E1162), so
+// five leaves room to spare; a longer bare run may be a checksum or an ID.
 const maxEpisodeNumberDigits = 5
+
+// maxLabeledEpisodeNumberDigits bounds the episode number of an S01E02 code.
+// The code leaves no doubt that the digits are an episode number, so it may be
+// built from a date: YouTube archivers write S2016E031399 (month, day, index)
+// or S01E20160313. Nine digits always fit the catalog's 32-bit columns.
+const maxLabeledEpisodeNumberDigits = 9
 
 const seriesContentType = "series"
 
@@ -513,20 +518,29 @@ func comparableTitlesOverlap(left string, right string) bool {
 // show folder from a flat library containing several unrelated shows.
 func deepestContainingLibraryRoot(filePath string, libraryRoots []string) string {
 	deepest := ""
+	filePath = filepath.Clean(filePath)
 	for _, root := range libraryRoots {
 		if root == "" {
 			continue
 		}
 		root = filepath.Clean(root)
-		relative, err := filepath.Rel(root, filepath.Clean(filePath))
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			continue
-		}
-		if deepest == "" || len(root) > len(deepest) {
+		if len(root) > len(deepest) && cleanPathWithin(root, filePath) {
 			deepest = root
 		}
 	}
 	return deepest
+}
+
+// cleanPathWithin reports whether path is root or below it. Both must be
+// clean. A scan asks this for every file and library root, so the usual case,
+// two absolute Unix paths, skips filepath.Rel, which cleans both again.
+func cleanPathWithin(root, path string) bool {
+	if strings.HasPrefix(root, "/") && strings.HasPrefix(path, "/") {
+		rest, ok := strings.CutPrefix(path, root)
+		return ok && (rest == "" || root == "/" || rest[0] == '/')
+	}
+	relative, err := filepath.Rel(root, path)
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 func directorySegmentsWithinRoot(filePath, libraryRoot string) []string {
