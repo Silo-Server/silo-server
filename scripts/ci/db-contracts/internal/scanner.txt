@@ -30,11 +30,19 @@
 # Two identical ebooks never share an item, though one joined it while the other was away.
 ./internal/scanner TestEbookBackBesideItsCopyDB
 
+# An unchanged podcast show starts no FFprobe, also while the row of a deleted episode remains.
+./internal/scanner TestPodcastRescanProbesOnlyChangedShowsDB
+# A show written from an outdated listing can keep wrong episode numbers for good.
+./internal/scanner TestPodcastShowWrittenFromOldListingIsReadAgainDB
+
 # A failed probe does not let an older full scan hide a file that is there.
 ./internal/scanner TestFailedProbeKeepsFileFromOlderFullScanDB
 
 # Losing the inventory lock must stop a full scan before it sweeps missing files.
 ./internal/scanner TestFullScanStopsCleanupWhenInventoryLockDropsDB
+
+# A subtitle that a folder scan stored during a full scan stays in the catalog.
+./internal/scanner TestFullScanKeepsSubtitleStoredSinceItsWalkDB
 
 # Every rescan parses the evidence of every unchanged file again.
 ./internal/scanner TestIdentityEvidenceKeepsStoredLayoutDB

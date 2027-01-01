@@ -2883,6 +2883,18 @@
       "value": "明るさはこのデバイスにのみ保存されます。他のデバイスではプロフィールの設定が使用されます。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "優先する字幕の言語を選択してください。選択しない場合、表示される可能性があるのは強制字幕のみです。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "字幕の言語を選択"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3427,6 +3439,24 @@
     {
       "type": 0,
       "value": "字幕の明るさ"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "優先言語の字幕がないタイトルで使用されます。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "代替の字幕言語"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "なし"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -157808,6 +157838,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "代替の字幕："
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

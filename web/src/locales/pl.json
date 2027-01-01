@@ -3007,6 +3007,18 @@
       "value": "Jasność jest zapisywana tylko na tym urządzeniu. Inne urządzenia używają ustawień profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Wybierz preferowany język napisów. Bez niego mogą się wyświetlać tylko napisy wymuszone."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Wybierz język napisów"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Jasność napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Używany, gdy tytuł nie ma napisów w preferowanym języku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Zapasowy język napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Brak"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -204056,6 +204086,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Zapasowe napisy: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

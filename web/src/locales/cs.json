@@ -3007,6 +3007,18 @@
       "value": "Jas se ukládá jen v tomto zařízení. Ostatní zařízení používají nastavení profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Vyberte preferovaný jazyk titulků. Bez něj se mohou zobrazit jen vynucené titulky."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Vyberte jazyk titulků"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Jas titulků"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Použije se, když titul nemá titulky ve vašem preferovaném jazyce."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Záložní jazyk titulků"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Žádný"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -203734,6 +203764,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Záložní titulky: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

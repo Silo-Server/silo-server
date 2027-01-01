@@ -2963,6 +2963,18 @@
       "value": "Luminozitatea este salvată doar pe acest dispozitiv. Celelalte dispozitive folosesc setările profilului."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă preferată pentru subtitrări. Fără aceasta, pot apărea doar subtitrările forțate."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Alegeți o limbă pentru subtitrări"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Luminozitatea subtitrărilor"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Se folosește când un titlu nu are subtitrări în limba preferată."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Limba de rezervă pentru subtitrări"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Niciuna"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -188502,6 +188532,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtitrări de rezervă: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

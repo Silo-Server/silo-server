@@ -3068,6 +3068,18 @@
       "value": "يُحفظ السطوع على هذا الجهاز فقط. تستخدم الأجهزة الأخرى إعدادات الملف الشخصي."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "اختر لغة الترجمة المفضّلة. بدونها، لا يمكن أن تظهر إلا الترجمة الإجبارية."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "اختيار لغة الترجمة"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3612,6 +3624,24 @@
     {
       "type": 0,
       "value": "سطوع الترجمة"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "تُستخدم عندما لا تتوفر للعنوان ترجمة بلغتك المفضّلة."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "لغة الترجمة الاحتياطية"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "بلا"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -227170,6 +227200,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "الترجمة الاحتياطية: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

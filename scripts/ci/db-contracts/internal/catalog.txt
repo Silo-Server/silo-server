@@ -38,6 +38,9 @@
 # A Jellyfin app reading a library page by page misses or repeats titles, or
 # reads on from another viewer's or an earlier reading's place.
 ./internal/catalog TestPageBookmarksReadTheListDB
+# A misspelled or unaccented name finds nobody, or finds someone the viewer may
+# not see.
+./internal/catalog TestPersonSearchForgivesAccentsAndTyposPostgres
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # While a long scan adds people faster than they are looked up, older cast

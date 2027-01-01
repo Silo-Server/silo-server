@@ -52,6 +52,12 @@ type CommandRunner func(context.Context, string, ...string) ([]byte, error)
 // retryAt schedules a new probe. Only a Vulkan timeout leaves verified
 // routes available to callers during that retry, bounded by serveUntil.
 type probeCacheEntry struct {
+	// backend and device are the probe's arguments, as normalized for the cache
+	// key. tested
+	// is the devices it ran on, without those this process couldn't open.
+	backend, device string
+	tested          []string
+
 	result     ProbeResult
 	retryAt    time.Time
 	serveUntil time.Time
@@ -155,7 +161,7 @@ func probeCachedWithAccess(
 			return nil, err
 		}
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
-		entry := probeCacheEntry{result: result.Clone()}
+		entry := probeCacheEntry{backend: normalizeBackend(hardwareBackend), device: hardwareDevice, tested: verdict.devices, result: result.Clone()}
 		completed := now()
 		switch {
 		case result.VulkanTimedOut():
@@ -314,6 +320,10 @@ func (r *inventoryRunner) forKind(kind SourceKind) CommandRunner {
 	}
 }
 
+func normalizeBackend(backend string) string {
+	return strings.ToLower(strings.TrimSpace(backend))
+}
+
 // probeCacheKey binds reusable capabilities to the resolved FFmpeg binary and
 // the driver facts for every configured hardware device.
 func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevice string) string {
@@ -321,7 +331,7 @@ func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevic
 	if _, cacheKey, cacheable := FFmpegBinaryIdentity(binaryIdentity); cacheable {
 		binaryIdentity = cacheKey
 	}
-	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
+	backend := normalizeBackend(hardwareBackend)
 	device := strings.TrimSpace(hardwareDevice)
 	driverIdentities := make([]string, 0)
 	switch backend {
@@ -408,6 +418,67 @@ func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time
 		return time.Time{}, false
 	}
 	return entry.retryAt, true
+}
+
+// ExecutorAppliesRPU reports whether the executor running filter on
+// hardwareDevice passed the SourceDolbyVision conversion, so a graph may apply
+// an RPU there. It probes only when no cached inventory can say. A failed probe
+// means no, because the caller can still convert the base layer. The error is
+// ctx's own: the caller must not start work for a request that has ended.
+func ExecutorAppliesRPU(ctx context.Context, ffmpegPath string, mode Mode, hardwareBackend, hardwareDevice, filter string) (bool, error) {
+	executor := rpuExecutor{ffmpegPath: ffmpegPath, mode: mode, backend: normalizeBackend(hardwareBackend), device: hardwareDevice, filter: filter}
+	return executor.appliesRPU(ctx, runCommand, time.Now)
+}
+
+type rpuExecutor struct {
+	ffmpegPath              string
+	mode                    Mode
+	backend, device, filter string
+}
+
+func (e rpuExecutor) appliesRPU(ctx context.Context, run CommandRunner, now func() time.Time) (bool, error) {
+	applies, known := e.cachedRPUVerdict(now())
+	if !known {
+		// Judge the new result from the cache, with any inventory that finished
+		// or was invalidated while this probe ran.
+		if _, err := probeCachedWithAccess(ctx, e.ffmpegPath, e.backend, e.device, run, now, probeOptions{checkDeviceAccess: true, servePartial: true}); err == nil {
+			applies, _ = e.cachedRPUVerdict(now())
+		}
+	}
+	return applies, ctx.Err()
+}
+
+// cachedRPUVerdict reads every inventory ProbeAvailable would still serve that
+// tested this executor: a start runs on one device of the probed list, and
+// software is tested whatever the backend. All of them have to have passed,
+// since a list's inventory doesn't say which device failed. known is false when
+// there is none.
+func (e rpuExecutor) cachedRPUVerdict(at time.Time) (applies, known bool) {
+	devices := probeDevices(e.device, e.backend)
+	probeCache.Lock()
+	defer probeCache.Unlock()
+	for key, entry := range probeCache.entries {
+		if !probeCacheEntryCurrent(entry, at) && !at.Before(entry.serveUntil) {
+			continue
+		}
+		if e.mode == ModeHardware && (entry.backend != e.backend || !entry.testedAll(devices)) {
+			continue
+		}
+		// The key also holds the generation, the binary and the drivers.
+		if key != probeCacheKey(probeCache.generation, e.ffmpegPath, entry.backend, entry.device) {
+			continue
+		}
+		passed, tested := entry.result.rpuVerdict(e.mode, e.filter)
+		if tested && !passed {
+			return false, true
+		}
+		known = known || tested
+	}
+	return known, known
+}
+
+func (entry probeCacheEntry) testedAll(devices []string) bool {
+	return !slices.ContainsFunc(devices, func(device string) bool { return !slices.Contains(entry.tested, device) })
 }
 
 // CapabilitiesComplete reports whether discovery found a reusable result for
@@ -546,6 +617,8 @@ func ProbeWithRunner(
 // validate, for the line logProbeResult writes. Playback never reads it.
 type hardwareProbeVerdict struct {
 	filter string
+	// devices is the configured devices the probe could open and tested.
+	devices []string
 	// listed is true when the FFmpeg build lists every filter and the encoder
 	// the hardware graph needs, so the smoke conversions ran.
 	listed bool
@@ -580,7 +653,7 @@ func probeInventory(
 	}
 	backend := strings.ToLower(strings.TrimSpace(hardwareBackend))
 	devices := probeDevicesForHost(hardwareDevice, backend, checkDeviceAccess)
-	verdict := hardwareProbeVerdict{filter: hardwareFilterForDevices(backend, devices)}
+	verdict := hardwareProbeVerdict{filter: hardwareFilterForDevices(backend, devices), devices: devices}
 	filters, filterErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-filters")
 	encoders, encoderErr := runBounded(ctx, run.forKind(""), ffmpegPath, ffmpegHideBannerArg, "-encoders")
 	if filterErr != nil || encoderErr != nil {
