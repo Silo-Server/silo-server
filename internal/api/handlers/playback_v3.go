@@ -3363,8 +3363,9 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		preferenceFile = &task.file
 	}
 	h.persistSeriesPlaybackPreference(ctx, task.userID, task.profileID, preferenceFile)
-	// A stop cancels this task and runs its own sync after it; the task's
-	// deadline still syncs, and logs the sync if it fails.
+	// Only the session's end cancels this task, and that end updates the synced
+	// sessions itself. A task past its deadline still tries, so the failed sync
+	// is logged.
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
