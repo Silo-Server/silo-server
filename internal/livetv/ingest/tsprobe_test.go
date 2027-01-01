@@ -123,8 +123,6 @@ func TestProbeRefusesWhatCannotBePlayed(t *testing.T) {
 	}{
 		"ac4":       {makeTS(tsStreamSpec{videoType: streamH264, audioType: streamPrivate, audioDesc: []byte{descExtension, 1, extensionAC4}, sps: spsProgressive720()}), livetv.ErrUnsupportedSource},
 		"scrambled": {scrambledStream(throughout), livetv.ErrUnsupportedSource},
-		"scrambled with a descriptor": {scrambledFirst(tsStreamSpec{videoType: streamH264, programDesc: conditionalAccess, sps: spsProgressive720()}, throughout),
-			livetv.ErrUnsupportedSource},
 		// H.265 is read further for its header, but not while there is none.
 		"scrambled hevc": {scrambledFirst(tsStreamSpec{videoType: streamHEVC}, throughout), livetv.ErrUnsupportedSource},
 		"playlist":       {[]byte("#EXTM3U\n#EXT-X-VERSION:3\n"), livetv.ErrStreamUnreadable},

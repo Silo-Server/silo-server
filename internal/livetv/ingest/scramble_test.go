@@ -46,7 +46,7 @@ func TestStreamEndsWhenItsVideoBecomesScrambled(t *testing.T) {
 		if !errors.Is(err, c.want) {
 			t.Errorf("scrambled %s: %v, want %v", name, err, c.want)
 		}
-		if limit := (c.clear + 2*scrambleWindow) * tsBytes; c.want == errScrambled && read > limit {
+		if limit := (c.clear + 2*scrambleWindow) * tsBytes; errors.Is(c.want, errScrambled) && read > limit {
 			t.Errorf("scrambled %s: ended after %d bytes, want %d at most", name, read, limit)
 		}
 	}

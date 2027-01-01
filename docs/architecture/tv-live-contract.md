@@ -754,8 +754,8 @@ group needs a rendition in the selected variant. A master requiring a separate a
 A refused answer either says what the channel is or may pass. Only the first
 kind marks the channel for a day (`ErrUnsupportedSource`): AC-4, named
 by the program map or by every variant of a master, video that is scrambled for
-the whole megabyte the probe reads, and a live playlist with fragmented MP4 or byte range segments, or
-with encryption other than identity AES-128. Everything else may be something
+the whole megabyte the probe reads, and a live playlist with fragmented MP4 or
+byte range segments, or with encryption other than identity AES-128. Everything else may be something
 else a minute later (`ErrStreamUnreadable`): a finished playlist, whatever is
 in it, a broken one, a media file, another format's manifest, a wrong key, a
 stream without a program map or without video. Such a channel is dialed twice
@@ -769,8 +769,9 @@ server never descrambles anything. A stream that ends before the probe has read
 its megabyte, all of its video scrambled, is dialed twice more, after two and
 five seconds. A playing stream ends when most of two megabytes of video packets
 are scrambled, and is dialed again. When that one is scrambled as well, or the
-two retries were, viewers get `unsupported_source`. The channel is not marked,
-as a tuner can send this until it is authorized.
+two retries were, viewers get `unsupported_source`. None of this marks the
+channel, as a tuner can send it until it is authorized. Only a dial whose probe
+reads the whole scrambled megabyte does.
 
 The feeder keeps one connection per feed, a ten second watchdog and a
 minimum two second dial gap. `RedialWaits` are 1, 2, 4, 8, 16 and 30

@@ -33,13 +33,14 @@ const Watchdog = 10 * time.Second
 //   - an open that ran out of its time, or a channel that answered a page or
 //     something else that is not a channel, waits slowDownMin;
 //   - a channel that has not run yet and whose source gives a definite
-//     answer (it is not there, or something else is) is tried twice more,
+//     answer (it is not there, something else is, or its video is
+//     scrambled) is tried twice more,
 //     as firstRetries says, and then ends: a viewer waits on it, and some
 //     sources answer so for a few seconds while they start a channel. A
 //     retry the source has no redial left for is left out, as when a viewer
 //     looks through many dead channels;
-//   - a stream that ends because its video is scrambled is dialed once more,
-//     and the feed ends when that one is scrambled too;
+//   - a channel that has run and ends because its video is scrambled is dialed
+//     once more, and the feed ends when that one is scrambled too;
 //   - every dial keeps to its source's pacing (pacing.go): the source's few
 //     redials, its pauses, and the settle after its last close.
 //
@@ -309,8 +310,8 @@ func (r *feedRun) streamed(stream livetv.Stream, version time.Time) (done bool, 
 		r.attempt += 2
 		r.next = redialWait(r.attempt, r.jitter())
 	}
-	// What the stream did, for the log; spent still answers it as
-	// unavailable.
+	// What the stream did, for the log; spent answers it as
+	// unavailable, or unsupported when it was scrambled.
 	r.stopped, r.flapped, r.last = err, r.shortLived == 2, err
 	r.notify(livetv.FeedReconnecting, livetv.StreamInfo{})
 	return false, nil
@@ -485,7 +486,7 @@ func (f *Feeder) log() *slog.Logger {
 
 // spent preserves a limit or an outstanding pause, including its remaining
 // Retry-After, and an answer that cannot be played, for which the hub rests
-// the channel. Other drops end as unavailable.
+// the channel. A channel last seen scrambled is unsupported. Other drops end as unavailable.
 func (r *feedRun) spent() error {
 	if _, limit := errors.AsType[*livetv.LimitError](r.last); limit {
 		return r.last
