@@ -638,9 +638,11 @@ func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 		return metadata.EpisodeResult{SeasonNumber: season, EpisodeNumber: episode, AirDate: date, Title: title}
 	}
 	for i, tc := range []struct {
-		name     string
-		tagged   bool
-		old, new []metadata.EpisodeResult
+		name   string
+		tagged bool
+		// Another file, without an episode now, was played as the old episode.
+		otherPlay bool
+		old, new  []metadata.EpisodeResult
 		// Each file's numbers after the refresh, 0 when its state has to stay
 		// on the old episode.
 		want map[string]int
@@ -666,6 +668,12 @@ func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 			old:  []metadata.EpisodeResult{upload(2020, 1, "2020-01-02", "Why does this work?")},
 			new:  []metadata.EpisodeResult{upload(1, 2020010201, "2020-01-02", "Why does this work?")},
 			want: map[string]int{question: 2020010201},
+		},
+		{
+			name: "old episode was another file's too", tagged: true, otherPlay: true,
+			old:  []metadata.EpisodeResult{upload(2020, 1, "2020-01-02", "Why does this work?")},
+			new:  []metadata.EpisodeResult{upload(1, 2020010201, "2020-01-02", "Why does this work?")},
+			want: map[string]int{question: 0},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -730,6 +738,14 @@ func TestCompleteRefreshDatedEpisodeDB(t *testing.T) {
 					)
 					INSERT INTO user_watch_history (id, user_id, profile_id, media_item_id, completed)
 					SELECT gen_random_uuid()::text, user_id, profile_id, media_item_id, true FROM p`, userID, before[file][1], file); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.otherPlay {
+				if _, err := h.pool.Exec(ctx, `
+					WITH f AS (INSERT INTO media_files (media_folder_id, file_path, file_size) VALUES ($1, '/other/' || $2, 1) RETURNING id)
+					INSERT INTO admin_playback_history (session_id, user_id, profile_id, media_item_id, media_file_id, play_method, started_at, ended_at)
+					SELECT 'channel-' || $2, $3, 'other', $4, id, 'direct', now(), now() FROM f`, folder.ID, id, userID, before[question][1]); err != nil {
 					t.Fatal(err)
 				}
 			}
