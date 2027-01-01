@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
+	"github.com/Silo-Server/silo-server/internal/scanignore"
 )
 
 type walkListingsKey struct{}
@@ -47,7 +48,19 @@ type walkListings struct {
 	totalBytes   int
 	items        map[string]*list.Element
 	recent       *list.List
+	// lacks holds what each directory was last listed without. It outlives
+	// eviction, so on a library larger than the cache the subtitle lookups and
+	// the theme pass don't list nearly every directory again.
+	lacks map[string]listingLacks
 }
+
+// listingLacks says what a directory's listing held nothing of.
+type listingLacks uint8
+
+const (
+	lacksThemes    listingLacks = 1 << iota // theme files and theme-music folders
+	lacksSubtitles                          // subtitle files and subtitle folders
+)
 
 func newWalkListings() *walkListings {
 	return newBoundedWalkListings(walkListingsMaxEntries, walkListingsMaxBytes)
@@ -59,7 +72,19 @@ func newBoundedWalkListings(maxEntries, maxBytes int) *walkListings {
 		maxBytes:   maxBytes,
 		items:      make(map[string]*list.Element),
 		recent:     list.New(),
+		lacks:      make(map[string]listingLacks),
 	}
+}
+
+// release drops everything recorded once the scan is over. Pooled database
+// connections can keep the scan's context, and so this value, long after it.
+func (l *walkListings) release() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.items = make(map[string]*list.Element)
+	l.recent = list.New()
+	l.lacks = make(map[string]listingLacks)
+	l.totalEntries, l.totalBytes = 0, 0
 }
 
 func walkListingCost(dir, physical string, entries []os.DirEntry) (entryCount, byteSize int) {
@@ -127,8 +152,22 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 		maxSingleBytes /= 4
 	}
 
+	var lacks listingLacks
+	if !slices.ContainsFunc(entries, isThemeEntry) {
+		lacks |= lacksThemes
+	}
+	if !slices.ContainsFunc(entries, isSubtitleEntry) {
+		lacks |= lacksSubtitles
+	}
+
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
+	if lacks == 0 {
+		delete(l.lacks, dir)
+	} else {
+		l.lacks[dir] = lacks
+	}
 
 	if entryCount > maxSingleEntries || byteSize > maxSingleBytes {
 		if existing, ok := l.items[dir]; ok {
@@ -169,6 +208,22 @@ func (l *walkListings) setPhysical(dir, physical string, entries []os.DirEntry) 
 	}
 }
 
+// listedWithoutTheme reports whether dir's last listing held nothing the theme
+// pass looks for.
+func (l *walkListings) listedWithoutTheme(dir string) bool {
+	return l.listedWithout(dir, lacksThemes)
+}
+
+// listedWithout reports whether dir's last listing held nothing of what.
+func (l *walkListings) listedWithout(dir string, what listingLacks) bool {
+	if l == nil {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.lacks[dir]&what != 0
+}
+
 func (l *walkListings) removeLocked(elem *list.Element) {
 	item, ok := l.recent.Remove(elem).(*walkListingItem)
 	if !ok {
@@ -193,6 +248,20 @@ func (l *walkListings) readAndRemember(dir string) ([]os.DirEntry, error) {
 	}
 	entries, err := fspath.ReadDir(dir)
 	if err == nil && l != nil {
+		l.set(dir, entries)
+	}
+	return entries, err
+}
+
+// readAncestor is readAndRemember for a directory whose ignore files are all
+// the caller needs. Of a large directory it returns nothing else
+// (scanignore.ListAncestor), and doesn't remember that as its listing.
+func (l *walkListings) readAncestor(dir string) ([]os.DirEntry, error) {
+	if entries, ok := l.get(dir); ok {
+		return entries, nil
+	}
+	entries, complete, err := scanignore.ListAncestor(dir)
+	if err == nil && complete {
 		l.set(dir, entries)
 	}
 	return entries, err

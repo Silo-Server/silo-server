@@ -61,6 +61,24 @@ func isForeignText(text, language, requested string) bool {
 	return strings.TrimSpace(text) != "" && language != "" && requested != "" && language != requested
 }
 
+// storedTextLanguage is the language column stored next to text in a row whose
+// own language is rowLanguage: empty unless the text is in another one.
+func storedTextLanguage(text, language, rowLanguage string) string {
+	// Bokmål text is a Norwegian library's own (titleLanguage).
+	textBase, _ := titleLanguage(language)
+	rowBase, _ := titleLanguage(rowLanguage)
+	if textBase == rowBase || !isForeignText(text, language, rowLanguage) {
+		return ""
+	}
+	return baseMetadataLanguage(language)
+}
+
+// labelItemText settles the item's text languages for the row's language.
+func labelItemText(item *models.MediaItem) {
+	item.OverviewLanguage = storedTextLanguage(item.Overview, item.OverviewLanguage, item.DefaultMetadataLanguage)
+	item.TaglineLanguage = storedTextLanguage(item.Tagline, item.TaglineLanguage, item.DefaultMetadataLanguage)
+}
+
 // itemTitleMissing reports whether the item has no title in requested: none,
 // a provider's fallback title, or one marked as another language.
 func itemTitleMissing(item *MetadataResult, requested string) bool {
@@ -396,7 +414,7 @@ func (s *MetadataService) fetchFallbackText(
 		}
 	}
 	if len(episodeSeasons) > 0 {
-		if fetched.episodes, err = fetchFallbackEpisodes(fetchCtx, sources.episode, providerIDs, language, episodeSeasons, req.clearsUnsentValues()); err != nil {
+		if fetched.episodes, err = fetchFallbackEpisodes(fetchCtx, s.providerRPCLimiter(), sources.episode, providerIDs, language, episodeSeasons, req.clearsUnsentValues()); err != nil {
 			return nil, err
 		}
 	}
@@ -554,24 +572,54 @@ func collectFallbackSeasons(out map[int]SeasonResult, seasons []SeasonResult, la
 	}
 }
 
-func fetchFallbackEpisodes(ctx context.Context, chain []Provider, providerIDs map[string]string, language string, seasonNumbers []int, reset bool) (map[episodeResultKey]EpisodeResult, error) {
-	out := make(map[episodeResultKey]EpisodeResult)
+// fetchFallbackEpisodes asks for every (season, provider) pair at once, within
+// maxConcurrentEpisodeFetches and the limit sem shares, and collects the answers
+// in season and chain order. A Reset to Provider asks in turn, because it stops
+// at the first provider that doesn't answer.
+func fetchFallbackEpisodes(ctx context.Context, sem chan struct{}, chain []Provider, providerIDs map[string]string, language string, seasonNumbers []int, reset bool) (map[episodeResultKey]EpisodeResult, error) {
+	type episodeFetch struct {
+		provider EpisodeProvider
+		season   int
+		episodes []EpisodeResult
+		err      error
+	}
+	var fetches []episodeFetch
 	for _, seasonNumber := range seasonNumbers {
 		for _, p := range remoteTextProviders(chain) {
-			ep, ok := p.(EpisodeProvider)
-			if !ok {
-				continue
+			if ep, ok := seriesEpisodeFetcher(p, providerIDs); ok {
+				fetches = append(fetches, episodeFetch{provider: ep, season: seasonNumber})
 			}
-			episodes, err := ep.GetEpisodes(ctx, EpisodesRequest{ProviderIDs: providerIDs, SeasonNumber: seasonNumber, Language: language})
-			if err != nil {
-				if failure := resetProviderFailure(reset, p, language+" fallback episodes", err); failure != nil {
-					return nil, failure
-				}
-				logFallbackFetchError(ctx, p, language, "episodes", err)
-				continue
-			}
-			collectFallbackEpisodes(out, episodes, language)
 		}
+	}
+	ask := func(f *episodeFetch) {
+		f.episodes, f.err = f.provider.GetEpisodes(ctx, EpisodesRequest{ProviderIDs: providerIDs, SeasonNumber: f.season, Language: language})
+	}
+	if !reset {
+		runIndexed(len(fetches), maxConcurrentEpisodeFetches, func(i int) {
+			release, err := acquireProviderRPCSlot(ctx, sem)
+			if err != nil {
+				fetches[i].err = err
+				return
+			}
+			defer release()
+			ask(&fetches[i])
+		})
+	}
+
+	out := make(map[episodeResultKey]EpisodeResult)
+	for i := range fetches {
+		f := &fetches[i]
+		if reset {
+			ask(f)
+		}
+		if f.err != nil {
+			if failure := resetProviderFailure(reset, f.provider, language+" fallback episodes", f.err); failure != nil {
+				return nil, failure
+			}
+			logFallbackFetchError(ctx, f.provider, language, "episodes", f.err)
+			continue
+		}
+		collectFallbackEpisodes(out, f.episodes, language)
 	}
 	return out, nil
 }
@@ -762,7 +810,9 @@ func (f *fallbackText) fillOtherLanguageRow(text, found, stored childBaseText, s
 		if *found.title == "" && stored.hasTitle() {
 			*found.title = *stored.title
 		}
-		*found.overview = cmp.Or(*found.overview, *stored.overview)
+		if !isForeignText(*stored.overview, stored.overviewLanguage, f.language) {
+			*found.overview = cmp.Or(*found.overview, *stored.overview)
+		}
 	}
 	if !answered && *found.title != "" && !text.hasTitle() {
 		// A stand-in is no title next to the fallback language's.

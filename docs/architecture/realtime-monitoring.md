@@ -86,6 +86,17 @@ single-folder library, carries no path. `directories` is the sum across
 folders. When the folders use different backends, the row names `inotify` and
 the detail carries each folder's fallback reason.
 
+## Checking a folder before a library uses it
+
+`CheckFolder` answers what monitoring a folder would report, for
+`GET /libraries/realtime-monitoring/check`. It classifies the filesystem and puts
+one real watch on the folder, without visiting the folders below it, so a watch
+limit they exceed shows only in the library's status. A FUSE mount accepts the watch
+but hides changes made behind it, which only a change that arrives can rule out: with
+a wait, the check holds until an entry of the folder changes. Eight checks run at
+once. One stuck on a hung mount answers `root_unavailable` after 10 seconds and
+keeps its place until the kernel returns.
+
 ## Reconcile
 
 The monitor re-reads the library list and diffs the desired folders against the
@@ -317,17 +328,34 @@ Every 2 seconds the monitor flushes reported changes:
    interval. The resolver uses `Resolve` for present files and folders, `ResolveVanishedFile` for
    vanished files, `ResolveMissingSubtree` for vanished folders. A vanished
    file that is neither media nor a sidecar of the library's videos (a tool's
-   temp or backup copy, such as Tdarr's `*.partial.old`) starts no scan:
-   nothing cataloged it, and a scan of a path that is gone would only warn
-   that the scan was partial. The vanished
-   resolvers refuse to queue cleanup while the library's root is missing, so a
-   lost mount never turns into removals. The scanner still treats a folder
-   that no longer exists as unreadable, so the files of a renamed or deleted
-   folder stay cataloged, and the library shows a partial-scan warning, until
-   the next full library scan marks them missing. Deleted files are
-   reconciled at once, because their folder still exists, unless the library
-   root is now empty: that looks like a lost mount, so they stay listed
-   ([Missing files](missing-files.md)).
+   temp or backup copy, such as Tdarr's `*.partial.old`) starts no scan,
+   because no scan catalogs such a file. A deleted book
+   [info file](audiobook-metadata.md#info-files) (`metadata.json` or `.opf`)
+   starts no scan either. The next scan that covers an ebook or audiobook
+   checks its metadata again. A scan can skip an unchanged manga chapter
+   and keep the metadata from its deleted `.opf` file.
+   `ResolveVanishedFile` queues nothing while the library's root is missing.
+   The scan of a vanished folder counts the folder as empty only while its
+   parent is still a directory, and then marks its files missing in a movie,
+   series, mixed or audiobook library. The scan of a deleted audiobook disc
+   folder widens to its book folder (for example, `Book/CD1` to `Book`). If the
+   book still has other audio, the deleted disc's files are marked missing at
+   once. If the book folder still exists with no audio, its files stay cataloged
+   until the next full library scan, without a partial-scan warning. In an ebook
+   or manga library the folder's files stay cataloged, and the library shows a
+   partial-scan warning, until the next full library scan. After a rename, the
+   scan of the new folder moves the ebooks it recognizes to their new paths, but
+   no manga. A deleted podcast show also stays until the next full scan, without
+   the warning. Deleting a podcast episode starts no scan. A scan of its show
+   can mark it missing before the next full scan if another episode remains.
+   A scan of a subfolder covers the whole show unless the scanner ignores
+   that subfolder. Other deleted media files whose folder still exists are
+   reconciled at once.
+   A targeted scan leaves files listed under an unreachable or empty library
+   root because it may have lost its mount ([Missing files](missing-files.md)).
+   If a full scan of any library finds no media, the operator must confirm
+   cleanup before Silo marks the files missing, even if the folders are still
+   there.
 2. A `scantrigger.RequestError` (a non-media file, a path that vanished again,
    an offline root) is an expected skip. Other resolve errors are retried once
    on the next flush, then dropped with a warning. A local metadata sidecar

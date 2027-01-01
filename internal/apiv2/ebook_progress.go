@@ -25,7 +25,7 @@ type SaveEbookProgressInput struct {
 		FileID    ID      `json:"file_id"`
 		Location  string  `json:"location" minLength:"1" maxLength:"8192"`
 		Progress  float64 `json:"progress" minimum:"0" maximum:"1"`
-		UpdatedAt Instant `json:"updated_at" doc:"Client event time; preserve exactly on retry. Future times are rejected. Older and equal events retain the stored position."`
+		UpdatedAt Instant `json:"updated_at" doc:"Client event time; preserve exactly on retry. Times more than 2 minutes ahead of the server clock are rejected. Older and equal events retain the stored position."`
 	}
 }
 

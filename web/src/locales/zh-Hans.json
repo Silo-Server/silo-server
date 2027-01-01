@@ -2887,6 +2887,18 @@
       "value": "亮度仅保存在此设备上。其他设备使用个人资料的设置。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "请选择首选字幕语言。未选择时，只有强制字幕可能会显示。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "选择字幕语言"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3431,6 +3443,24 @@
     {
       "type": 0,
       "value": "字幕亮度"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "当作品没有你首选语言的字幕时使用。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "备用字幕语言"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "无"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -24993,7 +25023,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商（当前为"
+      "value": "允许为此媒体库提供AI回顾和回答。当观看者观看视频或使用Understory时，Silo会将字幕文本、各集简介以及观看者的提问发送给"
     },
     {
       "type": 1,
@@ -25001,39 +25031,19 @@
     },
     {
       "type": 0,
-      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+      "value": "。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开前情提要时，Silo会将该作品及其回顾的之前各集的字幕文本，连同这些集的简介，发送到AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。当观看者在提问中提出问题时，Silo会将问题，以及该作品和之前各集中截至观看者当前位置的字幕文本，发送给同一提供商。Silo不会存储问题或回答。刚才的台词无需此功能即可使用。"
+      "value": "允许为此媒体库提供AI回顾和回答。当观看者观看视频或使用Understory时，Silo会将字幕文本、各集简介以及观看者的提问发送给AI服务中设置的文本提供商。"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "处理对白"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开快速回顾时，Silo会将该影片及其回顾的之前各集的字幕文本，连同这些集的简介，发送给AI服务中设置的文本提供商（当前为"
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "）。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。“刚才说了什么”无需开启此项即可使用。"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "当有人开始播放一集、暂停一集或一部电影，或打开快速回顾时，Silo会将该影片及其回顾的之前各集的字幕文本，连同这些集的简介，发送给AI服务中设置的文本提供商。它会撰写回顾，将其翻译成观看者的应用语言，并存储在此服务器上。“刚才说了什么”无需开启此项即可使用。"
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -27986,6 +27996,24 @@
     {
       "type": 0,
       "value": "查看全部"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "完成设置"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "设置完成前，Silo不会在线查找片头和片尾的跳过时间。"
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "设置尚未完成"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -43597,7 +43625,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "搜索并打开管理版块。"
+      "value": "输入名称或问题，打开设置项或页面。"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43624,25 +43652,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "没有匹配的管理版块"
+      "value": "没有匹配的设置项或页面"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "你的设置"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "管理版块"
+      "value": "设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "搜索管理版块……"
+      "value": "搜索设置项或输入问题……"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43669,7 +43703,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -44765,13 +44799,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "Watch Companion提问"
+      "value": "Understory提问"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "Watch Companion回顾"
+      "value": "Understory回顾"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -48368,6 +48402,231 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "按播放次数排名的个人资料及其观看时长"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "观看时长最多的星期和时段"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "在此时段开始的会话共观看了"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "单集播放次数"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "电影播放次数"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "次单集播放"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "回顾此服务器上所有个人资料这一年的观看活动。"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Server Wrapped已上线"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "观看Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "电影和单集播放次数"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "包含重复播放，暂停后继续播放合并计为一次播放。"
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "次电影播放"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "峰值同时串流数"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个UTC日有服务器采样数据。采样可能遗漏短暂的峰值。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个同时串流"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "在洞察中查看所有个人资料"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个活跃个人资料"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "服务器总计包含所有已记录的会话，包括已不在个人历史中的项目。"
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "每月观看时长"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "所有个人资料的观看时长"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "服务器Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "观看时长最多的库内电影"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "观看时长最多的库内剧集"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -63513,6 +63772,44 @@
       "value": "正被文本模型使用。仅支持聊天，不支持语音或嵌入。"
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "用于回顾和回答。默认使用文本模型。"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "文本模型（"
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": "）"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "测试模型"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "正在测试模型……"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "Understory模型"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -63601,6 +63898,12 @@
       "value": "按请求将现有字幕轨道翻译为其他语言。"
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -63629,6 +63932,12 @@
     {
       "type": 0,
       "value": "关闭"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "显示剧情回顾、刚才的台词以及问题的回答。仅在同样开启了Understory的媒体库中使用AI。"
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -71987,6 +72296,20 @@
       "value": "）。"
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "发现了"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡，但Silo无法使用它。"
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -77644,6 +77967,18 @@
     {
       "type": 0,
       "value": "其他人更改了此设置。请检查设置，然后重试。"
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "导入现有设置"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "复制Silo中为此插件启用的服务器（包括其API密钥）以及正在使用的兼容路由规则，不会更改原有设置。"
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -84850,13 +85185,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "搜索管理版块"
+      "value": "搜索设置项和管理页面"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "搜索管理版块（"
+      "value": "搜索设置项和管理页面（"
     },
     {
       "type": 1,
@@ -86647,6 +86982,12 @@
       "value": "清理已移除媒体的图片"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "清理扫描运行记录"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -86674,7 +87015,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "清理已过期的活动和策略日志、任务历史、Autoscan事件、登录会话、设备登录请求、OAuth登录流程、搜索索引事件和通知，并准备即将使用的日志分区"
+      "value": "清理已过期的活动和策略日志、任务历史、Autoscan事件、扫描运行记录、登录会话、设备登录请求、OAuth登录流程、搜索索引事件和通知，并准备即将使用的日志分区"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -86818,7 +87159,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "对照Radarr、Sonarr和Silo目录检查已批准和进行中的媒体请求"
+      "value": "对照请求插件和Silo目录检查已批准和进行中的媒体请求"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -86890,7 +87231,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "刷新Radarr、Sonarr或其他请求插件正在下载的媒体请求的下载进度"
+      "value": "刷新请求插件正在下载的媒体请求的下载进度"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -89972,7 +90313,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "更改后，正在播放的节目仍会播放到结束。"
+      "value": "正在播放的节目会播放到结束，除非你在保存时替换它。"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90443,6 +90784,78 @@
       "value": "新频道"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "让它播完"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "目前没有人在观看此频道。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "”将播放到"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "。你可以让它播完后再开始新的计划，或者立即替换它。"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "立即替换"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "要替换正在播放的节目吗？"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "立即替换将停止"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "位当前观众的播放。他们可以重新打开此频道。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90569,6 +90982,12 @@
       "value": "选择来源，用规则筛选，然后选择播放顺序。预览会实时更新。"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "此频道播放内容所在的媒体库已被删除。请选择它现在应从哪些媒体库播放。"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90579,6 +90998,12 @@
     {
       "type": 0,
       "value": "规则"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "此频道播放内容所在的某个媒体库已被删除。它会继续从其他媒体库播放。"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91183,6 +91608,12 @@
       "value": "请输入有效的最短节目指南时长。"
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "暂时无法保存：请选择一个媒体库。"
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -91503,6 +91934,48 @@
     {
       "type": 0,
       "value": "因观众而异或包含单集"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "任意版本"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "排入所有匹配的电影和各集，包括仅有4K版本的内容。"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "有4K版本"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "仅排入有4K版本的电影和各集。如有分辨率较低的版本，观众仍可观看该版本。"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "跳过仅4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "排除仅有4K版本的电影和各集。如有4K版本，观众仍可观看4K。"
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "可用版本"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -95238,6 +95711,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "起始缓冲"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "启动用时"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -101170,6 +101655,12 @@
     {
       "type": 0,
       "value": "将最先停止"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "正在播放的节目未被替换，它会播放到结束。"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -147565,6 +148056,26 @@
       "value": "转码"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "磁盘缓冲"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "，预先缓冲"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -150397,6 +150908,34 @@
     {
       "type": 0,
       "value": "："
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "个不可用的媒体库"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "已删除或已隐藏"
     }
   ],
   "web.profiles.noLibraries": [
@@ -155283,6 +155822,18 @@
       "value": "浏览可请求的影片，并创建、关注和取消媒体请求。"
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "查看该个人资料的个人电视频道、排期规则和可用的频道选项。"
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "预览、创建、编辑和删除该个人资料的个人电视频道。需要tv:channels:read。"
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -158426,7 +158977,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "试试类别、功能或设置项名称。"
+      "value": "试试输入设置项名称，或描述你想更改的内容。"
     }
   ],
   "web.settings.interface.addLink": [
@@ -158991,6 +159542,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "备用字幕："
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -161901,6 +162462,24 @@
     {
       "type": 0,
       "value": "仅保存在此浏览器中。其他浏览器和应用保留各自的选择。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "在磁盘上保留视频缓冲，以便在已缓冲的范围内更快地跳转，并在网络连接变慢或中断时继续播放。播放结束时会清除缓冲；部分文件缓冲较少或不使用磁盘缓冲。从你开始播放的下一个视频起生效。"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "磁盘缓冲"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "关闭"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -166858,6 +167437,244 @@
       "value": "创建管理员账户"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "当简介不是观看者的语言时，在作品页面上添加“翻译”按钮。"
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "不等待，直接完成"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "连接OpenAI、Gemini或你自己运行的提供商（例如Ollama），然后选择Silo将其用于哪些功能。此步骤是可选的；你可以现在设置，也可以之后在管理中设置或更改。"
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "请选择一个模型。"
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "要使用的模型"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "未连接提供商。没有提供商也可以完成设置。"
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "AI提供商"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "根据每个人观看的内容推荐作品，推荐会在夜间准备好。提供商会收到每部作品的名称、类型、演员表和简介，但不会知道谁看了什么。"
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "移除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "设置完成后，Silo会重启几秒钟。正在进行的扫描会自动继续。"
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "Silo正在重启以应用你的设置。重启完成后，设置即告完成。"
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "正在应用你的设置"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "AI功能"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "在服务器所在时区的04:00运行，保留7份副本，并在升级前进行备份。"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo会备份数据库以及上传的图片、头像和字幕，但不会备份你的媒体文件。你之后可以在管理中更改计划。"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载服务器的备份设置。"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "正在使用存储桶"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "让你的服务器始终有备份"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "用于邀请、电子邮件和通知中的链接；如果只在家中使用，可以留空。这不会让Silo对互联网开放，开放访问由你的域名或反向代理负责。"
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "请输入完整地址，例如https://silo.example.com。"
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "在外使用的网址"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "使用"
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "完成设置"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "为Jellyfin开发的应用（例如Infuse和Swiftfin）可以登录Silo并播放内容。默认开启；Silo自己的应用不需要此选项。"
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "你之后可以在管理中更改其中任何一项。"
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载服务器的设置。"
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "请输入完整地址，例如http://192.168.1.20:8080，不要包含路径。"
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo会查找片头、前情提要和片尾的开始与结束时间。它会将电影和剧集的ID（而非文件名）发送给TheIntroDB等在线服务。"
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "跳过片头和片尾"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "允许"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "不允许"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "使用Silo Push Relay服务"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "请选择是否允许手机和平板电脑通知。"
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "开启推送通知"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "加载最新设置"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "无法保存你的选择。"
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "几项选择"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -167288,10 +168105,40 @@
       "value": "你的媒体库"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "标题和图片"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo向哪些提供商获取信息、按什么顺序，以及是否读取保存在媒体旁的文件。"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "新建媒体库"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "无法监视更改"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "预览和跳过检测"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "章节缩略图、进度条预览，以及查找可跳过的片段。这些任务在后台使用处理器运行。"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -167348,6 +168195,234 @@
       "value": "添加你的媒体"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "正在监视更改"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "无法添加此媒体库。"
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "添加文件夹"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "正在添加……"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "重新检查"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "如果你的文件就直接在此文件夹中，请按原样使用它。如果这里本应有文件夹，请检查.env文件中的MEDIA_ROOT路径。"
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中没有文件夹"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "Silo无法读取此文件夹。请检查它运行时使用的账户（PUID和PGID）是否有访问权限。"
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "一个媒体库可以包含任意数量的文件夹，可位于任何驱动器上。"
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "标题和简介语言"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "添加媒体库后会立即开始扫描。之后更改此项需要重新获取所有内容。"
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "稍后添加媒体"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "无法加载你的媒体库。"
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "为每种媒体创建一个媒体库。Silo只会读取你的文件，绝不会更改、移动或删除它们。"
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法读取此服务器上的文件夹。"
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "现在添加的媒体库起初可能没有海报或简介，因为用于查找它们的插件尚未安装。Silo会在首次启动时下载这些插件，这需要连接互联网。"
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "如果Silo在Docker中运行，请将.env文件中的MEDIA_ROOT设为服务器上存放媒体的文件夹，然后重新创建容器。如果你的媒体挂载在其他位置，请选择该文件夹。"
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "未找到媒体文件夹"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "其他语言"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "作品缺少标题时使用的备用语言，以及首次扫描时额外保存的语言。"
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "此文件夹与"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "重叠。请选择其中一个。"
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "重启Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "海报和图片保存在此服务器上。"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "改用S3"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "重启后即可添加媒体库，这样它们的图片会保存到正确的位置。"
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "重启Silo以使用新的存储"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "海报和图片保存在你的S3存储中。"
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "无法确认图片的保存位置，因此暂时无法添加媒体库。"
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "添加你的媒体"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "请选择媒体库类型。"
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "请将.env文件中的PUID和PGID设为可以读取你媒体的账户，然后重新创建容器。"
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "Silo无法读取"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "使用"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "大多数文件都能直接播放。当设备无法播放某个文件时，Silo会在你观看时对其转码。有显卡时，转码会快得多。"
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -167384,6 +168459,12 @@
       "value": "正在检测硬件……"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "用户可以保存电影和剧集以便离线观看。当设备需要时，Silo会制作一个更小或兼容性更好的副本。"
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -167410,6 +168491,252 @@
       "value": "更多选项见管理 › 设置 › 播放。"
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "并非所有设备都能播放4K文件。在观看时对其转码是Silo最繁重的工作。"
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "允许"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "不允许"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "如果不允许，4K文件只能在支持它的设备上播放，除非你还有较低画质的版本。"
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "请选择是否允许Silo转码4K视频。"
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "允许Silo转码4K视频吗？"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "有你的显卡，这样做切实可行，因此建议允许。"
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "没有显卡时，大多数服务器都跟不上，播放可能会暂停。"
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "Silo暂时无法使用你的"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "正在检查显卡……"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "Silo如何转码视频由你的播放设置或转码节点决定。设置完成后，你可以在管理中更改。"
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "视频转码已设置"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "隐藏错误"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "显示错误"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "Silo能识别到显卡，但测试转码失败。在问题解决之前，Silo会使用处理器转码视频。"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "你的"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡未通过测试"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的显卡未通过测试"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "阅读完整指南"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "显卡在此服务器中，但其驱动程序未运行。请在服务器上安装"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "驱动程序，然后重启Silo。"
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "显卡在此服务器中，但运行Silo的账户无权使用它。"
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "Silo会使用处理器转码视频。这样也能正常工作，但4K可能会吃力。如果此服务器有显卡，请"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "授予Silo访问权限"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "未找到显卡"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "显卡在此服务器中，但Silo的容器无权访问它。"
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "Silo已完成测试转码，将在转码视频时使用这张显卡。"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "你的"
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": "显卡已就绪"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "你的显卡已就绪"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "在docker-compose.yml中，删除这些行前面的#。如果没有这些行，请将它们添加到Silo的服务下："
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "在同一文件夹中运行："
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "在服务器上安装"
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "Silo会重启，此页面会自动更新。"
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "Silo无法检查显卡"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -167432,6 +168759,12 @@
     {
       "type": 0,
       "value": "尚未找到经过验证的硬件色调映射器；在此开启不会有任何影响。"
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "设置播放"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -167526,6 +168859,48 @@
       "value": "视频转码"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "账户"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "备份"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "选项"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "设置进度"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "媒体"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "播放"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -167584,6 +168959,346 @@
     {
       "type": 0,
       "value": "字幕"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "添加媒体库"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "在外"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "在家"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "已复制地址"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "复制地址"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "安装Silo应用，输入此地址，然后使用你刚创建的账户登录。"
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "安装Silo应用，输入以下任一地址，然后使用你刚创建的账户登录。"
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "你正在服务器本机上访问，因此此浏览器中的地址在其他设备上无法使用。请在应用中使用服务器在你网络中的IP地址和端口"
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "在手机、平板电脑或电视上观看"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "前往首页"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "Silo正在获取海报，作品正陆续出现。你现在就可以开始观看。"
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "你的媒体已就绪。来看点什么吧。"
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "现在只差可以观看的内容了。媒体准备好后，请添加媒体库。"
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "Silo尚未找到任何作品。请检查下方的媒体库。"
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "Silo正在扫描你的媒体。作品一出现即可开始观看。"
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "你的媒体库"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "正在查找你的作品……"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "设置Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "让Sonarr、Radarr和其他应用在有新文件时通知Silo"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "确认你的备份密钥"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "允许下载"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "保存电影和剧集以便离线观看"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "使用你的显卡"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "Silo未找到显卡，因此使用处理器转换视频"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "在显卡设置好之前，Silo会使用处理器转码视频"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "导入你的观看记录"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "来自Plex、Jellyfin或Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "邀请他人"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "为每个人提供各自的账户"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "设置通知"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "电子邮件、Discord、Webhook和浏览器通知"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "在外观看"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "设置他人在你的网络之外使用的地址"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "查找缺失的字幕"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "连接OpenSubtitles、SubDL或SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "准备好后"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "已扫描"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "尚未扫描"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "立即扫描"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "正在扫描，"
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "等待扫描"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "正在扫描……"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "开始观看"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "Silo会测试存储桶、保存这些设置并自动重启，然后继续设置。如果你想使用S3，请现在选择；之后再迁移需要复制文件。"
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "请保持公开访问关闭。Silo默认会在此存放私有文件，并提供会过期的链接。"
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "手机、电视和浏览器会直接从此地址下载海报。请勿使用只有此服务器才能访问的地址。"
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "可选。Silo会在其中创建一个存放图片的文件夹和一个存放私有文件的文件夹；如果留空，则创建在存储桶的顶层。"
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "请输入访问密钥和秘密密钥。"
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "更多选项"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "私有文件存储桶"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "用于个人资料图片和问题报告；如果任何人都能读取主存储桶，则需要设置此项。留空则将它们保存在同一存储桶内的单独文件夹中。"
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "私有文件存储桶测试失败："
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "测试并使用S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "将图片保存到S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -168180,6 +169895,172 @@
     {
       "type": 0,
       "value": "留空则保留已保存的用户名。"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "正在检查Silo能否监视这些文件夹……"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "添加、重命名或移除文件后，Silo会在几秒内更新此媒体库。"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo无法监视"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "每晚的扫描仍会找到新文件。如需更快发现新文件，请在设置完成后设置Autoscan，让Sonarr、Radarr和其他应用在有新文件时通知Silo。"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "此服务器监视的文件夹数量已达上限，因此Silo无法监视"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "位于网络驱动器（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上，该驱动器不会向Silo通知更改，因此Silo无法监视它。"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "已过去一分钟，Silo未在"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中发现任何更改。"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "只有每晚的扫描、Autoscan或“立即扫描”才会找到新文件。"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "此服务器允许Silo监视这些文件夹。请测试一下，确保能收到更改。"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "监视更改"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "测试监视"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "再次测试"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "直接在该文件夹中进行的任何更改都算数。Silo会等待一分钟，一旦发现更改就会在此处更新。"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo无法运行测试。"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "在"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中新建一个文件夹"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "位于合并或共享驱动器（"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "）上。在此挂载点之外进行的更改可能无法通知到Silo，请测试一下以确认。"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo发现了"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "中的更改，说明监视功能正常。如果你创建了测试文件夹，现在可以将其删除。"
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -171541,6 +173422,256 @@
       "value": "即将播放"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "选择要将哪些类型制作成频道。已有的频道默认不勾选。"
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "你一次最多可以创建"
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "个频道。"
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "此频道已在其他地方被更改。你的编辑仍保留在这里。重新加载将丢弃这些编辑。"
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "此频道已在其他地方被更改。请先查看更新后的版本，再删除它。"
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "这会将该频道从你的节目单和收藏中移除。你的电影、剧集和合集将保持不变。"
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "删除"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "？"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "编辑频道"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "你的节目单中没有频道"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "请在管理频道中查看哪些服务器频道和合集已隐藏。"
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "没有正在播出的个人频道"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "创建一个频道，或在管理频道中查看排期。"
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "允许个人频道"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "可访问所有频道的个人资料可以用自己能观看的电影和剧集创建私人频道。儿童个人资料无法创建。关闭此项后，个人频道将不可用，但不会被删除。"
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "在频道开播前，开始时间均为估计值。"
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "无法生成排期。请编辑此频道以重试。"
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "可在管理频道中重新显示。"
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "隐藏频道"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "无法加载你的频道。"
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "制作频道"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "管理频道"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "对节目单的更改将应用于此个人资料的所有设备。"
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "我的频道"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "显示更多结果"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "没有可播放的影片。请编辑此频道，选择要播放的内容。"
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "新建频道"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "你还没有隐藏任何频道。"
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "没有可显示的服务器频道。"
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "无法加载选项。请重试。"
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "正在生成排期……"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "无法更新你的频道。"
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "频道已保存。请在管理频道中查看其排期。"
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "只有此个人资料能看到该频道。你离开时它也会继续播放。"
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "搜索服务器频道"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "服务器频道"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "某些应用可能会显示空白节目单。在此重新开启服务器频道即可再次看到它们。"
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "关闭此项会隐藏所有服务器频道，包括收藏和新添加的频道。你的单独选择会被保存。"
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "显示服务器频道"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "如果仍然找不到该频道，请检查你隐藏的合集。"
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "来源不可用"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -171697,6 +173828,12 @@
     {
       "type": 0,
       "value": "频道将从下一个节目继续播放。"
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "此节目仅提供4K版本，需要转码才能在此设备上播放，但此服务器已关闭4K转码。"
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -175095,6 +177232,1079 @@
     {
       "type": 0,
       "value": "主持人"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "最常出现在你屏幕上"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "出现在你看过的"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部作品中"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "观看天数"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "无法生成摘要图片。"
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "仅包含年份和摘要统计数字，不含个人资料名称、片名或观看日期。"
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "连续"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "天"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "总计仅包含可见且已记录的电影和单集串流，不含导入记录和离线观看。"
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "个观看日"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": "年代"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "该年度没有观看记录。"
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "一天内观看同一剧集的最多不同集数"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "无法加载Wrapped。"
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "部分较早的观看时长为估算值。"
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "年度回顾"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "在Silo上首次记录的串流"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "年度首部观看的作品"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "你今年的观看习惯"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "播出当天观看"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集是你在播出当天看的。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "每部各看一集"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年你看过的"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "部剧集中，有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部各看了一集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "整季连看"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你用"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "看完了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "第"
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": "季（共"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集）。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "观看最多的日子"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": "是你看得最多的日子，全年共"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "首次从"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    },
+    {
+      "type": 0,
+      "value": "导入的历史记录"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "重温填满你这一年的故事，看看它们透露了你的哪些特质。"
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "以后再说"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "你的"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " Silo Wrapped已上线"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "观看我的Wrapped"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "年度最近观看的作品"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "串流过的不同电影和单集"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "每个项目在本年度内看完或串流至少30秒即计一次。"
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "共观看"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "在此作品上观看了"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "每月最常观看"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部电影"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "下一幕"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "起点"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "观看最多的一天是"
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": "，共观看"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "观看最多的月份是"
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": "，共观看"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "上一幕"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "重新播放"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "重看次数最多的电影"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "你的一年，逐月回顾"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "保存PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "分享图片"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "无法分享摘要图片。请使用“保存PNG”下载。"
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "第"
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": "幕，共"
+    },
+    {
+      "type": 1,
+      "value": "total"
+    },
+    {
+      "type": 0,
+      "value": "幕"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "最长连续观看记录"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "这几天看得最多的："
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "就再看一集"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你一天之内看了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "的"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "你说只看一集的时候，没有人会信。"
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "我的观看风格："
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "仅包含年份、汇总数字、月度图表和你的观看风格，不包含个人资料名称、作品标题和观看日期。"
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "电影优先"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你今年看了"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部电影。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "一部剧集要你追好几季时，你会礼貌地改选一部电影。"
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "什么都看一点"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你共看了"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部不同的电影和剧集单集，没有哪种习惯占上风。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "就算翻遍你的观看记录，也没人猜得到你下一部会看什么。"
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "你的观看风格"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "一整年追一部剧"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "你今年花了"
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "观看"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "。"
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "你大概会不知不觉就哼起它的主题曲。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "新片可以等等"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "你花在"
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": "作品上的时间比其他任何年代都多。"
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "新片让别人先去试，你直奔经典。"
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "抢先按下播放"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集是在播出当天看的。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "没人有机会给你剧透新的一集。"
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "最爱循环播放"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你从头到尾看了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "遍。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "媒体库里有一大堆你从没看过的电影，你还是选了这一部。"
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "每天准时报到"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你最长连续观看了"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "天。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "你每天按下播放，比大多数火车到站还准时。"
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "每部剧都试试"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "今年你看过的"
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "部剧集中，有"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "部各看了一集。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "你会先给很多剧集一个机会，再决定哪些值得接着看。"
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "一口气看完一季"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "你用"
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "看完了"
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": "的一整季（共"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "集）。"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "一整季都已上线时，你觉得没必要拖上好几个月。"
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "按观看时长看你的口味"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "你的观看时长"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "观看时长最多的电影"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "观看时长最多的剧集"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "你最常在"
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "开始观看。"
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "共观看"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "次"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "Wrapped年份"
     }
   ]
 }

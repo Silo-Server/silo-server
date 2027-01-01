@@ -242,3 +242,49 @@ func TestInputCap(t *testing.T) {
 		}
 	})
 }
+
+// TestSynopsesReachOnlyTheEarlierEpisodesPrompts: a digest and the combining
+// call read the synopses of the episodes they cover as background. "So far"
+// reads none, since the playing episode's can give away what comes next.
+func TestSynopsesReachOnlyTheEarlierEpisodesPrompts(t *testing.T) {
+	digest, _, combine := fixturePrompts(t)
+	if !strings.Contains(digest.User, "Synopsis 2.") || strings.Contains(digest.User, "Synopsis 1.") {
+		t.Errorf("the digest of episode 2 does not read its own synopsis alone:\n%s", digest.User)
+	}
+	for _, want := range []string{"S01E01 description: Synopsis 1.", "S01E02 description: Synopsis 2.", "[S01E03:syn] synopsis: Synopsis 3."} {
+		if !strings.Contains(combine.User, want) {
+			t.Errorf("the combining prompt lacks %q:\n%s", want, combine.User)
+		}
+	}
+
+	shared, err := BuildPlan(twoEpisodeInput())
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if digest, err = DigestPrompt(shared, 12, fixtureCues(10)); err != nil {
+		t.Fatalf("DigestPrompt: %v", err)
+	}
+	if combine, err = CombinePrompt(shared, map[int][]DigestEvent{12: {{Line: 1, Text: "An event."}}}); err != nil {
+		t.Fatalf("CombinePrompt: %v", err)
+	}
+	if !strings.Contains(digest.User, "S01E02: Synopsis 2. S01E03: Synopsis 3.") {
+		t.Errorf("the digest of a file of two episodes does not read both synopses:\n%s", digest.User)
+	}
+	if !strings.Contains(combine.User, "S01E02 description: Synopsis 2.\nS01E03 description: Synopsis 3.") {
+		t.Errorf("the combining prompt does not read both synopses of a file of two episodes:\n%s", combine.User)
+	}
+
+	in := fixtureInput()
+	in.Kind, in.At = KindSoFar, 10*time.Minute
+	plan, err := BuildPlan(in)
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	soFar, err := SoFarPrompt(plan, fixtureCues(10))
+	if err != nil {
+		t.Fatalf("SoFarPrompt: %v", err)
+	}
+	if strings.Contains(soFar.User, "Synopsis") {
+		t.Errorf("a so far prompt holds a synopsis:\n%s", soFar.User)
+	}
+}

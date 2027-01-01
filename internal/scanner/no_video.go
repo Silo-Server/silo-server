@@ -43,6 +43,13 @@ func (f noVideoFile) describes(fileSize int64, fileModifiedAt time.Time) bool {
 	return f.FileSize == fileSize && sameFileModifiedAt(&f.FileModifiedAt, fileModifiedAt)
 }
 
+// stands reports whether the verdict still describes the file at path. A stat
+// failure leaves the path to processFile, which reports it.
+func (f noVideoFile) stands(path string) bool {
+	info, err := fspath.Stat(path)
+	return err == nil && f.describes(info.Size(), normalizeFileModifiedAt(info.ModTime()))
+}
+
 // catalogsOnlyVideo reports whether a library of this type catalogs video
 // files only. ScanFile also sends a podcast library's video-extension files
 // through processFile, and a podcast episode may be audio.
@@ -173,9 +180,7 @@ func (s *Scanner) dropNoVideoPaths(ctx context.Context, folder *models.MediaFold
 	now := time.Now().UTC()
 	excluded := make(map[string]bool, len(verdicts))
 	for path, verdict := range verdicts {
-		// A stat failure leaves the path to processFile, which reports it.
-		info, statErr := fspath.Stat(path)
-		if statErr != nil || !verdict.describes(info.Size(), normalizeFileModifiedAt(info.ModTime())) {
+		if !verdict.stands(path) {
 			continue
 		}
 		excluded[path] = true
@@ -198,6 +203,27 @@ func (s *Scanner) dropNoVideoPaths(ctx context.Context, folder *models.MediaFold
 	}
 	kept = slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return excluded[path] })
 	return kept, len(excluded), retired, nil
+}
+
+// withoutNoVideoFiles returns the paths dropNoVideoPaths would keep, and writes
+// nothing.
+func (s *Scanner) withoutNoVideoFiles(ctx context.Context, folder *models.MediaFolder, paths []string) ([]string, error) {
+	if !catalogsOnlyVideo(folder.Type) {
+		return paths, nil
+	}
+	kept := make([]string, 0, len(paths))
+	for batch := range slices.Chunk(paths, s.fullScanBatchSize()) {
+		verdicts, err := s.fileRepo.NoVideoFilesByPaths(ctx, folder.ID, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, path := range batch {
+			if verdict, ok := verdicts[path]; !ok || !verdict.stands(path) {
+				kept = append(kept, path)
+			}
+		}
+	}
+	return kept, nil
 }
 
 // candidateHasNoVideo reports whether a moved-file candidate's own probe

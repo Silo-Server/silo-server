@@ -136,7 +136,7 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	if s.dbPool == nil {
 		return fmt.Errorf("rename content id requires database pool")
 	}
-	tx, err := s.dbPool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := s.dbPool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin content_id rename transaction: %w", err)
 	}
@@ -166,6 +166,10 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 		}
 		sources = append(sources, childSources...)
 		targets = append(targets, childTargets...)
+	}
+	// Move session records while the original profile cutoffs still exist.
+	if _, err := reattribute.MovePlaybackHistory(ctx, tx, sources, targets, nil); err != nil {
+		return err
 	}
 	// The rename drops a source cutoff row that collides with a leftover one
 	// on the new id, and the source's history moves either way, so merge the

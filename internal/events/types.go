@@ -169,10 +169,11 @@ type EventsRejectedChannel struct {
 }
 
 type EventsSubscribedMessage struct {
-	Type      string                  `json:"type"`
-	RequestID string                  `json:"request_id,omitempty"`
-	Channels  []EventChannel          `json:"channels"`
-	Rejected  []EventsRejectedChannel `json:"rejected,omitempty"`
+	Type            string                  `json:"type"`
+	RequestID       string                  `json:"request_id,omitempty"`
+	Channels        []EventChannel          `json:"channels"`
+	Rejected        []EventsRejectedChannel `json:"rejected,omitempty"`
+	UserStateMarker string                  `json:"user_state_marker,omitempty"`
 }
 
 type EventsSnapshotMessage struct {

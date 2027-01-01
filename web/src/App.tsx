@@ -53,6 +53,7 @@ import { useEventChannel } from "@/components/realtimeEventsContext";
 import { useTVRealtime } from "@/hooks/queries/tv";
 import { useSettingValuesRealtime } from "@/hooks/queries/settingValues";
 import Layout from "@/components/Layout";
+import { MetadataActionProvider } from "@/components/MediaItemMenu";
 import { useRemoteBackKey } from "@/hooks/useRemoteBackKey";
 import { pageOpened } from "@/lib/spatialNavigation";
 import Home from "@/pages/Home";
@@ -88,12 +89,7 @@ import {
   showPage,
 } from "@/lib/pageOwner";
 import { toast } from "sonner";
-import {
-  prefetchRouteChunks,
-  scheduleWhenIdle,
-  type RouteChunkImport,
-} from "@/lib/routeChunkPrefetch";
-import { speculationAllowed } from "@/lib/intentPrefetch";
+import { prefetchRoutes, scheduleWhenIdle, type RouteChunkImport } from "@/lib/routeChunkPrefetch";
 import { LIVE_PATH, LIVE_WATCH_PATH } from "@/lib/tv/paths";
 import { loadImageCapabilities } from "@/lib/artworkWidths";
 import { useCriticalContentLoaded } from "@/lib/startupPriority";
@@ -255,8 +251,9 @@ const LiveTV = lazyWithExtraMessages(() => import("@/pages/tv/LiveTV"));
 const TVWatch = lazyWithExtraMessages(() => import("@/pages/tv/TVWatch"));
 
 /**
- * Chunks warmed once the first screen is idle, except under Save-Data or on 2G
- * (`speculationAllowed()`). Home links straight into item details, mostly
+ * Chunks Home warms after its rows finish loading and every other page warms
+ * once idle, except under Save-Data or on 2G. Home links straight into item
+ * details, mostly
  * movies and series, which also need the lazy-route text; item pages lead into
  * people and recommendations. Other routes warm on hover, focus, or search
  * intent instead.
@@ -646,7 +643,9 @@ function ReactiveAppRoutes() {
 function UICustomizedLayout({ children }: { children: ReactNode }) {
   return (
     <UICustomizationProvider>
-      <Layout>{children}</Layout>
+      <MetadataActionProvider>
+        <Layout>{children}</Layout>
+      </MetadataActionProvider>
     </UICustomizationProvider>
   );
 }
@@ -658,6 +657,7 @@ function AppRoutes() {
       <Route path="/login/oauth-complete" element={<OAuthComplete />} />
       <Route path="/activate" element={<ActivateDevice />} />
       <Route path="/setup" element={<SetupWizard />} />
+      <Route path="/setup/ready" element={<SetupWizard ready />} />
       <Route path="/signup" element={<Signup />} />
       {/* The link's token is out of the address by now; see lib/linkToken. */}
       <Route path="/invite" element={<InviteClaim />} />
@@ -875,7 +875,7 @@ function AppRoutes() {
                             path="/"
                             element={
                               <OnboardingGate>
-                                <Home />
+                                <Home routesToPrefetch={HOT_ROUTE_CHUNKS} />
                               </OnboardingGate>
                             }
                           />
@@ -1035,6 +1035,9 @@ function AdminRealtimeEventChannels() {
   useEventChannel("settings");
   useEventChannel("download_preparations");
   useEventChannel("downloads");
+  // Subscribe immediately. Only the optional list and its timers can wait.
+  const rowsSettled = useCriticalContentLoaded("rows-settled");
+  if (!rowsSettled) return null;
   // A background helper on every page: if its chunk fails to load, go without
   // it rather than take the page down.
   return (
@@ -1057,6 +1060,15 @@ function PlaybackCapabilityPrewarmer() {
         // failed warm-up only costs that probe's wait when playback starts.
       });
   }, []);
+  useEffect(() => {
+    // A page closed mid-playback leaves its disk buffer behind. Signed in or
+    // not: signing out in one tab removes what another left.
+    return scheduleWhenIdle(() => {
+      void import("@/player/diskBuffer/segmentStore")
+        .then(({ deleteAbandonedStores }) => deleteAbandonedStores())
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
   useEffect(() => {
     // The browser decoder probe can start a GPU process and compile shaders,
     // which takes seconds on some drivers. Only a signed-in session can play,
@@ -1089,7 +1101,8 @@ function PlaybackCapabilityPrewarmer() {
  */
 export function BandwidthProbePrewarmer() {
   const { user, profile } = useAuth();
-  const profileId = user ? profile?.id : undefined;
+  const contentLoaded = useCriticalContentLoaded();
+  const profileId = user && contentLoaded ? profile?.id : undefined;
   useEffect(() => {
     if (!profileId) return;
     let cancelled = false;
@@ -1127,16 +1140,23 @@ function ArtworkCapabilityReader() {
   return null;
 }
 
-/** Warms the hot route chunks once the first screen has settled. */
-function RouteChunkPrewarmer() {
-  const { user } = useAuth();
-  const isAuthenticated = Boolean(user);
+/**
+ * Warms the hot route chunks on every page but Home, which warms them itself
+ * once its rows have loaded.
+ */
+export function RouteChunkPrewarmer({
+  imports = HOT_ROUTE_CHUNKS,
+}: {
+  imports?: readonly RouteChunkImport[];
+}) {
+  const { user, profile } = useAuth();
+  const queryClient = useQueryClient();
+  // The profile picker leads to Home, so nothing is warmed before a choice.
+  const wanted = useLocation().pathname !== "/" && Boolean(user && profile);
   useEffect(() => {
-    // Nothing behind these routes is reachable while signed out, and Save-Data
-    // or 2G connections skip speculative prewarming altogether.
-    if (!isAuthenticated || !speculationAllowed()) return;
-    return prefetchRouteChunks(HOT_ROUTE_CHUNKS);
-  }, [isAuthenticated]);
+    if (!wanted) return;
+    return prefetchRoutes(imports, queryClient, () => window.location.pathname !== "/");
+  }, [imports, queryClient, wanted]);
   return null;
 }
 

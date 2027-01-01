@@ -189,7 +189,7 @@ func appendSubtitleRenditionOutputArgs(args []string, opts TranscodeOpts) []stri
 	// file but still need it, under the name the generation's cue file would
 	// have had.
 	return append(args,
-		"-map", "0:v:0",
+		"-map", "0:V:0",
 		"-c:v", "copy",
 		"-frames:v", "1",
 		"-avoid_negative_ts", "disabled",

@@ -2951,6 +2951,18 @@
       "value": "הבהירות נשמרת רק במכשיר הזה. מכשירים אחרים משתמשים בהגדרות הפרופיל."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "יש לבחור שפת כתוביות מועדפת. בלי שפה כזו, רק כתוביות מאולצות יכולות להופיע."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "בחירת שפת כתוביות"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3495,6 +3507,24 @@
     {
       "type": 0,
       "value": "בהירות הכתוביות"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "משמשת כשאין לפריט כתוביות בשפה המועדפת שלך."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "שפת כתוביות חלופית"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "ללא"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -29731,7 +29761,7 @@
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderDescription": [
     {
       "type": 0,
-      "value": "כשמתחילה הפעלה של פרק, כשפרק או סרט מושהים, או כשנפתחת האפשרות ”השלמת פערים”, Silo שולח טקסט כתוביות מהפריט הזה ומהפרקים הקודמים שהסיכום מכסה, יחד עם התיאורים של הפרקים האלה, לספק הטקסט שהוגדר בהגדרות ”שירותי AI” (כרגע: "
+      "value": "ההגדרה מאפשרת סיכומים ותשובות מבוססי AI בספרייה הזו. בזמן צפייה או שימוש ב-Understory, Silo שולח לספק "
     },
     {
       "type": 1,
@@ -29739,39 +29769,19 @@
     },
     {
       "type": 0,
-      "value": "). Silo כותב סיכומים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. כשנשלחת שאלה בכרטיסייה ”שאלות”, Silo שולח לאותו ספק את השאלה ואת טקסט הכתוביות עד הנקודה שאליה הצופה הגיע בפריט הזה ובפרקים הקודמים שלו. Silo לא שומר את השאלה או את התשובה. ”מה נאמר עכשיו” פועל גם בלי זה."
+      "value": " את טקסט הכתוביות, את תיאורי הפרקים ואת השאלות של הצופים."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueAskWithProviderUnnamedDescription": [
     {
       "type": 0,
-      "value": "כשמתחילה הפעלה של פרק, כשפרק או סרט מושהים, או כשנפתחת האפשרות ”השלמת פערים”, Silo שולח טקסט כתוביות מהפריט הזה ומהפרקים הקודמים שהסיכום מכסה, יחד עם התיאורים של הפרקים האלה, לספק הטקסט שהוגדר בהגדרות ”שירותי AI”. Silo כותב סיכומים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. כשנשלחת שאלה בכרטיסייה ”שאלות”, Silo שולח לאותו ספק את השאלה ואת טקסט הכתוביות עד הנקודה שאליה הצופה הגיע בפריט הזה ובפרקים הקודמים שלו. Silo לא שומר את השאלה או את התשובה. ”מה נאמר עכשיו” פועל גם בלי זה."
+      "value": "ההגדרה מאפשרת סיכומים ותשובות מבוססי AI בספרייה הזו. בזמן צפייה או שימוש ב-Understory, Silo שולח את טקסט הכתוביות, את תיאורי הפרקים ואת השאלות של הצופים לספק הטקסט שהוגדר בהגדרות ”שירותי AI”."
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessing": [
     {
       "type": 0,
-      "value": "עיבוד דיאלוגים"
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescription": [
-    {
-      "type": 0,
-      "value": "כשמתחילה צפייה בפרק, כשפרק או סרט מושהים, או כשנפתח החלון ”השלמת פערים”, Silo שולח את טקסט הכתוביות של הפריט הזה ושל הפרקים הקודמים שהוא מסכם, יחד עם התיאורים של הפרקים האלה, לספק ה-AI לטקסט שהוגדר בהגדרות ”שירותי AI” (כרגע: "
-    },
-    {
-      "type": 1,
-      "value": "provider"
-    },
-    {
-      "type": 0,
-      "value": "). Silo כותב תקצירים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. ”מה נאמר הרגע” פועל גם בלי האפשרות הזו."
-    }
-  ],
-  "web.admin.common.libraryEditor.advanced.dialogueProcessingDescriptionNoProvider": [
-    {
-      "type": 0,
-      "value": "כשמתחילה צפייה בפרק, כשפרק או סרט מושהים, או כשנפתח החלון ”השלמת פערים”, Silo שולח את טקסט הכתוביות של הפריט הזה ושל הפרקים הקודמים שהוא מסכם, יחד עם התיאורים של הפרקים האלה, לספק ה-AI לטקסט שהוגדר בהגדרות ”שירותי AI”. Silo כותב תקצירים, מתרגם אותם לשפת האפליקציה של הצופה ושומר אותם בשרת הזה. ”מה נאמר הרגע” פועל גם בלי האפשרות הזו."
+      "value": "Understory"
     }
   ],
   "web.admin.common.libraryEditor.advanced.dialogueProcessingNoProviderEnabled": [
@@ -33576,6 +33586,24 @@
     {
       "type": 0,
       "value": "הצגת הכול"
+    }
+  ],
+  "web.admin.common.setupBanner.action": [
+    {
+      "type": 0,
+      "value": "סיום ההגדרה"
+    }
+  ],
+  "web.admin.common.setupBanner.description": [
+    {
+      "type": 0,
+      "value": "עד שההגדרה תושלם, Silo לא יחפש באינטרנט את זמני הדילוג על הפתיחה ועל הקרדיטים."
+    }
+  ],
+  "web.admin.common.setupBanner.title": [
+    {
+      "type": 0,
+      "value": "ההגדרה לא הושלמה"
     }
   ],
   "web.admin.common.subtitleAppearanceDialog.createsOverride": [
@@ -53448,7 +53476,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "חיפוש ופתיחה של אזורי ניהול."
+      "value": "יש להקליד שם או שאלה כדי לפתוח הגדרה או דף."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -53494,25 +53522,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "אין אזורי ניהול תואמים"
+      "value": "אין הגדרות או דפים תואמים"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "ההגדרות שלך"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "אזורי ניהול"
+      "value": "הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול…"
+      "value": "חיפוש הגדרות או הקלדת שאלה…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -53558,7 +53592,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "חיפוש אזורי ניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -55090,13 +55124,13 @@
   "web.admin.insights.ai.feature.dialogueAsk": [
     {
       "type": 0,
-      "value": "שאלות ב-Watch Companion"
+      "value": "שאלות ב-Understory"
     }
   ],
   "web.admin.insights.ai.feature.dialogueRecap": [
     {
       "type": 0,
-      "value": "תקצירי Watch Companion"
+      "value": "תקצירים ב-Understory"
     }
   ],
   "web.admin.insights.ai.feature.embeddings": [
@@ -59172,6 +59206,327 @@
       },
       "offset": 0,
       "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.audience": [
+    {
+      "type": 0,
+      "value": "הפרופילים המובילים לפי הפעלות, עם זמן הצפייה"
+    }
+  ],
+  "web.admin.insights.wrapped.busiest": [
+    {
+      "type": 0,
+      "value": "היום בשבוע והשעה העמוסים ביותר לפי זמן צפייה"
+    }
+  ],
+  "web.admin.insights.wrapped.busiestNote": [
+    {
+      "type": 0,
+      "value": "זמן צפייה באורך "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " בסשנים שהתחילו בטווח השעות הזה."
+    }
+  ],
+  "web.admin.insights.wrapped.cardEpisodePlays": [
+    {
+      "type": 0,
+      "value": "הפעלות פרקים"
+    }
+  ],
+  "web.admin.insights.wrapped.cardMoviePlays": [
+    {
+      "type": 0,
+      "value": "הפעלות סרטים"
+    }
+  ],
+  "web.admin.insights.wrapped.episodePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הפעלה אחת של פרק"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " הפעלות של פרקים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " הפעלות של פרקים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "אפשר לחזור לפעילות הצפייה של השנה בכל הפרופילים בשרת הזה."
+    }
+  ],
+  "web.admin.insights.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "ה-Server Wrapped לשנת "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " כבר כאן"
+    }
+  ],
+  "web.admin.insights.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "צפייה ב-Server Wrapped"
+    }
+  ],
+  "web.admin.insights.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "הפעלות של סרטים ופרקים"
+    }
+  ],
+  "web.admin.insights.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "כולל הפעלות חוזרות; השהיה והמשך נספרים כהפעלה אחת."
+    }
+  ],
+  "web.admin.insights.wrapped.moviePlays": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הפעלה אחת של סרט"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " הפעלות של סרטים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " הפעלות של סרטים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peak": [
+    {
+      "type": 0,
+      "value": "שיא הזרמות במקביל"
+    }
+  ],
+  "web.admin.insights.wrapped.peakCoverage": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "יום אחד לפי UTC עם דגימות מהשרת. הדגימה עלולה לפספס שיאים קצרים."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "יומיים לפי UTC עם דגימות מהשרת. הדגימה עלולה לפספס שיאים קצרים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ימים לפי UTC עם דגימות מהשרת. הדגימה עלולה לפספס שיאים קצרים."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.peakStreams": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הזרמה אחת במקביל"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " הזרמות במקביל"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " הזרמות במקביל"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.people": [
+    {
+      "type": 0,
+      "value": "הצגת כל הפרופילים בתובנות"
+    }
+  ],
+  "web.admin.insights.wrapped.profiles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "פרופיל פעיל אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרופילים פעילים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרופילים פעילים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.insights.wrapped.serverCoverage": [
+    {
+      "type": 0,
+      "value": "הסיכומים של השרת כוללים את כל הסשנים שנרשמו, גם פריטים שכבר לא מופיעים בהיסטוריה האישית."
+    }
+  ],
+  "web.admin.insights.wrapped.serverRhythm": [
+    {
+      "type": 0,
+      "value": "זמן צפייה לפי חודש"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTime": [
+    {
+      "type": 0,
+      "value": "זמן צפייה בכל הפרופילים"
+    }
+  ],
+  "web.admin.insights.wrapped.serverTitle": [
+    {
+      "type": 0,
+      "value": "Wrapped של השרת"
+    }
+  ],
+  "web.admin.insights.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "הסרטים המובילים בקטלוג לפי זמן צפייה"
+    }
+  ],
+  "web.admin.insights.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "הסדרות המובילות בקטלוג לפי זמן צפייה"
     }
   ],
   "web.admin.issues.activity.reporter": [
@@ -76721,6 +77076,44 @@
       "value": "בשימוש על ידי מודל טקסט. תמיכה בצ׳אט בלבד, לא בדיבור או בהטמעות."
     }
   ],
+  "web.admin.settings.ai.companionModel.description": [
+    {
+      "type": 0,
+      "value": "משמש לתקצירים ולתשובות. ברירת המחדל היא מודל הטקסט."
+    }
+  ],
+  "web.admin.settings.ai.companionModel.shared": [
+    {
+      "type": 0,
+      "value": "מודל הטקסט ("
+    },
+    {
+      "type": 1,
+      "value": "model"
+    },
+    {
+      "type": 0,
+      "value": ")"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.test": [
+    {
+      "type": 0,
+      "value": "בדיקת המודל"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.testing": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקת המודל…"
+    }
+  ],
+  "web.admin.settings.ai.companionModel.title": [
+    {
+      "type": 0,
+      "value": "המודל של Understory"
+    }
+  ],
   "web.admin.settings.ai.embeddingProvider.connect": [
     {
       "type": 0,
@@ -76813,6 +77206,12 @@
       "value": "המרה של רצועת כתוביות קיימת לשפה אחרת, לפי בקשה."
     }
   ],
+  "web.admin.settings.ai.features.understory": [
+    {
+      "type": 0,
+      "value": "Understory"
+    }
+  ],
   "web.admin.settings.ai.features.viewerTranslation": [
     {
       "type": 0,
@@ -76841,6 +77240,12 @@
     {
       "type": 0,
       "value": "כבוי"
+    }
+  ],
+  "web.admin.settings.ai.features.watchCompanionDescription": [
+    {
+      "type": 0,
+      "value": "ההגדרה מציגה סיכומי עלילה, את השורות האחרונות שנאמרו ותשובות לשאלות. נעשה שימוש ב-AI רק בספריות שבהן גם Understory מופעל."
     }
   ],
   "web.admin.settings.ai.jobs.embeddings": [
@@ -85556,6 +85961,20 @@
       "value": ")."
     }
   ],
+  "web.admin.settings.playback.hwAccel.outOfReach": [
+    {
+      "type": 0,
+      "value": "נמצא כרטיס גרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": ", אבל Silo לא יכול להשתמש בו."
+    }
+  ],
   "web.admin.settings.playback.hwAccel.software": [
     {
       "type": 0,
@@ -91403,6 +91822,18 @@
     {
       "type": 0,
       "value": "מישהו אחר שינה את זה. יש לבדוק את ההגדרות ולנסות שוב."
+    }
+  ],
+  "web.admin.settings.requests.system.importExisting": [
+    {
+      "type": 0,
+      "value": "ייבוא ההגדרות הקיימות"
+    }
+  ],
+  "web.admin.settings.requests.system.importExistingHelp": [
+    {
+      "type": 0,
+      "value": "העתקה של השרתים המופעלים שמוגדרים ב-Silo עבור התוסף הזה, כולל מפתחות ה-API שלהם, ושל כללי הניתוב התואמים שבשימוש, בלי לשנות את המקוריים."
     }
   ],
   "web.admin.settings.requests.system.label": [
@@ -99064,13 +99495,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "חיפוש באזורי הניהול"
+      "value": "חיפוש הגדרות ודפי ניהול"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "חיפוש באזורי הניהול ("
+      "value": "חיפוש הגדרות ודפי ניהול ("
     },
     {
       "type": 1,
@@ -100986,6 +101417,12 @@
       "value": "ניקוי תמונות של מדיה שהוסרה"
     }
   ],
+  "web.admin.tasks.task.cleanup_scan_runs.name": [
+    {
+      "type": 0,
+      "value": "ניקוי הרצות סריקה"
+    }
+  ],
   "web.admin.tasks.task.cleanup_task_history.description": [
     {
       "type": 0,
@@ -101013,7 +101450,7 @@
   "web.admin.tasks.task.database_maintenance.description": [
     {
       "type": 0,
-      "value": "מחיקת יומני פעילות ומדיניות שפג תוקפם, היסטוריית משימות, אירועי Autoscan, סשנים של התחברות, בקשות התחברות ממכשירים, תהליכי התחברות OAuth, אירועי אינדקס החיפוש והתראות, והכנת מחיצות יומן עתידיות"
+      "value": "מחיקת יומני פעילות ומדיניות שפג תוקפם, היסטוריית משימות, אירועי Autoscan, הרצות סריקה, סשנים של התחברות, בקשות התחברות ממכשירים, תהליכי התחברות OAuth, אירועי אינדקס החיפוש והתראות, והכנת מחיצות יומן עתידיות"
     }
   ],
   "web.admin.tasks.task.database_maintenance.name": [
@@ -101157,7 +101594,7 @@
   "web.admin.tasks.task.reconcile_requests.description": [
     {
       "type": 0,
-      "value": "בדיקת בקשות מדיה שאושרו ופעילות מול Radarr, Sonarr והקטלוג של Silo"
+      "value": "בדיקת בקשות מדיה שאושרו ובקשות מדיה פעילות מול תוספי הבקשות והקטלוג של Silo"
     }
   ],
   "web.admin.tasks.task.reconcile_requests.name": [
@@ -101229,7 +101666,7 @@
   "web.admin.tasks.task.refresh_request_downloads.description": [
     {
       "type": 0,
-      "value": "רענון התקדמות ההורדה של בקשות מדיה ש-Radarr, Sonarr או תוסף בקשות אחר מוריד"
+      "value": "רענון התקדמות ההורדה של בקשות מדיה שתוסף בקשות מוריד"
     }
   ],
   "web.admin.tasks.task.refresh_request_downloads.name": [
@@ -105239,7 +105676,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "מה שמשודר עכשיו ימשיך עד הסוף גם אחרי שינוי."
+      "value": "התוכנית שמשודרת עכשיו תמשיך עד הסוף, אלא אם מחליפים אותה בזמן השמירה."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -105738,6 +106175,110 @@
       "value": "ערוץ חדש"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "המשך עד הסוף"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "אין כרגע צופים בערוץ הזה."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "התוכנית ”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” משודרת עד "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". אפשר לתת לה להסתיים לפני שלוח הזמנים החדש יתחיל, או להחליף אותה עכשיו."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "החלפה עכשיו"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "להחליף את התוכנית שמשודרת עכשיו?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "החלפה עכשיו תעצור את ההפעלה אצל "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " צופה נוכחי. אפשר לפתוח את הערוץ שוב."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "החלפה עכשיו תעצור את ההפעלה אצל כל "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " הצופים הנוכחיים. אפשר לפתוח את הערוץ שוב."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "החלפה עכשיו תעצור את ההפעלה אצל כל "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " הצופים הנוכחיים. אפשר לפתוח את הערוץ שוב."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -105864,6 +106405,12 @@
       "value": "יש לבחור מקורות, לסנן בעזרת כללים ולבחור סדר הפעלה. התצוגה המקדימה מתעדכנת בזמן אמת."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "הספריות שמהן הערוץ הזה שידר נמחקו. יש לבחור מאילו ספריות הוא ישדר מעכשיו."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -105874,6 +106421,12 @@
     {
       "type": 0,
       "value": "כללים"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "אחת הספריות שמהן הערוץ הזה שידר נמחקה. הוא ממשיך לשדר מהספריות האחרות."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -106690,6 +107243,12 @@
       "value": "יש להזין משך מינימלי תקין במדריך השידורים."
     }
   ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "עדיין אי אפשר לשמור: יש לבחור ספרייה."
+    }
+  ],
   "web.admin.tv.builder.save.needsName": [
     {
       "type": 0,
@@ -107038,6 +107597,48 @@
     {
       "type": 0,
       "value": "משתנה לפי צופה או מכיל פרקים בודדים"
+    }
+  ],
+  "web.admin.tv.builder.versions.any": [
+    {
+      "type": 0,
+      "value": "כל גרסה"
+    }
+  ],
+  "web.admin.tv.builder.versions.anyHelp": [
+    {
+      "type": 0,
+      "value": "יתוזמנו כל הסרטים והפרקים התואמים, כולל אלה שזמינים רק ב-4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.has4k": [
+    {
+      "type": 0,
+      "value": "עם 4K"
+    }
+  ],
+  "web.admin.tv.builder.versions.has4kHelp": [
+    {
+      "type": 0,
+      "value": "יתוזמנו רק סרטים ופרקים עם גרסת 4K. הצופים עדיין יכולים לקבל גרסה ברזולוציה נמוכה יותר, אם יש כזו."
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4k": [
+    {
+      "type": 0,
+      "value": "דילוג על פריטי 4K בלבד"
+    }
+  ],
+  "web.admin.tv.builder.versions.skip4kHelp": [
+    {
+      "type": 0,
+      "value": "סרטים ופרקים שקיימים רק ב-4K לא יתוזמנו. הצופים עדיין יכולים לצפות ב-4K כשיש גרסת 4K."
+    }
+  ],
+  "web.admin.tv.builder.versions.title": [
+    {
+      "type": 0,
+      "value": "גרסאות זמינות"
     }
   ],
   "web.admin.tv.builder.what.filters": [
@@ -111731,6 +112332,18 @@
     {
       "type": 1,
       "value": "value"
+    }
+  ],
+  "web.admin.tv.live.activity.startBuffer": [
+    {
+      "type": 0,
+      "value": "מאגר זמני בהתחלה"
+    }
+  ],
+  "web.admin.tv.live.activity.startup": [
+    {
+      "type": 0,
+      "value": "זמן עד להפעלה"
     }
   ],
   "web.admin.tv.live.activity.title": [
@@ -119664,6 +120277,12 @@
     {
       "type": 0,
       "value": "ייעצר ראשון"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "התוכנית שמשודרת עכשיו לא הוחלפה. היא תמשיך עד הסוף."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -173211,6 +173830,30 @@
       "value": "המרת קידוד"
     }
   ],
+  "web.player.info.diskBuffer": [
+    {
+      "type": 0,
+      "value": "מאגר זמני בדיסק"
+    }
+  ],
+  "web.player.info.diskBufferValue": [
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": ", "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " קדימה"
+    }
+  ],
   "web.player.info.droppedFrames": [
     {
       "type": 0,
@@ -176541,6 +177184,54 @@
     {
       "type": 0,
       "value": ": "
+    }
+  ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "ספרייה אחת לא זמינה"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ספריות לא זמינות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " ספריות לא זמינות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "ספריות שנמחקו או שהוסתרו"
     }
   ],
   "web.profiles.noLibraries": [
@@ -181843,6 +182534,18 @@
       "value": "עיון בפריטים שאפשר לבקש, ויצירה, מעקב וביטול של בקשות מדיה."
     }
   ],
+  "web.settings.apiKeys.scope.tvChannelsRead": [
+    {
+      "type": 0,
+      "value": "הצגת ערוצי הטלוויזיה האישיים של הפרופיל, כללי התזמון ואפשרויות הערוצים הזמינות."
+    }
+  ],
+  "web.settings.apiKeys.scope.tvChannelsWrite": [
+    {
+      "type": 0,
+      "value": "תצוגה מקדימה, יצירה, עריכה ומחיקה של ערוצי הטלוויזיה האישיים של הפרופיל. נדרשת ההרשאה tv:channels:read."
+    }
+  ],
   "web.settings.apiKeys.scope.watchRead": [
     {
       "type": 0,
@@ -185274,7 +185977,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "אפשר לנסות שם של קטגוריה, תכונה או הגדרה."
+      "value": "אפשר לנסות שם של הגדרה או לתאר את השינוי הרצוי."
     }
   ],
   "web.settings.interface.addLink": [
@@ -185847,6 +186550,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "כתוביות חלופיות: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -188901,6 +189614,24 @@
     {
       "type": 0,
       "value": "נשמר בדפדפן הזה בלבד. דפדפנים ואפליקציות אחרים שומרים על הבחירה שלהם."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferDescription": [
+    {
+      "type": 0,
+      "value": "שמירת מאגר זמני של הווידאו בדיסק, כדי שהמעבר למיקום אחר בתוכו יהיה מהיר יותר וההפעלה תימשך אם החיבור שלך מאט או מתנתק. המאגר מתנקה בסיום ההפעלה, וחלק מהקבצים נשמרים בו בהיקף קטן יותר או לא משתמשים בו. חל מהסרטון הבא שיופעל."
+    }
+  ],
+  "web.settings.playback.browser.diskBufferLabel": [
+    {
+      "type": 0,
+      "value": "מאגר זמני בדיסק"
+    }
+  ],
+  "web.settings.playback.browser.diskBufferOff": [
+    {
+      "type": 0,
+      "value": "כבוי"
     }
   ],
   "web.settings.playback.browser.title": [
@@ -194253,6 +194984,244 @@
       "value": "יצירת חשבון המנהל"
     }
   ],
+  "web.setup.ai.descriptionsDescription": [
+    {
+      "type": 0,
+      "value": "כשהתיאור לא בשפה של מי שצופה בדף, מתווסף לדף הפריט כפתור ”תרגום”."
+    }
+  ],
+  "web.setup.ai.finishAnyway": [
+    {
+      "type": 0,
+      "value": "סיום בלי להמתין"
+    }
+  ],
+  "web.setup.ai.lede": [
+    {
+      "type": 0,
+      "value": "אפשר לחבר את OpenAI, את Gemini או ספק שמופעל אצלך, כמו Ollama, ולאחר מכן לבחור לאילו מטרות Silo ישתמש בו. השלב הזה אופציונלי; אפשר להגדיר אותו או לשנות אותו מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.ai.modelRequired": [
+    {
+      "type": 0,
+      "value": "יש לבחור מודל."
+    }
+  ],
+  "web.setup.ai.modelsTitle": [
+    {
+      "type": 0,
+      "value": "מודלים לשימוש"
+    }
+  ],
+  "web.setup.ai.providerNone": [
+    {
+      "type": 0,
+      "value": "לא חובר ספק. אפשר לסיים את ההגדרה גם בלי ספק."
+    }
+  ],
+  "web.setup.ai.providerTitle": [
+    {
+      "type": 0,
+      "value": "ספק AI"
+    }
+  ],
+  "web.setup.ai.recommendationsDescription": [
+    {
+      "type": 0,
+      "value": "ההמלצות מבוססות על מה שכל אחד צופה בו, והן מוכנות במהלך הלילה. הספק מקבל את השם, הז׳אנרים, השחקנים והתיאור של כל פריט, אבל לא מידע על מי צפה במה."
+    }
+  ],
+  "web.setup.ai.removeProvider": [
+    {
+      "type": 0,
+      "value": "הסרת הספק "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.setup.ai.restartNote": [
+    {
+      "type": 0,
+      "value": "בסיום ההגדרה Silo מופעל מחדש לכמה שניות. סריקות שמתבצעות יימשכו לאחר מכן."
+    }
+  ],
+  "web.setup.ai.restartingBody": [
+    {
+      "type": 0,
+      "value": "מתבצעת הפעלה מחדש של Silo כדי להחיל את ההגדרות שלך. ההגדרה תסתיים כשהשרת יחזור לפעול."
+    }
+  ],
+  "web.setup.ai.restartingTitle": [
+    {
+      "type": 0,
+      "value": "מתבצעת החלה של ההגדרות שלך…"
+    }
+  ],
+  "web.setup.ai.title": [
+    {
+      "type": 0,
+      "value": "תכונות AI"
+    }
+  ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "הגיבוי מתבצע בשעה 04:00 לפי אזור הזמן של השרת, נשמרים 7 עותקים, ולפני שדרוגים מתבצע גיבוי נוסף."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "הגיבוי של Silo כולל את מסד הנתונים ואת האיורים, תמונות הפרופיל והכתוביות שהועלו, אבל לא את קובצי המדיה שלך. אפשר לשנות את לוח הזמנים מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הגדרות הגיבוי של השרת."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "נעשה שימוש ב-bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "גיבוי שוטף של השרת"
+    }
+  ],
+  "web.setup.choices.addressHint": [
+    {
+      "type": 0,
+      "value": "לקישורים בהזמנות, בהודעות אימייל ובהתראות. אפשר להשאיר ריק לשימוש בבית בלבד. השדה הזה לא פותח את Silo לאינטרנט; זה התפקיד של הדומיין או של ה-reverse proxy שלך."
+    }
+  ],
+  "web.setup.choices.addressInvalid": [
+    {
+      "type": 0,
+      "value": "יש להזין כתובת מלאה, כמו https://silo.example.com."
+    }
+  ],
+  "web.setup.choices.addressLabel": [
+    {
+      "type": 0,
+      "value": "כתובת אינטרנט מחוץ לבית"
+    }
+  ],
+  "web.setup.choices.addressUse": [
+    {
+      "type": 0,
+      "value": "שימוש בכתובת "
+    },
+    {
+      "type": 1,
+      "value": "address"
+    }
+  ],
+  "web.setup.choices.finish": [
+    {
+      "type": 0,
+      "value": "סיום ההגדרה"
+    }
+  ],
+  "web.setup.choices.jellyfinDescription": [
+    {
+      "type": 0,
+      "value": "אפליקציות שנבנו ל-Jellyfin, כמו Infuse ו-Swiftfin, יכולות להתחבר ולהפעיל תוכן מ-Silo. מופעל כברירת מחדל; האפליקציות של Silo עצמו לא צריכות את זה."
+    }
+  ],
+  "web.setup.choices.lede": [
+    {
+      "type": 0,
+      "value": "אפשר לשנות כל אחת מהאפשרויות האלה מאוחר יותר בממשק הניהול."
+    }
+  ],
+  "web.setup.choices.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את ההגדרות של השרת."
+    }
+  ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "יש להזין כתובת מלאה, כמו http://192.168.1.20:8080, בלי נתיב."
+    }
+  ],
+  "web.setup.choices.onlineDescription": [
+    {
+      "type": 0,
+      "value": "Silo מאתר מתי מתחילים ומסתיימים הפתיחים, הסיכומים והקרדיטים. לשירותים מקוונים כמו TheIntroDB נשלחים מזהים של סרטים וסדרות, לא שמות של קבצים."
+    }
+  ],
+  "web.setup.choices.onlineLabel": [
+    {
+      "type": 0,
+      "value": "דילוג על פתיחים וקרדיטים"
+    }
+  ],
+  "web.setup.choices.pushAllow": [
+    {
+      "type": 0,
+      "value": "אישור"
+    }
+  ],
+  "web.setup.choices.pushDeny": [
+    {
+      "type": 0,
+      "value": "דחייה"
+    }
+  ],
+  "web.setup.choices.pushDescription": [
+    {
+      "type": 0,
+      "value": "באמצעות השירות Silo Push Relay"
+    }
+  ],
+  "web.setup.choices.pushRequired": [
+    {
+      "type": 0,
+      "value": "יש לבחור אם לאפשר התראות בטלפון ובטאבלט."
+    }
+  ],
+  "web.setup.choices.pushTitle": [
+    {
+      "type": 0,
+      "value": "הפעלת התראות Push"
+    }
+  ],
+  "web.setup.choices.reload": [
+    {
+      "type": 0,
+      "value": "טעינת ההגדרות העדכניות"
+    }
+  ],
+  "web.setup.choices.saveFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לשמור את הבחירות שלך."
+    }
+  ],
+  "web.setup.choices.title": [
+    {
+      "type": 0,
+      "value": "כמה אפשרויות"
+    }
+  ],
   "web.setup.connect.addressDescription": [
     {
       "type": 0,
@@ -194683,10 +195652,40 @@
       "value": "הספריות שלך"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "כותרות ותמונות"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "אילו ספקים Silo שואל ובאיזה סדר, והאם לקרוא קבצים שנשמרו לצד המדיה שלך."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "ספרייה חדשה"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "אין אפשרות לעקוב אחר שינויים"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "תצוגות מקדימות וזיהוי קטעים לדילוג"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "תמונות ממוזערות לפרקים, תצוגות מקדימות בזמן מעבר בסרגל ההתקדמות ואיתור קטעים לדילוג. הפעולות האלה רצות ברקע במעבד."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -194763,6 +195762,234 @@
       "value": "הוספת המדיה שלך"
     }
   ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "מתבצע מעקב אחר שינויים"
+    }
+  ],
+  "web.setup.media.addFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להוסיף את הספרייה הזו."
+    }
+  ],
+  "web.setup.media.addFolders": [
+    {
+      "type": 0,
+      "value": "הוספת תיקיות"
+    }
+  ],
+  "web.setup.media.adding": [
+    {
+      "type": 0,
+      "value": "מתבצעת הוספה…"
+    }
+  ],
+  "web.setup.media.checkAgain": [
+    {
+      "type": 0,
+      "value": "בדיקה חוזרת"
+    }
+  ],
+  "web.setup.media.emptyBody": [
+    {
+      "type": 0,
+      "value": "אם הקבצים שלך נמצאים ישירות בתיקייה הזו, אפשר להשתמש בה כמו שהיא. אם ציפית למצוא כאן תיקיות, יש לבדוק את הנתיב MEDIA_ROOT בקובץ \u200E.env."
+    }
+  ],
+  "web.setup.media.emptyTitle": [
+    {
+      "type": 0,
+      "value": "אין תיקיות בנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.folderUnreadable": [
+    {
+      "type": 0,
+      "value": "אין ל-Silo גישה לקריאת התיקייה הזו. יש לוודא שלחשבון שתחתיו הוא רץ (PUID ו-PGID) יש גישה."
+    }
+  ],
+  "web.setup.media.foldersHint": [
+    {
+      "type": 0,
+      "value": "ספרייה יכולה לכלול מספר בלתי מוגבל של תיקיות, בכל כונן."
+    }
+  ],
+  "web.setup.media.language": [
+    {
+      "type": 0,
+      "value": "שמות ותיאורים בשפה"
+    }
+  ],
+  "web.setup.media.languageHint": [
+    {
+      "type": 0,
+      "value": "הסריקה מתחילה מיד עם הוספת ספרייה. שינוי של האפשרות הזו בהמשך יחייב לאחזר הכול מחדש."
+    }
+  ],
+  "web.setup.media.later": [
+    {
+      "type": 0,
+      "value": "הוספת מדיה מאוחר יותר"
+    }
+  ],
+  "web.setup.media.librariesFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הספריות שלך."
+    }
+  ],
+  "web.setup.media.librariesLede": [
+    {
+      "type": 0,
+      "value": "יש ליצור ספרייה לכל סוג מדיה. Silo רק קורא את הקבצים שלך, ולעולם לא משנה, מעביר או מוחק אותם."
+    }
+  ],
+  "web.setup.media.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לקרוא את התיקיות בשרת הזה."
+    }
+  ],
+  "web.setup.media.metadataMissing": [
+    {
+      "type": 0,
+      "value": "ייתכן שלספריות שיתווספו עכשיו לא יהיו בהתחלה פוסטרים או תיאורים, כי התוספים שמאתרים אותם עדיין לא מותקנים. Silo מוריד את התוספים האלה בהפעלה הראשונה שלו, ולשם כך נדרש חיבור לאינטרנט."
+    }
+  ],
+  "web.setup.media.missingBody": [
+    {
+      "type": 0,
+      "value": "אם Silo רץ ב-Docker, יש להגדיר את MEDIA_ROOT בקובץ \u200E.env לתיקייה בשרת שמכילה את המדיה שלך, ואז ליצור מחדש את הקונטיינר. אם המדיה שלך מחוברת במקום אחר, יש לבחור את התיקייה הזו."
+    }
+  ],
+  "web.setup.media.missingTitle": [
+    {
+      "type": 0,
+      "value": "לא נמצאה תיקיית מדיה"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "שפות אחרות"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "שפה חלופית כשחסר שם של פריט, ושפות נוספות לשמירה במהלך הסריקה הראשונה."
+    }
+  ],
+  "web.setup.media.overlaps": [
+    {
+      "type": 0,
+      "value": "התיקייה הזו חופפת לנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ". יש לבחור אחת מהן."
+    }
+  ],
+  "web.setup.media.restart": [
+    {
+      "type": 0,
+      "value": "הפעלה מחדש של Silo"
+    }
+  ],
+  "web.setup.media.storageLocal": [
+    {
+      "type": 0,
+      "value": "פוסטרים ואיורים נשמרים בשרת הזה. "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "שימוש ב-S3 במקום זאת"
+        }
+      ]
+    }
+  ],
+  "web.setup.media.storageRestartBody": [
+    {
+      "type": 0,
+      "value": "אפשר יהיה להוסיף ספריות אחרי ההפעלה מחדש, כדי שהאיורים שלהן יישמרו במקום הנכון."
+    }
+  ],
+  "web.setup.media.storageRestartTitle": [
+    {
+      "type": 0,
+      "value": "יש להפעיל מחדש את Silo כדי להשתמש באחסון החדש"
+    }
+  ],
+  "web.setup.media.storageS3": [
+    {
+      "type": 0,
+      "value": "פוסטרים ואיורים נשמרים באחסון ה-S3 שלך."
+    }
+  ],
+  "web.setup.media.storageUnknown": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לבדוק איפה יישמרו האיורים, ולכן עדיין אי אפשר להוסיף ספריות."
+    }
+  ],
+  "web.setup.media.title": [
+    {
+      "type": 0,
+      "value": "הוספת המדיה שלך"
+    }
+  ],
+  "web.setup.media.typeRequired": [
+    {
+      "type": 0,
+      "value": "יש לבחור סוג ספרייה."
+    }
+  ],
+  "web.setup.media.unreadableBody": [
+    {
+      "type": 0,
+      "value": "יש להגדיר את PUID ו-PGID בקובץ \u200E.env לחשבון שיכול לקרוא את המדיה שלך, ואז ליצור מחדש את הקונטיינר."
+    }
+  ],
+  "web.setup.media.unreadableTitle": [
+    {
+      "type": 0,
+      "value": "אין ל-Silo גישה לקריאת הנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.media.useRoot": [
+    {
+      "type": 0,
+      "value": "שימוש בנתיב "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.playback.about": [
+    {
+      "type": 0,
+      "value": "רוב הקבצים מופעלים כמו שהם. כשמכשיר לא יכול להפעיל קובץ, Silo ממיר אותו בזמן הצפייה. כרטיס גרפי מאיץ את זה מאוד."
+    }
+  ],
   "web.setup.playback.allow4kDescription": [
     {
       "type": 0,
@@ -194799,6 +196026,12 @@
       "value": "מתבצע זיהוי חומרה…"
     }
   ],
+  "web.setup.playback.downloadsDescription": [
+    {
+      "type": 0,
+      "value": "המשתמשים יכולים לשמור סרטים וסדרות לצפייה ללא חיבור לאינטרנט. כשמכשיר צריך עותק קטן יותר או תואם יותר, Silo יוצר אותו."
+    }
+  ],
   "web.setup.playback.ffmpegPathDescription": [
     {
       "type": 0,
@@ -194825,6 +196058,248 @@
       "value": "אפשרויות נוספות בניהול ← הגדרות ← הפעלה."
     }
   ],
+  "web.setup.playback.fourK.about": [
+    {
+      "type": 0,
+      "value": "לא כל מכשיר יכול להפעיל קובצי 4K. ההמרה שלהם בזמן הצפייה היא העבודה הכבדה ביותר ש-Silo מבצע."
+    }
+  ],
+  "web.setup.playback.fourK.allow": [
+    {
+      "type": 0,
+      "value": "אישור"
+    }
+  ],
+  "web.setup.playback.fourK.deny": [
+    {
+      "type": 0,
+      "value": "ללא אישור"
+    }
+  ],
+  "web.setup.playback.fourK.ifNot": [
+    {
+      "type": 0,
+      "value": "ללא אישור, קובץ 4K יופעל רק במכשירים שתומכים בו, אלא אם יש גם גרסה באיכות נמוכה יותר."
+    }
+  ],
+  "web.setup.playback.fourK.required": [
+    {
+      "type": 0,
+      "value": "יש לבחור אם Silo יכול להמיר וידאו 4K."
+    }
+  ],
+  "web.setup.playback.fourK.title": [
+    {
+      "type": 0,
+      "value": "לאפשר ל-Silo להמיר וידאו 4K?"
+    }
+  ],
+  "web.setup.playback.fourK.withCard": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך הופך את זה למעשי, ולכן מומלץ לאשר."
+    }
+  ],
+  "web.setup.playback.fourK.withoutCard": [
+    {
+      "type": 0,
+      "value": "בלי כרטיס גרפי, רוב השרתים לא עומדים בעומס, ולכן ההפעלה עשויה להיעצר."
+    }
+  ],
+  "web.setup.playback.gpu.blockedTitle": [
+    {
+      "type": 0,
+      "value": "עדיין אין ל-Silo אפשרות להשתמש בכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    }
+  ],
+  "web.setup.playback.gpu.checking": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקה לאיתור כרטיס גרפי…"
+    }
+  ],
+  "web.setup.playback.gpu.decidedBody": [
+    {
+      "type": 0,
+      "value": "הגדרות ההפעלה או צמתי המרת הקידוד קובעים איך Silo ממיר וידאו. אפשר לשנות אותם באזור הניהול אחרי ההגדרה."
+    }
+  ],
+  "web.setup.playback.gpu.decidedTitle": [
+    {
+      "type": 0,
+      "value": "המרת הווידאו כבר מוגדרת"
+    }
+  ],
+  "web.setup.playback.gpu.errorHide": [
+    {
+      "type": 0,
+      "value": "הסתרת השגיאה"
+    }
+  ],
+  "web.setup.playback.gpu.errorShow": [
+    {
+      "type": 0,
+      "value": "הצגת השגיאה"
+    }
+  ],
+  "web.setup.playback.gpu.failedBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס מזוהה על ידי Silo, אבל המרת הניסיון נכשלה. עד שהבעיה תתוקן, Silo ממיר וידאו באמצעות המעבד."
+    }
+  ],
+  "web.setup.playback.gpu.failedTitle": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " לא עבר את הבדיקה"
+    }
+  ],
+  "web.setup.playback.gpu.failedTitleGeneric": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך לא עבר את הבדיקה"
+    }
+  ],
+  "web.setup.playback.gpu.guide": [
+    {
+      "type": 0,
+      "value": "קריאת המדריך המלא"
+    }
+  ],
+  "web.setup.playback.gpu.noDriverBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל מנהל ההתקן שלו לא פועל. יש להתקין את מנהל ההתקן של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " בשרת, ואז להפעיל מחדש את Silo."
+    }
+  ],
+  "web.setup.playback.gpu.noPermissionBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל לחשבון ש-Silo פועל תחתיו אין הרשאה להשתמש בו."
+    }
+  ],
+  "web.setup.playback.gpu.noneBody": [
+    {
+      "type": 0,
+      "value": "הווידאו מומר על ידי Silo באמצעות המעבד. זה עובד, אבל ב-4K עלולים להיות קשיים. אם יש בשרת הזה כרטיס, "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "אפשר לתת ל-Silo גישה אליו"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.playback.gpu.noneTitle": [
+    {
+      "type": 0,
+      "value": "לא נמצא כרטיס גרפי"
+    }
+  ],
+  "web.setup.playback.gpu.notSharedBody": [
+    {
+      "type": 0,
+      "value": "הכרטיס נמצא בשרת הזה, אבל לקונטיינר של Silo אין גישה אליו."
+    }
+  ],
+  "web.setup.playback.gpu.readyBody": [
+    {
+      "type": 0,
+      "value": "בוצעה המרת ניסיון, ו-Silo ישתמש בכרטיס בעת המרת וידאו."
+    }
+  ],
+  "web.setup.playback.gpu.readyTitle": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי של "
+    },
+    {
+      "type": 1,
+      "value": "vendor"
+    },
+    {
+      "type": 0,
+      "value": " מוכן"
+    }
+  ],
+  "web.setup.playback.gpu.readyTitleGeneric": [
+    {
+      "type": 0,
+      "value": "הכרטיס הגרפי שלך מוכן"
+    }
+  ],
+  "web.setup.playback.gpu.stepCompose": [
+    {
+      "type": 0,
+      "value": "בקובץ docker-compose.yml, יש להסיר את ה-# שלפני השורות האלה. אם הן לא קיימות, יש להוסיף אותן תחת השירות של Silo:"
+    }
+  ],
+  "web.setup.playback.gpu.stepRestart": [
+    {
+      "type": 0,
+      "value": "באותה תיקייה, יש להריץ:"
+    }
+  ],
+  "web.setup.playback.gpu.stepToolkit": [
+    {
+      "type": 0,
+      "value": "יש להתקין את "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "NVIDIA Container Toolkit"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " בשרת."
+    }
+  ],
+  "web.setup.playback.gpu.stepWait": [
+    {
+      "type": 0,
+      "value": "לאחר מכן Silo יופעל מחדש והדף הזה יתעדכן מעצמו."
+    }
+  ],
+  "web.setup.playback.gpu.unknownTitle": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה ל-Silo לבדוק אם יש כרטיס גרפי"
+    }
+  ],
   "web.setup.playback.gpuToneMapAvailable": [
     {
       "type": 0,
@@ -194847,6 +196322,12 @@
     {
       "type": 0,
       "value": "עדיין לא נמצא מיפוי גוונים בחומרה שאומת; הפעלת האפשרות כאן לא תזיק."
+    }
+  ],
+  "web.setup.playback.heading": [
+    {
+      "type": 0,
+      "value": "הגדרת ההפעלה"
     }
   ],
   "web.setup.playback.hwAccelDescription": [
@@ -194941,6 +196422,48 @@
       "value": "המרת קידוד וידאו"
     }
   ],
+  "web.setup.progress.account": [
+    {
+      "type": 0,
+      "value": "חשבון"
+    }
+  ],
+  "web.setup.progress.ai": [
+    {
+      "type": 0,
+      "value": "AI"
+    }
+  ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "גיבויים"
+    }
+  ],
+  "web.setup.progress.choices": [
+    {
+      "type": 0,
+      "value": "אפשרויות"
+    }
+  ],
+  "web.setup.progress.label": [
+    {
+      "type": 0,
+      "value": "התקדמות ההגדרה"
+    }
+  ],
+  "web.setup.progress.media": [
+    {
+      "type": 0,
+      "value": "מדיה"
+    }
+  ],
+  "web.setup.progress.playback": [
+    {
+      "type": 0,
+      "value": "הפעלה"
+    }
+  ],
   "web.setup.rail.account": [
     {
       "type": 0,
@@ -194999,6 +196522,346 @@
     {
       "type": 0,
       "value": "כתוביות"
+    }
+  ],
+  "web.setup.ready.addLibrary": [
+    {
+      "type": 0,
+      "value": "הוספת ספרייה"
+    }
+  ],
+  "web.setup.ready.addressAway": [
+    {
+      "type": 0,
+      "value": "מחוץ לבית"
+    }
+  ],
+  "web.setup.ready.addressHome": [
+    {
+      "type": 0,
+      "value": "בבית"
+    }
+  ],
+  "web.setup.ready.copied": [
+    {
+      "type": 0,
+      "value": "הכתובת הועתקה"
+    }
+  ],
+  "web.setup.ready.copyAddress": [
+    {
+      "type": 0,
+      "value": "העתקת הכתובת"
+    }
+  ],
+  "web.setup.ready.deviceBody": [
+    {
+      "type": 0,
+      "value": "יש להתקין את אפליקציית Silo, להזין את הכתובת הזו ולהתחבר עם החשבון שיצרת עכשיו."
+    }
+  ],
+  "web.setup.ready.deviceBodyBoth": [
+    {
+      "type": 0,
+      "value": "יש להתקין את אפליקציית Silo, להזין אחת מהכתובות האלה ולהתחבר עם החשבון שיצרת עכשיו."
+    }
+  ],
+  "web.setup.ready.deviceLocalhost": [
+    {
+      "type": 0,
+      "value": "הדף פתוח בשרת עצמו, ולכן הכתובת בדפדפן הזה לא תעבוד במכשירים אחרים. באפליקציה יש להשתמש בכתובת ה-IP של השרת ברשת שלך, עם הפורט "
+    },
+    {
+      "type": 1,
+      "value": "port"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.ready.deviceTitle": [
+    {
+      "type": 0,
+      "value": "צפייה בטלפון, בטאבלט או בטלוויזיה"
+    }
+  ],
+  "web.setup.ready.goHome": [
+    {
+      "type": 0,
+      "value": "מעבר לדף הבית"
+    }
+  ],
+  "web.setup.ready.ledeArriving": [
+    {
+      "type": 0,
+      "value": "הפריטים מתווספים בזמן ש-Silo מוריד פוסטרים. אפשר להתחיל לצפות כבר עכשיו."
+    }
+  ],
+  "web.setup.ready.ledeDone": [
+    {
+      "type": 0,
+      "value": "המדיה שלך כבר כאן. הגיע הזמן לצפות במשהו."
+    }
+  ],
+  "web.setup.ready.ledeNoLibraries": [
+    {
+      "type": 0,
+      "value": "חסר רק משהו לצפות בו. אפשר להוסיף ספרייה כשהמדיה שלך מוכנה."
+    }
+  ],
+  "web.setup.ready.ledeNothingFound": [
+    {
+      "type": 0,
+      "value": "עדיין לא נמצאו פריטים ב-Silo. יש לבדוק את הספריות שלך למטה."
+    }
+  ],
+  "web.setup.ready.ledeScanning": [
+    {
+      "type": 0,
+      "value": "מתבצעת סריקה של המדיה שלך ב-Silo. אפשר להתחיל לצפות ברגע שיופיעו פריטים."
+    }
+  ],
+  "web.setup.ready.librariesTitle": [
+    {
+      "type": 0,
+      "value": "הספריות שלך"
+    }
+  ],
+  "web.setup.ready.looking": [
+    {
+      "type": 0,
+      "value": "מתבצע חיפוש של הפריטים שלך…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "הגדרת Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "אפשרות ל-Sonarr, ל-Radarr ולאפליקציות אחרות לעדכן את Silo כשמגיעים קבצים חדשים"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "אישור מפתח הגיבוי"
+    }
+  ],
+  "web.setup.ready.nextDownloads": [
+    {
+      "type": 0,
+      "value": "הפעלת הורדות"
+    }
+  ],
+  "web.setup.ready.nextDownloadsDetail": [
+    {
+      "type": 0,
+      "value": "שמירת סרטים וסדרות לצפייה בלי חיבור לאינטרנט"
+    }
+  ],
+  "web.setup.ready.nextGraphics": [
+    {
+      "type": 0,
+      "value": "שימוש בכרטיס המסך"
+    }
+  ],
+  "web.setup.ready.nextGraphicsDetail": [
+    {
+      "type": 0,
+      "value": "לא נמצא כרטיס מסך, ולכן Silo ממיר וידאו במעבד"
+    }
+  ],
+  "web.setup.ready.nextGraphicsWaiting": [
+    {
+      "type": 0,
+      "value": "עד שהכרטיס יוגדר, Silo ממיר וידאו באמצעות המעבד"
+    }
+  ],
+  "web.setup.ready.nextHistory": [
+    {
+      "type": 0,
+      "value": "ייבוא היסטוריית הצפייה"
+    }
+  ],
+  "web.setup.ready.nextHistoryDetail": [
+    {
+      "type": 0,
+      "value": "מ-Plex, מ-Jellyfin או מ-Emby"
+    }
+  ],
+  "web.setup.ready.nextInvite": [
+    {
+      "type": 0,
+      "value": "הזמנת אנשים"
+    }
+  ],
+  "web.setup.ready.nextInviteDetail": [
+    {
+      "type": 0,
+      "value": "חשבון נפרד לכל אחד"
+    }
+  ],
+  "web.setup.ready.nextNotifications": [
+    {
+      "type": 0,
+      "value": "הגדרת התראות"
+    }
+  ],
+  "web.setup.ready.nextNotificationsDetail": [
+    {
+      "type": 0,
+      "value": "אימייל, Discord, webhooks והתראות בדפדפן"
+    }
+  ],
+  "web.setup.ready.nextRemote": [
+    {
+      "type": 0,
+      "value": "צפייה מחוץ לבית"
+    }
+  ],
+  "web.setup.ready.nextRemoteDetail": [
+    {
+      "type": 0,
+      "value": "הגדרת הכתובת שמשמשת אנשים מחוץ לרשת שלך"
+    }
+  ],
+  "web.setup.ready.nextSubtitles": [
+    {
+      "type": 0,
+      "value": "חיפוש כתוביות חסרות"
+    }
+  ],
+  "web.setup.ready.nextSubtitlesDetail": [
+    {
+      "type": 0,
+      "value": "חיבור ל-OpenSubtitles, ל-SubDL או ל-SubSource"
+    }
+  ],
+  "web.setup.ready.nextTitle": [
+    {
+      "type": 0,
+      "value": "כשמתאים לך"
+    }
+  ],
+  "web.setup.ready.scanDone": [
+    {
+      "type": 0,
+      "value": "נסרקה"
+    }
+  ],
+  "web.setup.ready.scanNone": [
+    {
+      "type": 0,
+      "value": "עדיין לא נסרקה"
+    }
+  ],
+  "web.setup.ready.scanNow": [
+    {
+      "type": 0,
+      "value": "סריקה עכשיו"
+    }
+  ],
+  "web.setup.ready.scanPercent": [
+    {
+      "type": 0,
+      "value": "מתבצעת סריקה: "
+    },
+    {
+      "type": 1,
+      "value": "percent"
+    }
+  ],
+  "web.setup.ready.scanQueued": [
+    {
+      "type": 0,
+      "value": "ממתינה לסריקה"
+    }
+  ],
+  "web.setup.ready.scanRunning": [
+    {
+      "type": 0,
+      "value": "מתבצעת סריקה…"
+    }
+  ],
+  "web.setup.ready.watch": [
+    {
+      "type": 0,
+      "value": "התחלת צפייה"
+    }
+  ],
+  "web.setup.s3.body": [
+    {
+      "type": 0,
+      "value": "בשלב הזה Silo בודק את ה-bucket, שומר את ההגדרות האלה ומופעל מחדש באופן אוטומטי, ואז ההגדרה ממשיכה. אם רוצים להשתמש ב-S3, כדאי לבחור בו עכשיו; מעבר מאוחר יותר מחייב העתקה של הקבצים."
+    }
+  ],
+  "web.setup.s3.bucketHint": [
+    {
+      "type": 0,
+      "value": "יש להשאיר את הגישה הציבורית כבויה. כברירת מחדל Silo שומר כאן קבצים פרטיים ומספק קישורים עם תוקף מוגבל."
+    }
+  ],
+  "web.setup.s3.endpointHint": [
+    {
+      "type": 0,
+      "value": "טלפונים, טלוויזיות ודפדפנים מורידים פוסטרים ישירות מהכתובת הזו. אין להשתמש בכתובת שרק השרת הזה יכול לגשת אליה."
+    }
+  ],
+  "web.setup.s3.folderHint": [
+    {
+      "type": 0,
+      "value": "אופציונלי. Silo יוצר בתוכה תיקייה לתמונות ותיקייה לקבצים פרטיים, או בראש ה-bucket אם השדה נשאר ריק."
+    }
+  ],
+  "web.setup.s3.keysRequired": [
+    {
+      "type": 0,
+      "value": "יש להזין את מפתח הגישה ואת המפתח הסודי."
+    }
+  ],
+  "web.setup.s3.more": [
+    {
+      "type": 0,
+      "value": "אפשרויות נוספות"
+    }
+  ],
+  "web.setup.s3.privateBucket": [
+    {
+      "type": 0,
+      "value": "bucket לקבצים פרטיים"
+    }
+  ],
+  "web.setup.s3.privateBucketHint": [
+    {
+      "type": 0,
+      "value": "לתמונות פרופיל ולדיווחים על בעיות; נדרש אם כל אחד יכול לקרוא את ה-bucket הראשי. אפשר להשאיר ריק כדי לשמור אותם בתיקייה נפרדת באותו bucket."
+    }
+  ],
+  "web.setup.s3.privateFailed": [
+    {
+      "type": 0,
+      "value": "הבדיקה של ה-bucket לקבצים פרטיים נכשלה: "
+    },
+    {
+      "type": 1,
+      "value": "message"
+    }
+  ],
+  "web.setup.s3.submit": [
+    {
+      "type": 0,
+      "value": "בדיקה ושימוש ב-S3"
+    }
+  ],
+  "web.setup.s3.title": [
+    {
+      "type": 0,
+      "value": "שמירת תמונות ב-S3"
     }
   ],
   "web.setup.server.footnote": [
@@ -195615,6 +197478,176 @@
     {
       "type": 0,
       "value": "אפשר להשאיר ריק כדי להשאיר את שם המשתמש שנשמר."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "מתבצעת בדיקה אם Silo יכול לעקוב אחר התיקיות האלה…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "כשמוסיפים, משנים שם או מסירים קבצים, Silo מעדכן את הספרייה הזו תוך שניות."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "ל-Silo אין אפשרות לעקוב אחר התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "הסריקה הלילית עדיין תמצא קבצים חדשים. כדי לזהות אותם מהר יותר, אפשר להגדיר Autoscan אחרי סיום ההגדרה, כך ש-Sonarr, Radarr ואפליקציות אחרות יעדכנו את Silo כשמגיעים קבצים."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "השרת הזה הגיע למגבלת התיקיות שאפשר לעקוב אחריהן, ולכן ל-Silo אין אפשרות לעקוב אחר התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " נמצאת בכונן רשת ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") שלא מדווח ל-Silo על שינויים, ולכן ל-Silo אין אפשרות לעקוב אחריה."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "עברה דקה ו-Silo לא זיהה שום שינוי בתיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "רק הסריקה הלילית, Autoscan או ”סריקה עכשיו” ימצאו קבצים חדשים."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "השרת הזה מאפשר ל-Silo לעקוב אחר התיקיות האלה. כדי לוודא שהשינויים מגיעים, כדאי לבדוק את המעקב."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "מעקב אחר שינויים"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "בדיקת המעקב"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "בדיקה חוזרת"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "כל שינוי ישירות בתיקייה הזו נחשב. Silo ימתין דקה אחת ויעדכן כאן ברגע שיזהה שינוי."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה להריץ את הבדיקה."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "יש ליצור תיקייה חדשה בתוך התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "התיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " נמצאת בכונן מאוחד או משותף ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). ייתכן ששינויים שנעשים מחוץ לנקודת העגינה הזו לא יגיעו ל-Silo, ולכן כדאי לבדוק את המעקב."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "השינוי בתיקייה "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " זוהה ב-Silo, כלומר המעקב עובד. אם יצרת תיקיית בדיקה, אפשר למחוק אותה עכשיו."
     }
   ],
   "web.setup.wizard.brandSubtitle": [
@@ -199333,6 +201366,256 @@
       "value": "הבא בתור"
     }
   ],
+  "web.tv.personal.bulkDescription": [
+    {
+      "type": 0,
+      "value": "יש לבחור אילו ז׳אנרים להפוך לערוצים. ערוצים קיימים לא מסומנים בהתחלה."
+    }
+  ],
+  "web.tv.personal.bulkLimit": [
+    {
+      "type": 0,
+      "value": "מספר הערוצים המרבי שאפשר ליצור בבת אחת: "
+    },
+    {
+      "type": 1,
+      "value": "limit"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.tv.personal.conflict": [
+    {
+      "type": 0,
+      "value": "הערוץ הזה השתנה במקום אחר. העריכות שלך עדיין כאן. רענון יבטל אותן."
+    }
+  ],
+  "web.tv.personal.deleteConflict": [
+    {
+      "type": 0,
+      "value": "הערוץ הזה השתנה במקום אחר. יש לבדוק את הגרסה המעודכנת לפני המחיקה."
+    }
+  ],
+  "web.tv.personal.deleteHelp": [
+    {
+      "type": 0,
+      "value": "הפעולה הזו מסירה את הערוץ מלוח השידורים ומהמועדפים שלך. הסרטים, הסדרות והאוספים שלך יישארו כמו שהם."
+    }
+  ],
+  "web.tv.personal.deleteTitle": [
+    {
+      "type": 0,
+      "value": "למחוק את הערוץ "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.tv.personal.editorTitle": [
+    {
+      "type": 0,
+      "value": "עריכת ערוץ"
+    }
+  ],
+  "web.tv.personal.empty": [
+    {
+      "type": 0,
+      "value": "אין ערוצים בלוח השידורים שלך"
+    }
+  ],
+  "web.tv.personal.emptyHelp": [
+    {
+      "type": 0,
+      "value": "אפשר לבדוק במסך ”ניהול ערוצים” אילו ערוצי שרת ואוספים מוסתרים."
+    }
+  ],
+  "web.tv.personal.emptyMine": [
+    {
+      "type": 0,
+      "value": "אין ערוצים אישיים בשידור"
+    }
+  ],
+  "web.tv.personal.emptyMineHelp": [
+    {
+      "type": 0,
+      "value": "אפשר ליצור ערוץ או לבדוק את לוחות הזמנים במסך ”ניהול ערוצים”."
+    }
+  ],
+  "web.tv.personal.enable": [
+    {
+      "type": 0,
+      "value": "התרת ערוצים אישיים"
+    }
+  ],
+  "web.tv.personal.enableHelp": [
+    {
+      "type": 0,
+      "value": "פרופילים עם גישה לכל הערוצים יכולים ליצור ערוצים פרטיים מסרטים ומסדרות שאפשר לצפות בהם בפרופיל. פרופילי ילדים לא יכולים ליצור אותם. כיבוי האפשרות הופך את הערוצים האישיים ללא זמינים בלי למחוק אותם."
+    }
+  ],
+  "web.tv.personal.estimatedTimes": [
+    {
+      "type": 0,
+      "value": "שעות ההתחלה משוערות עד שהערוץ עולה לשידור."
+    }
+  ],
+  "web.tv.personal.failed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לבנות את לוח הזמנים. אפשר לערוך את הערוץ הזה כדי לנסות שוב."
+    }
+  ],
+  "web.tv.personal.hiddenHint": [
+    {
+      "type": 0,
+      "value": "אפשר להציג אותו שוב במסך ”ניהול ערוצים”."
+    }
+  ],
+  "web.tv.personal.hide": [
+    {
+      "type": 0,
+      "value": "הסתרת ערוץ"
+    }
+  ],
+  "web.tv.personal.loadFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את הערוצים שלך."
+    }
+  ],
+  "web.tv.personal.make": [
+    {
+      "type": 0,
+      "value": "יצירת ערוץ"
+    }
+  ],
+  "web.tv.personal.manage": [
+    {
+      "type": 0,
+      "value": "ניהול ערוצים"
+    }
+  ],
+  "web.tv.personal.manageHelp": [
+    {
+      "type": 0,
+      "value": "שינויים בלוח השידורים חלים על הפרופיל הזה בכל המכשירים."
+    }
+  ],
+  "web.tv.personal.mine": [
+    {
+      "type": 0,
+      "value": "הערוצים שלי"
+    }
+  ],
+  "web.tv.personal.moreOptions": [
+    {
+      "type": 0,
+      "value": "הצגת תוצאות נוספות"
+    }
+  ],
+  "web.tv.personal.needsAttention": [
+    {
+      "type": 0,
+      "value": "אין פריטים שאפשר להפעיל. יש לערוך את הערוץ הזה ולבחור מה להפעיל."
+    }
+  ],
+  "web.tv.personal.new": [
+    {
+      "type": 0,
+      "value": "ערוץ חדש"
+    }
+  ],
+  "web.tv.personal.noHidden": [
+    {
+      "type": 0,
+      "value": "לא הסתרת אף ערוץ."
+    }
+  ],
+  "web.tv.personal.noServer": [
+    {
+      "type": 0,
+      "value": "אין ערוצי שרת להצגה."
+    }
+  ],
+  "web.tv.personal.optionsFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את האפשרויות. אפשר לנסות שוב."
+    }
+  ],
+  "web.tv.personal.pending": [
+    {
+      "type": 0,
+      "value": "מתבצעת בניית לוח הזמנים…"
+    }
+  ],
+  "web.tv.personal.saveFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לעדכן את הערוצים שלך."
+    }
+  ],
+  "web.tv.personal.saved": [
+    {
+      "type": 0,
+      "value": "הערוץ נשמר. אפשר לבדוק את לוח הזמנים שלו במסך ”ניהול ערוצים”."
+    }
+  ],
+  "web.tv.personal.scheduleHint": [
+    {
+      "type": 0,
+      "value": "רק הפרופיל הזה יכול לראות את הערוץ. הערוץ ממשיך לשדר גם בהיעדרך."
+    }
+  ],
+  "web.tv.personal.search": [
+    {
+      "type": 0,
+      "value": "חיפוש ערוצי שרת"
+    }
+  ],
+  "web.tv.personal.server": [
+    {
+      "type": 0,
+      "value": "ערוצי שרת"
+    }
+  ],
+  "web.tv.personal.serverOff": [
+    {
+      "type": 0,
+      "value": "בחלק מהאפליקציות לוח השידורים עשוי להופיע ריק. אפשר להפעיל כאן שוב את ערוצי השרת כדי לראות אותם."
+    }
+  ],
+  "web.tv.personal.showHelp": [
+    {
+      "type": 0,
+      "value": "כיבוי האפשרות מסתיר את כל ערוצי השרת, כולל מועדפים וערוצים חדשים. הבחירות האישיות שלך נשמרות."
+    }
+  ],
+  "web.tv.personal.showServer": [
+    {
+      "type": 0,
+      "value": "הצגת ערוצי שרת"
+    }
+  ],
+  "web.tv.personal.shown": [
+    {
+      "type": 0,
+      "value": "אם הערוץ עדיין חסר, אפשר לבדוק את האוספים המוסתרים שלך."
+    }
+  ],
+  "web.tv.personal.sourceUnavailable": [
+    {
+      "type": 0,
+      "value": "מקור לא זמין"
+    }
+  ],
   "web.tv.picker.all": [
     {
       "type": 0,
@@ -199493,6 +201776,12 @@
     {
       "type": 0,
       "value": "הערוץ ימשיך בתוכנית הבאה."
+    }
+  ],
+  "web.tv.player.startFailed.only4K": [
+    {
+      "type": 0,
+      "value": "התוכנית הזו זמינה רק ב-4K ונדרשת לה המרת קידוד עבור המכשיר הזה, אבל המרת קידוד ב-4K כבויה בשרת הזה."
     }
   ],
   "web.tv.player.startFailed.retrying": [
@@ -203527,6 +205816,1590 @@
     {
       "type": 0,
       "value": "המארח"
+    }
+  ],
+  "web.wrapped.actor": [
+    {
+      "type": 0,
+      "value": "הכי הרבה על המסך שלך"
+    }
+  ],
+  "web.wrapped.actorTitles": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הופעה בכותר אחד שצפית בו"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הופעה ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " כותרים שצפית בהם"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הופעה ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " כותרים שצפית בהם"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.cardDays": [
+    {
+      "type": 0,
+      "value": "ימי צפייה"
+    }
+  ],
+  "web.wrapped.cardError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה ליצור את תמונת הסיכום."
+    }
+  ],
+  "web.wrapped.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "התמונה כוללת רק את השנה ואת נתוני הסיכום, ללא שמות פרופילים, כותרים או תאריכי צפייה."
+    }
+  ],
+  "web.wrapped.consecutive": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "יום אחד ברציפות"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "יומיים ברציפות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ימים ברציפות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.coverage": [
+    {
+      "type": 0,
+      "value": "הסיכומים כוללים רק הזרמות גלויות שנרשמו של סרטים ופרקים, ללא היסטוריה מיובאת וללא צפייה לא מקוונת."
+    }
+  ],
+  "web.wrapped.days": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "יום צפייה אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "יומיים של צפייה"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ימי צפייה"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.decade": [
+    {
+      "type": 0,
+      "value": "שנות ה-"
+    },
+    {
+      "type": 1,
+      "value": "year"
+    }
+  ],
+  "web.wrapped.empty": [
+    {
+      "type": 0,
+      "value": "אין צפייה שנרשמה בשנה הזו."
+    }
+  ],
+  "web.wrapped.episodeRun": [
+    {
+      "type": 0,
+      "value": "שיא פרקים שונים מסדרה אחת ביום אחד"
+    }
+  ],
+  "web.wrapped.episodes": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "פרק אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.error": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לטעון את Wrapped."
+    }
+  ],
+  "web.wrapped.estimated": [
+    {
+      "type": 0,
+      "value": "חלק מזמן הצפייה הישן יותר מבוסס על הערכה."
+    }
+  ],
+  "web.wrapped.finale": [
+    {
+      "type": 0,
+      "value": "סיכום השנה"
+    }
+  ],
+  "web.wrapped.first": [
+    {
+      "type": 0,
+      "value": "ההזרמה הראשונה שנרשמה ב-Silo"
+    }
+  ],
+  "web.wrapped.firstTitle": [
+    {
+      "type": 0,
+      "value": "הכותר הראשון של השנה"
+    }
+  ],
+  "web.wrapped.habits.heading": [
+    {
+      "type": 0,
+      "value": "ההרגלים שלך השנה"
+    }
+  ],
+  "web.wrapped.habits.premiere.label": [
+    {
+      "type": 0,
+      "value": "צפייה ביום השידור"
+    }
+  ],
+  "web.wrapped.habits.premiere.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בפרק אחד מהסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום שידורו."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים מהסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום שידורם."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים מהסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום שידורם."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.sampler.label": [
+    {
+      "type": 0,
+      "value": "פרק אחד מכל סדרה"
+    }
+  ],
+  "web.wrapped.habits.sampler.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד בלבד מסדרה אחת מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד בלבד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד בלבד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.season.label": [
+    {
+      "type": 0,
+      "value": "עונה שלמה ברצף"
+    }
+  ],
+  "web.wrapped.habits.season.line": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת את עונה "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (פרק אחד) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת את עונה "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת את עונה "
+            },
+            {
+              "type": 1,
+              "value": "season"
+            },
+            {
+              "type": 0,
+              "value": " של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.habits.weekday.label": [
+    {
+      "type": 0,
+      "value": "יום הצפייה העמוס ביותר"
+    }
+  ],
+  "web.wrapped.habits.weekday.line": [
+    {
+      "type": 0,
+      "value": "היום העמוס ביותר שלך היה "
+    },
+    {
+      "type": 1,
+      "value": "day"
+    },
+    {
+      "type": 0,
+      "value": ", עם "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " של צפייה לאורך השנה."
+    }
+  ],
+  "web.wrapped.imported": [
+    {
+      "type": 0,
+      "value": "ההיסטוריה הראשונה שנרשמה בייבוא מ-"
+    },
+    {
+      "type": 1,
+      "value": "provider"
+    }
+  ],
+  "web.wrapped.inviteDescription": [
+    {
+      "type": 0,
+      "value": "אפשר לחזור לסיפורים שמילאו את השנה שלך ולגלות מה הם מספרים עליך."
+    }
+  ],
+  "web.wrapped.inviteLater": [
+    {
+      "type": 0,
+      "value": "אולי מאוחר יותר"
+    }
+  ],
+  "web.wrapped.inviteTitle": [
+    {
+      "type": 0,
+      "value": "ה-Silo Wrapped שלך לשנת "
+    },
+    {
+      "type": 1,
+      "value": "year"
+    },
+    {
+      "type": 0,
+      "value": " כבר כאן"
+    }
+  ],
+  "web.wrapped.inviteWatch": [
+    {
+      "type": 0,
+      "value": "צפייה ב-Wrapped שלי"
+    }
+  ],
+  "web.wrapped.latestTitle": [
+    {
+      "type": 0,
+      "value": "הכותר האחרון של השנה"
+    }
+  ],
+  "web.wrapped.mix": [
+    {
+      "type": 0,
+      "value": "סרטים ופרקים ייחודיים שהוזרמו"
+    }
+  ],
+  "web.wrapped.mixNote": [
+    {
+      "type": 0,
+      "value": "כל פריט נספר פעם אחת אם הושלם או הוזרם במשך 30 שניות לפחות השנה."
+    }
+  ],
+  "web.wrapped.monthTotal": [
+    {
+      "type": 0,
+      "value": "סה״כ "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": " בחודש "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    }
+  ],
+  "web.wrapped.monthWinner": [
+    {
+      "type": 0,
+      "value": "זמן שהוקדש לכותר הזה: "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    }
+  ],
+  "web.wrapped.months": [
+    {
+      "type": 0,
+      "value": "הנצפים ביותר בכל חודש"
+    }
+  ],
+  "web.wrapped.movies": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סרט אחד"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.next": [
+    {
+      "type": 0,
+      "value": "הסצנה הבאה"
+    }
+  ],
+  "web.wrapped.origins": [
+    {
+      "type": 0,
+      "value": "איפה הכול התחיל"
+    }
+  ],
+  "web.wrapped.peakDay": [
+    {
+      "type": 0,
+      "value": "היום העמוס ביותר: "
+    },
+    {
+      "type": 1,
+      "value": "date"
+    },
+    {
+      "type": 0,
+      "value": ", עם זמן צפייה של "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.peakMonth": [
+    {
+      "type": 0,
+      "value": "החודש העמוס ביותר: "
+    },
+    {
+      "type": 1,
+      "value": "month"
+    },
+    {
+      "type": 0,
+      "value": ", עם זמן צפייה של "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.previous": [
+    {
+      "type": 0,
+      "value": "הסצנה הקודמת"
+    }
+  ],
+  "web.wrapped.replay": [
+    {
+      "type": 0,
+      "value": "הפעלה מחדש"
+    }
+  ],
+  "web.wrapped.rewatch": [
+    {
+      "type": 0,
+      "value": "הסרט שנצפה מחדש הכי הרבה פעמים"
+    }
+  ],
+  "web.wrapped.rhythm": [
+    {
+      "type": 0,
+      "value": "השנה שלך, חודש אחר חודש"
+    }
+  ],
+  "web.wrapped.saveCard": [
+    {
+      "type": 0,
+      "value": "שמירה כ-PNG"
+    }
+  ],
+  "web.wrapped.shareCard": [
+    {
+      "type": 0,
+      "value": "שיתוף תמונה"
+    }
+  ],
+  "web.wrapped.shareError": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לשתף את תמונת הסיכום. אפשר להוריד אותה באמצעות האפשרות ”שמירה כ-PNG”."
+    }
+  ],
+  "web.wrapped.step": [
+    {
+      "type": 0,
+      "value": "סצנה "
+    },
+    {
+      "type": 1,
+      "value": "current"
+    },
+    {
+      "type": 0,
+      "value": " מתוך "
+    },
+    {
+      "type": 1,
+      "value": "total"
+    }
+  ],
+  "web.wrapped.streak": [
+    {
+      "type": 0,
+      "value": "רצף הצפייה הארוך ביותר"
+    }
+  ],
+  "web.wrapped.streakTitle": [
+    {
+      "type": 0,
+      "value": "הנצפה ביותר באותם ימים: "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    }
+  ],
+  "web.wrapped.style.binger.name": [
+    {
+      "type": 0,
+      "value": "רק עוד פרק אחד"
+    }
+  ],
+  "web.wrapped.style.binger.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בפרק אחד של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום אחד."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום אחד."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ביום אחד."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.binger.tease": [
+    {
+      "type": 0,
+      "value": "ה”רק פרק אחד” שלך כבר לא משכנע אף אחד."
+    }
+  ],
+  "web.wrapped.style.card": [
+    {
+      "type": 0,
+      "value": "סגנון הצפייה שלי: "
+    },
+    {
+      "type": 1,
+      "value": "style"
+    }
+  ],
+  "web.wrapped.style.cardPrivacy": [
+    {
+      "type": 0,
+      "value": "כולל רק את השנה, נתוני סיכום, תרשים חודשי וסגנון הצפייה שלך. לא כולל שמות פרופילים, שמות כותרים ותאריכי צפייה."
+    }
+  ],
+  "web.wrapped.style.cinephile.name": [
+    {
+      "type": 0,
+      "value": "קודם כול סרטים"
+    }
+  ],
+  "web.wrapped.style.cinephile.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית השנה בסרט אחד."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית השנה ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית השנה ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.cinephile.tease": [
+    {
+      "type": 0,
+      "value": "כשסדרה מבקשת כמה עונות, התשובה שלך היא בנימוס: סרט."
+    }
+  ],
+  "web.wrapped.style.explorer.name": [
+    {
+      "type": 0,
+      "value": "קצת מהכול"
+    }
+  ],
+  "web.wrapped.style.explorer.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט או בפרק אחד, ואף דפוס לא ניצח."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים ופרקים שונים, ואף דפוס לא ניצח."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סרטים ופרקים שונים, ואף דפוס לא ניצח."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.explorer.tease": [
+    {
+      "type": 0,
+      "value": "אף אחד לא יכול לנחש מהיסטוריית הצפייה שלך מה יגיע בהמשך."
+    }
+  ],
+  "web.wrapped.style.heading": [
+    {
+      "type": 0,
+      "value": "סגנון הצפייה שלך"
+    }
+  ],
+  "web.wrapped.style.loyalist.name": [
+    {
+      "type": 0,
+      "value": "סדרה אחת כל השנה"
+    }
+  ],
+  "web.wrapped.style.loyalist.proof": [
+    {
+      "type": 0,
+      "value": "השנה צפית בסדרה "
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": " במשך "
+    },
+    {
+      "type": 1,
+      "value": "duration"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.style.loyalist.tease": [
+    {
+      "type": 0,
+      "value": "כנראה זמזמת את שיר הפתיחה בלי לשים לב בכלל."
+    }
+  ],
+  "web.wrapped.style.oldSoul.name": [
+    {
+      "type": 0,
+      "value": "החדשים יכולים לחכות"
+    }
+  ],
+  "web.wrapped.style.oldSoul.proof": [
+    {
+      "type": 0,
+      "value": "הקדשת יותר זמן לכותרים מהעשור "
+    },
+    {
+      "type": 1,
+      "value": "decade"
+    },
+    {
+      "type": 0,
+      "value": " מאשר לכל עשור אחר."
+    }
+  ],
+  "web.wrapped.style.oldSoul.tease": [
+    {
+      "type": 0,
+      "value": "השארת לאחרים לבדוק את החידושים, והלכת ישר לקלאסיקות."
+    }
+  ],
+  "web.wrapped.style.premiere.name": [
+    {
+      "type": 0,
+      "value": "הפעלה ביום הראשון"
+    }
+  ],
+  "web.wrapped.style.premiere.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בפרק אחד ביום שידורו."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים ביום שידורם."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית ב-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים ביום שידורם."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.premiere.tease": [
+    {
+      "type": 0,
+      "value": "לאף אחד אין הזדמנות לעשות לך ספוילר לפרק חדש."
+    }
+  ],
+  "web.wrapped.style.rewatcher.name": [
+    {
+      "type": 0,
+      "value": "האהוב שוב ושוב"
+    }
+  ],
+  "web.wrapped.style.rewatcher.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " מההתחלה ועד הסוף פעם אחת."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " מההתחלה ועד הסוף פעמיים."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפית בסרט "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " מההתחלה ועד הסוף "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פעמים."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.rewatcher.tease": [
+    {
+      "type": 0,
+      "value": "יש לך ספרייה שלמה של סרטים שעוד לא ראית, ובכל זאת בחרת בזה."
+    }
+  ],
+  "web.wrapped.style.ritual.name": [
+    {
+      "type": 0,
+      "value": "כמו שעון"
+    }
+  ],
+  "web.wrapped.style.ritual.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הרצף הארוך ביותר שלך היה יום אחד."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הרצף הארוך ביותר שלך היה יומיים ברציפות."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "הרצף הארוך ביותר שלך היה "
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " ימים ברציפות."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.ritual.tease": [
+    {
+      "type": 0,
+      "value": "לחצת על הפעלה כל יום באמינות רבה יותר מרוב הרכבות."
+    }
+  ],
+  "web.wrapped.style.sampler.name": [
+    {
+      "type": 0,
+      "value": "טעימה מכל סדרה"
+    }
+  ],
+  "web.wrapped.style.sampler.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד מסדרה אחת מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "השנה צפית בפרק אחד מכל אחת מ-"
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " סדרות מתוך "
+            },
+            {
+              "type": 1,
+              "value": "total"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.sampler.tease": [
+    {
+      "type": 0,
+      "value": "נתת להרבה סדרות הזדמנות לפני שהחלטת אילו מהן שוות ביקור שני."
+    }
+  ],
+  "web.wrapped.style.season.name": [
+    {
+      "type": 0,
+      "value": "עונה שלמה ברצף אחד"
+    }
+  ],
+  "web.wrapped.style.season.proof": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת עונה שלמה של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " (פרק אחד) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת עונה שלמה של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "סיימת עונה שלמה של הסדרה "
+            },
+            {
+              "type": 1,
+              "value": "title"
+            },
+            {
+              "type": 0,
+              "value": " ("
+            },
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " פרקים) תוך "
+            },
+            {
+              "type": 1,
+              "value": "days"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.style.season.tease": [
+    {
+      "type": 0,
+      "value": "כשעונה שלמה מוכנה, אין סיבה למרוח אותה על פני חודשים."
+    }
+  ],
+  "web.wrapped.taste": [
+    {
+      "type": 0,
+      "value": "הטעם שלך לפי זמן צפייה"
+    }
+  ],
+  "web.wrapped.time": [
+    {
+      "type": 0,
+      "value": "הזמן שהקדשת לצפייה"
+    }
+  ],
+  "web.wrapped.title": [
+    {
+      "type": 0,
+      "value": "Silo Wrapped"
+    }
+  ],
+  "web.wrapped.topMovies": [
+    {
+      "type": 0,
+      "value": "הסרטים המובילים לפי זמן צפייה"
+    }
+  ],
+  "web.wrapped.topShows": [
+    {
+      "type": 0,
+      "value": "הסדרות המובילות לפי זמן צפייה"
+    }
+  ],
+  "web.wrapped.usualHour": [
+    {
+      "type": 0,
+      "value": "שעת ההתחלה הנפוצה ביותר שלך הייתה "
+    },
+    {
+      "type": 1,
+      "value": "hour"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.wrapped.watches": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "צפייה נפרדת אחת"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " צפיות נפרדות"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " צפיות נפרדות"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.wrapped.year": [
+    {
+      "type": 0,
+      "value": "השנה ב-Wrapped"
     }
   ]
 }

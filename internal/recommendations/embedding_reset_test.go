@@ -99,7 +99,7 @@ func seedResetFixture(t *testing.T, ctx context.Context, repo *Repo) resetFixtur
 	})
 	taste := make([]float32, CanonicalEmbeddingDimensions)
 	taste[0] = 1
-	if err := repo.UpsertTasteProfile(ctx, f.userID, "p", taste, map[string]int{"watched": 2}, "", time.Now()); err != nil {
+	if err := repo.UpsertTasteProfile(ctx, f.userID, "p", taste, tasteTerms{}, map[string]int{"watched": 2}, "", time.Now()); err != nil {
 		t.Fatalf("seed taste profile: %v", err)
 	}
 	if err := repo.UpsertTasteClusters(ctx, f.userID, "p", []TasteCluster{{ClusterIdx: 0, Embedding: taste, Label: "Drama", MemberCount: 2, TotalWeight: 1}}); err != nil {

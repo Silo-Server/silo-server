@@ -84,7 +84,13 @@ profile, including when the profile is created after acceptance. Other
 household profiles still get their own tour.
 Omitted library IDs inherit access; `[]` is an explicit empty override. An ID
 that names no library returns `422 validation_failed` at `body.library_ids`, and
-deleting a library removes its ID from stored invitations. Omit optional members
+deleting a library removes its ID from stored invitations. An
+`access_group_id` that names no group returns `422 validation_failed` at
+`body.access_group_id`. [Deleting a group](admin-users-api.md#access-groups) is
+refused while a pending, unexpired invitation uses it. Otherwise, the delete
+revokes the group's expired invitations, so they can no longer be resent
+(`409 conflict`). Accepted and already revoked invitations only lose their group
+reference. Omit optional members
 instead of sending null. Explicit false must remain false.
 Default-profile requests are refused before effects when unsupported. Only the
 server Owner may create or resend an invitation with role `admin`; another

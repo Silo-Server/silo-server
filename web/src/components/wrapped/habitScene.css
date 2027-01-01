@@ -1,0 +1,61 @@
+.wr-story[data-scene="habits"] h2 {
+  font-size: clamp(1.5rem, calc(3.4 * var(--wr-vw)), 4rem);
+}
+.wr-habits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.75rem, calc(1.4 * var(--wr-vw)), 1.5rem);
+  margin-top: clamp(1.25rem, 4dvh, 3rem);
+}
+.wr-habits li {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, calc(1.8 * var(--wr-vw)), 2rem);
+  min-height: min(23dvh, 16rem);
+  padding: clamp(0.9rem, calc(1.5 * var(--wr-vw)), 1.75rem);
+  background: color-mix(in srgb, var(--wr-night) 72%, transparent);
+  border: 1px solid var(--wr-line);
+  border-radius: calc(var(--radius) * 1.5);
+}
+.wr-habits .wr-poster {
+  width: min(calc(8 * var(--wr-vw)), 14dvh);
+  min-width: 3.75rem;
+  flex: none;
+}
+.wr-habits span {
+  color: var(--wr-blue-text);
+  font-size: clamp(0.85rem, calc(1 * var(--wr-vw)), 1.15rem);
+  font-weight: 700;
+}
+.wr-habits strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, calc(4 * var(--wr-vw)), 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+.wr-frame .wr-habits p {
+  margin-top: 0.35rem;
+  color: var(--foreground);
+  font-size: clamp(1rem, calc(1.45 * var(--wr-vw)), 1.6rem);
+  text-wrap: pretty;
+}
+@media (max-width: 700px) {
+  .wr-habits {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    margin-top: 1rem;
+  }
+  .wr-habits li {
+    min-height: 0;
+    padding: 0.75rem;
+  }
+  .wr-habits strong {
+    font-size: 1.6rem;
+  }
+  .wr-frame .wr-habits p {
+    font-size: 0.95rem;
+    line-height: 1.3;
+  }
+}
