@@ -1303,7 +1303,8 @@ func (h *PlaybackHandler) compatProxyForWorker(ctx context.Context, play *Playba
 // when another request has stopped the play or moved it elsewhere.
 func (h *PlaybackHandler) stopFailedCompatWorker(ctx context.Context, play *PlaybackSession, source PlaybackMediaSource, node string, failure error) bool {
 	// A start that follows the clearing must not meet the stop.
-	defer h.tm.LockSessionLifecycle(compatRemoteStartLock(play.UpstreamSessionID))()
+	unlock := h.tm.LockSessionLifecycle(compatRemoteStartLock(play.UpstreamSessionID))
+	defer unlock()
 	err := h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
 		if current.Terminal || current.UpstreamSessionID != play.UpstreamSessionID ||
 			!compatRecipeMatchesSource(current.Recipe, source) || current.Recipe.SessionID != play.UpstreamSessionID ||
