@@ -208,6 +208,16 @@ func (r *room) release(id string, next *operation, now int64) {
 func (r *room) forget(d *device, session string, now int64) {
 	for _, op := range r.Operations {
 		switch cmd := op.Commands[d.ID]; {
+		case cmd.Action == commandTune:
+			// Its viewer picked something else. That player needs no stop.
+			delete(op.Commands, d.ID)
+			if op.Request.Action == actionTune {
+				r.endTune(op, reasonSourceChanged, now)
+			} else if len(op.Commands) == 0 {
+				op.finish(reasonSourceChanged, now)
+			}
+		case cmd.Action == commandStop && cmd.SessionID != session && op.Request.Action == actionTune:
+			r.dropRoom(op, d.ID, reasonSourceChanged, now)
 		case cmd.Action == commandStop && cmd.SessionID != session:
 			delete(op.Commands, d.ID)
 			op.State.Reason = reasonSourceChanged

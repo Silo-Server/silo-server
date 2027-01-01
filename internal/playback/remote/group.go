@@ -59,7 +59,7 @@ func (r *room) detach(d *device, now int64) {
 	}
 	next := remaining[max(slices.IndexFunc(remaining, func(m *device) bool { return m.Leader }), 0)]
 	for _, op := range r.Operations {
-		if id, _ := op.source(); op.State.Status == statusPending && op.Request.Action == actionAdd && id == d.ID {
+		if id, _ := op.source(); op.State.Status == statusPending && (op.Request.Action == actionAdd || op.Request.Action == actionTune && op.fansOut()) && id == d.ID {
 			op.From = &origin{next.ID, next.SessionID}
 		}
 	}

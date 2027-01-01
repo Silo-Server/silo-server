@@ -409,7 +409,7 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 		if p.shown {
 			s.reply(c, cmd, resultStarted) // The first answer was lost.
 		}
-	case slices.Contains(simStages, cmd.Action) && p != nil, transport(cmd.Action) && mode > 5 && p != nil && p.session == cmd.SessionID, !transport(cmd.Action) && mode > 5:
+	case slices.Contains(simStages, cmd.Action) && p != nil, transport(cmd.Action) && mode > 5 && p != nil && p.session == cmd.SessionID, !transport(cmd.Action) && cmd.Action != commandTune && mode > 5:
 		if cmd.Action == commandOffer || cmd.Action == commandStart && cmd.OperationAction == actionAdd {
 			s.reply(c, cmd, resultDeclined)
 		} else {
@@ -417,6 +417,8 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 		}
 	case cmd.Action == commandOffer:
 		s.reply(c, cmd, resultReady)
+	case cmd.Action == commandTune:
+		s.retune(c, cmd, mode)
 	case opens:
 		s.load(c, cmd, slot, mode)
 	case cmd.Action == commandYield || cmd.Action == commandStop:
@@ -433,6 +435,29 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 		if p.pos, p.at, p.paused = cmd.Position, cmd.ExecuteAtMS, cmd.Paused; s.answer(c, cmd, resultApplied) != nil {
 			p.pos, p.at, p.paused = pos, at, paused
 		}
+	}
+}
+
+// retune changes channel for the group. Modes 4 and 5 are refused, and the
+// screen stays on its old channel or plays nothing.
+func (s *sim) retune(c *simScreen, cmd RemoteCommand, mode int) {
+	if c.p == nil || c.p.session != cmd.SessionID {
+		s.reply(c, cmd, statusFailed)
+		return
+	}
+	req := ResponseRequest{CommandID: cmd.ID, Result: statusFailed, Reason: reasonChannel}
+	switch mode {
+	case 4:
+		req.SessionID = c.p.session
+	case 5:
+		s.stop(c)
+	default:
+		s.stop(c)
+		s.load(c, cmd, nil, mode)
+		return
+	}
+	if s.respond(c, req) == nil {
+		c.sent = append(c.sent, req)
 	}
 }
 
@@ -514,7 +539,7 @@ func (s *sim) operate(c *simScreen, req OperationRequest) {
 		s.moves[req.ID] = req.SessionID
 	case transport(req.Action):
 		s.controls = append(s.controls, named)
-	case req.Action != actionAdd && req.Action != actionLaunch:
+	case req.Action != actionAdd && req.Action != actionLaunch && req.Action != actionTune:
 		s.stops = append(s.stops, named)
 	}
 }
@@ -630,6 +655,10 @@ func (s *sim) request(c *simScreen, e simEvent) {
 	if len(playing) == 0 {
 		return
 	}
+	if d := s.room.Devices[playing[e.b%len(playing)]]; d.ChannelID != "" && e.d%3 == 0 {
+		s.operate(c, OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: d.ID, SessionID: d.SessionID, ChannelID: simTitles[4+e.d%2]})
+		return
+	}
 	src := s.room.Devices[playing[e.b%len(playing)]]
 	req := OperationRequest{ID: uuid.NewString(), SourceID: src.ID, SessionID: src.SessionID}
 	req.Action = []string{actionAdd, actionAdd, actionAdd, actionRemove, actionRemove, []string{actionMove, actionOnly}[e.d%2], actionStopAll, actionPlay, actionPause, actionSeek}[e.c]
@@ -704,6 +733,11 @@ func (s *sim) checkSettled() {
 		}
 	}
 	excused := map[string]bool{}
+	for _, op := range s.room.Operations { // The server's own stop for a start it gave up on.
+		if op.Owner == "" && failed[op.State.ID] {
+			excused[op.Request.SessionID] = true
+		}
+	}
 	for _, stop := range s.stops {
 		for _, session := range stop.who {
 			excused[session] = excused[session] || failed[stop.op]

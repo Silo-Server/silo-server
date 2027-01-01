@@ -47,15 +47,15 @@ type RemoteSyncRequest struct {
 
 type RemoteOperationRequest struct {
 	ID        string   `json:"id" format:"uuid"`
-	Action    string   `json:"action" enum:"launch,move,add,remove,only,stop_all,play,pause,seek,save_group,delete_group"`
+	Action    string   `json:"action" enum:"launch,move,add,remove,only,stop_all,play,pause,seek,tune,save_group,delete_group"`
 	SourceID  string   `json:"source_id,omitempty" maxLength:"36"`
 	SessionID string   `json:"session_id,omitempty" maxLength:"36"`
 	TargetIDs []string `json:"target_ids,omitempty" maxItems:"16" nullable:"false"`
 	Position  *float64 `json:"position,omitempty" minimum:"0" nullable:"false"`
 	Name      string   `json:"name,omitempty" maxLength:"80"`
 	GroupID   string   `json:"group_id,omitempty" maxLength:"36"`
-	// What a launch plays. A channel excludes all the others.
-	ChannelID       string `json:"channel_id,omitempty" maxLength:"64" doc:"The TV channel a launch plays, instead of content_id and file_id. Requires remote_channels_v1."`
+	// What a launch plays. A channel excludes all the others. A tune changes to it.
+	ChannelID       string `json:"channel_id,omitempty" maxLength:"64" doc:"The TV channel a launch plays, instead of content_id and file_id, or the one a tune changes to. Requires remote_channels_v1."`
 	ContentID       string `json:"content_id,omitempty" maxLength:"512"`
 	FileID          string `json:"file_id,omitempty" maxLength:"20"`
 	AudioTrackID    string `json:"audio_track_id,omitempty" maxLength:"256"`

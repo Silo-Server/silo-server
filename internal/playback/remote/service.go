@@ -244,6 +244,10 @@ func (r *room) expire(now int64) {
 				op.finish(reasonTimeout, now)
 			}
 		}
+		if src := r.Devices[op.Request.SourceID]; op.Request.Action == actionTune && op.Stage == commandTune && (src == nil || src.Until <= now) {
+			r.Revision++
+			r.endTune(op, reasonTimeout, now)
+		}
 		if !op.fansOut() {
 			continue
 		}
@@ -330,6 +334,15 @@ func (r *room) dropEnded(ctx context.Context, tx pgx.Tx, self string, now int64)
 // expireStops gives up on each screen by itself. One can have much longer to
 // answer than the others.
 func (r *room) expireStops(op *operation, now int64) {
+	if op.Request.Action == actionTune {
+		for _, id := range slices.Sorted(maps.Keys(op.Commands)) {
+			if cmd := op.Commands[id]; cmd.Action == commandStop && cmd.ExpiresAtMS <= now {
+				r.Revision++
+				r.dropRoom(op, id, reasonTimeout, now)
+			}
+		}
+		return
+	}
 	pending := len(op.Commands)
 	maps.DeleteFunc(op.Commands, func(_ string, cmd RemoteCommand) bool { return cmd.ExpiresAtMS <= now })
 	if len(op.Commands) == pending {
@@ -515,6 +528,9 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 				return nil
 			}
 			if (cmd.Action == commandStart || cmd.Action == commandRestore) && req.SessionID != "" {
+				return nil
+			}
+			if cmd.Action == commandTune && (req.SessionID == "" || req.SessionID == cmd.SessionID || req.SessionID == cmd.PlaybackAttemptID) {
 				return nil
 			}
 		}
