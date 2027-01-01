@@ -2428,7 +2428,9 @@ not a permutation returns 422. The response gives the saved order and tag.
 Changed sort positions advance the affected collections’ revisions. A
 profile is sent `tv.collections_changed` when the order of the collections
 it sees changes. The channels inside each collection keep
-their order. New collections with the default sort order append.
+their order. A move leaves every `sort_order` at 0 or lower, so a collection
+then created with the default of 0 goes last. It goes before any collection
+whose `sort_order` was set above 0.
 
 ### Live access
 
