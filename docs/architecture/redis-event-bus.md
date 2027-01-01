@@ -99,6 +99,9 @@ server to move to.
   title has left, so See All never mistakes a shortened page for the end
   of the list. Collection rows, rows containing episodes and rows for
   profiles with maturity limits expire at 15 minutes.
+  `metadata_updated`, sent when a library metadata refresh ends, drops every
+  cached Home row on each node at once. Do not send it for a single item;
+  `catalog_item_changed` handles that.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and the Redis connection check refuses a
   user who is not granted every channel
