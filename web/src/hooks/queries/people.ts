@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { t } from "@/i18n";
 
 import { adminRefreshPerson, adminUpdatePerson } from "@/api/v2/people";
-import { V2ProblemError } from "@/api/v2/request";
+import { readableErrorText, V2ProblemError } from "@/api/v2/request";
 import type { ItemDetail, Person, UpdatePersonRequest } from "@/api/types";
 import { getPerson, refreshPerson, type PersonRefreshResult } from "@/api/v2/people";
 import { scheduleWhenIdle } from "@/lib/routeChunkPrefetch";
@@ -263,7 +263,7 @@ export function useRefreshPerson(id: string | undefined, isAdmin: boolean) {
       );
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : t("web.item.toast.refreshFailed"));
+      toast.error(readableErrorText(err, t("web.item.toast.refreshFailed")));
     },
   });
 }
@@ -302,7 +302,7 @@ export function useUpdatePersonMetadata(id: string | undefined) {
           return;
         }
       }
-      toast.error(err instanceof Error ? err.message : t("web.item.toast.saveMetadataFailed"));
+      toast.error(readableErrorText(err, t("web.item.toast.saveMetadataFailed")));
     },
   });
 }

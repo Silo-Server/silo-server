@@ -1,4 +1,4 @@
-import { v2, V2ProblemError, type V2Result } from "@/api/v2/request";
+import { readableErrorText, v2, V2ProblemError, type V2Result } from "@/api/v2/request";
 import { useRef } from "react";
 import {
   adminSettingsKey,
@@ -360,9 +360,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       // A caller that reports the refusal itself, in its own words, asks
       // for no toast.
       if (!intent.quiet) {
-        toast.error(
-          err instanceof Error ? err.message : t("web.admin.settings.hooks.settings.updateFailed"),
-        );
+        toast.error(readableErrorText(err, t("web.admin.settings.hooks.settings.updateFailed")));
       }
       // A validation refusal can mean a restart left one of these keys set by
       // the environment. Read the list again so the form drops that draft and
@@ -393,9 +391,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
         });
       } catch (error) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
+          readableErrorText(error, t("web.admin.settings.hooks.settings.reloadBeforeSaving")),
         );
       }
     },
@@ -412,9 +408,7 @@ export function useUpdateServerSettings(displayed?: SettingsValues) {
       } catch (error) {
         if (!quiet) {
           toast.error(
-            error instanceof Error
-              ? error.message
-              : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
+            readableErrorText(error, t("web.admin.settings.hooks.settings.reloadBeforeSaving")),
           );
         }
         throw error;
@@ -543,9 +537,7 @@ export function useUpdateServerSetting(displayed?: SettingsValues) {
     },
     onError: (err, intent) => {
       if (!isCapturedProfileAuthorityActive(intent.profileContext)) return;
-      toast.error(
-        err instanceof Error ? err.message : t("web.admin.settings.hooks.settings.updateOneFailed"),
-      );
+      toast.error(readableErrorText(err, t("web.admin.settings.hooks.settings.updateOneFailed")));
     },
   });
   const capture = (values: { key: string; value: string }) => ({
@@ -571,9 +563,7 @@ export function useUpdateServerSetting(displayed?: SettingsValues) {
         });
       } catch (error) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
+          readableErrorText(error, t("web.admin.settings.hooks.settings.reloadBeforeSaving")),
         );
       }
     },
@@ -687,9 +677,7 @@ export function useUpdateJellyfinCompatSettings() {
     onError: (err, intent) => {
       if (!isCapturedProfileAuthorityActive(intent.profileContext)) return;
       toast.error(
-        err instanceof Error
-          ? err.message
-          : t("web.admin.settings.hooks.settings.jellyfinCompat.updateFailed"),
+        readableErrorText(err, t("web.admin.settings.hooks.settings.jellyfinCompat.updateFailed")),
       );
     },
   });
@@ -705,9 +693,7 @@ export function useUpdateJellyfinCompatSettings() {
         mutation.mutate(capture(body));
       } catch (error) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t("web.admin.settings.hooks.settings.reloadBeforeSaving"),
+          readableErrorText(error, t("web.admin.settings.hooks.settings.reloadBeforeSaving")),
         );
       }
     },
@@ -779,7 +765,7 @@ function useJellyfinWebCommand(
     },
     onError: (err, intent) => {
       if (!jellyfinWebAuthorityActive(intent)) return;
-      toast.error(err instanceof Error ? err.message : t(failed));
+      toast.error(readableErrorText(err, t(failed)));
     },
   });
 }

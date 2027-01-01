@@ -8,9 +8,8 @@ import {
 } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { V2ProblemError } from "@/api/v2/request";
+import { readableErrorText, V2ProblemError, v2, type V2Body } from "@/api/v2/request";
 import { t } from "@/i18n";
-import { v2, type V2Body } from "@/api/v2/request";
 import {
   browseDiscoverV2,
   cancelMediaRequestV2,
@@ -301,7 +300,7 @@ function mediaRequestCreateCallbacks(queryClient: ReturnType<typeof useQueryClie
       invalidateRequestSurfaces(queryClient);
     },
     onError: (err: Error) => {
-      toast.error(err instanceof Error ? err.message : t("requests.error.create"));
+      toast.error(readableErrorText(err, t("requests.error.create")));
     },
   };
 }
@@ -341,7 +340,7 @@ export function useToggleRequestFollow() {
       invalidateRequestSurfaces(queryClient);
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+      toast.error(readableErrorText(err, t("requests.error.follow")));
     },
   });
 }
@@ -358,7 +357,7 @@ export function useCancelMediaRequest() {
     // acted first, and the row should show what happened.
     onSettled: () => invalidateRequestSurfaces(queryClient),
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : t("web.common.requests.toast.cancelFailed"));
+      toast.error(readableErrorText(err, t("web.common.requests.toast.cancelFailed")));
     },
   });
 }
@@ -375,7 +374,7 @@ export function useRemoveFailedMediaRequest() {
     // row should show what happened.
     onSettled: () => invalidateRequestSurfaces(queryClient),
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : t("web.common.requests.toast.removeFailed"));
+      toast.error(readableErrorText(err, t("web.common.requests.toast.removeFailed")));
     },
   });
 }
@@ -606,7 +605,7 @@ export function useSeasonRequest(
       invalidateRequestSurfaces(queryClient, { exceptSeasonStates: true });
     },
     onError: (err, variables) => {
-      toast.error(err instanceof Error ? err.message : t("requests.error.follow"));
+      toast.error(readableErrorText(err, t("requests.error.follow")));
       setFollowFailedAt((failed) => new Map(failed).set(variables.seriesId, Date.now()));
     },
     onSettled: async (_data, _err, variables) => {
