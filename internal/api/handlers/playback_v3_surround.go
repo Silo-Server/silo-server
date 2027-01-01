@@ -26,11 +26,11 @@ var surroundFallbackReasonsV3 = map[string]bool{
 }
 
 // replanWithoutOptionalRouteV3 re-plans once without a refused optional route:
-// a surround conversion, or an HLS copy chosen so the client can keep it. Both
-// only improve on a route the client can already play, so a refusal falls back
-// to that route instead of failing playback. A
-// refusal raised after the attempt was persisted is left alone: the attempt ID
-// is spent. So is a session that ended while its route was prepared: a stop
+// a surround conversion, an HLS copy chosen so the client can keep it, or a copy
+// without the file's other audio tracks. Each only improves on a route the
+// client can already play, so a refusal falls back to that route instead of
+// failing playback. A refusal raised after the attempt was persisted is left
+// alone: the attempt ID is spent. So is a session that ended while its route was prepared: a stop
 // that lands then is final. plannerInput reports false when the fallback
 // cannot be planned faithfully, and the refusal then stands. The fallback
 // passes through the same progressive-remux escalation as a first plan.
@@ -43,7 +43,7 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 	if !ok {
 		return result, false
 	}
-	next.IgnoreClientCache = true
+	next.SkipOptionalCopies = true
 	// Each codec is its own attempt key, and the fallback plans from a fresh
 	// capability snapshot, which can offer the other codec. Exclude every
 	// conversion it proposes; there are only two.
@@ -71,8 +71,8 @@ func (h *PlaybackHandler) replanWithoutOptionalRouteV3(ctx context.Context, mode
 	if escalateErr != nil {
 		return result, false
 	}
-	// The fallback delivers the same file at the source bitrate, so the
-	// replaced plan's settled bandwidth-limit label applies unchanged.
+	// The fallback delivers the same file under the same limit, so the replaced
+	// plan's settled bandwidth-limit label applies unchanged.
 	fallback.Plan.BandwidthLimit = result.Plan.BandwidthLimit
 	slog.InfoContext(ctx, "protocol v3 optional route refused; using the next route",
 		logComponentKey, playbackLogValueV3,

@@ -120,9 +120,13 @@ type PlannerInputV3 struct {
 	// by reading them, for the native_embedded limitations a client declares.
 	// Nil means nothing is known, which never rules a track out.
 	SubtitleTrackFacts SubtitleTrackFactsV3
-	// IgnoreClientCache plans as if the client did not list
-	// hls_client_cache_v1, for a fallback from a refused optional route.
-	IgnoreClientCache bool
+	// SkipOptionalCopies leaves out the copies PlanPlaybackV3 prefers over a
+	// route that also plays (cacheableHLSCopyV3 and singleAudioInputV3), for a
+	// fallback from a refused optional route.
+	SkipOptionalCopies bool
+	// singleAudioKbps is set while planning a copy that leaves out the file's
+	// other audio tracks: the rate of what is left (singleAudioInputV3).
+	singleAudioKbps int
 	// LocalNetwork reports that the request came from the server's local
 	// network (streamlocation.Local). False is treated as remote.
 	LocalNetwork bool
@@ -255,12 +259,16 @@ type PlannerResultV3 struct {
 	// the client can keep its segments (cacheableHLSCopyV3). The direct route
 	// still plays, so a server that cannot run the copy plans again without it.
 	ClientCacheCopy bool
+	// SingleAudioCopy marks a copy without the file's other audio tracks,
+	// chosen over an encode for a slow link (singleAudioInputV3). A server that
+	// cannot run the copy plans again without it.
+	SingleAudioCopy bool
 }
 
 // OptionalRoute reports a plan that improves on a route the client can
 // already play, so its refusal must not fail playback.
 func (r PlannerResultV3) OptionalRoute() bool {
-	return r.Plan != nil && (r.ClientCacheCopy || IsSurroundBitstreamConversionV3(r.Plan))
+	return r.Plan != nil && (r.ClientCacheCopy || r.SingleAudioCopy || IsSurroundBitstreamConversionV3(r.Plan))
 }
 
 // hlsToneMapCapabilities resolves the lazy pooled inventory when present and

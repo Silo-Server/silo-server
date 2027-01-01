@@ -1,6 +1,11 @@
 package playback
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
+)
 
 func bitratePolicyFixtureV3() PlannerInputV3 {
 	file := detailedFixtureFileV3()
@@ -84,6 +89,86 @@ func TestServerBitrateCapPolicy(t *testing.T) {
 			}
 			if tt.channels > 0 && (result.TargetAudioChannels != tt.channels || optionalValueV3(result.Plan.EffectiveRecipe.AudioChannels) != tt.channels) {
 				t.Fatalf("AAC channels = %d (recipe %s) at %d kbps, want %d", result.TargetAudioChannels, optionalIntV3(result.Plan.EffectiveRecipe.AudioChannels), result.TargetAudioBitrateKbps, tt.channels)
+			}
+		})
+	}
+}
+
+// A file with dozens of audio tracks can exceed the link only because the
+// original sends them all. Auto then copies the picture with the selected track
+// rather than encode it, unless what is left does not fit either or the track
+// rates cannot show that it does.
+func TestAutoCopiesOneAudioTrackOverAnEncode(t *testing.T) {
+	const fileKbps, audioKbps, tracks = 175_944, 2_300, 42
+	const sentKbps = fileKbps - (tracks-1)*audioKbps
+	fixture := func() PlannerInputV3 {
+		input := bitratePolicyFixtureV3()
+		input.Request.Capabilities.VideoDecode[0].MaxBitrateKbps = 200_000
+		input.Request.QualityPreference = QualityAutoV3
+		input.Request.BandwidthEstimateKbps = new(138_704)
+		file := input.EffectiveFile
+		file.Bitrate, file.VideoTracks[0].Bitrate = fileKbps, 0
+		file.AudioTracks = slices.Repeat([]models.AudioTrack{{Codec: "aac", Channels: 2, Layout: "stereo", Bitrate: audioKbps}}, tracks)
+		return input
+	}
+	copiedKeys := func(input *PlannerInputV3) {
+		// Every packaging of the copy, as a client that failed on each reports.
+		for range 8 {
+			result := PlanPlaybackV3(*input)
+			if result.Plan == nil || result.PlayMethod != PlayRemux {
+				return
+			}
+			input.AttemptedKeys = append(input.AttemptedKeys, PlanAttemptKeyV3(*result.Plan, input.Request.ClientPlaybackContext.Output.OutputContextID, nil))
+		}
+	}
+	for _, tt := range []struct {
+		name   string
+		mutate func(*PlannerInputV3)
+		want   PlayMethod
+	}{
+		{name: "the other tracks make it too big", want: PlayRemux},
+		{name: "a stalled link", want: PlayRemux, mutate: func(in *PlannerInputV3) {
+			in.Request.BandwidthEstimateSource = BandwidthEstimateObservedRebufferV3
+		}},
+		{name: "the whole file fits", want: PlayDirect, mutate: func(in *PlannerInputV3) { in.Request.BandwidthEstimateKbps = new(220_000) }},
+		{name: "no estimate", want: PlayDirect, mutate: func(in *PlannerInputV3) { in.Request.BandwidthEstimateKbps = nil }},
+		{name: "a fixed quality", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.Request.QualityPreference = QualityRung1080pHighV3 }},
+		{name: "one track does not fit either", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.Request.BandwidthEstimateKbps = new(100_000) }},
+		{name: "track rates unknown", want: PlayTranscode, mutate: func(in *PlannerInputV3) {
+			for i := range in.EffectiveFile.AudioTracks {
+				in.EffectiveFile.AudioTracks[i].Bitrate = 0
+			}
+		}},
+		{name: "implausible track rates", want: PlayTranscode, mutate: func(in *PlannerInputV3) {
+			for i := range in.EffectiveFile.AudioTracks {
+				in.EffectiveFile.AudioTracks[i].Bitrate = 4_000
+			}
+		}},
+		{name: "viewer cap counts the whole file", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.Request.BandwidthCapKbps = new(100_000) }},
+		{name: "server cap counts the whole file", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.ServerBitrateCapKbps = 100_000 }},
+		{name: "the client failed on the copy", want: PlayTranscode, mutate: copiedKeys},
+		{name: "the server refused the copy", want: PlayTranscode, mutate: func(in *PlannerInputV3) { in.SkipOptionalCopies = true }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			input := fixture()
+			if tt.mutate != nil {
+				tt.mutate(&input)
+			}
+			result := PlanPlaybackV3(input)
+			if result.Plan == nil || result.PlayMethod != tt.want {
+				t.Fatalf("want %s: %s", tt.want, ExplainPlannerResultV3(result))
+			}
+			if tt.want != PlayRemux {
+				return
+			}
+			// A client steps down from this rate after a stall, so it must be
+			// what the copy sends, and a refusal must leave the encode.
+			reason := AdaptationBandwidthLimit
+			if input.Request.BandwidthEstimateSource == BandwidthEstimateObservedRebufferV3 {
+				reason = AdaptationBuffering
+			}
+			if got := optionalValueV3(result.Plan.EffectiveRecipe.BitrateKbps); got != sentKbps || !result.OptionalRoute() || !slices.Equal(result.AdaptationReasons, []string{reason}) {
+				t.Fatalf("copy states %d kbps (optional %v) for %v, want %d for %s", got, result.OptionalRoute(), result.AdaptationReasons, sentKbps, reason)
 			}
 		})
 	}

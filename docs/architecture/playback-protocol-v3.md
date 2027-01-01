@@ -2693,9 +2693,17 @@ fixed rung or plain resolution never reads the estimate, so a viewer who wants
 the source whatever the estimate says picks a resolution. `original` used to be
 that choice; it is now an alias of `auto`.
 
-A source over the estimate's budget is re-encoded at the class that 80% of the
-estimate earns on the shared bitrate ladder ([quality-ladder.md](quality-ladder.md))
-for the source's frame rate. Under `auto`, a source over `bandwidth_cap_kbps` is
+The original file sends every audio track it holds, while a remux sends only the
+selected one. When the estimate would force an encode and the file's bitrate less
+its other audio tracks' fits the 80% budget, `auto` sends a remux that copies the
+video instead, and `effective_recipe.bitrate_kbps` is that lower figure. An audio
+track whose bitrate is unknown stays counted, and track bitrates that leave under
+a quarter of the file's are not trusted. Caps still count the whole file. If the
+server refuses the remux or the client reports it failed, the encode is next.
+
+Otherwise a source over the estimate's budget is re-encoded at the class that 80%
+of the estimate earns on the shared bitrate ladder
+([quality-ladder.md](quality-ladder.md)) for the source's frame rate. Under `auto`, a source over `bandwidth_cap_kbps` is
 re-encoded at the tallest class whose class bitrate (below) fits within the cap,
 with no headroom and whatever the frame rate: a 6000 kbps cap earns 1080p at 6000 kbps,
 and a cap between two classes earns the lower one. A source of unknown bitrate

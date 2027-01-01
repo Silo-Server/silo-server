@@ -137,10 +137,48 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 		input.Now = time.Now()
 	}
 	result := planPlaybackV3(input)
+	if input.SkipOptionalCopies {
+		return result
+	}
+	if single, ok := singleAudioInputV3(input, result); ok {
+		if copied := planPlaybackV3(single); copied.Plan != nil && copied.PlayMethod == PlayRemux {
+			copied.SingleAudioCopy = true
+			input, result = single, copied
+		}
+	}
 	if cacheable, ok := cacheableHLSCopyV3(input, result); ok {
 		return cacheable
 	}
 	return result
+}
+
+// singleAudioInputV3 is the input that plans a copy of the video and the
+// selected audio track, for a file whose bitrate the link forced into an
+// encode. That bitrate counts every audio track because the original sends them
+// all. A remux leaves the others out, so a file with dozens of tracks can fit
+// that way with its picture unchanged. A track rate the probe did not find
+// stays counted. Rates that leave under a quarter of the file are suspect, as
+// when a re-encode kept old statistics tags, and the encode stands.
+func singleAudioInputV3(input PlannerInputV3, planned PlannerResultV3) (PlannerInputV3, bool) {
+	if planned.Plan == nil || planned.PlayMethod != PlayTranscode {
+		return input, false
+	}
+	budgetKbps := StreamBudgetKbpsV3(optionalValueV3(input.Request.BandwidthEstimateKbps))
+	file := cmp.Or(input.EffectiveFile, input.RequestedFile)
+	fileKbps := normalizeBitrateKbpsV3(file.Bitrate)
+	sentKbps := fileKbps
+	played := playedAudioIndexV3(file, input.AudioTrackIndex)
+	for index, track := range file.AudioTracks {
+		if index != played {
+			sentKbps -= max(track.Bitrate, 0)
+		}
+	}
+	if fileKbps <= budgetKbps || sentKbps > budgetKbps || sentKbps < fileKbps/4 {
+		return input, false
+	}
+	input.singleAudioKbps = sentKbps
+	input.Request.BandwidthEstimateKbps = nil
+	return input, true
 }
 
 // cacheableHLSCopyV3 is the HLS copy a client that keeps HLS segments
@@ -151,7 +189,7 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 // so a client that failed on it, or a server that cannot run it
 // (PlannerResultV3.ClientCacheCopy), gets the original.
 func cacheableHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerResultV3, bool) {
-	if planned.Plan == nil || input.IgnoreClientCache || !HLSClientCacheV3(input.Request) ||
+	if planned.Plan == nil || !HLSClientCacheV3(input.Request) ||
 		planned.Plan.Delivery != DeliveryOriginalHTTPV3 && planned.Plan.Delivery != DeliveryRemuxProgressiveV3 {
 		return PlannerResultV3{}, false
 	}
@@ -307,11 +345,16 @@ func exhaustedV3() PlannerResultV3 {
 // newPlanV3 is the plan every route of this file starts from.
 func (p *candidatePlannerV3) newPlanV3(subtitle SubtitlePolicyResultV3) PlanV3 {
 	request := p.input.Request
+	recipe := recipeFromSourceV3(p.source)
+	if p.input.singleAudioKbps > 0 {
+		// Clients step down from this rate when the stream stalls.
+		recipe.BitrateKbps = &p.input.singleAudioKbps
+	}
 	return PlanV3{
 		ProtocolVersion:        ProtocolV3,
 		ExpiresAt:              NewPlanExpiryV3(p.input.Now),
 		SelectedTracks:         selectedTracksForPlanV3(p.file, p.input.AudioTrackIndex, subtitle),
-		EffectiveRecipe:        recipeFromSourceV3(p.source),
+		EffectiveRecipe:        recipe,
 		Transformations:        []TransformationV3{},
 		AppliedQuirks:          []AppliedQuirkV3{},
 		RuntimeCorrections:     []string{},
