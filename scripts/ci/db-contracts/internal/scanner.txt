@@ -3,6 +3,15 @@
 # one does not lose the book.
 ./internal/scanner TestAudiobookInfoFilesDB
 
+# Batched audiobook skip checks preserve every skip-eligibility condition
+# across single-file, multipart, identity, tag reread, title/status, and
+# book_info_files recovery paths.
+./internal/scanner TestAudiobookSkipBatchParityDB
+
+# A failed audiobook skip batch read never treats folders as empty or runs
+# missing-file cleanup.
+./internal/scanner TestAudiobookSkipBatchReadFailureKeepsCatalogDB
+
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB
 

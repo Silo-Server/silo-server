@@ -3497,6 +3497,174 @@ func (r *FileRepository) ListByObservedRootPath(ctx context.Context, folderID in
 	return scanMediaFiles(rows)
 }
 
+// audiobookSkipBatchSize bounds how many observed_root_path values are
+// prefetched per batch during an audiobook scan, keeping memory and snapshot
+// age independent of library size (mirroring ebookSkipBatchSize).
+const audiobookSkipBatchSize = 500
+
+// audiobookSkipFile is the lightweight scalar projection of a present
+// media_files row (plus its linked media_items and book_info_files fields)
+// needed to decide whether an audiobook folder can be skipped without
+// reading full JSONB payloads.
+type audiobookSkipFile struct {
+	observedRootPath       string
+	canonicalRootPath      string
+	contentID              string
+	filePath               string
+	fileSize               int64
+	fileModifiedAt         *time.Time
+	presentationKind       string
+	presentationPartTotal  int
+	editionKey             string
+	baseType               string
+	codecVideo             string
+	codecAudio             string
+	hasVideoTracks         bool
+	hasAudioTracks         bool
+	hasNonImageVideoTracks bool
+	hasChapters            bool
+	audioDetailsVersion    int
+	itemExists             bool
+	itemTitle              string
+	itemStatus             string
+	infoFingerprint        string
+}
+
+func (f audiobookSkipFile) hasLegacyAttachedPictureVideo() bool {
+	return models.AudioOnlyProbeFacts{
+		BaseType:               f.baseType,
+		CodecVideo:             f.codecVideo,
+		CodecAudio:             f.codecAudio,
+		HasVideoTracks:         f.hasVideoTracks,
+		HasAudioTracks:         f.hasAudioTracks,
+		HasNonImageVideoTracks: f.hasNonImageVideoTracks,
+	}.HasLegacyAttachedPictureVideo()
+}
+
+// audiobookSkipState maps each observed_root_path in a successfully loaded
+// batch to its present media_files skip rows. A nil map means no batch was
+// preloaded (or preload failed) and must not be treated as an empty folder.
+type audiobookSkipState map[string][]audiobookSkipFile
+
+const audiobookSkipStateSQL = `
+	SELECT mf.observed_root_path,
+	       COALESCE(mf.canonical_root_path, ''),
+	       COALESCE(mf.content_id, ''),
+	       mf.file_path,
+	       COALESCE(mf.file_size, -1),
+	       mf.file_modified_at,
+	       COALESCE(mf.presentation_kind, ''),
+	       COALESCE(mf.presentation_part_total, 0),
+	       COALESCE(mf.edition_key, ''),
+	       COALESCE(mf.base_type, ''),
+	       COALESCE(mf.codec_video, ''),
+	       COALESCE(mf.codec_audio, ''),
+	       CASE WHEN jsonb_typeof(mf.video_tracks) = 'array' THEN jsonb_array_length(mf.video_tracks) > 0 ELSE FALSE END,
+	       CASE WHEN jsonb_typeof(mf.audio_tracks) = 'array' THEN jsonb_array_length(mf.audio_tracks) > 0 ELSE FALSE END,
+	       CASE WHEN jsonb_typeof(mf.video_tracks) = 'array' THEN
+	           CASE WHEN jsonb_array_length(mf.video_tracks) > 0 THEN EXISTS (
+	               SELECT 1
+	               FROM jsonb_array_elements(mf.video_tracks) AS video_track(track)
+	               WHERE lower(btrim(COALESCE(track->>'codec', ''), E' \t\n\r\f\v'))
+	                     NOT IN ('mjpeg', 'jpeg', 'png', 'webp', 'gif', 'bmp')
+	           ) ELSE FALSE END
+	       ELSE FALSE END,
+	       CASE WHEN jsonb_typeof(mf.chapters) = 'array' THEN jsonb_array_length(mf.chapters) > 0 ELSE FALSE END,
+	       CASE
+	           WHEN mf.audio_details IS NULL OR jsonb_typeof(mf.audio_details) <> 'object' THEN -1
+	           WHEN jsonb_typeof(mf.audio_details->'version') = 'number'
+	            AND (mf.audio_details->>'version') ~ '^-?[0-9]{1,9}$'
+	           THEN (mf.audio_details->>'version')::int
+	           ELSE -1
+	       END,
+	       mi.content_id IS NOT NULL,
+	       COALESCE(mi.title, ''),
+	       COALESCE(mi.status, ''),
+	       COALESCE(b.fingerprint, '')
+	FROM media_files mf
+	LEFT JOIN media_items mi ON mi.content_id = mf.content_id
+	LEFT JOIN book_info_files b
+	  ON b.media_folder_id = mf.media_folder_id
+	 AND b.root_path = mf.observed_root_path
+	WHERE mf.media_folder_id = $1
+	  AND mf.observed_root_path = ANY($2)
+	  AND mf.missing_since IS NULL
+	ORDER BY mf.observed_root_path ASC, mf.file_path ASC`
+
+// loadAudiobookSkipState prefetches lightweight scalar skip-check rows for
+// observedRootPaths inside folderID in bounded chunks of audiobookSkipBatchSize.
+// On any error it returns (nil, err) so callers never mistake a failed read for
+// missing folders.
+func (r *FileRepository) loadAudiobookSkipState(ctx context.Context, folderID int, observedRootPaths []string) (audiobookSkipState, error) {
+	state := make(audiobookSkipState, len(observedRootPaths))
+	if len(observedRootPaths) == 0 {
+		return state, nil
+	}
+	uniqueRoots := observedRootPaths
+	if len(observedRootPaths) > 1 {
+		seen := make(map[string]struct{}, len(observedRootPaths))
+		uniqueRoots = make([]string, 0, len(observedRootPaths))
+		for _, root := range observedRootPaths {
+			if _, ok := seen[root]; ok {
+				continue
+			}
+			seen[root] = struct{}{}
+			uniqueRoots = append(uniqueRoots, root)
+		}
+	}
+	for chunk := range slices.Chunk(uniqueRoots, audiobookSkipBatchSize) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if err := r.loadAudiobookSkipChunk(ctx, folderID, chunk, state); err != nil {
+			return nil, err
+		}
+	}
+	return state, nil
+}
+
+func (r *FileRepository) loadAudiobookSkipChunk(ctx context.Context, folderID int, roots []string, state audiobookSkipState) error {
+	rows, err := r.pool.Query(ctx, audiobookSkipStateSQL, folderID, roots)
+	if err != nil {
+		return fmt.Errorf("preload audiobook skip state: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var file audiobookSkipFile
+		if err := rows.Scan(
+			&file.observedRootPath,
+			&file.canonicalRootPath,
+			&file.contentID,
+			&file.filePath,
+			&file.fileSize,
+			&file.fileModifiedAt,
+			&file.presentationKind,
+			&file.presentationPartTotal,
+			&file.editionKey,
+			&file.baseType,
+			&file.codecVideo,
+			&file.codecAudio,
+			&file.hasVideoTracks,
+			&file.hasAudioTracks,
+			&file.hasNonImageVideoTracks,
+			&file.hasChapters,
+			&file.audioDetailsVersion,
+			&file.itemExists,
+			&file.itemTitle,
+			&file.itemStatus,
+			&file.infoFingerprint,
+		); err != nil {
+			return fmt.Errorf("read audiobook skip state: %w", err)
+		}
+		state[file.observedRootPath] = append(state[file.observedRootPath], file)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read audiobook skip state: %w", err)
+	}
+	return nil
+}
+
 // GetByContentID returns all media files linked to the given content ID,
 // excluding files that are missing. This preserves the long-standing id order
 // used by the general catalog and playback paths.
