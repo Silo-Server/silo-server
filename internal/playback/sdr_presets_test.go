@@ -447,6 +447,14 @@ func TestSDRPresetsVideoToolbox(t *testing.T) {
 			[]string{"-pix_fmt yuv420p", "-noautorotate"},
 		)
 
+		// An open GOP loses a picture at every HEVC segment boundary.
+		hevc := base
+		hevc.TargetCodecVideo = "hevc"
+		assertTokens(t, strings.Join(buildFFmpegArgs(hevc), " "),
+			[]string{"-c:v hevc_videotoolbox -profile:v main -flags +cgop -b:v 2000k -vbr 1", "-bf 2"},
+			nil,
+		)
+
 		// 8-bit progressive 1:1 with no target height omits -vf completely.
 		oneToOne := base
 		oneToOne.TargetResolution = ""
@@ -800,7 +808,7 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 			want: []string{"-c:v h264_vaapi", "-hwaccel_output_format vaapi -threads:v 1 "},
 		},
 		{
-			name: "VideoToolbox hardware tone-map keeps base bitrate cap without SDR VBR/B-frames",
+			name: "VideoToolbox hardware tone-map always uses the SDR speed tier and clears the forced keyframes",
 			opts: TranscodeOpts{
 				FFmpegPath: vtFFmpeg, InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-vt",
 				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true,
@@ -809,8 +817,34 @@ func hdrToneMapPresetCases(vtFFmpeg string) []hdrToneMapCase {
 				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
 				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVideoToolbox,
 			},
-			want:   []string{"-c:v h264_videotoolbox -profile:v high -b:v 6000k -maxrate 6000k -bufsize 12000k", "-g 60 -keyint_min 60"},
-			forbid: []string{"-vbr 1", "-lookahead", "-bf 2", "-spatial_aq"},
+			want:   []string{"-c:v h264_videotoolbox -profile:v high -b:v 6000k -vbr 1 -maxrate 6000k -vbv_buf_dur 2.0 -prio_speed 1 -bf 2 -spatial_aq 0", "-g 72 -keyint_min 72"},
+			forbid: []string{"-lookahead", "-bufsize"},
+		},
+		{
+			name: "VideoToolbox HEVC hardware tone-map closes its GOPs",
+			opts: TranscodeOpts{
+				FFmpegPath: vtFFmpeg, InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-vt",
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true,
+				TargetCodecVideo: "hevc", TargetCodecAudio: "aac", TargetResolution: "1080p",
+				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWVideoToolbox,
+				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVideoToolbox,
+			},
+			want: []string{"-c:v hevc_videotoolbox -flags +cgop -b:v 6000k -vbr 1", "-bf 2"},
+		},
+		{
+			name: "VideoToolbox HEVC hardware tone-map on an FFmpeg without -vbr keeps the plain cap",
+			opts: TranscodeOpts{
+				FFmpegPath: vtFFmpeg, InputPath: "/media/hdr.mkv", OutputDir: "/tmp/out", SessionID: "hdr-vt",
+				SourceVideoCodec: "hevc", SourceVideoBitDepth: 10, SourceVideoProgressive: true,
+				TargetCodecVideo: "hevc", TargetCodecAudio: "aac", TargetResolution: "1080p",
+				TargetBitrateKbps: 6000, SegmentDuration: 2, HWAccel: transcodeHWVideoToolbox,
+				ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware,
+				ToneMapSourceKind: tonemap.SourcePQ, ToneMapFilter: tonemap.HardwareFilterVideoToolbox,
+				sdrCaps: sdrCapabilityState{vtVBR: sdrCapNo},
+			},
+			want:   []string{"-c:v hevc_videotoolbox -b:v 6000k -maxrate 6000k -bufsize 12000k", "-g 60 -keyint_min 60"},
+			forbid: []string{"-vbr 1", "+cgop", "-bf 2", "-spatial_aq"},
 		},
 	}
 }

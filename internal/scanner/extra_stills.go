@@ -169,11 +169,11 @@ func extraStillSource(path string, info fs.FileInfo) string {
 // syncExtraStill brings an extra's card image in line with the sidecar beside
 // its file. current is the extra's stored still_source. An unchanged sidecar
 // costs nothing beyond the folder listing; a new or replaced one is read and
-// cached; a removed one clears the image. An image that cannot be decoded is
-// recorded without one, so it is read again only once it changes. Other
-// failures, including a folder that cannot be read, leave the stored image
-// alone; they are logged and retried on the next scan, and never fail the
-// extra itself.
+// cached; one that is gone while the file is still there clears the image. An
+// image that cannot be decoded is recorded without one, so it is read again
+// only once it changes. Other failures, including a folder that cannot be read,
+// leave the stored image alone; they are logged and retried on the next scan,
+// and never fail the extra itself.
 func (s *Scanner) syncExtraStill(ctx context.Context, extraID, videoPath, current string, dirs *extraStillDirs) {
 	if s.imageCacher == nil {
 		return
@@ -188,7 +188,11 @@ func (s *Scanner) syncExtraStill(ctx context.Context, extraID, videoPath, curren
 	}
 	path, info := still.path, still.info
 	if path == "" {
-		s.setExtraStill(ctx, extraID, videoPath, "", "", "")
+		// On a share that went away every image looks removed. Believe it
+		// only while the video beside it is still there.
+		if _, err := fspath.StatContext(ctx, videoPath); err == nil {
+			s.setExtraStill(ctx, extraID, videoPath, "", "", "")
+		}
 		return
 	}
 	source := extraStillSource(path, info)

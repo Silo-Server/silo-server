@@ -748,6 +748,16 @@ func TestALostAllowanceEndsLiveAccessDB(t *testing.T) {
 	if err := ask(); !errors.Is(err, ErrNotFound) {
 		t.Errorf("out of the group: %v, want ErrNotFound", err)
 	}
+	// The account's own allowance needs no group.
+	f.allow(t, AccessSubject{Kind: AccessSubjectUser, UserID: f.userID}, AccessTarget{Kind: AccessTargetAll})
+	if err := ask(); err != nil {
+		t.Fatalf("allowed through the account, in no group: %v", err)
+	}
+	f.exec(t, `DELETE FROM tv_access_allowances WHERE user_id = $1 AND profile_id IS NULL`, f.userID)
+	f.projector.Drop(DropViews) // the allowance write's cue
+	if err := ask(); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the account's allowance taken away: %v, want ErrNotFound", err)
+	}
 }
 
 // tracedPool is a pool on the fixture's database whose statements counted

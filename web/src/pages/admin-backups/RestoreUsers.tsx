@@ -2,6 +2,7 @@ import { memo, useId, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
 import type { RestoreDataTypeId, RestoreItem, RestoreProfile } from "@/api/v2/adminBackupRestore";
+import { BreakableKey } from "@/components/BreakableKey";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
@@ -17,7 +18,7 @@ import { SettingFieldStatus } from "@/pages/admin-settings/SettingField";
 
 import { RowDisclosure } from "./Disclosure";
 import { itemState } from "./restoreGroups";
-import { BreakableKey, StateTag, type ToggleKeys } from "./RestoreRows";
+import { StateTag, type ToggleKeys } from "./RestoreRows";
 import {
   REASON_SENTENCES,
   nameDir,

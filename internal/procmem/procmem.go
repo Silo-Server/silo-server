@@ -11,9 +11,11 @@ import (
 	"os"
 	"runtime/debug"
 	"runtime/metrics"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/nodemetrics"
@@ -33,7 +35,18 @@ import (
 // linked objects was killed in about half of them, and otherwise kept the
 // collector on about two cores. A lower share costs CPU sooner: with 250 MB
 // held, 450 MB live took 0.85 of a core at 50% and 0.1 at 70%.
-const limitShare = 0.7
+const (
+	limitShare = 0.7
+
+	// omnibusLimitShare tightens the Go soft limit when the process shares a
+	// container with bundled local PostgreSQL (leaving headroom for
+	// PostgreSQL, FFmpeg, and libvips across container sizes).
+	omnibusLimitShare = 0.55
+
+	// omnibusBundledPostgresMarker is written by the omnibus init-config script
+	// if and only if the container runs the bundled PostgreSQL service.
+	omnibusBundledPostgresMarker = "/run/silo-omnibus/postgres.enabled"
+)
 
 // Configure sets the runtime's collector and memory limit. It applies GOGC and
 // GOMEMLIMIT itself because the runtime reads them only when the process
@@ -59,7 +72,20 @@ func Configure() {
 	if available <= 0 {
 		return
 	}
-	nodemetrics.SetSoftMemoryLimit(int64(float64(available) * limitShare))
+	share := effectiveLimitShare(fileExists)
+	nodemetrics.SetSoftMemoryLimit(int64(float64(available) * share))
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func effectiveLimitShare(exists func(string) bool) float64 {
+	if exists != nil && exists(omnibusBundledPostgresMarker) {
+		return omnibusLimitShare
+	}
+	return limitShare
 }
 
 // settingOff turns either variable's setting off.
@@ -103,22 +129,142 @@ func parseGOMEMLIMIT(raw string) (int64, error) {
 // the settled heap was such gaps.
 const startupGCPercent = 25
 
+// quietGCPercent is the collection target while the server is quiet, keeping
+// idle heap overhead small until traffic resumes.
+const quietGCPercent = 25
+
 // maxStartup ends the tight collection of a start that takes this long, such
 // as one that migrates a large database.
 const maxStartup = 10 * time.Minute
+
+var nativeTrimState = struct {
+	mu    sync.Mutex
+	hooks []func()
+}{}
+
+// RegisterNativeTrim registers a callback that returns unused native memory
+// (for example, libvips caches or allocator arenas) to the operating system.
+// Hooks run when startup finishes and whenever ReleaseWhenQuiet releases memory.
+func RegisterNativeTrim(fn func()) {
+	if fn == nil {
+		return
+	}
+	nativeTrimState.mu.Lock()
+	nativeTrimState.hooks = append(nativeTrimState.hooks, fn)
+	nativeTrimState.mu.Unlock()
+}
+
+func trimNativeMemory() {
+	nativeTrimState.mu.Lock()
+	hooks := slices.Clone(nativeTrimState.hooks)
+	nativeTrimState.mu.Unlock()
+	for _, fn := range hooks {
+		fn()
+	}
+}
+
+var quietHookState = struct {
+	mu    sync.Mutex
+	hooks []func()
+}{}
+
+var burstPending atomic.Bool
+
+// RegisterQuietHook registers a callback invoked once whenever the process
+// settles into a quiet period (after startup, after an allocation burst, or
+// after a caller signals NoteBurst). Subsystems use it to drop post-burst
+// retained state such as idle pooled database backends whose private caches
+// grew during a scan.
+func RegisterQuietHook(fn func()) {
+	if fn == nil {
+		return
+	}
+	quietHookState.mu.Lock()
+	quietHookState.hooks = append(quietHookState.hooks, fn)
+	quietHookState.mu.Unlock()
+}
+
+func runQuietHooks() {
+	quietHookState.mu.Lock()
+	hooks := slices.Clone(quietHookState.hooks)
+	quietHookState.mu.Unlock()
+	for _, fn := range hooks {
+		fn()
+	}
+}
+
+// NoteBurst records that a burst workload (such as a library scan or artwork
+// batch) finished. The next quiet check in ReleaseWhenQuiet runs quiet-entry
+// hooks and returns freed memory even if the burst allocated less Go heap than
+// quietAllocBytes.
+func NoteBurst() {
+	burstPending.Store(true)
+}
+
+func takeBurst() bool {
+	return burstPending.Swap(false)
+}
+
+// gcControl coordinates tight GC periods across BeginStartup and
+// ReleaseWhenQuiet so overlapping periods never overwrite the saved base GOGC.
+var gcControl = struct {
+	mu           sync.Mutex
+	startupCount int
+	quietActive  bool
+	baseGOGC     int
+	tightened    bool
+}{}
+
+func enterTightGC(isStartup bool, percent int, setGCPercent func(int) int) {
+	gcControl.mu.Lock()
+	defer gcControl.mu.Unlock()
+	if isStartup {
+		gcControl.startupCount++
+	} else {
+		gcControl.quietActive = true
+	}
+	if !gcControl.tightened {
+		gcControl.baseGOGC = setGCPercent(percent)
+		gcControl.tightened = true
+	}
+}
+
+func leaveTightGC(isStartup bool, setGCPercent func(int) int) {
+	gcControl.mu.Lock()
+	defer gcControl.mu.Unlock()
+	if isStartup {
+		if gcControl.startupCount > 0 {
+			gcControl.startupCount--
+		}
+	} else {
+		gcControl.quietActive = false
+	}
+	if gcControl.tightened && gcControl.startupCount == 0 && !gcControl.quietActive {
+		setGCPercent(gcControl.baseGOGC)
+		gcControl.tightened = false
+	}
+}
 
 // BeginStartup collects tightly until the returned function is called, once
 // the server listens, or for maxStartup at most. That restores the target it
 // found and returns the memory startup freed. An operator's GOGC applies
 // throughout.
 func BeginStartup() (done func()) {
-	if os.Getenv("GOGC") != "" {
-		return func() {}
+	if raw := os.Getenv("GOGC"); raw != "" {
+		if raw == settingOff {
+			return func() {}
+		}
+		return sync.OnceFunc(func() {
+			go trimNativeMemory()
+		})
 	}
-	previous := debug.SetGCPercent(startupGCPercent)
+	enterTightGC(true, startupGCPercent, debug.SetGCPercent)
 	finish := sync.OnceFunc(func() {
-		debug.SetGCPercent(previous)
-		go debug.FreeOSMemory()
+		leaveTightGC(true, debug.SetGCPercent)
+		go func() {
+			debug.FreeOSMemory()
+			trimNativeMemory()
+		}()
 	})
 	overdue := time.AfterFunc(maxStartup, finish)
 	return func() {
@@ -127,38 +273,113 @@ func BeginStartup() (done func()) {
 	}
 }
 
+// ReleaseNow returns unused heap and native memory to the operating system
+// immediately (for example after deferred startup initialization completes).
+// Under GOGC=off it skips the forced Go collection and only runs registered
+// native trim hooks.
+func ReleaseNow() {
+	releaseNow(os.Getenv, debug.FreeOSMemory, trimNativeMemory)
+}
+
+func releaseNow(getenv func(string) string, freeOSMemory, trimNative func()) {
+	if getenv == nil || getenv("GOGC") != settingOff {
+		freeOSMemory()
+	}
+	trimNative()
+}
+
 const (
-	quietCheckInterval = 2 * time.Minute
+	quietCheckInterval = 30 * time.Second
 	// quietAllocBytes is the most a quiet process allocates between checks,
 	// about half a megabyte a second. A busy one needs its free heap again at
 	// once, so returning it would only cost page faults.
-	quietAllocBytes = 64 << 20
+	quietAllocBytes = 16 << 20
 	// minReleaseBytes is the least worth a collection.
-	minReleaseBytes = 16 << 20
+	minReleaseBytes = 4 << 20
+	// quietHookPassiveCooldown prevents a server hovering near quietAllocBytes
+	// from resetting open database pools on every 30s tick when no explicit
+	// burst workload (NoteBurst) occurred.
+	quietHookPassiveCooldown = 2 * time.Minute
 )
 
 // ReleaseWhenQuiet returns freed heap memory to the operating system whenever
 // the process has gone quiet holding some, until ctx ends. A burst of work
 // leaves the heap larger than what stays in use, and the runtime keeps much of
-// that for a growth that does not come. It does nothing under GOGC=off, where
-// the operator chose not to collect.
+// that for a growth that does not come. While quiet and GOGC is unset, it also
+// tightens GC to quietGCPercent and restores the previous target once activity
+// resumes. It does nothing under GOGC=off, where the operator chose not to
+// collect.
 func ReleaseWhenQuiet(ctx context.Context) {
 	if os.Getenv("GOGC") == settingOff {
 		return
 	}
 	ticker := time.NewTicker(quietCheckInterval)
 	defer ticker.Stop()
-	last := readHeap().allocated
+	releaseWhenQuietLoop(ctx, ticker.C, time.Now, readHeap, debug.SetGCPercent, debug.FreeOSMemory, trimNativeMemory, runQuietHooks, takeBurst)
+}
+
+func releaseWhenQuietLoop(
+	ctx context.Context,
+	ticks <-chan time.Time,
+	now func() time.Time,
+	sample func() heapState,
+	setGCPercent func(int) int,
+	freeOSMemory func(),
+	trimNative func(),
+	onEnterQuiet func(),
+	consumeBurst func() bool,
+) {
+	last := sample().allocated
+	inQuiet := false
+	tightenedByQuiet := false
+	quietHookPending := false
+	var lastQuietHook time.Time
+	defer func() {
+		if tightenedByQuiet {
+			leaveTightGC(false, setGCPercent)
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-ticks:
 		}
-		heap := readHeap()
-		if heap.shouldRelease(last) {
-			debug.FreeOSMemory()
-			slog.DebugContext(ctx, "returned unused memory to the operating system", "component", "procmem", "bytes", heap.releasable)
+		heap := sample()
+		if heap.isQuiet(last) {
+			burst := consumeBurst != nil && consumeBurst()
+			enteredQuiet := !inQuiet || burst
+			inQuiet = true
+			if enteredQuiet {
+				quietHookPending = true
+			}
+			if enteredQuiet && !tightenedByQuiet && os.Getenv("GOGC") == "" {
+				enterTightGC(false, quietGCPercent, setGCPercent)
+				tightenedByQuiet = true
+			}
+			runHooks := false
+			if quietHookPending && onEnterQuiet != nil {
+				ts := now()
+				if burst || lastQuietHook.IsZero() || ts.Sub(lastQuietHook) >= quietHookPassiveCooldown {
+					runHooks = true
+					lastQuietHook = ts
+					quietHookPending = false
+				}
+			}
+			if runHooks {
+				onEnterQuiet()
+			}
+			if enteredQuiet || runHooks || heap.releasable >= minReleaseBytes {
+				freeOSMemory()
+				trimNative()
+				slog.DebugContext(ctx, "returned unused memory to the operating system", "component", "procmem", "bytes", heap.releasable)
+			}
+		} else {
+			inQuiet = false
+			if tightenedByQuiet {
+				leaveTightGC(false, setGCPercent)
+				tightenedByQuiet = false
+			}
 		}
 		last = heap.allocated
 	}
@@ -171,8 +392,8 @@ type heapState struct {
 	releasable uint64
 }
 
-func (h heapState) shouldRelease(lastAllocated uint64) bool {
-	return h.allocated-lastAllocated <= quietAllocBytes && h.releasable >= minReleaseBytes
+func (h heapState) isQuiet(lastAllocated uint64) bool {
+	return h.allocated-lastAllocated <= quietAllocBytes
 }
 
 func readHeap() heapState {

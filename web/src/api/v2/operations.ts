@@ -396,6 +396,7 @@ export const v2Operations = {
   "GET /api/v2/admin/tv/channels": "listAdminTVChannels",
   "GET /api/v2/admin/tv/channels/{channel_id}": "getAdminTVChannel",
   "GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions": "listAdminTVGuideSuggestions",
+  "GET /api/v2/admin/tv/channels/{channel_id}/on-air": "getAdminTVChannelOnAir",
   "GET /api/v2/admin/tv/collections": "listAdminTVCollections",
   "GET /api/v2/admin/tv/collections/{collection_id}": "getAdminTVCollection",
   "GET /api/v2/admin/tv/collections/{collection_id}/profiles": "listAdminTVCollectionProfiles",

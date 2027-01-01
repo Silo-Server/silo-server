@@ -714,7 +714,7 @@ func (s *Scanner) processExtraFiles(
 			return stats
 		}
 
-		info, err := fspath.Stat(candidate.Path)
+		info, err := fspath.StatContext(ctx, candidate.Path)
 		if err != nil {
 			slog.WarnContext(ctx, "scanner: extra stat failed", "component", "scanner", "path", candidate.Path, "error", err)
 			stats.Errors++
@@ -784,9 +784,9 @@ const extraBatchSize = 500
 // others, which need no write: the file is unchanged, and the item that owns it
 // now, its kind and its title are the stored ones. The owner is looked up on
 // every scan, because a rematch moves the title an extra belongs to, and the
-// scan's clean-up deletes the extras of an item that lost its files. New and
-// changed files come first, since probing them takes time and the owners found
-// before it could be out of date by then.
+// scan's clean-up deletes the extras of an item that lost its files. Extras
+// without a stored link always need work and come first, since probing them
+// takes time and what was found before it could be out of date by then.
 func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []extraCandidate, existingByPath map[string]*scanStateFile, rootSet map[string]bool, batchByLookupDir map[string][]string, stillDirs *extraStillDirs, stats *extrasScanStats) iter.Seq[extraCandidate] {
 	// Only an extra that still has a row as a primary file can count toward
 	// an owner. Naming all of them would make each lookup compare every row
@@ -800,52 +800,52 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 		}
 	}
 	return func(yield func(extraCandidate) bool) {
-		// Those without a link always need work. Handling them first keeps them
-		// from causing another look at the others.
-		linked := make([]extraCandidate, 0, len(extras))
+		var linked []extraParentLookup
 		for _, candidate := range extras {
 			if ctx.Err() != nil {
 				return
 			}
 			if existing := existingByPath[candidate.Path]; existing != nil && existing.ExtraID != "" {
-				linked = append(linked, candidate)
+				linked = append(linked, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
 			} else if !yield(candidate) {
 				return
 			}
 		}
-		var sameFile []extraParentLookup
 		for batch := range slices.Chunk(linked, extraBatchSize) {
-			unchanged, ok := settleAtOnce(ctx, s.workerCount(), batch, func(candidate extraCandidate) bool {
-				return linkedExtraFileUnchanged(ctx, candidate.Path, existingByPath[candidate.Path])
-			}, yield)
-			if !ok {
-				return
-			}
-			for _, candidate := range unchanged {
-				sameFile = append(sameFile, extraParentLookup{folderID, candidate, rootSet, primaryByLookupDir[extraParentLookupDir(candidate)]})
-			}
-		}
-		for batch := range slices.Chunk(sameFile, extraBatchSize) {
-			// Storing a picture takes time, so do that before looking up the
-			// owners.
+			// Storing a picture takes time, so do that before looking at the
+			// files and their owners, and look at the other pictures again after it.
 			if s.imageCacher != nil {
 				stored := s.storedExtras(ctx, folderID, batch, existingByPath)
-				if _, ok := settleAtOnce(ctx, s.workerCount(), batch, func(lookup extraParentLookup) bool {
-					path := lookup.candidate.Path
-					extra, ok := stored[existingByPath[path].ExtraID]
-					return !ok || stillDirs.find(ctx, path).matches(extra.StillSource)
-				}, func(lookup extraParentLookup) bool {
-					path := lookup.candidate.Path
-					extra := stored[existingByPath[path].ExtraID]
-					s.syncExtraStill(ctx, extra.ContentID, path, extra.StillSource, stillDirs)
-					return true
-				}); !ok {
-					return
+				for pictures := batch; len(pictures) > 0; {
+					settled := s.lookAtOnce(ctx, pictures, func(path string) bool {
+						extra, ok := stored[existingByPath[path].ExtraID]
+						return !ok || stillDirs.find(ctx, path).matches(extra.StillSource)
+					})
+					var rest []extraParentLookup
+					for i, lookup := range pictures {
+						if ctx.Err() != nil {
+							return
+						}
+						if settled[i] {
+							rest = append(rest, lookup)
+							continue
+						}
+						path := lookup.candidate.Path
+						extra := stored[existingByPath[path].ExtraID]
+						s.syncExtraStill(ctx, extra.ContentID, path, extra.StillSource, stillDirs)
+					}
+					if len(rest) == len(pictures) {
+						break
+					}
+					pictures = rest
 				}
 			}
-			// Writing the changed ones takes time too, so check the rest again
+			// Handling the changed ones takes time too, so check the rest again
 			// after it.
 			for len(batch) > 0 {
+				sameFile := s.lookAtOnce(ctx, batch, func(path string) bool {
+					return linkedExtraFileUnchanged(ctx, path, existingByPath[path])
+				})
 				// In this order, a rematch in between shows as a new owner.
 				stored := s.storedExtras(ctx, folderID, batch, existingByPath)
 				parents, err := resolveExtraParents(ctx, s.fileRepo.pool, batch)
@@ -853,12 +853,12 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 					slog.WarnContext(ctx, "scanner: looking up the owners of extras failed", "component", "scanner", "folder_id", folderID, "error", err)
 				}
 				var unchanged []extraParentLookup
-				for _, lookup := range batch {
+				for i, lookup := range batch {
 					if ctx.Err() != nil {
 						return
 					}
 					path := lookup.candidate.Path
-					if storedAsScanned(lookup.candidate, parents[path], existingByPath[path], stored) {
+					if sameFile[i] && storedAsScanned(lookup.candidate, parents[path], existingByPath[path], stored) {
 						unchanged = append(unchanged, lookup)
 					} else if !yield(lookup.candidate) {
 						return
@@ -874,39 +874,21 @@ func (s *Scanner) extrasNeedingWork(ctx context.Context, folderID int, extras []
 	}
 }
 
-// settleAtOnce returns the items of batch that need no work. Every look at one
-// may wait for a network share, so up to workers of them run at once. The other
-// items go to handle one by one, in order. That takes time, so the rest is
-// looked at again after it. ok is false when ctx was canceled or handle returned
-// false.
-func settleAtOnce[T any](ctx context.Context, workers int, batch []T, settled, handle func(T) bool) (rest []T, ok bool) {
-	for {
-		isSettled := make([]bool, len(batch))
-		var looks errgroup.Group
-		looks.SetLimit(workers)
-		for i, item := range batch {
-			looks.Go(func() error {
-				isSettled[i] = ctx.Err() == nil && settled(item)
-				return nil
-			})
-		}
-		_ = looks.Wait()
-		rest = nil
-		for i, item := range batch {
-			if ctx.Err() != nil {
-				return nil, false
-			}
-			if isSettled[i] {
-				rest = append(rest, item)
-			} else if !handle(item) {
-				return nil, false
-			}
-		}
-		if len(rest) == len(batch) {
-			return rest, true
-		}
-		batch = rest
+// lookAtOnce reports settled's answer for the path of each extra in batch. Every
+// look may wait for a network share, so up to the scan's worker count run at
+// once. The answers mean nothing once ctx is canceled.
+func (s *Scanner) lookAtOnce(ctx context.Context, batch []extraParentLookup, settled func(path string) bool) []bool {
+	answers := make([]bool, len(batch))
+	var looks errgroup.Group
+	looks.SetLimit(s.workerCount())
+	for i, lookup := range batch {
+		looks.Go(func() error {
+			answers[i] = ctx.Err() == nil && settled(lookup.candidate.Path)
+			return nil
+		})
 	}
+	_ = looks.Wait()
+	return answers
 }
 
 // linkedExtraFileUnchanged reports whether existing, the row of the extra at

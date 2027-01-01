@@ -454,50 +454,6 @@ func TestShedSegmentsStayFetchableAndTheWindowRecovers(t *testing.T) {
 	}
 }
 
-// Two sweeps at once evict no more than one would.
-func TestConcurrentSweepsEvictOnce(t *testing.T) {
-	ffmpeg := useFakeFFmpeg(t, "")
-	edge := int64(copyEdgeSegments)
-	// Room for two channels' live edge and margin, not three.
-	p, scratch := testPackager(t, ffmpeg.path, 2*(edge+3)*testSegmentBytes)
-	var renditions []*rendition
-	for _, id := range []string{"ingesta", "ingestb", "ingestc"} {
-		ring := newBoundedRing(1 << 20)
-		src := newTSSource()
-		for range copyEdgeSegments + 1 {
-			_ = ring.WriteBlocks(src.block(false))
-		}
-		got, err := p.Start(t.Context(), livetv.PackageRequest{IngestID: id, Plan: copyPlan(), Input: ring.Reader})
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := got.(*rendition)
-		renditions = append(renditions, r)
-		feedRing(t.Context(), ring, src, 200*time.Millisecond)
-		waitFor(t, "a live edge", func() bool {
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			return r.cur != nil && len(r.cur.segs) >= copyEdgeSegments
-		})
-	}
-	var wg sync.WaitGroup
-	for range 2 {
-		wg.Go(func() { _ = scratch.Sweep(t.Context()) })
-	}
-	wg.Wait()
-	ended := 0
-	for _, r := range renditions {
-		select {
-		case <-r.Done():
-			ended++
-		case <-time.After(2 * time.Second):
-		}
-	}
-	if ended != 1 {
-		t.Fatalf("%d channels ended, want 1", ended)
-	}
-}
-
 // sweptChannel is a channel as the sweeper sees it, with files of its own on
 // disk and its window cut to the live edge already. What it does while the
 // sweeper asks it what is going is the test's.

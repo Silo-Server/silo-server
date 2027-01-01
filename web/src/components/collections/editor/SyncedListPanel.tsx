@@ -152,7 +152,10 @@ function NewListContents({
   const { synced } = draft;
   const list = synced.list;
   const kinds = eligibleLibraryKinds(list?.mediaKind);
-  const offered = libraries.filter((library) => fits(library, kinds));
+  // One ticked before the libraries loaded is offered even if it doesn't fit, so it can be unticked.
+  const offered = libraries.filter(
+    (library) => fits(library, kinds) || draft.libraryIds.includes(library.id),
+  );
   const left = libraries.filter((library) => !fits(library, kinds)).map((library) => library.name);
   const only = list?.mediaKind === "movie" || list?.mediaKind === "tv" ? list.mediaKind : null;
 
