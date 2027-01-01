@@ -71,7 +71,7 @@ type Holders struct {
 	// Channels counts the target's channels that are not off.
 	Channels int
 	// Waiting are a collection's channels that wait for an administrator. None
-	// do while no limited profile has the collection.
+	// do while no limited profile has the collection, nor one that is off.
 	Waiting []string
 	// Holders are the groups, the accounts with a setting of their own and the
 	// limited profiles, those that don't have the target included.
@@ -82,12 +82,57 @@ type Holders struct {
 // collection.
 func (s *State) Holders(target Target) Holders { return newSide(s).holders(target, s.holders()) }
 
-// CollectionHolders is Holders of every collection, by its id.
-func (s *State) CollectionHolders() map[string]Holders {
-	side, held := newSide(s), s.holders()
-	out := make(map[string]Holders, len(s.Collections))
+// CollectionSummary is who holds a collection and how many of its channels
+// wait.
+type CollectionSummary struct {
+	Holders []Subject
+	Waiting int
+}
+
+// CollectionSummaries are those of every collection, by its id, as Holders
+// has them. They work out nobody's channels.
+func (s *State) CollectionSummaries() map[string]CollectionSummary {
+	given := map[string][]Subject{}
+	every := []Subject{} // have all channels
+	limited := map[string]bool{}
+	for _, subject := range s.Subjects() {
+		var setting Setting
+		switch {
+		case subject.ProfileID != "":
+			for _, t := range s.Profiles[ProfileKey{UserID: subject.UserID, ProfileID: subject.ProfileID}].Targets {
+				if t.Kind == TargetCollection {
+					limited[t.CollectionID] = true
+					given[t.CollectionID] = append(given[t.CollectionID], subject)
+				}
+			}
+			continue
+		case subject.GroupID != 0:
+			setting = s.Groups[subject.GroupID]
+		default:
+			if own := s.Accounts[subject.UserID].Own; own != nil {
+				setting = *own
+			}
+		}
+		switch setting.Mode {
+		case ModeAll:
+			every = append(every, subject)
+		case ModeChosen:
+			for _, t := range setting.Targets {
+				if t.Kind == TargetCollection {
+					given[t.CollectionID] = append(given[t.CollectionID], subject)
+				}
+			}
+		}
+	}
+	x := NewIndex(s.Channels, s.Collections)
+	out := make(map[string]CollectionSummary, len(s.Collections))
 	for _, c := range s.Collections {
-		out[c.ID] = side.holders(Target{Kind: TargetCollection, CollectionID: c.ID}, held)
+		summary := CollectionSummary{Holders: slices.Concat(every, given[c.ID])}
+		slices.SortFunc(summary.Holders, Subject.Compare)
+		if limited[c.ID] {
+			summary.Waiting = x.collections[c.ID].waiting.Without(x.off).Len()
+		}
+		out[c.ID] = summary
 	}
 	return out
 }
@@ -98,7 +143,7 @@ func (s *side) holders(target Target, held map[string][]ProfileKey) Holders {
 	on := asked.Without(x.off)
 	out := Holders{Channels: on.Len()}
 	if target.Kind == TargetCollection && len(held[target.CollectionID]) > 0 {
-		out.Waiting = x.IDs(x.collections[target.CollectionID].waiting)
+		out.Waiting = x.IDs(x.collections[target.CollectionID].waiting.Without(x.off))
 	}
 	followers := map[int64][]int{}
 	for _, id := range slices.Sorted(maps.Keys(s.state.Accounts)) {

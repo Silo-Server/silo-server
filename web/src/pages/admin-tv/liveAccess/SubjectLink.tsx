@@ -13,7 +13,7 @@ const pageOf = (subject: LiveAccessSubject): string => {
     case "user":
       return `${user}?tab=access`;
     case "profile":
-      return `${user}?tab=profiles`;
+      return `${user}?tab=profiles&profile=${encodeURIComponent(subject.profile_id ?? "")}`;
   }
 };
 

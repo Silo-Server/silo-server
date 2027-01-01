@@ -34238,6 +34238,8 @@ export interface components {
        * @description How many channels this gives now, those that are off left out. For a profile, what it can watch
        */
       channels: number;
+      /** @description For an account with an access group: the group and its setting. While the account follows it, a change to either changes the ETag */
+      group?: components["schemas"]["AdminTVLiveAccessSettingGroup"];
       /**
        * @description group: the account has what its access group has. all: every channel, those added later included. chosen: what targets name. none: no channel. A profile is always chosen
        * @enum {string}
@@ -34257,6 +34259,18 @@ export interface components {
       open_unrated?: boolean;
       /** @description With chosen: the whole set, each once, at most 200 or as many as it has already. A profile takes collections and single channels only */
       targets?: components["schemas"]["LiveAccessTarget"][];
+    };
+    AdminTVLiveAccessSettingGroup: {
+      /**
+       * @description Opaque identifier
+       * @example 1
+       */
+      group_id: string;
+      /** @enum {string} */
+      mode: "all" | "chosen" | "none";
+      name: string;
+      /** @description Empty, never null */
+      targets: components["schemas"]["AdminTVLiveAccessSettingTarget"][];
     };
     AdminTVLiveAccessSettingTarget: {
       /**
@@ -34395,7 +34409,7 @@ export interface components {
        */
       none: number;
       page: components["schemas"]["PageInfo"];
-      /** @description For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 200 are named */
+      /** @description For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 1000 are named, as many as one request can allow */
       waiting: components["schemas"]["LiveAccessChannelList"];
     };
     AdminTVLiveChannelTotal: {

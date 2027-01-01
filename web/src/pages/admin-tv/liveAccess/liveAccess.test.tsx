@@ -112,14 +112,16 @@ it("saves a user's own setting only as it was reviewed, and reviews again when t
     channels: 3,
   });
   serve({
-    "GET /api/v2/admin/tv/live-access/users/{user_id}": (o) => reply(o, setting("group")),
-    "GET /api/v2/admin/tv/live-access/groups/{group_id}": (o) =>
-      reply(
-        o,
-        setting("chosen", [
-          { kind: "source", source_id: "s1", name: "Rooftop antenna", channels: 3 },
-        ]),
-      ),
+    "GET /api/v2/admin/tv/live-access/users/{user_id}": (o) =>
+      reply(o, {
+        ...setting("group"),
+        group: {
+          group_id: "3",
+          name: "Friends",
+          mode: "chosen",
+          targets: [{ kind: "source", source_id: "s1", name: "Rooftop antenna", channels: 3 }],
+        },
+      }),
     "POST /api/v2/admin/tv/live-access/draft": () => draft(),
     [put]: (options) => {
       const token = (options as { headers: Record<string, string> }).headers[
@@ -132,13 +134,7 @@ it("saves a user's own setting only as it was reviewed, and reviews again when t
       return reply(options, setting("chosen"));
     },
   });
-  show(
-    <LiveAccessCard
-      subject={{ kind: "user", userId: "7" }}
-      name="sam"
-      group={{ id: "3", name: "Friends" }}
-    />,
-  );
+  show(<LiveAccessCard subject={{ kind: "user", userId: "7" }} name="sam" />);
   fireEvent.click(await screen.findByRole("button", { name: "Edit channels for sam" }));
   const dialog = await screen.findByRole("dialog");
   // It starts as a copy of what the group gives.
@@ -369,4 +365,27 @@ it("gives up a save whose review is open when the page is left", async () => {
   await refused;
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(sent).toEqual([undefined]);
+});
+
+it("gives up a save whose review comes after its page was left", async () => {
+  function Leave() {
+    const navigate = useNavigate();
+    return <button onClick={() => void navigate("/elsewhere")}>Leave</button>;
+  }
+  show(
+    <>
+      <Leave />
+      <LiveAccessReviewHost />
+    </>,
+  );
+  let refuseNow = () => {};
+  const saving = sendReviewed(
+    () => new Promise((_, reject) => (refuseNow = () => reject(new Error("refused")))),
+    () => review("ok", []),
+  );
+  const refused = expect(saving).rejects.toThrow("This change was not saved.");
+  fireEvent.click(screen.getByText("Leave"));
+  refuseNow();
+  await refused;
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

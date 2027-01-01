@@ -17,6 +17,8 @@ const (
 	// liveAccessNamed is how many holders and followers are named where a
 	// count says how many there are.
 	liveAccessNamed = 3
+	// liveAccessWaiting is how many waiting channels are named.
+	liveAccessWaiting = 1000
 )
 
 // AdminTVLiveAccessSubject names who has a setting of their own.
@@ -55,7 +57,7 @@ type AdminTVLiveAccessSubjects struct {
 	Channels       int                           `json:"channels" doc:"How many channels were asked about, those that are off left out"`
 	Has            int                           `json:"has" doc:"How many have access, whatever access and search keep"`
 	None           int                           `json:"none" doc:"How many have none"`
-	Waiting        LiveAccessChannelList         `json:"waiting" doc:"For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 200 are named"`
+	Waiting        LiveAccessChannelList         `json:"waiting" doc:"For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 1000 are named, as many as one request can allow"`
 	ChannelDetails []LiveAccessChannel           `json:"channel_details" doc:"The channels waiting names. Empty, never null"`
 	Items          []AdminTVLiveAccessSubjectRow `json:"items" doc:"Access groups, then accounts, then profiles. With source_id or collection_id, accounts that follow their group are left out. Administrators always are. Empty, never null"`
 	Page           *PageInfo                     `json:"page"`
@@ -99,18 +101,13 @@ func registerAdminTVLiveAccessSubjects(reg *Registry) {
 			if err != nil {
 				return nil, liveAccessProblem(err, "Collection")
 			}
-			held := state.CollectionHolders()
+			held := state.CollectionSummaries()
 			out := new(AdminTVLiveAccessCollectionsOutput)
 			out.Body.Items = make([]AdminTVLiveAccessCollection, len(state.Collections))
 			for i, c := range state.Collections {
-				item := AdminTVLiveAccessCollection{CollectionID: ID(c.ID), Holders: []AdminTVLiveAccessSubject{}, Waiting: len(held[c.ID].Waiting)}
-				for _, h := range held[c.ID].Holders {
-					if !h.Has {
-						continue
-					}
-					if item.HolderCount++; len(item.Holders) < liveAccessNamed {
-						item.Holders = append(item.Holders, liveAccessSubjectOf(h.Subject, state.Names))
-					}
+				item := AdminTVLiveAccessCollection{CollectionID: ID(c.ID), Holders: []AdminTVLiveAccessSubject{}, HolderCount: len(held[c.ID].Holders), Waiting: held[c.ID].Waiting}
+				for _, subject := range held[c.ID].Holders[:min(item.HolderCount, liveAccessNamed)] {
+					item.Holders = append(item.Holders, liveAccessSubjectOf(subject, state.Names))
 				}
 				out.Body.Items[i] = item
 			}
@@ -157,7 +154,7 @@ func registerAdminTVLiveAccessSubjects(reg *Registry) {
 			}
 			held := state.Holders(target)
 			rows, out.Channels, out.Waiting.Count = held.Holders, held.Channels, len(held.Waiting)
-			for _, id := range held.Waiting[:min(len(held.Waiting), tv.MaxAccessTargets)] {
+			for _, id := range held.Waiting[:min(len(held.Waiting), liveAccessWaiting)] {
 				c := state.Names.Channels[id]
 				out.Waiting.ChannelIDs = append(out.Waiting.ChannelIDs, ID(id))
 				out.ChannelDetails = append(out.ChannelDetails, LiveAccessChannel{ID: ID(id), Number: c.Number, Name: c.Name, SourceID: ID(c.SourceID)})

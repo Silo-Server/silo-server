@@ -386,6 +386,7 @@ export function useDeleteUser() {
       const scope = adminUserScope(editor.profileContext);
       void client.invalidateQueries({ queryKey: adminUsersKey(scope) });
       void client.invalidateQueries({ queryKey: [...adminKeys.accessGroups(), scope] });
+      void invalidateLiveAccess(client);
     },
   });
 }

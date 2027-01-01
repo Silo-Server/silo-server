@@ -85,6 +85,21 @@ export function withoutGroup(
     : rest;
 }
 
+/** Keeps another group in sync in place of one. What it left out stays left out: a renamed group has the same channels. */
+export function withGroupReplaced(
+  now: CollectionContents,
+  gone: GroupRef,
+  next: ContentGroup,
+): CollectionContents {
+  const held = now.groups.some((group) => groupKey(group) === groupKey(next));
+  return {
+    ...now,
+    groups: now.groups.flatMap((group) =>
+      groupKey(group) !== groupKey(gone) ? [group] : held ? [] : [next],
+    ),
+  };
+}
+
 /** Leaves a channel out of the group it comes from, or puts it back. */
 export function withLeftOut(
   now: CollectionContents,

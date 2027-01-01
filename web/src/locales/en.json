@@ -109715,6 +109715,22 @@
       "value": "channel"
     }
   ],
+  "web.admin.tv.liveAccess.collection.moreWaiting": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " more are shown once you have answered these."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.saveFirst": [
+    {
+      "type": 0,
+      "value": "Save or discard your changes to this collection before you allow channels."
+    }
+  ],
   "web.admin.tv.liveAccess.collection.syncWaits": [
     {
       "type": 0,

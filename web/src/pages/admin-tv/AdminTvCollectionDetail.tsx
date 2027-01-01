@@ -52,7 +52,7 @@ import {
   contentsOf,
   sameContents,
   useContentsDraft,
-  withGroups,
+  withGroupReplaced,
   withLeftOut,
   withoutGroup,
 } from "./collectionContents";
@@ -477,23 +477,21 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         <CollectionNews
           collection={collection}
           contents={contents}
+          edited={contentsDirty}
           disabled={busy}
           onLeaveOut={(id) => editContents((now) => withLeftOut(now, id, undefined, true))}
           onReplaceGroup={(gone, next) =>
-            editContents((now) => {
-              const rest = withoutGroup(now, gone, [], false);
-              return next
-                ? withGroups(rest, [
-                    {
-                      source_id: gone.source_id,
-                      group: next.group,
-                      channel_count: next.channels,
-                      left_out_count: 0,
-                      state: "following",
-                    },
-                  ])
-                : rest;
-            })
+            editContents((now) =>
+              next
+                ? withGroupReplaced(now, gone, {
+                    source_id: gone.source_id,
+                    group: next.group,
+                    channel_count: next.channels,
+                    left_out_count: 0,
+                    state: "following",
+                  })
+                : withoutGroup(now, gone, [], false),
+            )
           }
         />
       ) : null}

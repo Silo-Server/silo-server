@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Input } from "@/components/ui/input";
+import { tvSearchText } from "@/hooks/queries/admin/tv";
 import { useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
@@ -31,7 +32,7 @@ export function ReplaceMissingGroup({
   const wanted = useDebounce(search.trim(), SEARCH_DEBOUNCE_MS);
   // It may have channels that are only switched off. Looks until it is found or
   // there are no more: other groups can have its name in theirs.
-  const same = useAccessSourceGroups(sourceId, group, true);
+  const same = useAccessSourceGroups(sourceId, tvSearchText(group), true);
   const exists = same.data?.pages.some((page) => page.items.some((item) => item.name === group));
   const { hasNextPage, isFetching, isError, fetchNextPage } = same;
   useEffect(() => {

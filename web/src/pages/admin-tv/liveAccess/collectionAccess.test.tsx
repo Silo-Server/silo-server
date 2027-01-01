@@ -32,8 +32,8 @@ const row = (kind: string, name: string, more: object) => ({
 /** Group Friends has the antenna and Game day, and jo follows it. */
 function open(add: boolean, collections: AdminTvCollection[]) {
   const saved: { to: string; targets: string[] }[] = [];
-  const setting = (kind: string, mode: string, targets: object[]) => (o: unknown) =>
-    reply(o, { subject: { kind, name: kind }, mode, targets, channels: 5 }, { ETag: '"1"' });
+  const setting = (kind: string, mode: string, targets: object[], group?: object) => (o: unknown) =>
+    reply(o, { subject: { kind, name: kind }, mode, targets, channels: 5, group }, { ETag: '"1"' });
   const put = (to: string) => (options: unknown) => {
     const { headers, body } = options as {
       headers: Record<string, string>;
@@ -69,7 +69,7 @@ function open(add: boolean, collections: AdminTvCollection[]) {
       channel_details: [],
       items: [
         row("group", "Friends", { group_id: "3", used_by: ["jo"], used_by_count: 1 }),
-        row("user", "jo", { user_id: "7", mode: "group", group_id: "3", group_name: "Friends" }),
+        row("user", "jo", { user_id: "7", mode: "group", group_id: "4", group_name: "Before" }),
       ],
       page: { has_more: false },
     }),
@@ -77,7 +77,13 @@ function open(add: boolean, collections: AdminTvCollection[]) {
       antenna,
       game,
     ]),
-    "GET /api/v2/admin/tv/live-access/users/{user_id}": setting("user", "group", []),
+    // The group comes with the user, whatever the list said before.
+    "GET /api/v2/admin/tv/live-access/users/{user_id}": setting("user", "group", [], {
+      group_id: "3",
+      name: "Friends",
+      mode: "chosen",
+      targets: [antenna, game],
+    }),
     "PUT /api/v2/admin/tv/live-access/groups/{group_id}": put("group"),
     "PUT /api/v2/admin/tv/live-access/users/{user_id}": put("user"),
   });

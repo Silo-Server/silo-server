@@ -11670,6 +11670,8 @@ export type MessageKey =
   | "web.admin.tv.liveAccess.collection.filterHelp"
   | "web.admin.tv.liveAccess.collection.leaveOut"
   | "web.admin.tv.liveAccess.collection.leaveOutNamed"
+  | "web.admin.tv.liveAccess.collection.moreWaiting"
+  | "web.admin.tv.liveAccess.collection.saveFirst"
   | "web.admin.tv.liveAccess.collection.syncWaits"
   | "web.admin.tv.liveAccess.collection.waitingHint"
   | "web.admin.tv.liveAccess.collection.waitingText"

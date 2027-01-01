@@ -63,8 +63,6 @@ export interface LiveAccessEditorProps {
   subject: AccessSubjectRef;
   name: string;
   setting: Guarded<LiveAccessSetting>;
-  /** The access group of a user, and its setting: what the user has when they follow it. */
-  group?: { name: string; setting: LiveAccessSetting };
   /** The user of a kids or limited profile. */
   user?: string;
   onClose: () => void;
@@ -79,21 +77,22 @@ export interface LiveAccessEditorProps {
 export function LiveAccessEditor({
   subject,
   name,
+  setting: read,
   user,
   onClose,
   onCloseAutoFocus,
-  ...read
 }: LiveAccessEditorProps) {
   const t = useT();
   // The draft belongs to what was read when it began: a later answer must not
   // lend it a newer ETag, which would overwrite somebody else's change.
-  const [{ setting, group }] = useState(read);
+  const [setting] = useState(read);
   const refresh = useRefreshLiveAccess();
   const sources = useAdminTvSources({ everyMs: false });
   const profile = subject.kind === "profile" ? subject : undefined;
   const saved = setting.value;
   // “Only chosen channels” starts as a copy of what they have now.
-  const now = saved.mode === "group" && group ? group.setting : saved;
+  const group = saved.group;
+  const now = saved.mode === "group" && group ? group : saved;
   const [mode, setMode] = useState<LiveAccessMode>(saved.mode);
   const [chosen, setChosen] = useState<LiveAccessTarget[] | null>(
     now.mode === "all" ? null : now.targets.map(targetOf),
@@ -123,15 +122,15 @@ export function LiveAccessEditor({
   useReportUnsavedChanges(dirty, pending);
   const nothing = mode === "chosen" && !profile && targets.length === 0;
 
-  const effective = mode === "group" ? (group?.setting.mode ?? "none") : mode;
+  const effective = mode === "group" ? (group?.mode ?? "none") : mode;
   const draft = useLiveAccessDraft(
     {
-      mode: effective === "group" ? "none" : effective,
+      mode: effective,
       targets:
         effective !== "chosen"
           ? []
           : mode === "group"
-            ? (group?.setting.targets ?? []).map(targetOf)
+            ? (group?.targets ?? []).map(targetOf)
             : targets,
       profile: profile && { userId: profile.userId, profileId: profile.profileId },
     },
@@ -217,16 +216,19 @@ export function LiveAccessEditor({
           (t) => liveAccessTargetKey(t) !== liveAccessTargetKey(gone),
         );
         if (rest.length === latest.current.length) return;
-        if (rest.length + answer.single.count > LIVE_ACCESS_MAX_TARGETS) {
-          setError(t("web.admin.tv.liveAccess.editor.splitTooMany", { name: label }));
-          return;
-        }
         const names = new Map(answer.channel_details.map((c) => [c.id, c.name]));
         const singles = answer.single.channel_ids.map(
           (id): LiveAccessTarget => ({ kind: "channel", channel_id: id, name: names.get(id) }),
         );
         const keys = new Set(singles.map(liveAccessTargetKey));
-        setChosen([...rest.filter((t) => !keys.has(liveAccessTargetKey(t))), ...singles]);
+        const next = [...rest.filter((t) => !keys.has(liveAccessTargetKey(t))), ...singles];
+        // No more than a save takes, and no fewer than there are: the answer names so many at most.
+        const most = Math.max(LIVE_ACCESS_MAX_TARGETS, saved.targets.length);
+        if (next.length > most || singles.length < answer.single.count) {
+          setError(t("web.admin.tv.liveAccess.editor.splitTooMany", { name: label }));
+          return;
+        }
+        setChosen(next);
         setSplits((old) => [...old, { target: gone, label }]);
       } catch (cause) {
         fail(cause);
@@ -501,7 +503,13 @@ function Automatic({
 }
 
 /** Ticked playlist groups their playlist no longer has, and what to have instead. */
-function MissingGroups({ picker, saved }: { picker: Picker; saved: LiveAccessSetting }) {
+function MissingGroups({
+  picker,
+  saved,
+}: {
+  picker: Picker;
+  saved: Pick<LiveAccessSetting, "targets">;
+}) {
   const gone = saved.targets.filter(
     (target) => target.kind === "source_group" && target.channels === 0 && picker.has(target),
   );

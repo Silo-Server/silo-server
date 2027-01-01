@@ -373,7 +373,18 @@ func TestHolders(t *testing.T) {
 		}
 		return out
 	}
-	all := s.CollectionHolders()
+	all := map[string]Holders{"game": s.Holders(collection("game")), "kids": s.Holders(collection("kids"))}
+	for id, summary := range s.CollectionSummaries() {
+		var has []Subject
+		for _, h := range all[id].Holders {
+			if h.Has {
+				has = append(has, h.Subject)
+			}
+		}
+		if !slices.Equal(summary.Holders, has) || summary.Waiting != len(all[id].Waiting) {
+			t.Errorf("%s: summary %+v, want %v and %d waiting", id, summary, has, len(all[id].Waiting))
+		}
+	}
 	want(t, "a collection a child has", describe(all["game"]), "2 on, waiting [one two]: 1/0/ has true 2 via 0 used 0 out 0 above 0 waits 0; 2/0/ has true 2 via 1 used 2 out 0 above 0 waits 0;"+
 		" 0/10/ has false 0 via 0 used 0 out 0 above 0 waits 0; 0/1/leo has true 0 via 0 used 0 out 0 above 0 waits 2; 0/1/robin has false 0 via 0 used 0 out 0 above 0 waits 0;")
 	// An account that has one of its channels another way doesn't have the

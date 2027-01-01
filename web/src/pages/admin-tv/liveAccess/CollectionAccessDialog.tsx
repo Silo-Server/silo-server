@@ -52,13 +52,10 @@ const refOf = (row: LiveAccessSubjectRow): AccessSubjectRef =>
 
 const keyOf = (row: LiveAccessSubjectRow) => JSON.stringify(refOf(row));
 
-/** What is set for a subject now, and for a user what its group has. */
+/** What is set for a subject now, with the group a user follows. */
 async function readNow(row: LiveAccessSubjectRow) {
   const setting = await getLiveAccessSetting(refOf(row));
-  const group =
-    row.kind === "user" && setting.value.mode === "group" && row.group_id
-      ? (await getLiveAccessSetting({ kind: "group", groupId: row.group_id })).value
-      : undefined;
+  const group = setting.value.mode === "group" ? setting.value.group : undefined;
   const draft =
     row.kind === "profile"
       ? await draftLiveAccess(
@@ -86,6 +83,7 @@ interface Change {
 /** What adding or removing collections would save, and what it leaves as it is. */
 function changeOf(now: Now, ids: readonly string[], add: boolean): Change {
   const { setting, group } = now;
+  // A user without a group has nothing to copy.
   const from = group ?? setting.value;
   const held = new Set(from.targets.map(liveAccessTargetKey));
   const targetOf = (id: string): LiveAccessTarget => ({ kind: "collection", collection_id: id });
@@ -162,7 +160,13 @@ export function CollectionAccessDialog({
   const change = picked && now.data ? changeOf(now.data, ids, add) : null;
   const group: LiveAccessSubjectRow | null =
     picked && now.data?.group
-      ? { ...picked, kind: "group", name: picked.group_name ?? "", user_id: undefined }
+      ? {
+          ...picked,
+          kind: "group",
+          group_id: now.data.group.group_id,
+          name: now.data.group.name,
+          user_id: undefined,
+        }
       : null;
 
   const pick = (row: LiveAccessSubjectRow) => {

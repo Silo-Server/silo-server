@@ -24,6 +24,7 @@ import { ReplaceMissingGroup } from "./ReplaceMissingGroup";
 export function CollectionNews({
   collection,
   contents,
+  edited,
   disabled,
   onLeaveOut,
   onReplaceGroup,
@@ -31,6 +32,8 @@ export function CollectionNews({
   collection: AdminTvCollection;
   /** As the page holds it, edits that are not saved included. */
   contents: CollectionContents;
+  /** They hold edits that are not saved: what would be allowed is not what shows. */
+  edited: boolean;
   disabled: boolean;
   /** Edits of the page, saved with it. */
   onLeaveOut: (channelId: string) => void;
@@ -67,6 +70,7 @@ export function CollectionNews({
       void refresh();
     });
   const off = disabled || allowing.pending;
+  const held = edited || off;
 
   return (
     <section className={cn("surface-panel space-y-3 rounded-2xl p-4 sm:p-5", TOUCH_TARGETS)}>
@@ -109,7 +113,7 @@ export function CollectionNews({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={off}
+                disabled={held}
                 onClick={() => void allow(waiting.map((channel) => channel.id))}
               >
                 {t("web.admin.tv.liveAccess.collection.allowThese", {
@@ -131,7 +135,7 @@ export function CollectionNews({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={off}
+                  disabled={held}
                   aria-label={t("web.admin.tv.liveAccess.collection.allowNamed", {
                     channel: channel.name,
                   })}
@@ -154,6 +158,17 @@ export function CollectionNews({
               </li>
             ))}
           </ul>
+          {edited ? (
+            <p role="status" className="text-sm">
+              {t("web.admin.tv.liveAccess.collection.saveFirst")}
+            </p>
+          ) : unnamed > 0 ? (
+            <p className="text-sm">
+              {t("web.admin.tv.liveAccess.collection.moreWaiting", {
+                count_text: numberText(unnamed),
+              })}
+            </p>
+          ) : null}
           <p className="text-muted-foreground text-xs">
             {t("web.admin.tv.liveAccess.collection.waitingHint")}
           </p>

@@ -118967,6 +118967,26 @@
       "value": "~~~~⟧"
     }
   ],
+  "web.admin.tv.liveAccess.collection.moreWaiting": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " ɱöŕé åŕé šĥöŵñ öñçé ýöû ĥåṽé åñšŵéŕéđ ţĥéšé.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.saveFirst": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé öŕ đîšçåŕđ ýöûŕ çĥåñĝéš ţö ţĥîš çöļļéçţîöñ ƀéƒöŕé ýöû åļļöŵ çĥåññéļš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
   "web.admin.tv.liveAccess.collection.syncWaits": [
     {
       "type": 0,
