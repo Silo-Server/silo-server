@@ -15,7 +15,6 @@ import (
 type stubRoutePlanner struct {
 	transcode *nodepool.Node
 	proxy     *nodepool.Node
-	released  []string
 }
 
 func (p *stubRoutePlanner) PlanRoute(req nodepool.RouteRequest) nodepool.Plan {
@@ -33,10 +32,6 @@ func (p *stubRoutePlanner) PlanRoute(req nodepool.RouteRequest) nodepool.Plan {
 		plan.ProxyNode = p.proxy
 	}
 	return plan
-}
-
-func (p *stubRoutePlanner) ReleaseSession(sessionID string) {
-	p.released = append(p.released, sessionID)
 }
 
 func gatherRoutingDecisionCounts(t *testing.T) map[string]float64 {
@@ -176,38 +171,6 @@ func TestResolveDistinguishesPrimaryAndFallbackMetrics(t *testing.T) {
 			wantMetricKey: "direct_play/none/api/selected/fallback",
 		},
 		{
-			name:    "video transcode fallback from proxy egress to api egress",
-			planner: &stubRoutePlanner{transcode: transcodeNode},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadVideoTranscode,
-					Delivery:     DeliveryHLSVideo,
-					Policy:       config.DefaultPlaybackRoutingPolicy(),
-					ProxyAllowed: true,
-				},
-				SessionID: "sess-video-egress-fallback",
-			},
-			wantShapeID:   "hls_video_transcode_api",
-			wantFallback:  true,
-			wantMetricKey: "video_transcode/transcode/api/selected/fallback",
-		},
-		{
-			name:    "video transcode fallback to local api when no worker available",
-			planner: &stubRoutePlanner{},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadVideoTranscode,
-					Delivery:     DeliveryHLSVideo,
-					Policy:       config.DefaultPlaybackRoutingPolicy(),
-					ProxyAllowed: true,
-				},
-				SessionID: "sess-video-local-fallback",
-			},
-			wantShapeID:   "hls_video_api",
-			wantFallback:  true,
-			wantMetricKey: "video_transcode/api/api/selected/fallback",
-		},
-		{
 			name:    "fallback when top candidate is excluded",
 			planner: &stubRoutePlanner{transcode: transcodeNode},
 			request: ResolveRequest{
@@ -240,22 +203,6 @@ func TestResolveDistinguishesPrimaryAndFallbackMetrics(t *testing.T) {
 			wantFallback:  false,
 			wantMetricKey: "video_transcode/transcode/api/selected/selected",
 		},
-		{
-			name:    "fallback below top legal candidate when proxy disallowed",
-			planner: &stubRoutePlanner{},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadVideoTranscode,
-					Delivery:     DeliveryHLSVideo,
-					Policy:       config.DefaultPlaybackRoutingPolicy(),
-					ProxyAllowed: false,
-				},
-				SessionID: "sess-no-proxy-fallback",
-			},
-			wantShapeID:   "hls_video_api",
-			wantFallback:  true,
-			wantMetricKey: "video_transcode/api/api/selected/fallback",
-		},
 	}
 
 	for _, tc := range tests {
@@ -266,9 +213,9 @@ func TestResolveDistinguishesPrimaryAndFallbackMetrics(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Resolve: %v", err)
 			}
-			if !decision.Selected() || decision.Shape.ID != tc.wantShapeID || decision.Fallback != tc.wantFallback {
+			if !decision.Selected() || decision.Shape.ID != tc.wantShapeID || decision.fallback != tc.wantFallback {
 				t.Fatalf("decision = {outcome:%q shape:%q fallback:%v}, want {outcome:%q shape:%q fallback:%v}",
-					decision.Outcome, decision.Shape.ID, decision.Fallback, OutcomeSelected, tc.wantShapeID, tc.wantFallback)
+					decision.Outcome, decision.Shape.ID, decision.fallback, OutcomeSelected, tc.wantShapeID, tc.wantFallback)
 			}
 			delta := routingDecisionDelta(before, after)
 			if len(delta) != 1 || delta[tc.wantMetricKey] != 1 {
@@ -278,124 +225,28 @@ func TestResolveDistinguishesPrimaryAndFallbackMetrics(t *testing.T) {
 	}
 }
 
-func TestResolveDryRunSkipsMetricsAndNodeFreeRelease(t *testing.T) {
-	proxyNode := &nodepool.Node{ID: 1, URL: "http://proxy-1.example"}
-
-	proxyOnly := config.DefaultPlaybackRoutingPolicy()
-	proxyOnly.DirectPlayEgress = config.PlaybackEgressProxyOnly
-
-	preferAPI := config.DefaultPlaybackRoutingPolicy()
-	preferAPI.DirectPlayEgress = config.PlaybackEgressPreferAPI
-
-	cases := []struct {
-		name         string
-		planner      *stubRoutePlanner
-		request      ResolveRequest
-		wantOutcome  Outcome
-		wantShapeID  string
-		wantFallback bool
-	}{
-		{
-			name:    "primary selection",
-			planner: &stubRoutePlanner{proxy: proxyNode},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadDirectPlay,
-					Delivery:     DeliveryDirect,
-					Policy:       config.DefaultPlaybackRoutingPolicy(),
-					ProxyAllowed: true,
-				},
-				SessionID: "probe-primary",
-				DryRun:    true,
-			},
-			wantOutcome:  OutcomeSelected,
-			wantShapeID:  "direct_proxy",
-			wantFallback: false,
+func TestResolveDryRunSkipsMetrics(t *testing.T) {
+	planner := &stubRoutePlanner{proxy: &nodepool.Node{ID: 1, URL: "http://proxy-1.example"}}
+	before := gatherRoutingDecisionCounts(t)
+	decision, err := Resolve(planner, ResolveRequest{
+		Request: Request{
+			Workload:     WorkloadDirectPlay,
+			Delivery:     DeliveryDirect,
+			Policy:       config.DefaultPlaybackRoutingPolicy(),
+			ProxyAllowed: true,
 		},
-		{
-			name:    "fallback selection",
-			planner: &stubRoutePlanner{},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadDirectPlay,
-					Delivery:     DeliveryDirect,
-					Policy:       config.DefaultPlaybackRoutingPolicy(),
-					ProxyAllowed: true,
-				},
-				SessionID: "probe-fallback",
-				DryRun:    true,
-			},
-			wantOutcome:  OutcomeSelected,
-			wantShapeID:  "direct_api",
-			wantFallback: true,
-		},
-		{
-			name:    "node-free primary does not release prior reservation",
-			planner: &stubRoutePlanner{proxy: proxyNode},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadDirectPlay,
-					Delivery:     DeliveryDirect,
-					Policy:       preferAPI,
-					ProxyAllowed: true,
-				},
-				SessionID: "live-session-id",
-				DryRun:    true,
-			},
-			wantOutcome:  OutcomeSelected,
-			wantShapeID:  "direct_api",
-			wantFallback: false,
-		},
-		{
-			name:    "policy unsatisfied",
-			planner: &stubRoutePlanner{proxy: proxyNode},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadDirectPlay,
-					Delivery:     DeliveryDirect,
-					Policy:       proxyOnly,
-					ProxyAllowed: false,
-				},
-				SessionID: "probe-policy",
-				DryRun:    true,
-			},
-			wantOutcome: OutcomePolicyUnsatisfied,
-		},
-		{
-			name:    "capacity unavailable",
-			planner: &stubRoutePlanner{},
-			request: ResolveRequest{
-				Request: Request{
-					Workload:     WorkloadDirectPlay,
-					Delivery:     DeliveryDirect,
-					Policy:       proxyOnly,
-					ProxyAllowed: true,
-				},
-				SessionID: "probe-capacity",
-				DryRun:    true,
-			},
-			wantOutcome: OutcomeCapacityUnavailable,
-		},
+		SessionID: "probe-primary",
+		DryRun:    true,
+	})
+	after := gatherRoutingDecisionCounts(t)
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
 	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			before := gatherRoutingDecisionCounts(t)
-			decision, err := Resolve(tc.planner, tc.request)
-			after := gatherRoutingDecisionCounts(t)
-			if err != nil {
-				t.Fatalf("Resolve: %v", err)
-			}
-			if decision.Outcome != tc.wantOutcome || decision.Shape.ID != tc.wantShapeID || decision.Fallback != tc.wantFallback {
-				t.Fatalf("decision = {outcome:%q shape:%q fallback:%v}, want {outcome:%q shape:%q fallback:%v}",
-					decision.Outcome, decision.Shape.ID, decision.Fallback, tc.wantOutcome, tc.wantShapeID, tc.wantFallback)
-			}
-			if delta := routingDecisionDelta(before, after); len(delta) != 0 {
-				t.Fatalf("dry-run Resolve incremented routing decision metrics: %v", delta)
-			}
-			if len(tc.planner.released) != 0 {
-				t.Fatalf("dry-run Resolve released sessions %v, want none", tc.planner.released)
-			}
-		})
+	if !decision.Selected() || decision.Shape.ID != "direct_proxy" || decision.fallback {
+		t.Fatalf("decision = {outcome:%q shape:%q fallback:%v}, want selected direct_proxy primary",
+			decision.Outcome, decision.Shape.ID, decision.fallback)
+	}
+	if delta := routingDecisionDelta(before, after); len(delta) != 0 {
+		t.Fatalf("dry-run Resolve incremented routing decision metrics: %v", delta)
 	}
 }

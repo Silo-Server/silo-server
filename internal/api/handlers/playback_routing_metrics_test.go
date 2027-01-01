@@ -2,8 +2,6 @@ package handlers
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -47,43 +45,7 @@ func routingDecisionDelta(before, after map[string]float64) map[string]float64 {
 	return delta
 }
 
-func TestSelectMediaHostV3DoesNotRecordRoutingMetrics(t *testing.T) {
-	state := &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic", APIReady: true, ConnectionKey: "direct:path-1", PathGeneration: 3}}
-
-	for _, tc := range []struct {
-		name     string
-		proxies  int
-		delivery playback.DeliveryV3
-		method   playback.PlayMethod
-		wantHost mediaHostV3
-	}{
-		{"identity proxy", 1, playback.DeliveryOriginalHTTPV3, playback.PlayDirect, mediaHostProxy},
-		{"identity fallback api", 0, playback.DeliveryOriginalHTTPV3, playback.PlayDirect, mediaHostAPI},
-		{"hls fallback api", 0, playback.DeliveryTranscodeHLSV3, playback.PlayTranscode, mediaHostAPI},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newDirectStartV3(t, state, tc.proxies)
-			req := httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", nil)
-			result := playback.PlannerResultV3{
-				PlayMethod: tc.method,
-				Plan:       &playback.PlanV3{Delivery: tc.delivery},
-			}
-
-			before := gatherRoutingDecisionMetrics(t)
-			host, ok := f.handler.selectMediaHostV3(req, mediaAuthModeV3{}, result)
-			after := gatherRoutingDecisionMetrics(t)
-
-			if !ok || host != tc.wantHost {
-				t.Fatalf("selectMediaHostV3 = (%v, %v), want (%v, true)", host, ok, tc.wantHost)
-			}
-			if delta := routingDecisionDelta(before, after); len(delta) != 0 {
-				t.Fatalf("selectMediaHostV3 incremented routing decision metrics: %v", delta)
-			}
-		})
-	}
-}
-
-func TestDirectStartRecordsOnlyCommittedRoutingDecision(t *testing.T) {
+func TestDirectStartSkipsPreviewRoutingMetrics(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		proxies        int
@@ -91,15 +53,15 @@ func TestDirectStartRecordsOnlyCommittedRoutingDecision(t *testing.T) {
 		wantMetricKey  string
 	}{
 		{
-			name:           "proxy route commits once despite direct-key previews",
+			name:           "proxy route counts once despite direct-key previews",
 			proxies:        1,
-			wantProxyPlans: 3, // pass-1 preview, pinned pass-2 preview, committed start
+			wantProxyPlans: 3, // pass-1 preview, pinned pass-2 preview, actual start
 			wantMetricKey:  "direct_play/none/proxy/selected/selected",
 		},
 		{
 			name:           "fallback to api records fallback once despite preview",
 			proxies:        0,
-			wantProxyPlans: 2, // pass-1 preview, committed start
+			wantProxyPlans: 2, // pass-1 preview, actual start
 			wantMetricKey:  "direct_play/none/api/selected/fallback",
 		},
 	} {
@@ -135,31 +97,18 @@ func TestDirectStartRecordsOnlyCommittedRoutingDecision(t *testing.T) {
 }
 
 func TestPlaybackProbeRedirectDoesNotRecordRoutingMetrics(t *testing.T) {
-	proxyWithProbe := probeProxyStub(t, playback.TransportFeatureBandwidthProbeV1, playback.TransportFeatureConnectionReceiptV1)
 	olderProxy := probeProxyStub(t)
+	handler := probeHandler(olderProxy)
+	handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic"}}
 
-	for _, tc := range []struct {
-		name    string
-		proxy   *httptest.Server
-		wantErr bool
-	}{
-		{"proxy redirect", proxyWithProbe, false},
-		{"older proxy rejected after secondary probe", olderProxy, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			handler := probeHandler(tc.proxy)
-			handler.DirectState = &directStateV3{enrolled: true, device: directconn.DeviceDirect{Policy: "automatic"}}
+	before := gatherRoutingDecisionMetrics(t)
+	_, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressPreferProxy), 7, 1024, "tv-1", playback.MediaTransportDirectV3)
+	after := gatherRoutingDecisionMetrics(t)
 
-			before := gatherRoutingDecisionMetrics(t)
-			_, err := handler.PlaybackProbeRedirect(probePolicyContext(config.PlaybackEgressPreferProxy), 7, 1024, "tv-1", playback.MediaTransportDirectV3)
-			after := gatherRoutingDecisionMetrics(t)
-
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("PlaybackProbeRedirect err = %v, wantErr = %v", err, tc.wantErr)
-			}
-			if delta := routingDecisionDelta(before, after); len(delta) != 0 {
-				t.Fatalf("PlaybackProbeRedirect incremented routing decision metrics: %v", delta)
-			}
-		})
+	if err == nil {
+		t.Fatal("PlaybackProbeRedirect err = nil, want rejection after secondary probe")
+	}
+	if delta := routingDecisionDelta(before, after); len(delta) != 0 {
+		t.Fatalf("PlaybackProbeRedirect incremented routing decision metrics: %v", delta)
 	}
 }

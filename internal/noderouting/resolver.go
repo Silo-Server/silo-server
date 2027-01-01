@@ -126,9 +126,9 @@ type ResolveRequest struct {
 	// names the transcode node's job kind (see jobKind), which the planner
 	// balances across nodes kind by kind.
 	TranscodesAudio bool
-	// DryRun resolves the route without recording decision metrics, emitting
-	// decision logs, or clearing a prior reservation on a node-free shape.
-	// Callers probing a route without committing it set DryRun and release any
+	// DryRun resolves the route without recording decision metrics or emitting
+	// decision logs. The planner still receives SessionID, so callers probing a
+	// route without committing it pass a probe session ID and release any
 	// provisional reservation the planner returned.
 	DryRun bool
 }
@@ -157,9 +157,10 @@ type Decision struct {
 	Shape   Shape
 	Plan    nodepool.Plan
 	Outcome Outcome
-	// Fallback reports that Resolve skipped one or more higher-ranked legal
-	// candidates before selecting Shape.
-	Fallback bool
+	// fallback reports that Resolve skipped one or more higher-ranked legal
+	// candidates (due to capacity/planner unavailability or ExcludedShapeIDs)
+	// before selecting Shape.
+	fallback bool
 	Rejected []Rejection
 }
 
@@ -186,7 +187,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			// Exact route planning normally replaces this session's provisional
 			// reservation. A node-free route bypasses the planner, so explicitly
 			// clear any reservation left by the session's previous route.
-			if !plannerAttempted && !request.DryRun {
+			if !plannerAttempted {
 				if releaser, ok := planner.(sessionReservationReleaser); ok {
 					releaser.ReleaseSession(request.SessionID)
 				}
@@ -194,7 +195,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			return decided(request, Decision{
 				Shape:    shape,
 				Outcome:  OutcomeSelected,
-				Fallback: idx > 0,
+				fallback: idx > 0,
 				Rejected: compiled.Rejected,
 			})
 		}
@@ -225,7 +226,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			Shape:    shape,
 			Plan:     plan,
 			Outcome:  OutcomeSelected,
-			Fallback: idx > 0,
+			fallback: idx > 0,
 			Rejected: compiled.Rejected,
 		})
 	}

@@ -32,7 +32,7 @@ func InitDecisionMetrics() {
 			}
 			for _, shape := range legalShapes(workload, delivery) {
 				for _, fallback := range []bool{false, true} {
-					routingDecisions.WithLabelValues(decisionLabels(workload, Decision{Shape: shape, Outcome: OutcomeSelected, Fallback: fallback})...)
+					routingDecisions.WithLabelValues(decisionLabels(workload, Decision{Shape: shape, Outcome: OutcomeSelected, fallback: fallback})...)
 				}
 			}
 		}
@@ -60,7 +60,7 @@ func decisionLabels(workload Workload, decision Decision) []string {
 
 func decisionReason(decision Decision) string {
 	if decision.Selected() {
-		if decision.Fallback {
+		if decision.fallback {
 			return reasonFallback
 		}
 		return reasonSelected
