@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 )
@@ -44,6 +45,32 @@ func TestSyncWaiterScope(t *testing.T) {
 	defer stop()
 	if next == nil || retry == nil {
 		t.Fatal("notification or cancellation left the login unable to wait")
+	}
+}
+
+type failingEventBus struct {
+	cache.EventBus
+	err error
+}
+
+func (b failingEventBus) Subscribe(context.Context, string, cache.EventHandler) error { return b.err }
+
+func TestUseEventBusSetsFallbackPollInterval(t *testing.T) {
+	s := New(nil, nil)
+	if s.pollEvery != time.Second {
+		t.Fatalf("default pollEvery = %v, want 1s", s.pollEvery)
+	}
+	if err := s.UseEventBus(t.Context(), failingEventBus{err: errors.New("subscribe failed")}); err == nil {
+		t.Fatal("expected UseEventBus to fail")
+	}
+	if s.pollEvery != time.Second {
+		t.Fatalf("pollEvery after failed subscribe = %v, want 1s", s.pollEvery)
+	}
+	if err := s.UseEventBus(t.Context(), &loopbackBus{}); err != nil {
+		t.Fatalf("UseEventBus failed: %v", err)
+	}
+	if s.pollEvery != 5*time.Second {
+		t.Fatalf("pollEvery after subscribe = %v, want 5s", s.pollEvery)
 	}
 }
 
