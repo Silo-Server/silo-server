@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
@@ -452,6 +454,128 @@ func rowIsStructureEpisode(row *models.Episode, ep EpisodeResult, structureKey s
 // noFileNumber is the file number of an episode the file order lacks.
 var noFileNumber int32 = -1
 
+// Include missing files, extras and files linked by episode alone. A scanner
+// can hold a higher ID while it restores a membership using a lower ID's
+// first-seen date. Compare both sets in one snapshot so we never wait for
+// one file while holding another.
+func lockSeriesMediaFiles(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	var busy int64
+	err := tx.QueryRow(ctx, `
+		WITH files AS (
+			SELECT id FROM media_files WHERE content_id = $1
+			UNION
+			SELECT mf.id
+			FROM media_files mf
+			JOIN episodes e ON e.content_id = mf.episode_id
+			WHERE e.series_id = $1
+		), locked AS (
+			SELECT f.id FROM media_files f JOIN files ON files.id = f.id
+			ORDER BY f.id FOR NO KEY UPDATE OF f SKIP LOCKED
+		)
+		SELECT id FROM files
+		EXCEPT SELECT id FROM locked
+		LIMIT 1`, seriesID).Scan(&busy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("renumber: lock series files of %s: %w", seriesID, err)
+	}
+	return busyNumberingRow{`SELECT 1 FROM media_files WHERE id = $1 FOR NO KEY UPDATE`, busy}
+}
+
+const lockNumberingSeriesSQL = `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`
+
+// Reserve files before the parent (as in scanner linking and splits), and
+// the parent before episodes (as in show correction and order saves).
+func lockSeriesForNumbering(ctx context.Context, tx pgx.Tx, seriesID string) error {
+	if err := lockSeriesMediaFiles(ctx, tx, seriesID); err != nil {
+		return err
+	}
+	// Restoring a shared file's memberships can already hold the series
+	// and need a missing file to recover the original first-seen date.
+	if _, err := tx.Exec(ctx, lockNumberingSeriesSQL+" NOWAIT", seriesID); err != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+			return busyNumberingRow{lockNumberingSeriesSQL, seriesID}
+		}
+		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
+	}
+
+	// Reserve the whole series before even the first merge, move or listing
+	// change. A span trigger can refresh an unchanged sibling. The parent
+	// lock blocks new episodes via their foreign key, but a scanner may
+	// already hold an episode and need the parent. FOR UPDATE also catches
+	// KEY SHARE from a newly linked file. Compare both sets in one snapshot
+	// and let retryBusyNumbering release everything before waiting.
+	busy, err := catalog.ReserveSeriesEpisodes(ctx, tx, seriesID)
+	if err != nil {
+		return fmt.Errorf("renumber: lock episodes of %s: %w", seriesID, err)
+	}
+	if busy != nil {
+		return busyNumberingRow{`SELECT 1 FROM episodes WHERE content_id = $1 FOR UPDATE`, *busy}
+	}
+
+	// A file linked after the first pass can already be in a restore
+	// that holds a sibling's catalog entry and needs an episode lock.
+	// Recheck even missing files in a fresh snapshot, without waiting
+	// under the episode locks. FOR UPDATE above blocks subsequent links
+	// at their episode foreign key until this transaction ends.
+	if _, err := tx.Exec(ctx, `
+		SELECT 1 FROM media_files f
+		JOIN episodes e ON e.content_id = f.episode_id
+		WHERE e.series_id = $1
+		ORDER BY f.id FOR NO KEY UPDATE OF f NOWAIT`, seriesID); err != nil {
+		return numberingFileError(err, true)
+	}
+	return nil
+}
+
+// orderMovesByContentID returns a copy of moves sorted by ascending ContentID
+// so applyEpisodeRenumber locks episodes and triggers episode_catalog_entries
+// refreshes in ascending (episode_id, media_folder_id) order, matching
+// episode_catalog_entries_media_files_trigger without pre-locking unrelated
+// catalog entries.
+func orderMovesByContentID(moves []episodeMove) []episodeMove {
+	ordered := make([]episodeMove, len(moves))
+	copy(ordered, moves)
+	sort.Slice(ordered, func(i, j int) bool {
+		return ordered[i].ContentID < ordered[j].ContentID
+	})
+	return ordered
+}
+
+type busyNumberingRow struct {
+	lockSQL string
+	id      any
+}
+
+func (busyNumberingRow) Error() string { return "row busy during numbering" }
+
+var errNumberingFileBusy = errors.New("file arrived during numbering and is busy")
+
+// Let the transaction release all file, series and episode locks before
+// waiting for the busy row alone. Rebuild the change set on retry.
+func retryBusyNumbering(ctx context.Context, pool *pgxpool.Pool, write func() error) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := write()
+		if errors.Is(err, errNumberingFileBusy) {
+			// The next file pass can identify the late file and return
+			// its ID if it is still busy.
+			continue
+		}
+		busy, ok := errors.AsType[busyNumberingRow](err)
+		if !ok {
+			return err
+		}
+		if _, err := pool.Exec(ctx, busy.lockSQL, busy.id); err != nil {
+			return fmt.Errorf("waiting for row %v before numbering: %w", busy.id, err)
+		}
+	}
+}
+
 // writeEpisodeFileNumbers stores each target's file numbers and provider
 // numbers on the row at its numbers inside tx: NULL when they equal the row's
 // own numbers, and -1 file numbers when the file order lacks the episode.
@@ -579,7 +703,10 @@ func (s *MetadataService) episodesOfCurrentNumbering(ctx context.Context, series
 }
 
 // storeEpisodeFileNumbers is writeEpisodeFileNumbers in a transaction of its
-// own. With relink (the refresh created episode rows after the renumber
+// own. Even without relinking, writes in display order can refresh catalog
+// entries in the opposite order from a series or shared-file edit. Serialize
+// with both writers before touching the episodes.
+// With relink (the refresh created episode rows after the renumber
 // relinked the series' files), it then relinks them again under the series
 // lock the renumber takes: a file whose episode is one of the new rows stayed
 // where it was, since that relink found no row at its numbers.
@@ -587,20 +714,20 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	if s.dbPool == nil {
 		return nil
 	}
-	return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
-		if relink {
-			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
-				return fmt.Errorf("lock series %s: %w", seriesID, err)
+	return retryBusyNumbering(ctx, s.dbPool, func() error {
+		return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
+			if err := lockSeriesForNumbering(ctx, tx, seriesID); err != nil {
+				return err
 			}
-		}
-		if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+			if err := writeEpisodeFileNumbers(ctx, tx, seriesID, episodeStructureOf(ctx).provider, targets); err != nil {
+				return err
+			}
+			if !relink {
+				return nil
+			}
+			_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID, false)
 			return err
-		}
-		if !relink {
-			return nil
-		}
-		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID, false)
-		return err
+		})
 	})
 }
 

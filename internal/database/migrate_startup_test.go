@@ -316,6 +316,161 @@ func TestStartupMigrationsStopWhenALockSessionEndsDB(t *testing.T) {
 	})
 }
 
+// Before file-order serving, moving an ordinary anchor refreshed the anchor
+// alone. An upgrade must repair siblings that lost or gained the span even
+// when there is no alternate numbering or unlisted episode.
+func TestEpisodeSpanUpgradeDB(t *testing.T) {
+	ctx := t.Context()
+	pool := startupTestDatabase(t)
+	p, err := newMigrationProvider(pool, migrations.FS, "sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if _, err := p.UpTo(ctx, 20261228181333); err != nil {
+		t.Fatal(err)
+	}
+	seedEpisodeSpans(t, pool)
+	execSQL(t, pool, moveEpisodeAnchors)
+	before := checkEpisodeSpanMoves(t, pool, 2000, 800)
+	if _, err := p.UpTo(ctx, 20261229060507); err != nil {
+		t.Fatal(err)
+	}
+	if checkEpisodeSpanMoves(t, pool, 800, 2000) != before {
+		t.Error("migration rewrote a correct span")
+	}
+	var mismatches int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM episode_catalog_entries
+		WHERE episode_id LIKE 'second%' AND file_sort_override IS DISTINCT FROM (max_bitrate=2000)`).Scan(&mismatches); err != nil || mismatches != 0 {
+		t.Fatalf("wrong direct-file overrides: %d, err %v", mismatches, err)
+	}
+}
+
+// The migration must let older writers finish and see their commits even
+// under a repeatable read default. Moves made with the old triggers leave
+// no repair markers.
+func TestEpisodeSpanUpgradeDuringMoveDB(t *testing.T) {
+	for _, tc := range []struct {
+		name, isolation string
+		relink          bool
+	}{
+		{"read committed", "read committed", false},
+		{"repeatable read", "repeatable read", false},
+		{"move then relink", "read committed", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := startupTestDatabase(t)
+			p, err := newMigrationProvider(pool, migrations.FS, "sql")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = p.Close() }()
+			// Apply the concurrent index migration first, or it waits for the
+			// transaction this test holds open.
+			if _, err := p.UpTo(t.Context(), 20261229043156); err != nil {
+				t.Fatal(err)
+			}
+			seedEpisodeSpans(t, pool)
+			if tc.relink {
+				execSQL(t, pool, `INSERT INTO media_files(content_id,media_folder_id,file_path,bitrate)
+					VALUES('show',1,'/late',500)`)
+			}
+			cfg := pool.Config()
+			cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = tc.isolation
+			migrator, err := pgxpool.NewWithConfig(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer migrator.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			writer, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = writer.Rollback(context.Background()) }()
+			if _, err := writer.Exec(ctx, moveEpisodeAnchors); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				done <- MigrateAtStartup(ctx, migrator, migrations.FS, "sql", StartupOptions{RequireAll: true})
+			}()
+			for {
+				var blocked bool
+				if err := writer.QueryRow(ctx, `SELECT EXISTS (
+					SELECT FROM pg_locks WHERE relation='episodes'::regclass
+					AND NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))`).Scan(&blocked); err != nil {
+					t.Fatal(err)
+				}
+				if blocked {
+					break
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("migration ended before waiting for the move: %v", err)
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			// Older numbering transactions move episodes before relinking
+			// files. The migration must release any partial file locks.
+			if tc.relink {
+				tag, err := writer.Exec(ctx, `UPDATE media_files SET episode_id='anchor1' WHERE file_path='/late'`)
+				if err != nil || tag.RowsAffected() != 1 {
+					t.Fatalf("relink: %v, err %v", tag, err)
+				}
+			}
+			if err := writer.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := awaitStartup(t, done, "episode span upgrade"); err != nil {
+				t.Fatal(err)
+			}
+			checkEpisodeSpanMoves(t, pool, 800, 2000)
+			var pending int
+			if err := pool.QueryRow(ctx, "SELECT count(*) FROM episode_catalog_span_reconcile").Scan(&pending); err != nil || pending != 0 {
+				t.Fatalf("expected no pending repairs after upgrade, got %d, err %v", pending, err)
+			}
+		})
+	}
+}
+
+const moveEpisodeAnchors = `UPDATE episodes SET episode_number=5-episode_number WHERE content_id IN ('anchor1','anchor2')`
+
+func seedEpisodeSpans(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	execSQL(t, pool, `
+		INSERT INTO media_folders(id,type,name,enabled) VALUES(1,'series','Shows',true);
+		INSERT INTO media_items(content_id,type,title,status) VALUES('show','series','Show','matched');
+		INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES('show',1);
+		INSERT INTO episodes(content_id,series_id,season_number,episode_number,title)
+		SELECT 'anchor'||s,'show',s,CASE WHEN s=2 THEN 4 ELSE 1 END,'Anchor' FROM generate_series(1,3) s
+		UNION ALL SELECT 'second'||s,'show',s,2,'Second' FROM generate_series(1,3) s;
+		INSERT INTO episode_libraries(episode_id,media_folder_id) SELECT content_id,1 FROM episodes;
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate)
+		SELECT 'show','second'||s,1,'/second'||s,800 FROM generate_series(1,3) s;
+		INSERT INTO media_files(content_id,episode_id,media_folder_id,file_path,bitrate,multi_episode_start,multi_episode_end)
+		SELECT 'show','anchor'||s,1,'/anchor'||s,2000,1,2 FROM generate_series(1,3) s`)
+}
+
+func checkEpisodeSpanMoves(t *testing.T, pool *pgxpool.Pool, lost, gained int) string {
+	t.Helper()
+	var unchanged string
+	for i, want := range []struct{ cached, live int }{{lost, 800}, {gained, 2000}, {2000, 2000}} {
+		id := fmt.Sprintf("second%d", i+1)
+		var cached, live int
+		if err := pool.QueryRow(t.Context(), `SELECT max_bitrate,xmin::text,
+			(SELECT max(bitrate) FROM episode_serving_files(episode_id,media_folder_id))
+			FROM episode_catalog_entries WHERE episode_id=$1`, id).Scan(&cached, &unchanged, &live); err != nil {
+			t.Fatal(err)
+		}
+		if cached != want.cached || live != want.live {
+			t.Errorf("%s: cached %d, live %d, want cached %d and live %d", id, cached, live, want.cached, want.live)
+		}
+	}
+	return unchanged // The third season's span never moved.
+}
+
 // Upgrade the two real migrations in an isolated database. Holding a writer
 // through startup must leave both pending, while holding an index build
 // must leave just that version pending. The next startup finishes the work.
@@ -352,6 +507,14 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 			t.Fatalf("applied %d episode sort migrations, want %d, err = %v", got, want, err)
 		}
 	}
+	// An entry writer defers the optional direct sort keys while allowing
+	// the required migrations on media_files and media_items to finish.
+	// Then exercise the file writer with only the sort pending.
+	seedEpisodeSpans(t, pool)
+	execSQL(t, pool, moveEpisodeAnchors)
+	checkEpisodeSpanMoves(t, pool, 2000, 800)
+	boot("LOCK episode_catalog_entries IN ROW EXCLUSIVE MODE", 0, StartupOptions{})
+	checkEpisodeSpanMoves(t, pool, 800, 2000)
 	const writer = "LOCK media_files IN ROW EXCLUSIVE MODE"
 	boot(writer, 0, StartupOptions{})
 	// On another busy boot, avoid a redundant pre-upgrade backup.

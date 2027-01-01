@@ -2,10 +2,12 @@ package catalog
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -173,20 +175,30 @@ func TestRefreshKeepsArtworkPublishedAfterItsReadDB(t *testing.T) {
 	}
 }
 
-// waitForLockWaiter waits until a session waits on a lock pid holds and
-// returns that session's pid.
-func waitForLockWaiter(t *testing.T, pool *pgxpool.Pool, pid uint32) uint32 {
+type lockObserver interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// waitForLockWaiter returns the PID of a session blocked by pid. Read live
+// locks because a transaction can cache pg_stat_activity across polls.
+func waitForLockWaiter(t *testing.T, observer lockObserver, pid uint32) uint32 {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for tick := time.Tick(10 * time.Millisecond); ; {
 		var waiter uint32
-		err := pool.QueryRow(context.Background(),
-			`SELECT pid FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, int32(pid)).Scan(&waiter)
+		err := observer.QueryRow(ctx, `SELECT pid FROM pg_locks
+			WHERE NOT granted AND $1 = ANY(pg_blocking_pids(pid)) LIMIT 1`, int32(pid)).Scan(&waiter)
 		if err == nil {
 			return waiter
 		}
-		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls pg_stat_activity until the lock wait is observable
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("observing lock wait on %d: %v", pid, err)
+		}
+		select {
+		case <-tick:
+		case <-ctx.Done():
+			t.Fatalf("no session waited on %d", pid)
+		}
 	}
-	t.Fatalf("no session waited on %d", pid)
-	return 0
 }

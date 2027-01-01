@@ -48,7 +48,7 @@ func spannedEpisodeJoin(fileCondition string) string {
 	return fmt.Sprintf(`
 	JOIN episodes first ON first.series_id = covered.series_id
 	     AND %[2]s = %[3]s
-	     AND %[4]s BETWEEN %[5]s - %[1]d AND %[5]s - 1
+	     AND %[4]s BETWEEN %[5]s::bigint - %[1]d AND %[5]s::bigint - 1
 	JOIN media_files mf ON mf.episode_id = first.content_id
 	     %[6]s
 	     AND mf.multi_episode_end > mf.multi_episode_start
@@ -141,6 +141,98 @@ func SpannedEpisodesSQL(filePredicate string) string {
 		WHERE ` + filePredicate
 }
 
+// SpannedEpisodeIDsSQL selects the content_id of each later episode spanned by
+// a present multi-episode file mf matching fileCondition. It selects the same
+// episodes as SpannedEpisodesSQL, including the parked-episode check, stated as
+// a top-level NOT EXISTS so PostgreSQL can plan it as an anti-join without a
+// SubPlan. Multiple matching files can span the same episode, so callers use it
+// in membership tests (EXISTS, IN, UNION).
+func SpannedEpisodeIDsSQL(fileCondition string) string {
+	return fmt.Sprintf(`SELECT covered.content_id
+		FROM media_files mf
+		JOIN episodes first ON first.content_id = mf.episode_id
+		JOIN episodes covered ON covered.series_id = first.series_id
+		     AND %[2]s = %[3]s
+		     AND %[4]s BETWEEN %[5]s::bigint + 1 AND %[5]s::bigint + %[1]d
+		     AND %[4]s BETWEEN mf.multi_episode_start AND mf.multi_episode_end
+		WHERE mf.episode_id IS NOT NULL
+		  AND mf.missing_since IS NULL
+		  AND mf.multi_episode_end > mf.multi_episode_start
+		  AND (%[6]s)
+		  AND NOT EXISTS (
+		      SELECT 1 FROM episodes listed
+		      WHERE covered.unlisted
+		        AND covered.metadata_source IS DISTINCT FROM 'scanner_fallback'
+		        AND listed.series_id = covered.series_id
+		        AND listed.content_id <> covered.content_id
+		        AND NOT listed.unlisted
+		        AND %[7]s = %[2]s
+		        AND %[8]s = %[4]s
+		  )`, MaxEpisodeSpan,
+		EpisodeFileSeasonSQL("covered"), EpisodeFileSeasonSQL("first"),
+		EpisodeFileEpisodeSQL("covered"), EpisodeFileEpisodeSQL("first"),
+		fileCondition,
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"))
+}
+
+// ServedEpisodeIDsSQL selects the content_id of every episode served by a
+// present file mf matching fileCondition: directly linked episodes UNION ALL
+// later episodes spanned by multi-episode files (SpannedEpisodeIDsSQL).
+// Multiple matching files can serve the same episode, so callers use it in
+// membership tests (EXISTS, IN, UNION).
+func ServedEpisodeIDsSQL(fileCondition string) string {
+	return `SELECT mf.episode_id AS content_id
+		FROM media_files mf
+		WHERE mf.episode_id IS NOT NULL
+		  AND mf.missing_since IS NULL
+		  AND (` + fileCondition + `)
+		UNION ALL
+		` + SpannedEpisodeIDsSQL(fileCondition)
+}
+
+// episodeFileRuleSQL separates direct links from spanned IDs under OR or
+// negation. A nested-loop anti-join against all matching files can rescan
+// that list for every title skipped at the start of a page.
+func episodeFileRuleSQL(episodeID, condition string, negate, inDisjunction, probeFiles bool) string {
+	if negate || inDisjunction {
+		direct := fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM media_files mf
+			WHERE mf.episode_id = %s
+			  AND mf.missing_since IS NULL
+			  AND %s
+		)`, episodeID, condition)
+		if negate {
+			covered := fmt.Sprintf(`EXISTS (
+				SELECT 1 FROM (%s) covered_ids WHERE covered_ids.content_id = %s
+			)`, SpannedEpisodeIDsSQL(condition), episodeID)
+			// IS FALSE keeps both checks out of nested-loop anti-joins.
+			// A page can hash the matches or probe by episode, even when
+			// the planner underestimates how many episodes share files.
+			// Leave totals free to use bulk anti-joins.
+			if probeFiles {
+				return "(" + direct + " IS FALSE AND " + covered + " IS FALSE)"
+			}
+			return "(NOT " + direct + " AND NOT " + covered + ")"
+		}
+		// Under OR, an IN subplan that cannot hash would rescan every
+		// shared ID for each title. Look back from this episode instead
+		// so PostgreSQL can probe the file-position index for anchors.
+		return "(" + direct + " OR " + SpanningEpisodeFileExistsSQL(episodeID, condition) + ")"
+	}
+	// Keep the WITH inside the derived table so the outer EXISTS can
+	// become a semi-join without repeating the file scans.
+	return fmt.Sprintf(`EXISTS (
+		SELECT 1
+		FROM (
+			WITH qualifying AS MATERIALIZED (
+				%s
+			)
+			SELECT content_id FROM qualifying
+		) served
+		WHERE served.content_id = %s
+	)`, ServedEpisodeIDsSQL(condition), episodeID)
+}
+
 // SpanReachSQL selects the episodes in the text[] parameter param and the ones
 // a multi-episode file linked to one of them could span. Membership cleanup
 // after a file changes checks them all.
@@ -150,7 +242,7 @@ func SpanReachSQL(param string) string {
 		FROM episodes listed
 		JOIN episodes later ON later.series_id = listed.series_id
 		     AND %[3]s = %[4]s
-		     AND %[5]s BETWEEN %[6]s AND %[6]s + %[1]d
+		     AND %[5]s BETWEEN %[6]s AND %[6]s::bigint + %[1]d
 		WHERE listed.content_id = ANY(%[2]s)
 		UNION
 		SELECT unnest(%[2]s)

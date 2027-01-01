@@ -15,6 +15,29 @@
 ./internal/catalog TestEpisodeFileSortHeldDateRestorePostgres
 # Lowering the top bitrate after another file changes can leave the cursor key stale.
 ./internal/catalog TestEpisodeFileSortUnchangedExtremaPostgres
+# A writer may invalidate the cached order between marker cleanup and the page read.
+./internal/catalog TestEpisodeFileSortAfterMarkerCleanupPostgres
+# File rules on episode views and smart collections skip later episodes of a multi-episode file or include them under is_not.
+./internal/catalog TestEpisodeMultiEpisodeFileRulesDB
+# Excluding a long prefix of titles must not scan the qualifying file IDs for each title.
+./internal/catalog TestEpisodeNegativeFileRulePagePostgres
+# A new spanning file can race a relist or deadlock a listed rival's deletion.
+./internal/catalog TestEpisodeListingConcurrentSpanPostgres
+# A scanner link racing an anchor move can leave the old season in the wrong order.
+./internal/catalog TestEpisodeAnchorMoveConcurrentSpanPostgres
+# A shared file near the integer limit must survive placement edits and anchor deletion.
+./internal/catalog TestEpisodeSpanAtIntegerLimitPostgres
+# A placement edit must see a shared file committed while it waited.
+./internal/catalog TestEpisodePlacementAfterSpanCommitDB
+# A scan that links a hidden episode during an episode correction can show it too high in bitrate order.
+./internal/catalog TestEpisodeCorrectionDuringMembershipScanDB
+# Removing a shared file during an episode correction can leave stale bitrate ordering.
+./internal/catalog TestEpisodeEditDuringLibraryFileRemovalDB
+# A placement-only correction can deadlock a shared-file restore when the anchor lacks a library entry.
+./internal/catalog TestEpisodePlacementDuringSharedFileRestoreDB
+./internal/catalog TestEpisodePlacementIgnoresUnrelatedLocksDB
+# A restore may finish while its covered episode is still being created.
+./internal/catalog TestEpisodeCreationDuringSpanRestorePostgres
 # A provider's answer, a reset or an Identify replaces the work id a book's own
 # files name.
 ./internal/catalog TestFileWorkIDOutranksProviderDB
