@@ -45,21 +45,17 @@ type waiting struct {
 // Service holds only local waiters. The database holds the authoritative
 // roster so retries and responses may reach any replica.
 type Service struct {
-	db            *pgxpool.Pool
-	sessions      *playback.SessionManager
-	mu            sync.Mutex
-	listeners     map[viewer]*waiting
-	node          string
-	bus           cache.EventBus
-	busSubscribed bool
-	// Test hooks; nil in production.
-	waitTicker   func(time.Duration) (<-chan time.Time, func())
-	readRevision func(context.Context, Actor) (int64, error)
-	runChange    func(context.Context, Actor, bool, mutation) (Snapshot, error)
+	db        *pgxpool.Pool
+	sessions  *playback.SessionManager
+	mu        sync.Mutex
+	listeners map[viewer]*waiting
+	node      string
+	bus       cache.EventBus
+	pollEvery time.Duration
 }
 
 func New(db *pgxpool.Pool, sessions *playback.SessionManager) *Service {
-	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting), node: uuid.NewString()}
+	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting), node: uuid.NewString(), pollEvery: waitPollFallbackInterval}
 	if sessions != nil && db != nil {
 		sessions.SetSharedAdmission(s.admit, s.release)
 		sessions.AddFinishHook(s.release)
@@ -107,17 +103,11 @@ func (s *Service) notify(key viewer) {
 // check from one second to five seconds; without an active subscription they
 // keep the one-second check.
 func (s *Service) UseEventBus(ctx context.Context, bus cache.EventBus) error {
+	s.bus = bus
+	s.pollEvery = waitPollFallbackInterval
 	if bus == nil {
-		s.mu.Lock()
-		s.bus = nil
-		s.busSubscribed = false
-		s.mu.Unlock()
 		return nil
 	}
-	s.mu.Lock()
-	s.bus = bus
-	s.busSubscribed = false
-	s.mu.Unlock()
 	if err := bus.Subscribe(ctx, cache.ChannelRemotePlayback, func(event cache.Event) {
 		node, key, ok := parseWake(event.Payload)
 		if ok && node != s.node {
@@ -126,34 +116,19 @@ func (s *Service) UseEventBus(ctx context.Context, bus cache.EventBus) error {
 	}); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	s.busSubscribed = true
-	s.mu.Unlock()
+	s.pollEvery = waitPollSubscribedInterval
 	return nil
 }
 
-func (s *Service) waitPollInterval() time.Duration {
-	s.mu.Lock()
-	subscribed := s.busSubscribed
-	s.mu.Unlock()
-	if subscribed {
-		return waitPollSubscribedInterval
-	}
-	return waitPollFallbackInterval
-}
-
 func (s *Service) announce(ctx context.Context, key viewer) {
-	s.mu.Lock()
-	bus := s.bus
-	s.mu.Unlock()
-	if bus == nil {
+	if s.bus == nil {
 		return
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 		defer cancel()
 		event := cache.Event{Type: cache.EventRemotePlaybackChanged, Payload: fmt.Sprintf("%s %d %s", s.node, key.user, key.profile)}
-		if err := bus.Publish(ctx, cache.ChannelRemotePlayback, event); err != nil {
+		if err := s.bus.Publish(ctx, cache.ChannelRemotePlayback, event); err != nil {
 			slog.DebugContext(ctx, "remote playback wake was not published", "component", "playback", "error", err)
 		}
 	}()
@@ -173,9 +148,6 @@ type mutation func(pgx.Tx, *room, string, int64) error
 // Edit a single profile under a row lock. Never hold a database connection
 // while waiting for the TV or an event from another server.
 func (s *Service) change(ctx context.Context, a Actor, register bool, mutate mutation) (Snapshot, error) {
-	if s.runChange != nil {
-		return s.runChange(ctx, a, register, mutate)
-	}
 	if a.UserID <= 0 || a.ProfileID == "" || a.LoginID == "" {
 		return Snapshot{}, ErrForbidden
 	}
@@ -519,16 +491,8 @@ func (s *Service) Sync(ctx context.Context, a Actor, req SyncRequest) (Snapshot,
 func (s *Service) wait(ctx context.Context, a Actor, ch <-chan struct{}, req SyncRequest) error {
 	deadline := time.NewTimer(time.Duration(req.WaitMS) * time.Millisecond)
 	defer deadline.Stop()
-	interval := s.waitPollInterval()
-	var tick <-chan time.Time
-	var stopTick func()
-	if s.waitTicker != nil {
-		tick, stopTick = s.waitTicker(interval)
-	} else {
-		check := time.NewTicker(interval)
-		tick, stopTick = check.C, check.Stop
-	}
-	defer stopTick()
+	check := time.NewTicker(s.pollEvery)
+	defer check.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -537,15 +501,9 @@ func (s *Service) wait(ctx context.Context, a Actor, ch <-chan struct{}, req Syn
 			return nil
 		case <-deadline.C:
 			return nil
-		case <-tick:
+		case <-check.C:
 			var revision int64
-			var err error
-			if s.readRevision != nil {
-				revision, err = s.readRevision(ctx, a)
-			} else {
-				err = s.db.QueryRow(ctx, `SELECT revision FROM playback_remote_profiles WHERE user_id=$1 AND profile_id=$2`, a.UserID, a.ProfileID).Scan(&revision)
-			}
-			if err != nil {
+			if err := s.db.QueryRow(ctx, `SELECT revision FROM playback_remote_profiles WHERE user_id=$1 AND profile_id=$2`, a.UserID, a.ProfileID).Scan(&revision); err != nil {
 				return err
 			}
 			if revision != req.Revision {

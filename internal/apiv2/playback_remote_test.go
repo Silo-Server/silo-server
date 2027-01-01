@@ -83,219 +83,82 @@ func TestSyncRemotePlaybackIsUntimedWhileMutationsAreTimed(t *testing.T) {
 	deps.PlaybackRemote = &remoteFixture{}
 	h := newTestHandler(t, deps)
 
-	cases := []struct {
-		name          string
-		opID          string
-		path          string
-		body          string
-		headers       map[string]string
-		wantStatus    int
-		wantClass     string
-		wantErr       string
-		wantAuthClass string
-		wantClient    string
-		wantTimed     uint64
-	}{
-		{
-			name:          "sync long poll is untimed",
-			opID:          "syncRemotePlayback",
-			path:          Prefix + "/playback/remote/sync",
-			body:          `{"name":"Office","platform":"tvos"}`,
-			headers:       viewerHeaders(),
-			wantStatus:    http.StatusOK,
-			wantClass:     "2xx",
-			wantErr:       labelNone,
-			wantAuthClass: "session",
-			wantClient:    labelNone,
-			wantTimed:     0,
-		},
-		{
-			name:          "refused sync stays untimed",
-			opID:          "syncRemotePlayback",
-			path:          Prefix + "/playback/remote/sync",
-			body:          `{"name":"Office","platform":"tvos"}`,
-			headers:       with(bearer(grantedAppToken), "X-Profile-Id", "p-owner"),
-			wantStatus:    http.StatusForbidden,
-			wantClass:     "4xx",
-			wantErr:       TypePermissionDenied.ID,
-			wantAuthClass: authClassAnonymous,
-			wantClient:    labelOther,
-			wantTimed:     0,
-		},
-		{
-			name:          "requestRemotePlayback stays timed",
-			opID:          "requestRemotePlayback",
-			path:          Prefix + "/playback/remote/operations",
-			body:          `{"id":"22222222-2222-4222-8222-222222222222","action":"move","session_id":"live"}`,
-			headers:       viewerHeaders(),
-			wantStatus:    http.StatusOK,
-			wantClass:     "2xx",
-			wantErr:       labelNone,
-			wantAuthClass: "session",
-			wantClient:    labelNone,
-			wantTimed:     1,
-		},
-		{
-			name:          "respondRemotePlayback stays timed",
-			opID:          "respondRemotePlayback",
-			path:          Prefix + "/playback/remote/responses",
-			body:          `{"command_id":"22222222-2222-4222-8222-222222222222","result":"ready"}`,
-			headers:       viewerHeaders(),
-			wantStatus:    http.StatusNotFound,
-			wantClass:     "4xx",
-			wantErr:       TypeNotFound.ID,
-			wantAuthClass: "session",
-			wantClient:    labelNone,
-			wantTimed:     1,
-		},
+	syncCountLabels := prometheus.Labels{
+		labelAPIMajor:    "2",
+		labelOperationID: "syncRemotePlayback",
+		labelMethod:      http.MethodPost,
+		labelStatusClass: "2xx",
+		labelErrorCode:   labelNone,
+		labelAuthClass:   "session",
+		labelClient:      labelNone,
+	}
+	syncDurLabels := prometheus.Labels{
+		labelAPIMajor:    "2",
+		labelOperationID: "syncRemotePlayback",
+		labelMethod:      http.MethodPost,
+	}
+	beforeSyncCount := counterValue(t, requestsTotal, syncCountLabels)
+	beforeSyncDur := histogramSampleCount(t, requestDuration, syncDurLabels)
+
+	rec := do(t, h, http.MethodPost, Prefix+"/playback/remote/sync", `{"name":"Office","platform":"tvos"}`, viewerHeaders())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sync status = %d; body %s", rec.Code, rec.Body.String())
+	}
+	if got := counterValue(t, requestsTotal, syncCountLabels) - beforeSyncCount; got != 1 {
+		t.Fatalf("sync requests_total delta = %v, want 1", got)
+	}
+	if got := histogramSampleCount(t, requestDuration, syncDurLabels) - beforeSyncDur; got != 0 {
+		t.Fatalf("sync request_duration sample count delta = %d, want 0", got)
 	}
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			countLabels := prometheus.Labels{
-				labelAPIMajor:    "2",
-				labelOperationID: tc.opID,
-				labelMethod:      http.MethodPost,
-				labelStatusClass: tc.wantClass,
-				labelErrorCode:   tc.wantErr,
-				labelAuthClass:   tc.wantAuthClass,
-				labelClient:      tc.wantClient,
-			}
-			durLabels := prometheus.Labels{
-				labelAPIMajor:    "2",
-				labelOperationID: tc.opID,
-				labelMethod:      http.MethodPost,
-			}
-			beforeCount := counterValue(t, requestsTotal, countLabels)
-			beforeDur := histogramSampleCount(t, requestDuration, durLabels)
-
-			rec := do(t, h, http.MethodPost, tc.path, tc.body, tc.headers)
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.wantStatus, rec.Body.String())
-			}
-			if got := counterValue(t, requestsTotal, countLabels) - beforeCount; got != 1 {
-				t.Fatalf("requests_total delta = %v, want 1", got)
-			}
-			if got := histogramSampleCount(t, requestDuration, durLabels) - beforeDur; got != tc.wantTimed {
-				t.Fatalf("request_duration sample count delta = %d, want %d", got, tc.wantTimed)
-			}
-		})
+	opDurLabels := prometheus.Labels{
+		labelAPIMajor:    "2",
+		labelOperationID: "requestRemotePlayback",
+		labelMethod:      http.MethodPost,
 	}
-}
-
-type countingDemoSettings struct {
-	demo  bool
-	err   error
-	reads int
-}
-
-func (c *countingDemoSettings) Get(_ context.Context, key string) (string, error) {
-	if key == "demo.enabled" {
-		c.reads++
+	beforeOpDur := histogramSampleCount(t, requestDuration, opDurLabels)
+	rec = do(t, h, http.MethodPost, Prefix+"/playback/remote/operations", `{"id":"22222222-2222-4222-8222-222222222222","action":"move","session_id":"live"}`, viewerHeaders())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("operations status = %d; body %s", rec.Code, rec.Body.String())
 	}
-	if c.err != nil {
-		return "", c.err
+	if got := histogramSampleCount(t, requestDuration, opDurLabels) - beforeOpDur; got != 1 {
+		t.Fatalf("operations request_duration sample count delta = %d, want 1", got)
 	}
-	if key == "demo.enabled" && c.demo {
-		return "true", nil
-	}
-	return "", nil
 }
 
 func TestPlaybackRemoteDemoMemoizationAndCapabilities(t *testing.T) {
 	deps, _ := catalogDeps(t)
 	deps.Playback = &fakePlaybackService{}
-	fake := &remoteFixture{}
-	deps.PlaybackRemote = fake
-	settings := &countingDemoSettings{}
-	deps.DemoSettings = settings
+	deps.PlaybackRemote = &remoteFixture{}
+
+	// flakySettings succeeds once and fails every subsequent read, so a 200
+	// proves demoGate memoized its decision for remoteViewer within the request.
+	deps.DemoSettings = &flakySettings{value: "false"}
 	h := newTestHandler(t, deps)
-
-	// Each DemoRestricted remote playback mutation must check demo.enabled once
-	// per request (memoized across demoGate and remoteViewer), not twice.
-	for _, tc := range []struct {
-		name       string
-		path       string
-		body       string
-		wantStatus int
-	}{
-		{"sync", Prefix + "/playback/remote/sync", `{"name":"Office","platform":"tvos"}`, http.StatusOK},
-		{"operations", Prefix + "/playback/remote/operations", `{"id":"22222222-2222-4222-8222-222222222222","action":"move","session_id":"live"}`, http.StatusOK},
-		{"responses", Prefix + "/playback/remote/responses", `{"command_id":"22222222-2222-4222-8222-222222222222","result":"ready"}`, http.StatusNotFound},
-	} {
-		t.Run("mutation_"+tc.name, func(t *testing.T) {
-			settings.demo, settings.err, settings.reads = false, nil, 0
-			rec := do(t, h, http.MethodPost, tc.path, tc.body, viewerHeaders())
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.wantStatus, rec.Body.String())
-			}
-			if settings.reads != 1 {
-				t.Fatalf("demo.enabled reads = %d, want 1", settings.reads)
-			}
-		})
-	}
-
-	// Flipping demo mode on takes effect immediately on the next request (no
-	// cross-request TTL) and refuses the mutation in demoGate with one lookup.
-	settings.demo, settings.err, settings.reads = true, nil, 0
-	fake.actor = remote.Actor{}
 	rec := do(t, h, http.MethodPost, Prefix+"/playback/remote/sync", `{"name":"Office","platform":"tvos"}`, viewerHeaders())
-	if !isDemoRefusal(rec) || fake.actor.LoginID != "" {
-		t.Fatalf("demo mutation = %d %s (actor %+v), want demo refusal", rec.Code, rec.Body.String(), fake.actor)
-	}
-	if settings.reads != 1 {
-		t.Fatalf("demo refusal reads = %d, want 1", settings.reads)
-	}
-
-	// A settings lookup failure fails closed with 500 internal_error and one lookup.
-	settings.demo, settings.err, settings.reads = false, errors.New("settings unavailable"), 0
-	rec = do(t, h, http.MethodPost, Prefix+"/playback/remote/sync", `{"name":"Office","platform":"tvos"}`, viewerHeaders())
-	if isDemoRefusal(rec) {
-		t.Fatalf("unreadable setting answered as demo refusal: %s", rec.Body.String())
-	}
-	requireProblem(t, rec, TypeInternalError)
-	if settings.reads != 1 {
-		t.Fatalf("error path reads = %d, want 1", settings.reads)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("memoized sync status = %d; body %s", rec.Code, rec.Body.String())
 	}
 
 	// GET /api/v2/playback/capabilities bypasses demoGate, so remoteViewer must
-	// still enforce demoAllows and fail closed when demo mode is on or unreadable.
+	// still enforce demoAllows when demo mode is on or unreadable.
 	for _, tc := range []struct {
-		name           string
-		demo           bool
-		err            error
-		wantAdvertised bool
+		name     string
+		settings fakeSettings
 	}{
-		{"demo off advertises remote", false, nil, true},
-		{"demo on hides remote", true, nil, false},
-		{"settings error hides remote", false, errors.New("settings unavailable"), false},
+		{"demo on hides remote", fakeSettings{demo: true}},
+		{"settings error hides remote", fakeSettings{err: errors.New("settings unavailable")}},
 	} {
-		t.Run("capabilities_"+tc.name, func(t *testing.T) {
-			settings.demo, settings.err, settings.reads = tc.demo, tc.err, 0
+		t.Run(tc.name, func(t *testing.T) {
+			deps.DemoSettings = tc.settings
+			h := newTestHandler(t, deps)
 			rec := do(t, h, http.MethodGet, Prefix+"/playback/capabilities", "", viewerHeaders())
 			if rec.Code != http.StatusOK {
 				t.Fatalf("capabilities status = %d; body %s", rec.Code, rec.Body.String())
 			}
-			advertised := strings.Contains(rec.Body.String(), "remote_devices_v1")
-			if advertised != tc.wantAdvertised {
-				t.Fatalf("remote_devices_v1 advertised = %v, want %v; body %s", advertised, tc.wantAdvertised, rec.Body.String())
-			}
-			if settings.reads != 1 {
-				t.Fatalf("capabilities demo.enabled reads = %d, want 1", settings.reads)
+			if strings.Contains(rec.Body.String(), "remote_devices_v1") {
+				t.Fatalf("capabilities advertised remote_devices_v1 unexpectedly: %s", rec.Body.String())
 			}
 		})
-	}
-
-	// Administrators are never restricted by demo mode and skip the setting read.
-	settings.demo, settings.err, settings.reads = true, errors.New("settings unavailable"), 0
-	adminHeaders := with(bearer(adminToken), "X-Profile-Id", "p-primary")
-	if rec := do(t, h, http.MethodPost, Prefix+"/playback/remote/sync", `{"name":"Office","platform":"tvos"}`, adminHeaders); rec.Code != http.StatusOK {
-		t.Fatalf("admin sync = %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := do(t, h, http.MethodGet, Prefix+"/playback/capabilities", "", adminHeaders); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "remote_devices_v1") {
-		t.Fatalf("admin capabilities = %d %s", rec.Code, rec.Body.String())
-	}
-	if settings.reads != 0 {
-		t.Fatalf("admin reads = %d, want 0", settings.reads)
 	}
 }

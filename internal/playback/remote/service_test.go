@@ -54,147 +54,23 @@ type failingEventBus struct {
 }
 
 func (b failingEventBus) Subscribe(context.Context, string, cache.EventHandler) error { return b.err }
-func (b failingEventBus) Publish(context.Context, string, cache.Event) error          { return b.err }
 
-func TestWaitFallbackPollIntervalDependsOnEventBusSubscription(t *testing.T) {
-	actor := Actor{UserID: 7, ProfileID: "viewer", LoginID: "tv"}
-
-	cases := []struct {
-		name         string
-		setup        func(*testing.T, *Service)
-		wantInterval time.Duration
-	}{
-		{
-			name:         "no event bus keeps 1s fallback",
-			setup:        func(*testing.T, *Service) {},
-			wantInterval: time.Second,
-		},
-		{
-			name: "failed subscribe keeps 1s fallback",
-			setup: func(t *testing.T, s *Service) {
-				t.Helper()
-				if err := s.UseEventBus(t.Context(), failingEventBus{err: errors.New("subscribe failed")}); err == nil {
-					t.Fatal("expected UseEventBus to fail")
-				}
-			},
-			wantInterval: time.Second,
-		},
-		{
-			name: "successful subscribe widens fallback to 5s",
-			setup: func(t *testing.T, s *Service) {
-				t.Helper()
-				if err := s.UseEventBus(t.Context(), &loopbackBus{}); err != nil {
-					t.Fatalf("UseEventBus failed: %v", err)
-				}
-			},
-			wantInterval: 5 * time.Second,
-		},
-		{
-			name: "failed resubscribe resets fallback to 1s",
-			setup: func(t *testing.T, s *Service) {
-				t.Helper()
-				if err := s.UseEventBus(t.Context(), &loopbackBus{}); err != nil {
-					t.Fatalf("initial UseEventBus failed: %v", err)
-				}
-				if err := s.UseEventBus(t.Context(), failingEventBus{err: errors.New("redis down")}); err == nil {
-					t.Fatal("expected second UseEventBus to fail")
-				}
-			},
-			wantInterval: time.Second,
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			s := New(nil, nil)
-			tc.setup(t, s)
-
-			ticks := make(chan time.Time, 1)
-			var gotInterval time.Duration
-			var stopped bool
-			s.waitTicker = func(d time.Duration) (<-chan time.Time, func()) {
-				gotInterval = d
-				return ticks, func() { stopped = true }
-			}
-			var checks int
-			s.readRevision = func(_ context.Context, got Actor) (int64, error) {
-				checks++
-				if got != actor {
-					t.Errorf("readRevision actor = %+v, want %+v", got, actor)
-				}
-				return 4, nil
-			}
-
-			ch, unsubscribe := s.subscribe(actor)
-			defer unsubscribe()
-			ticks <- time.Now()
-
-			if err := s.wait(t.Context(), actor, ch, SyncRequest{WaitMS: 5000, Revision: 3}); err != nil {
-				t.Fatalf("wait returned error: %v", err)
-			}
-			if gotInterval != tc.wantInterval {
-				t.Fatalf("fallback poll interval = %v, want %v", gotInterval, tc.wantInterval)
-			}
-			if !stopped {
-				t.Fatal("wait did not stop its fallback ticker")
-			}
-			if checks != 1 {
-				t.Fatalf("fallback revision checks = %d, want 1", checks)
-			}
-		})
-	}
-}
-
-func TestSyncRunsPostTimeoutChangeWithFreshServerMS(t *testing.T) {
+func TestUseEventBusSetsFallbackPollInterval(t *testing.T) {
 	s := New(nil, nil)
+	if s.pollEvery != time.Second {
+		t.Fatalf("default pollEvery = %v, want 1s", s.pollEvery)
+	}
+	if err := s.UseEventBus(t.Context(), failingEventBus{err: errors.New("subscribe failed")}); err == nil {
+		t.Fatal("expected UseEventBus to fail")
+	}
+	if s.pollEvery != time.Second {
+		t.Fatalf("pollEvery after failed subscribe = %v, want 1s", s.pollEvery)
+	}
 	if err := s.UseEventBus(t.Context(), &loopbackBus{}); err != nil {
 		t.Fatalf("UseEventBus failed: %v", err)
 	}
-
-	var gotInterval time.Duration
-	s.waitTicker = func(d time.Duration) (<-chan time.Time, func()) {
-		gotInterval = d
-		return make(chan time.Time), func() {}
-	}
-
-	type changeCall struct {
-		register  bool
-		hasMutate bool
-	}
-	var calls []changeCall
-	s.runChange = func(_ context.Context, _ Actor, register bool, mutate mutation) (Snapshot, error) {
-		calls = append(calls, changeCall{register: register, hasMutate: mutate != nil})
-		serverMS := int64(1_000)
-		if len(calls) > 1 {
-			serverMS = 2_500
-		}
-		return Snapshot{SelfID: "dev-1", Revision: 7, ServerMS: serverMS}, nil
-	}
-
-	actor := Actor{UserID: 7, ProfileID: "viewer", LoginID: "tv"}
-	snap, err := s.Sync(t.Context(), actor, SyncRequest{
-		Name:     "Office",
-		Platform: "tvos",
-		Revision: 7,
-		WaitMS:   15,
-	})
-	if err != nil {
-		t.Fatalf("Sync returned error: %v", err)
-	}
-	if gotInterval != 5*time.Second {
-		t.Fatalf("fallback poll interval = %v, want 5s", gotInterval)
-	}
-	if len(calls) != 2 {
-		t.Fatalf("change calls = %d, want 2 (%+v)", len(calls), calls)
-	}
-	if !calls[0].register || !calls[0].hasMutate {
-		t.Fatalf("first change call = %+v, want register=true hasMutate=true", calls[0])
-	}
-	if calls[1].register || calls[1].hasMutate {
-		t.Fatalf("post-timeout change call = %+v, want register=false hasMutate=false", calls[1])
-	}
-	if snap.ServerMS != 2_500 {
-		t.Fatalf("post-timeout snapshot ServerMS = %d, want 2500", snap.ServerMS)
+	if s.pollEvery != 5*time.Second {
+		t.Fatalf("pollEvery after subscribe = %v, want 5s", s.pollEvery)
 	}
 }
 

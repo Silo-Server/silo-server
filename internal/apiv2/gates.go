@@ -225,8 +225,7 @@ func runChain(ctx huma.Context, next func(huma.Context), chain []func(http.Handl
 
 // demoAllowedKey memoizes demoGate's passing per-request decision on the
 // request context so downstream checks (such as remoteViewer's demoAllows) do
-// not re-read demo.enabled within the same HTTP request. It is never set across
-// requests, on read-only methods, or when demoRestricted failed or refused.
+// not re-read demo.enabled within the same HTTP request.
 type demoAllowedKey struct{}
 
 // demoGate is the v2 demo-mode rule: with demo.enabled set, a non-admin may
@@ -287,7 +286,7 @@ func demoRestricted(ctx context.Context, settings apimw.DemoSettingsReader) (boo
 	if claims := claimsFrom(ctx); claims != nil && claims.Role == models.RoleAdmin {
 		return false, nil
 	}
-	if allowed, ok := ctx.Value(demoAllowedKey{}).(bool); ok && allowed {
+	if ctx.Value(demoAllowedKey{}) != nil {
 		return false, nil
 	}
 	demo, err := demoMode(ctx, settings)
