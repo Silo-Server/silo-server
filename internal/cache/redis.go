@@ -328,8 +328,8 @@ type RedisEventBus struct {
 // newRedisEventBus creates a RedisEventBus connected to the Redis cfg names.
 // Its client honors context deadlines, so a publish to a Redis that stopped
 // answering returns when its caller's deadline passes, not after the URL's
-// read timeout. Subscriptions are unaffected: go-redis passes a pub/sub
-// receive's context to the socket either way.
+// read timeout. A subscription's receives already passed their context to the
+// socket; now the handshake of its next connection does too.
 func newRedisEventBus(cfg config.RedisConfig) *RedisEventBus {
 	client, sentinel, err := newRedisClient(cfg, "events", true)
 	if err != nil {
@@ -451,9 +451,9 @@ func CheckEventBusChannels(ctx context.Context, client *redis.Client) error {
 
 // eventPublishTimeout is the longest a publish waits. Background jobs publish
 // with their whole run's context, which has no deadline or one hours away.
-// With the default Redis timeouts, go-redis's four attempts take up to this
-// long to give up on a server that stopped answering, so a shorter limit would
-// drop events that a brief stall only delays.
+// With the default Redis timeouts, go-redis's four attempts take up to about
+// this long to give up on a server that stopped answering, so a shorter limit
+// would drop events that a brief stall only delays.
 const eventPublishTimeout = 20 * time.Second
 
 // Publish serializes the event as JSON and publishes it on the given
