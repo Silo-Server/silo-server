@@ -32,9 +32,9 @@ type PathContext struct {
 	SeasonFromTitle bool
 	// EpisodeShowTitle and ShowFolderTitle are the show names an episode's file
 	// name gives before its number and its show folder gives, without release
-	// group and provider tags. The show's own year is left out; anything after
-	// it stays (Show (2019) II). Each is empty when there is none: 05.mkv, or a
-	// file directly in the library folder.
+	// group and provider tags. The folder's year is left out; another year and
+	// anything after a year stay (Show (2019) II). Each is empty when there is
+	// none: 05.mkv, or a file directly in the library folder.
 	EpisodeShowTitle, ShowFolderTitle string
 }
 

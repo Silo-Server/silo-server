@@ -180,7 +180,7 @@ func TestApplyCustomLayout(t *testing.T) {
 // it is read only where per-season and absolute numbering agree, season 1.
 func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	ep := func(id string, season, number int, provider ...int) *models.Episode {
-		e := &models.Episode{ContentID: id, SeasonNumber: season, EpisodeNumber: number, TvdbID: "t" + id, MetadataSource: "provider", Title: "Title number " + id}
+		e := &models.Episode{ContentID: id, SeasonNumber: season, EpisodeNumber: number, TvdbID: "t" + id, MetadataSource: "provider", Title: "Title " + id}
 		if len(provider) == 2 {
 			e.ProviderSeasonNumber, e.ProviderEpisodeNumber = &provider[0], &provider[1]
 		}
@@ -203,7 +203,7 @@ func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	}
 	// A sequel or an extra doesn't count through the show, and another
 	// episode's title says the files count differently.
-	for title, show := range map[string]showName{"": showNameOther, "Title number d": showNameSeries} {
+	for title, show := range map[string]showName{"": showNameOther, "Title d": showNameSeries} {
 		if got, ok := counted.resolve(3, title, show); ok {
 			t.Fatalf("absolute 3 titled %q resolved to %s", title, got.ContentID)
 		}

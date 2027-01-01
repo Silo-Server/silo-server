@@ -136,11 +136,12 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 			if (!ctx.SeasonKnown || ctx.SeasonFromTitle) && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
 				ctx.SeasonNum, ctx.SeasonKnown, ctx.SeasonFromTitle = rootSeason, true, false
 			}
+			folderYear := ctx.Year // the file name can fill in a missing one
 			applyFilenameSeriesIdentity(normalized, episode.seriesTitle, libraryRoot, ctx)
 			if !ctx.SeasonKnown {
-				ctx.EpisodeShowTitle = showNameWithoutYear(episodeShowName(nameNoExt, episode), ctx.Year)
+				ctx.EpisodeShowTitle = showNameWithoutYear(episodeShowName(nameNoExt, episode), folderYear)
 				if ctx.RootPath != normalized && filepath.Clean(ctx.RootPath) != libraryRoot {
-					ctx.ShowFolderTitle = showNameWithoutYear(path.Base(ctx.RootPath), ctx.Year)
+					ctx.ShowFolderTitle = showNameWithoutYear(path.Base(ctx.RootPath), folderYear)
 				}
 			}
 		} else if numbered {
@@ -196,8 +197,9 @@ func episodeShowName(name string, token episodeToken) string {
 	return token.seriesTitle
 }
 
-// showNameWithoutYear drops year, the show's own, from the end of a show name.
-// Another year, or anything after the year, tells a different work apart.
+// showNameWithoutYear drops year, the show folder's, from the end of a show
+// name. Another year, or anything after the year, can tell a different work
+// apart.
 func showNameWithoutYear(name string, year int) string {
 	if title, nameYear, rest := parseTitleYearSuffix(name); nameYear != 0 && nameYear == year && strings.Trim(rest, " ._-") == "" {
 		return title

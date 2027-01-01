@@ -96,10 +96,11 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
 - A series library reads a fansub-style number after a spaced dash (`[Group] Show - 05 (1080p)
-  [CRC]`) as an episode with no season. When no folder gives a season, a label that ends the show
-  title sets it: `Show S2 - 05`, `Show Season 2 - 05`, and `Show 2nd Season - 05` are S2E05. A
-  season folder wins over the label, because release groups split seasons differently from the
-  providers. The one-letter `S` takes its number directly, and a label that completes the show
+  [CRC]`) as an episode with no season. When no folder gives a season and only release tags follow
+  the number, a label that ends the show title sets it: `Show S2 - 05`, `Show Season 2 - 05`, and
+  `Show 2nd Season - 05` are S2E05. Release groups split seasons differently from the providers, so
+  a season folder wins over the label, and a name with an episode title links by that title, as
+  below. The one-letter `S` takes its number directly, and a label that completes the show
   folder's title (`Open Season 2/Open Season 2 - 05`) stays part of the title. The label doesn't
   make an extra an episode: `Show S2 - 01-trailer` stays a trailer.
   `TestFansubEpisodeNames` holds these cases.
@@ -130,9 +131,10 @@ episode number but no known season through `unseasonedEpisodeIndex`
     folder agree on it, it doesn't end like a later season's or an extra's, and no other season has
     the number.
   - Anything else never links by number: a later season numbered from 1 (`Show II - 05`), another
-    year's show (`Show (2024) - 05` in `Show (2019)`), an extra (`Show - NCOP 1`, `Show - 01 [OVA]`,
-    the recap `Show - 05.5`), and any file in a folder that says more than the series' title, such
-    as `Show II` or `Show OVA`. A year, release tags and a batch range (`Show (01-12)`) don't count.
+    year's show (`Show (2024) - 05` for a 2019 series), an extra (`Show - NCOP 1`,
+    `Show - 01 [OVA]`, the recap `Show - 05.5`), and any file in a folder that says more than the
+    series' title, such as `Show II` or `Show [OVA]`. The series' year, give or take one, release
+    tags and a batch range (`Show (01-12)`) don't count.
 - Nothing derives a cumulative absolute order from season lengths, because stored seasons may be
   incomplete, unless an admin chose the series' episode order
   ([episode-ordering.md](episode-ordering.md)). Then the number counts through the regular

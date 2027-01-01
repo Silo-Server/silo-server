@@ -57,12 +57,9 @@ func (index unseasonedEpisodeIndex) resolve(number int, title string, show showN
 	}
 	if index.byAbsolute != nil && show != showNameOther {
 		episode, ok := index.byAbsolute[number]
-		if isDistinctiveSingleEpisodeTitle(title) {
-			// Another episode's title says the files count differently.
-			matches := index.byTitle[normalizeTitleForScoring(title)]
-			ok = ok && (len(matches) != 1 || matches[0] == episode)
-		}
-		return episode, ok
+		// Another episode's title says the files count differently.
+		titled := index.byTitle[normalizeTitleForScoring(title)]
+		return episode, ok && (len(titled) == 0 || slices.Contains(titled, episode))
 	}
 	if isDistinctiveSingleEpisodeTitle(title) {
 		// A distinctive exact title can resolve absolute numbering without
@@ -117,52 +114,72 @@ var (
 	// season's or an extra's: Show III, Show Final Season, Show OVA.
 	otherWorkRe = regexp.MustCompile(`(?:期|(?:^| )(?:i{2,3}|iv|vi{0,3}|ix|x|season|cour|` + extraLabels + `))$`)
 	// extraLabelRe matches an extra's label standing by itself after the
-	// episode number: Show - 01 - OVA, Show - 01 [Recap], Show - 01 (OVA 1080p).
-	// In an episode title (A Special Day) the words mean nothing.
-	extraLabelRe = regexp.MustCompile(`(?i)(?:^|-)\s*(?:` + extraLabels + `)\s*\d*\s*(?:$|[-\[(])|[\[(]\s*(?:` + extraLabels + `)(?:$|[^\p{L}])`)
-	// batchRangeRe matches the episodes a release folder holds: Show (01-12).
-	batchRangeRe    = regexp.MustCompile(`\(\d{1,4}\s*[-~]\s*\d{1,4}\)`)
-	releaseYearRe   = regexp.MustCompile(`^(?:19|20)\d{2}$`)
+	// episode number: Show - 01 - OVA. In an episode title (A Special Day) the
+	// words mean nothing.
+	extraLabelRe = regexp.MustCompile(`(?i)(?:^|-)\s*(?:` + extraLabels + `)\s*\d*\s*(?:$|[-\[(])`)
+	// releaseTagRe matches a bracketed part of a release name, and
+	// otherWorkTagRe a later season's or an extra's label inside one:
+	// [1080p OVA], (Part 2), [S2].
+	releaseTagRe    = regexp.MustCompile(`[\[(]([^\[\]()]*)[\])]?`)
+	otherWorkTagRe  = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:s\d{1,2}|i{2,3}|iv|vi{1,3}|ix|(?:season|cour|part|` + extraLabels + `)\d*)(?:$|[^\p{L}\p{N}])`)
+	releaseYearRe   = regexp.MustCompile(`^[\[(]?(?:19|20)\d{2}[\])]?$`)
 	trailingDigitRe = regexp.MustCompile(`\d$`)
 )
 
+// tagsOtherWork reports whether a bracketed part of text labels a later season
+// or an extra.
+func tagsOtherWork(text string) bool {
+	return slices.ContainsFunc(releaseTagRe.FindAllStringSubmatch(text, -1), func(tag []string) bool {
+		return otherWorkTagRe.MatchString(tag[1])
+	})
+}
+
 // marksExtra reports whether suffix, the text after a file's episode number,
-// labels an extra, or is one more number: 02.5 is a recap.
+// labels an extra or a later season, or is one more number: 02.5 is a recap.
 func marksExtra(suffix string) bool {
-	return isASCIIDigits(cleanEpisodeMatchTitle(suffix)) || extraLabelRe.MatchString(suffix)
+	return isASCIIDigits(cleanEpisodeMatchTitle(suffix)) || extraLabelRe.MatchString(suffix) || tagsOtherWork(suffix)
 }
 
 // unseasonedShowName compares the show titles a file's name and its show folder
 // give with the series it is matched to. A file that gives none (05.mkv) goes
 // by its folder, and a file without a show folder by its own name.
 func unseasonedShowName(hint episodeLinkHint, series *models.MediaItem) showName {
-	if series == nil || hint.extra {
+	if series == nil || hint.extra || tagsOtherWork(hint.folderTitle) {
 		return showNameOther
+	}
+	// Providers tell remakes apart by year, and give one a year off a folder's.
+	withoutYear := func(title string) string {
+		for year := series.Year - 1; year <= series.Year+1; year++ {
+			if stem, ok := strings.CutSuffix(title, " "+strconv.Itoa(year)); ok {
+				return stem
+			}
+		}
+		return title
 	}
 	var titles []string
 	for _, title := range []string{series.Title, series.OriginalTitle} {
-		// Providers tell remakes apart by year: Show (2019).
 		if title = normalizeTitleForScoring(title); title != "" {
-			titles = append(titles, title, strings.TrimSuffix(title, " "+strconv.Itoa(series.Year)))
+			titles = append(titles, title, withoutYear(title))
 		}
 	}
-	name := normalizeTitleForScoring(hint.showTitle)
-	folder := normalizeTitleForScoring(cleanEpisodeMatchTitle(batchRangeRe.ReplaceAllString(hint.folderTitle, "")))
+	name := withoutYear(normalizeTitleForScoring(hint.showTitle))
+	folder := releaseTagRe.ReplaceAllStringFunc(hint.folderTitle, func(tag string) string {
+		if releaseYearRe.MatchString(tag) {
+			return tag
+		}
+		return " "
+	})
+	folder = withoutYear(normalizeTitleForScoring(cleanEpisodeMatchTitle(folder)))
 	if name == "" {
 		name = folder
 	}
 	if folder == "" {
 		folder = name
 	}
-	// A folder that says more than the series' title, a year and release
-	// details aside, holds something else: Show II, Show OVA.
-	folderNamesMore := otherWorkRe.MatchString(folder)
-	for _, title := range titles {
-		if rest, ok := strings.CutPrefix(folder, title+" "); ok && !releaseYearRe.MatchString(rest) {
-			folderNamesMore = true
-		}
-	}
-	if folderNamesMore && !slices.Contains(titles, folder) {
+	// A folder that says more than the series' title holds something else:
+	// Show II, Show OVA.
+	extendsSeries := slices.ContainsFunc(titles, func(title string) bool { return strings.HasPrefix(folder, title+" ") })
+	if !slices.Contains(titles, folder) && (extendsSeries || otherWorkRe.MatchString(folder)) {
 		return showNameOther
 	}
 	if slices.Contains(titles, name) {

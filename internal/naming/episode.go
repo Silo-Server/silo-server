@@ -36,6 +36,9 @@ var (
 	// Season - 05. The one-letter S takes its number directly, so U.S. 2 stays
 	// a title.
 	titleSeasonLabelRe = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])(?:s(\d{1,2})|(?:` + bareSeasonDirectoryLabels + `)[ ._-]*(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)[ ._-]*(?:` + bareSeasonDirectoryLabels + `))[ ._\-\])]*$`)
+	// releaseTagsOnlyRe matches the end of a name that holds nothing but
+	// bracketed tags, the last one possibly cut off.
+	releaseTagsOnlyRe = regexp.MustCompile(`^(?:[ ._]*[\[(][^\[\]()]*[\])]?)*[ ._]*$`)
 
 	episodeCoordinatePatterns = []*regexp.Regexp{labeledEpisodeRe, xEpisodeRe}
 )
@@ -275,9 +278,10 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 	}
 	makeToken := func(start, end int, episode int) episodeToken {
 		token := episodeToken{season: season, seasonKnown: hasSeason, episode: episode, start: start, end: end}
-		// A season folder keeps its say: release groups split seasons
-		// differently from the metadata providers folders are arranged by.
-		if !hasSeason {
+		// Release groups split seasons differently from the metadata
+		// providers, so a season folder keeps its say, and a name with an
+		// episode title is left for that title to settle.
+		if !hasSeason && releaseTagsOnlyRe.MatchString(name[episodeVersionEnd(name, end):]) {
 			if labelStart, labelSeason, ok := titleSeasonLabel(name[:start], showDirectory); ok {
 				token.season, token.seasonKnown, token.titleSeason, token.start = labelSeason, true, true, labelStart
 			}
