@@ -264,6 +264,44 @@ func TestStartupMigrationsSerializeServersDB(t *testing.T) {
 	}
 }
 
+// Goose still has to unlock and close its reserved connection after
+// database/sql rolls back a canceled migration in the background.
+func TestMigrationRollbackLeavesConnectionForUnlockDB(t *testing.T) {
+	pool := startupTestDatabase(t)
+	provider, err := startupMigrations(pool, "")()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = provider.Close() }()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := provider.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := conn.Close(); err != nil {
+			t.Errorf("rollback closed Goose's connection before unlock: %v", err)
+		}
+	}()
+	txCtx, cancelTx := context.WithCancel(ctx)
+	defer cancelTx()
+	tx, err := conn.BeginTx(txCtx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A second session can take the same transaction lock only once
+	// PostgreSQL has ended the canceled transaction.
+	const lock = "SELECT pg_advisory_xact_lock(1)"
+	if _, err := tx.ExecContext(txCtx, lock); err != nil {
+		t.Fatal(err)
+	}
+	cancelTx()
+	if _, err := pool.Exec(ctx, lock); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestStartupMigrationsStopWhenALockSessionEndsDB: when the wrapper's
 // session ends during the backup, or the guard's during goose Up, the work
 // in flight is canceled, nothing is migrated, and startup fails.

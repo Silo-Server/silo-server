@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -126,12 +127,40 @@ type migrationProvider struct {
 	locker lock.SessionLocker
 }
 
+// On cancellation, database/sql rolls back in a goroutine. Unless the
+// driver supports both SessionResetter and Validator, that goroutine can
+// close Goose's reserved *sql.Conn while it runs pg_advisory_unlock.
+// pgx already implements ResetSession. Add the same validity check that
+// pgxpool uses on release, keeping the connection pinned through cleanup.
+type migrationConnector struct{ driver.Connector }
+
+func (c migrationConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pgxConn, ok := conn.(*stdlib.Conn)
+	if !ok {
+		_ = conn.Close()
+		return nil, fmt.Errorf("unexpected pgx migration connection %T", conn)
+	}
+	return migrationConn{pgxConn}, nil
+}
+
+type migrationConn struct{ *stdlib.Conn }
+
+func (c migrationConn) IsValid() bool {
+	pg := c.Conn.Conn().PgConn()
+	return !pg.IsClosed() && !pg.IsBusy() && pg.TxStatus() == 'I'
+}
+
 func openMigrationProvider(pool *pgxpool.Pool, fsys fs.FS, dir string, goMigs []*goose.Migration) (*migrationProvider, error) {
 	migrationFS, err := migrationSubFS(fsys, dir)
 	if err != nil {
 		return nil, err
 	}
-	sqlDB := stdlib.OpenDBFromPool(pool)
+	sqlDB := sql.OpenDB(migrationConnector{stdlib.GetPoolConnector(pool)})
+	sqlDB.SetMaxIdleConns(0) // Only pgxpool keeps idle connections.
 	inner, err := lock.NewPostgresSessionLocker(lock.WithLockID(schemaMigrationsLockID))
 	if err != nil {
 		_ = sqlDB.Close()
