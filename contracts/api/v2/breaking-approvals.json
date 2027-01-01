@@ -1,3 +1,18 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "operation_id": "listAdminTVLiveAccessPeople",
+      "change_id": "response-required-property-added",
+      "fingerprint": "61c373ea83b9cdd2b0e60c4eeb04ec8e6a7daa82760159ed58e2c04e9c97e737",
+      "reason": "The operation was added earlier in this stack of pull requests and is in no release. Only the web admin, built from this repository, reads it.",
+      "approved_in": "#7569"
+    },
+    {
+      "operation_id": "listAdminTVLiveAccessPeople",
+      "change_id": "response-required-property-added",
+      "fingerprint": "b32b45f6c32cddf900003bef329a4a6708daa44b32b4ed31cc29bf7862c92b33",
+      "reason": "The operation was added earlier in this stack of pull requests and is in no release. Only the web admin, built from this repository, reads it.",
+      "approved_in": "#7569"
+    }
+  ]
 }
