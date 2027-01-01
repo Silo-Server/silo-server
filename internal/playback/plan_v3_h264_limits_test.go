@@ -67,8 +67,10 @@ func TestH264TranscodeFitsDecoderLevel(t *testing.T) {
 	}{
 		{QualityAutoV3, 1080, 1920, 8000, 40, 1080, 1920, 8000},
 		{QualityRung1080pHighV3, 3840, 1608, 30000, 41, 1920, 804, 10000},
-		{QualityRung1080pHighV3, 2048, 858, 30000, 40, 2048, 858, 10000},
-		{QualityRung360pV3, 3840, 1608, 30000, 22, 702, 294, 300},
+		// A wide film fits the rung's 16:9 box even when the decoder takes more.
+		{QualityRung1080pHighV3, 3840, 1600, 30000, 51, 1920, 800, 10000},
+		{QualityRung720pHighV3, 1920, 800, 30000, 51, 1276, 532, 4000},
+		{QualityRung360pV3, 3840, 1608, 30000, 22, 640, 268, 300},
 		{QualityRung360pV3, 3840, 1608, 30000, 11, 268, 112, 240},
 	} {
 		in := hevcTranscodePlannerInputV3(false, false, false)

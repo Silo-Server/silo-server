@@ -641,8 +641,7 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 	}
 	outputClass := ladderClassForSize(quality.Width, quality.Height)
 	if quality.ExplicitRung && quality.Class > 0 {
-		// A wide film can exceed the ladder box without changing the
-		// requested class. The level check still uses the actual frame.
+		// The 360p rung sits below the ladder's smallest class.
 		outputClass = min(outputClass, quality.Class)
 	}
 	if quality.PreservesSource {
@@ -1335,16 +1334,10 @@ func estimateLimitV3(estimateKbps, targetHeight, classLimit int, source SourceDe
 }
 
 // compoundRungQualityResultV3 resolves one explicit menu step. Its resolution
-// class never changes under a bandwidth cap; only the bitrate is clamped. For
-// cinema-aspect sources (for example 3840x1540 UHD), a same-class rung keeps
-// the probed dimensions instead of upscaling to the class's nominal height.
+// class never changes under a bandwidth cap; only the bitrate is clamped. The
+// frame fits the class's 16:9 box, as a plain label's does.
 func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, capKbps int, warnings []DegradationWarningV3) QualityResultV3 {
 	sourceClassHeight := sourceLadderHeightV3(source)
-	height := rung.Height
-	sameResolutionClass := sourceClassHeight == rung.Height
-	if source.Height > 0 && (sameResolutionClass || source.Height < height) {
-		height = source.Height
-	}
 	bitrate := rung.BitrateKbps
 	if source.BitrateKbps > 0 && source.BitrateKbps < bitrate {
 		bitrate = source.BitrateKbps
@@ -1372,18 +1365,12 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 			Warnings:        warnings,
 		}
 	}
-	// The encoder needs an even height for 4:2:0. Match scale=-2 at that
-	// height so the capability check sees the frame the client receives.
-	width := 0
-	if top := bitrateLadder[0]; height > top.Height {
-		// Fit an oversized source before rounding can hide the excess.
-		width, height = FitLadderBox(source.Width, source.Height, top.Height)
-	} else {
-		height &^= 1
-		if source.Width > 0 && source.Height > 0 {
-			width = scaledEvenWidth(source.Width, source.Height, height)
-		}
+	width, height := FitLadderBox(source.Width, source.Height, rung.Height)
+	if height == 0 {
+		height = rung.Height
 	}
+	// A fit that keeps an odd source frame still encodes an even one.
+	width, height = encodedFrame(source.Width, source.Height, width, height)
 	if width == 0 {
 		width, _ = dimensionsFromResolutionV3(resolutionLabelV3(height))
 	}
