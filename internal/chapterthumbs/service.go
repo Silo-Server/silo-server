@@ -61,9 +61,10 @@ var chapterThumbnailRetrySchedule = []time.Duration{
 }
 
 // chapterNoFrameRetry follows the schedule's last step for a chapter or marker
-// that starts after the last video frame. Trying again finds no picture until
-// the file changes, and its new probe starts the chapter over. The rare retry
-// lets a later build find a frame this one missed.
+// that starts after the last video frame, once two tries in a row found none: a
+// storage fault can look the same once. Trying again finds no picture until the
+// file changes, and its new probe starts the chapter over. The rare retry lets
+// a later build find a frame this one missed.
 const chapterNoFrameRetry = 30 * 24 * time.Hour
 
 var errChapterThumbnailLockBusy = errors.New("chapter thumbnail extraction is already running on another replica")
@@ -1598,7 +1599,7 @@ func nextChapterRetryDuration(chapter models.MediaChapter, reason string) time.D
 			return candidate
 		}
 	}
-	if reason == reasonChapterNoFrame {
+	if reason == reasonChapterNoFrame && strings.HasPrefix(chapter.ThumbnailLastError, reasonChapterNoFrame) {
 		return chapterNoFrameRetry
 	}
 	return chapterThumbnailRetrySchedule[len(chapterThumbnailRetrySchedule)-1]
@@ -1715,17 +1716,17 @@ func (s *Service) extractChapterFrame(ctx context.Context, file *models.MediaFil
 // its seek time: ffmpeg exits with "received no packets" when the seek lands
 // after the last video packet, and mediasample reports ReasonEmpty when ffmpeg
 // succeeds without writing the image. A transcode node's error arrives as
-// text, so the text of both is checked too. A failure with its own reason is
-// never one.
+// text, so the text decides. Only the last attempt's counts: hardware can find
+// no frame where software fails to read one. A failure with its own reason is
+// never a missing frame.
 func noFrameAtSeek(reason string, err error) bool {
 	if err == nil || reason != reasonChapterExtractFailed {
 		return false
 	}
-	var runErr *mediasample.Error
-	if errors.As(err, &runErr) && runErr.Reason == mediasample.ReasonEmpty {
-		return true
-	}
 	message := err.Error()
+	if _, last, ok := strings.Cut(message, cpuFallbackFailed); ok {
+		message = last
+	}
 	return strings.Contains(message, "received no packets") || strings.Contains(message, emptySamplingFailure)
 }
 

@@ -79,15 +79,19 @@ func TestProcessRequestKeepsTheOldImageWhenItsReplacementFails(t *testing.T) {
 // has already waited a day (#5317).
 func TestChapterNearTheEndOfTheVideo(t *testing.T) {
 	const day = 24 * time.Hour
+	noFrame := (&mediasample.Error{Reason: mediasample.ReasonEmpty}).Error()
 	for _, tc := range []struct {
-		name     string
-		start    float64
-		startErr string // the failure at the chapter's start, if not a missing frame
-		wantWait time.Duration
+		name      string
+		start     float64
+		startErr  string // the failure at the chapter's start, if not a missing frame
+		lastError string
+		wantWait  time.Duration
 	}{
 		{name: "starts on the last frame, rounded up", start: 9.9585},
-		{name: "starts after the last frame", start: 15, wantWait: 30 * day},
-		{name: "start not read", start: 9.5, startErr: "read error", wantWait: day},
+		{name: "starts after the last frame", start: 15, lastError: reasonChapterNoFrame, wantWait: 30 * day},
+		{name: "no frame for the first time", start: 15, lastError: reasonChapterExtractFailed, wantWait: day},
+		{name: "software could not read the start", start: 9.5, lastError: reasonChapterNoFrame, wantWait: day,
+			startErr: "hardware extraction failed: " + noFrame + cpuFallbackFailed + "read error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			service, repo, _, uploaded := widthTestService(t, nil)
@@ -95,12 +99,12 @@ func TestChapterNearTheEndOfTheVideo(t *testing.T) {
 			retry := service.now()
 			repo.file.Chapters = []models.MediaChapter{{
 				Index: 2, StartSeconds: tc.start, EndSeconds: 20,
-				ThumbnailFailedAt: &failed, ThumbnailRetryAfter: &retry,
+				ThumbnailFailedAt: &failed, ThumbnailRetryAfter: &retry, ThumbnailLastError: tc.lastError,
 			}}
 			service.extractFrameFunc = func(_ context.Context, _ *models.MediaFile, seek float64, _ string) ([]byte, string, error) {
 				switch {
 				case seek > 9.958:
-					return nil, reasonChapterExtractFailed, &mediasample.Error{Reason: mediasample.ReasonEmpty}
+					return nil, reasonChapterExtractFailed, errors.New(noFrame)
 				case tc.startErr != "":
 					return nil, reasonChapterExtractFailed, errors.New(tc.startErr)
 				}

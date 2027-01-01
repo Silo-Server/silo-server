@@ -392,7 +392,8 @@ moves on to the next planned attempt. When a frame was extracted but encoding
 or storing its image fails, the chapter records `chapter_upload_failed` and
 backs off on its own; the file is not marked failed. A chapter or marker that
 starts after the last video frame records `chapter_no_frame`. After the usual
-backoff it is tried once every 30 days, until the file changes.
+backoff, and two such results in a row, it is tried once every 30 days until the
+file changes.
 
 One extracted frame is bounded twice. `-max_pixels` before `-i` stops the
 decoder on a picture over `MaxImagePixels` (100 megapixels), and the runner
