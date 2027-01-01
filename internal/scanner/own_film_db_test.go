@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -77,6 +78,16 @@ func TestOwnFilmsInShowFolderDB(t *testing.T) {
 		if got := slices.ContainsFunc(files, func(file *models.MediaFile) bool { return file.FilePath == path }); got != tc.want {
 			t.Errorf("%s: %s belongs to the show: %v, want %v", tc.kind, tc.path, got, tc.want)
 		}
+	}
+
+	// A Complete Refresh keeps the link of a film that an episode beside it could
+	// take. Alone in its folder, the film is matched again.
+	undated, _ := add("mixed", "Undated/Undated (2005) - 1080p.mkv", "own-film-matched")
+	for n, want := range []bool{false, true} {
+		if got, err := repo.OnlyLinkMakesFilm(t.Context(), folders["mixed"], undated); err != nil || got != want {
+			t.Errorf("only the link makes it a film: %v, %v, want %v", got, err, want)
+		}
+		add("mixed", fmt.Sprintf("Undated/Season 01/Undated - S01E0%d.mkv", n+1), "own-film-show-1")
 	}
 
 	// An admin can make a film of a file that reads as an episode. Its Complete

@@ -308,6 +308,8 @@ type itemRefreshTestFileRepo struct {
 	filesByPath []*models.MediaFile
 	clearedPath string
 	clearedRoot string
+	// onlyLinkMakesFilm is what OnlyLinkMakesFilm answers.
+	onlyLinkMakesFilm bool
 	// unlinkedReads is how many scope reads after the clear find no linked
 	// file, as while another worker's match is still running.
 	unlinkedReads int
@@ -764,7 +766,19 @@ func writeItemRefreshTestEPUB(t *testing.T, path, title, author, isbn string) {
 }
 
 func (r *itemRefreshTestFileRepo) OnlyLinkMakesFilm(context.Context, int, string) (bool, error) {
-	return false, nil
+	return r.onlyLinkMakesFilm, nil
+}
+
+// While its link is cleared, a match of the show in its folder would take a film
+// that only the link makes one. In a folder without a year such a film has a root
+// of its own.
+func TestCompleteRefreshKeepsLinkThatMakesFilm(t *testing.T) {
+	files := &itemRefreshTestFileRepo{onlyLinkMakesFilm: true}
+	executor := &ItemRefreshExecutor{fileRepo: files, rootClaimRepo: &itemRefreshTestRootClaimRepo{}}
+	req := ItemRefreshRequest{RequestedContentID: "movie-1", RequestedType: "movie", ScanPath: "/m/Show/Show (2001) - 1080p.mkv", CanonicalRootPath: "/m/Show/Show (2001)"}
+	if err := executor.prepareCompleteRefresh(t.Context(), &models.MediaFolder{Type: "mixed"}, req); err != nil || files.clearedPath != "" {
+		t.Errorf("cleared the links below %q, %v; want the film's link kept", files.clearedPath, err)
+	}
 }
 
 func (r *itemRefreshTestFileRepo) ReleaseEpisodesOfFilm(context.Context, int, string, string) (string, error) {

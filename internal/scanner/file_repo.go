@@ -3527,11 +3527,15 @@ const namedFilmSQL = `COALESCE(
 			AND mf.observed_root_path !~* ('(tt|tmdb(id)?[-= ]*)' || substring(mf.content_group_key FROM '[0-9]+$') || '([^0-9]|$)')), false)`
 
 // OnlyLinkMakesFilm reports whether nothing but its link to a film keeps a file
-// of a mixed library from following the show whose folder it lies in.
+// of a mixed library from following the show whose folder it lies in. Without
+// episodes in that folder there is no such show.
 func (r *FileRepository) OnlyLinkMakesFilm(ctx context.Context, folderID int, path string) (bool, error) {
 	var only bool
 	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM media_files mf
-		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND `+mixedFilmSQL+` AND NOT `+namedFilmSQL+`)`, folderID, path).Scan(&only)
+		WHERE mf.media_folder_id = $1 AND mf.file_path = $2 AND `+mixedFilmSQL+` AND NOT `+namedFilmSQL+`
+		  AND EXISTS (SELECT 1 FROM media_files episode
+			WHERE episode.media_folder_id = mf.media_folder_id AND episode.observed_root_path = mf.observed_root_path
+			  AND episode.base_type = 'series'))`, folderID, path).Scan(&only)
 	if err != nil {
 		return false, fmt.Errorf("checking what makes a file a film: %w", err)
 	}

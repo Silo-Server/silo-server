@@ -856,12 +856,12 @@ func (e *ItemRefreshExecutor) prepareCompleteRefresh(ctx context.Context, folder
 		if err := e.releaseEpisodes(ctx, req); err != nil {
 			return err
 		}
+		// Without its link such a file would go to the show, and the film's
+		// edits and history would stay behind. Refresh it where it is.
+		if keep, err := e.fileRepo.OnlyLinkMakesFilm(ctx, req.ScanFolderID, req.ScanPath); err != nil || keep {
+			return err
+		}
 		if req.CanonicalRootPath == "" {
-			// Without its link such a file would go to the show, and the film's
-			// edits and history would stay behind. Refresh it where it is.
-			if keep, err := e.fileRepo.OnlyLinkMakesFilm(ctx, req.ScanFolderID, req.ScanPath); err != nil || keep {
-				return err
-			}
 			// The film shares its root with a show, so its claims go by owner.
 			if err := e.rootClaimRepo.DeleteByFolderAndContentID(ctx, req.ScanFolderID, req.RequestedContentID); err != nil {
 				return err
