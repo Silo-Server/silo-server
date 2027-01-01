@@ -288,6 +288,8 @@ func requestSystemProblem(err error) error {
 		return NewProblem(TypePermissionDenied, "Request access denied.")
 	case errors.Is(err, portal.ErrUnsupported):
 		return validationProblem("body.media_type", codeInvalid, "This kind of title cannot be requested here.")
+	case errors.Is(err, requestsystem.ErrKeyInvalid):
+		return validationProblem("body.submission_id", codeInvalid, "Send a submission_id with no leading or trailing spaces and no NUL characters.")
 	case errors.Is(err, requestsystem.ErrKeyReused):
 		return NewProblem(TypeConflict, "That submission_id was already used for a different action.")
 	case errors.Is(err, requestsystem.ErrActionRunning):

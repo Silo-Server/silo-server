@@ -428,6 +428,11 @@ func (c *commit) charge(ctx context.Context, change *effect) error {
 	return nil
 }
 
+// dueRest is how long a record rests that the plugin gave another due_at while
+// it had it in hand. Without it, a plugin that always sets a time that has
+// passed gets the record again at once, without end.
+const dueRest = time.Second
+
 // write stores one record. An unchanged due_at keeps the claim of the server
 // that is handing the record back to the plugin; a new one ends it.
 func (c *commit) write(ctx context.Context, change *effect) error {
@@ -469,13 +474,14 @@ func (c *commit) write(ctx context.Context, change *effect) error {
 				decision_revision = $6, phase = $7, started_at = CASE WHEN $8 THEN COALESCE(r.started_at, now()) END,
 				label = $9, detail = $10, reason = $11, content = $12, unique_keys = $13, due_at = $14,
 				claim = CASE WHEN r.due_at IS NOT DISTINCT FROM $14 THEN r.claim END,
-				claimed_until = CASE WHEN r.due_at IS NOT DISTINCT FROM $14 THEN r.claimed_until END,
+				claimed_until = CASE WHEN r.due_at IS NOT DISTINCT FROM $14 THEN r.claimed_until
+					WHEN r.claim IS NOT NULL AND $16 THEN now() + make_interval(secs => $17) END,
 				data = $15
 			WHERE r.id = $1 AND r.revision = $2
 			RETURNING r.revision, r.created_at, r.updated_at`,
 			record.Id, change.old.Revision, record.GetPermissions(), approvalText(record.GetApproval()), record.approved,
 			record.decided, phaseText(record.GetPhase()), record.started, record.GetLabel(), record.GetDetail(), record.GetReason(),
-			content, record.GetUniqueKeys(), due, sealed).Scan(&record.Revision, &created, &updated)
+			content, record.GetUniqueKeys(), due, sealed, c.action == nil, dueRest.Seconds()).Scan(&record.Revision, &created, &updated)
 	}
 	if err != nil {
 		return fmt.Errorf("writing a request record: %w", err)

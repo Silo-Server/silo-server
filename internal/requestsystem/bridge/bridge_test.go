@@ -103,7 +103,7 @@ func (b *both) Titles(_ context.Context, _ portal.Viewer, titles []*pluginv1.Req
 	out := make([]portal.Title, len(titles))
 	for i, title := range titles {
 		id, _ := strconv.Atoi(title.GetExternalIds()["tmdb"])
-		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666, LimitReached: title.GetMediaType() == b.full || b.room > 0 && len(b.acted) >= b.room}
+		out[i] = portal.Title{Records: b.records[id], Requestable: id != 666 && id != 667, Closed: id == 667, LimitReached: title.GetMediaType() == b.full || b.room > 0 && len(b.acted) >= b.room}
 	}
 	return out, nil
 }
@@ -318,6 +318,7 @@ func TestTitlesShowEitherSystem(t *testing.T) {
 	results := []mediarequests.MediaResult{
 		{MediaType: movie, TMDBID: 1, Request: open}, {MediaType: movie, TMDBID: 2, Request: open}, {MediaType: movie, TMDBID: 3, Request: open},
 		{MediaType: movie, TMDBID: 9, Request: b.old[9]}, {MediaType: movie, TMDBID: 666, Request: open},
+		{MediaType: movie, TMDBID: 667, Request: open},
 	}
 	if err := b.service().overlay(t.Context(), me, titlesOf(results)); err != nil {
 		t.Fatal(err)
@@ -336,6 +337,9 @@ func TestTitlesShowEitherSystem(t *testing.T) {
 	}
 	if got := results[4].Request; got.Requestable || got.Reason != "blocked" {
 		t.Errorf("a title the viewer may not ask for = %+v", got)
+	}
+	if got := results[5].Request; got.Requestable || got.Reason != "requests_disabled" {
+		t.Errorf("a title nobody can ask for = %+v", got)
 	}
 
 	// The plugin's limit decides, for the title's own media type.

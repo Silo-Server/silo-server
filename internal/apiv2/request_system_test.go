@@ -285,23 +285,25 @@ func TestRequestActionResults(t *testing.T) {
 func TestRequestSystemProblems(t *testing.T) {
 	h, system, _ := requestSystemHandler()
 	for _, c := range []struct {
-		name string
-		err  error
-		want ProblemType
+		name  string
+		err   error
+		want  ProblemType
+		field string
 	}{
-		{"nobody runs requests", portal.ErrInactive, TypeCapabilityDisabled},
-		{"the plugin is not set up", portal.ErrNotReady, TypeCapabilityNotConfigured},
-		{"not allowed", portal.ErrForbidden, TypePermissionDenied},
-		{"attempt id used for something else", requestsystem.ErrKeyReused, TypeConflict},
-		{"still running", requestsystem.ErrActionRunning, TypeConflict},
-		{"the plugin failed", requestsystem.ErrPluginFailed, TypeDependencyUnavailable},
-		{"a value the form refused", &portal.InvalidError{Fields: map[string]string{"version": "Unknown choice."}}, TypeValidationFailed},
+		{"nobody runs requests", portal.ErrInactive, TypeCapabilityDisabled, ""},
+		{"the plugin is not set up", portal.ErrNotReady, TypeCapabilityNotConfigured, ""},
+		{"not allowed", portal.ErrForbidden, TypePermissionDenied, ""},
+		{"attempt id that cannot be kept", requestsystem.ErrKeyInvalid, TypeValidationFailed, "body.submission_id"},
+		{"attempt id used for something else", requestsystem.ErrKeyReused, TypeConflict, ""},
+		{"still running", requestsystem.ErrActionRunning, TypeConflict, ""},
+		{"the plugin failed", requestsystem.ErrPluginFailed, TypeDependencyUnavailable, ""},
+		{"a value the form refused", &portal.InvalidError{Fields: map[string]string{"version": "Unknown choice."}}, TypeValidationFailed, "body.values.version"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			system.err = c.err
 			rec := do(t, h, http.MethodPost, requestActionPath, requestCreateBody, requestViewer)
 			requireProblem(t, rec, c.want)
-			if c.want == TypeValidationFailed && !strings.Contains(rec.Body.String(), "body.values.version") {
+			if !strings.Contains(rec.Body.String(), c.field) {
 				t.Fatalf("the refusal names no field: %s", rec.Body)
 			}
 		})

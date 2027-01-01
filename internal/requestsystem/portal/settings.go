@@ -187,7 +187,11 @@ func (m *Manager) Available(ctx context.Context) ([]Available, error) {
 // or always for -1. A plugin has to answer before it can be made active. The
 // requests of the system that was active stay where they are.
 func (m *Manager) Update(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64) (*Settings, error) {
-	return m.choose(ctx, active, shareEmail, expected, false)
+	settings, err := m.choose(ctx, active, shareEmail, expected, false)
+	if active != nil {
+		err = unanswered(ctx, *active, err)
+	}
+	return settings, err
 }
 
 func (m *Manager) choose(ctx context.Context, active *requestsystem.Owner, shareEmail bool, expected int64, automatic bool) (*Settings, error) {

@@ -177,7 +177,7 @@ func (s *Service) checkTitleAccess(ctx context.Context, viewer Viewer, title *pl
 func (s *Service) findTitles(ctx context.Context, system *System, req *pluginv1.FindRequestTitlesRequest) (*pluginv1.FindRequestTitlesResponse, error) {
 	plugin, err := s.systems.Plugin(ctx, system.Owner)
 	if err != nil {
-		return nil, err
+		return nil, unanswered(ctx, system.Owner, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, requestsystem.ActTimeout)
 	defer cancel()
@@ -186,7 +186,7 @@ func (s *Service) findTitles(ctx context.Context, system *System, req *pluginv1.
 		err = contract.ValidateFoundTitles(req.GetMediaType(), found)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", requestsystem.ErrPluginFailed, err)
+		return nil, unanswered(ctx, system.Owner, fmt.Errorf("%w: %w", requestsystem.ErrPluginFailed, err))
 	}
 	return found, nil
 }

@@ -292,6 +292,12 @@ func TestDueClaimsDB(t *testing.T) {
 	next.DueAt = timestamppb.New(time.Now().Add(-time.Second))
 	record = w.must("", updating(next))
 	finish(second)
+	// That time has passed too. The record rests before the plugin gets it
+	// again, or a plugin that always answers like this is called without end.
+	if again := claim(w.store); len(again) != 0 {
+		t.Fatalf("the plugin gets the record again at once: %+v", again)
+	}
+	w.exec(`UPDATE request_system_records SET claimed_until = now() WHERE id = $1`, record.GetId())
 	third := claim(w.store)
 	if len(third) != 1 || !third[0].DueAt.Equal(record.GetDueAt().AsTime()) {
 		t.Fatalf("claimed %+v, want the new time", third)

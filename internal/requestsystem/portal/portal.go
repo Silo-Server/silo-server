@@ -6,9 +6,12 @@ package portal
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
@@ -541,6 +544,9 @@ type Title struct {
 	// Requestable says the viewer may ask for the title, or for more of it.
 	// The form then says what is left to ask for.
 	Requestable bool
+	// Closed says the system takes no request for the title from anyone: it is
+	// turned off or not set up, or does not take this kind of title.
+	Closed bool
 	// LimitReached says the viewer has no request of this media type left.
 	LimitReached bool
 	// BuiltInOpen says the built-in system still has a request for the title
@@ -615,8 +621,8 @@ func (s *Service) titles(ctx context.Context, system *System, viewer Viewer, ask
 			suitable[i] = suitable[i] || asked[i].rating == "" && !slices.Contains(within, false)
 		}
 		out[i].BuiltInOpen = requestsystem.LooksUp(title.GetMediaType()) && builtIn[titleKey(title)]
-		out[i].Requestable = suitable[i] && system.Ready && !out[i].BuiltInOpen && slices.Contains(system.MediaTypes, title.GetMediaType()) &&
-			grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
+		out[i].Closed = !system.Ready || !slices.Contains(system.MediaTypes, title.GetMediaType())
+		out[i].Requestable = suitable[i] && !out[i].Closed && !out[i].BuiltInOpen && grants.has(title.GetMediaType(), requestsystem.PermissionRequest)
 		out[i].LimitReached = grants.limitReached(title.GetMediaType())
 		out[i].Records = s.showTitle(own, grants, found[i], within)
 	}
@@ -741,7 +747,7 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 	}
 	plugin, err := s.systems.Plugin(ctx, system.Owner)
 	if err != nil {
-		return nil, err
+		return nil, unanswered(ctx, system.Owner, err)
 	}
 	may := func(permission string) bool { return permission == "" || grants.has(mediaType, permission) }
 	if len(action.Values.GetFields()) > 0 && !action.Preview {
@@ -751,18 +757,29 @@ func (s *Service) Act(ctx context.Context, viewer Viewer, action Action) (*plugi
 			if answer, answeredErr := s.records.Answered(ctx, system.Owner, req, source); answeredErr != nil || answer != nil {
 				return answer, answeredErr
 			}
-			return refused, err
+			return refused, unanswered(ctx, system.Owner, err)
 		}
 	}
 	response, err := s.records.Act(ctx, system.Owner, plugin, req, source)
 	if err != nil {
-		return nil, err
+		return nil, unanswered(ctx, system.Owner, err)
 	}
 	hideOptions(response.GetForm(), may)
 	if response.GetDone() != nil {
 		s.wake()
 	}
 	return response, nil
+}
+
+// unanswered logs why a plugin gave no answer that can be used. People are only
+// told that it did not answer. Someone who left before it could is no failure.
+func unanswered(ctx context.Context, owner requestsystem.Owner, err error) error {
+	failed := errors.Is(err, requestsystem.ErrPluginFailed) || errors.Is(err, ErrUnavailable)
+	if failed && !errors.Is(err, context.Canceled) && status.Code(err) != codes.Canceled {
+		slog.WarnContext(ctx, "request system: no usable answer from the plugin", "component", "requests",
+			"plugin_id", owner.PluginID, "capability_id", owner.CapabilityID, "error", err)
+	}
+	return err
 }
 
 func titleOf(title *mediarequests.RequestTitle) *pluginv1.RequestTitle {

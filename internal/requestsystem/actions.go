@@ -32,6 +32,9 @@ var (
 	ErrActionClosed = errors.New("the act token belongs to no action being answered")
 	// ErrActionCommitted reports a second, different commit for one action.
 	ErrActionCommitted = errors.New("the action already has its commit")
+	// ErrKeyInvalid reports an idempotency key that cannot be stored: empty, too
+	// long, or with a space at either end.
+	ErrKeyInvalid = errors.New("the idempotency key is not valid")
 	// ErrKeyReused reports an idempotency key used for a different action.
 	ErrKeyReused = errors.New("the idempotency key was used for a different action")
 	// ErrRecordNotFound reports an action on a record the plugin does not have.
@@ -270,7 +273,7 @@ func newAction(req *pluginv1.RequestActionRequest, source Source) (*action, erro
 		return nil, ErrPersonNotFound
 	}
 	if !validKey(req.GetIdempotencyKey()) {
-		return nil, fmt.Errorf("an idempotency key of 1 to %d bytes is required", maxKeyBytes)
+		return nil, ErrKeyInvalid
 	}
 	if req.GetPreview() {
 		return nil, errors.New("a preview writes nothing and has no result to keep")

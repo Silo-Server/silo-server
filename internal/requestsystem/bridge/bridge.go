@@ -448,6 +448,10 @@ func apply(t title, found portal.Title) {
 	if len(open) == 0 {
 		switch {
 		case !t.state.Requestable:
+		case found.Closed:
+			// Older clients know no better word for it, and have this one
+			// translated. Nobody blocked the viewer.
+			t.state.Requestable, t.state.Reason = false, "requests_disabled"
 		case !found.Requestable:
 			t.state.Requestable, t.state.Reason = false, "blocked"
 		case found.LimitReached:

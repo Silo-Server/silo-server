@@ -366,6 +366,25 @@ func TestActionNotOfferedIsStale(t *testing.T) {
 	}
 }
 
+// A title nobody can ask for is told apart from one the viewer may not ask for.
+func TestClosedTitlesAreNotTheViewersFault(t *testing.T) {
+	movie := []*pluginv1.RequestTitle{{MediaType: "movie", ExternalIds: map[string]string{"tmdb": "1"}}}
+	for name, tc := range map[string]struct {
+		change func(*desk) int
+		closed bool
+	}{
+		"not set up":       {func(d *desk) int { d.system.Ready = false; return requester }, true},
+		"a type not taken": {func(d *desk) int { d.system.MediaTypes = []string{"music"}; return requester }, true},
+		"no permission":    {func(*desk) int { return approver }, false},
+	} {
+		d, s := newDesk()
+		who := tc.change(d)
+		if got, err := s.Titles(t.Context(), viewer(who, "one"), movie); err != nil || got[0].Requestable || got[0].Closed != tc.closed {
+			t.Errorf("%s: %+v, %v; want closed %v", name, got, err, tc.closed)
+		}
+	}
+}
+
 // The built-in system finishes what it had open when a plugin took over. Two
 // systems must not order one title.
 func TestTitleOfTheBuiltInSystemIsTaken(t *testing.T) {
