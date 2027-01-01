@@ -2,11 +2,12 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -81,33 +82,20 @@ func TestSupersededCutoffIgnoresInProgressMoviesPostgres(t *testing.T) {
 	}
 }
 
-type supersededQueryRecorder struct {
-	mu   sync.Mutex
-	sqls []string
+// supersededJoinCapture keeps the last statement that joined progress rows.
+type supersededJoinCapture struct {
+	query string
+	args  []any
 }
 
-func (r *supersededQueryRecorder) reset() {
-	r.mu.Lock()
-	r.sqls = nil
-	r.mu.Unlock()
-}
-
-func (r *supersededQueryRecorder) snapshot() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := make([]string, len(r.sqls))
-	copy(out, r.sqls)
-	return out
-}
-
-func (r *supersededQueryRecorder) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	r.mu.Lock()
-	r.sqls = append(r.sqls, strings.Join(strings.Fields(data.SQL), " "))
-	r.mu.Unlock()
+func (c *supersededJoinCapture) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "user_watch_progress") && strings.Contains(data.SQL, "unnest(") {
+		c.query, c.args = data.SQL, slices.Clone(data.Args)
+	}
 	return ctx
 }
 
-func (*supersededQueryRecorder) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (*supersededJoinCapture) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // listOnlyProgressStore strips CatalogProgressRelationStore and
 // CompletedProgressSinceLister so callers exercise the offset-paged ListProgress
@@ -122,8 +110,8 @@ func (s listOnlyProgressStore) ListProgress(ctx context.Context, profileID, stat
 
 // TestSupersededEpisodeProgressPostgresHeavyHistoryDB pins that a shared-pool
 // PostgreSQL progress store resolves superseded episodes past the fallback
-// path's 2,500-row completed-history cap in a single scoped query without
-// scanning completed history.
+// path's 2,500-row completed-history cap, and reads none of that history for an
+// episode started after all of it.
 func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -131,12 +119,12 @@ func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 	}
 	ctx := t.Context()
 
-	recorder := &supersededQueryRecorder{}
+	capture := &supersededJoinCapture{}
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatalf("parse dsn: %v", err)
 	}
-	cfg.ConnConfig.Tracer = recorder
+	cfg.ConnConfig.Tracer = capture
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatalf("connect test database: %v", err)
@@ -221,6 +209,14 @@ func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 	`, userID, profileID, prefix, base, bulkCount); err != nil {
 		t.Fatalf("seed bulk completed progress: %v", err)
 	}
+	// The newest entry restarts the bulk series, so every completed row is older
+	// than it.
+	if _, err := pool.Exec(ctx, `
+		UPDATE user_watch_progress SET completed = FALSE, position_seconds = 300, updated_at = $3
+		WHERE user_id = $1 AND media_item_id = $2
+	`, userID, prefix+"bulk-e1", base.Add((bulkCount+2)*time.Minute)); err != nil {
+		t.Fatalf("seed bulk in-progress episode: %v", err)
+	}
 
 	sharedStore, err := pgstore.NewPostgresProvider(pool).ForUser(ctx, userID)
 	if err != nil {
@@ -234,7 +230,6 @@ func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 	filter := NewContinueWatchingProgressFilter(pool)
 	want := map[string]struct{}{supersededEp1: {}}
 
-	recorder.reset()
 	got, err := filter.SupersededEpisodeProgressIDs(ctx, sharedStore, userID, profileID, entries)
 	if err != nil {
 		t.Fatalf("SupersededEpisodeProgressIDs: %v", err)
@@ -242,8 +237,31 @@ func TestSupersededEpisodeProgressPostgresHeavyHistoryDB(t *testing.T) {
 	if !maps.Equal(got, want) {
 		t.Fatalf("superseded = %v, want %v", got, want)
 	}
-	if sqls := recorder.snapshot(); len(sqls) != 1 {
-		t.Fatalf("executed %d queries, want 1 scoped query; queries=%v", len(sqls), sqls)
+
+	// Fresh statistics keep the plan independent of the other tests' rows.
+	if _, err := pool.Exec(ctx, `ANALYZE episodes, user_watch_progress`); err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+	newest := entries[:1]
+	if newest[0].MediaItemID != prefix+"bulk-e1" {
+		t.Fatalf("newest entry = %q, want the restarted bulk episode", newest[0].MediaItemID)
+	}
+	got, err = filter.SupersededEpisodeProgressIDs(ctx, sharedStore, userID, profileID, newest)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("newest entry: superseded = %v, err %v; want none", got, err)
+	}
+	var raw []byte
+	if err := pool.QueryRow(ctx, "EXPLAIN (ANALYZE, FORMAT JSON) "+capture.query, capture.args...).Scan(&raw); err != nil {
+		t.Fatalf("explain superseded join: %v", err)
+	}
+	var documents []struct {
+		Plan playableTargetPlan `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &documents); err != nil || len(documents) != 1 {
+		t.Fatalf("plan documents = %d, err %v", len(documents), err)
+	}
+	if rows := documents[0].Plan.progressRowsRead(); rows > 10 {
+		t.Fatalf("read %v progress rows, want none older than the newest entry; plan=%s", rows, raw)
 	}
 }
 

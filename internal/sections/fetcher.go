@@ -560,10 +560,10 @@ func (f *Fetcher) fetchContinueWatchingSection(ctx context.Context, resolved Res
 	orderedItems := make([]*models.MediaItem, 0, limit)
 	itemMeta := make(map[string]SectionItemMeta)
 
-	// One completed-history walk shared by every in-progress page below. The
-	// pages ask for progressively older cutoffs, so the walks nest; the cache
-	// reads each completed row once for the whole request instead of once per
-	// page.
+	// One completed-history walk shared by every in-progress page below, for
+	// progress stores outside the catalog database. The pages ask for
+	// progressively older cutoffs, so the walks nest; the cache reads each
+	// completed row once for the whole request instead of once per page.
 	completedCache := catalog.NewCompletedProgressCache()
 
 	// Ebook resume points live in ebook_reader_progress rather than the

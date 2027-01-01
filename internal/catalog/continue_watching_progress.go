@@ -78,23 +78,13 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDs(ctx contex
 // at a time — pass one cache across all the calls so the completed side is read
 // once instead of once per page on the fallback path. A nil cache reads it
 // fresh, which is what a one-shot caller wants. When store shares the catalog
-// pool via userstore.CatalogProgressRelationStore, the check runs as one scoped
-// PostgreSQL join and does not scan completed history or use cache.
+// pool via userstore.CatalogProgressRelationStore, PostgreSQL joins the
+// completed rows itself, without the row cap or the cache.
 func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx context.Context, store ProgressLister, userID int, profileID string, entries []userstore.WatchProgress, cache *CompletedProgressCache) (map[string]struct{}, error) {
 	if f == nil || f.pool == nil {
 		return map[string]struct{}{}, nil
 	}
-	snapshots := ProgressSnapshots(entries)
-	if len(snapshots) == 0 {
-		return map[string]struct{}{}, nil
-	}
-	if relStore, ok := store.(userstore.CatalogProgressRelationStore); ok {
-		if relation, relArgs, ok := relStore.CatalogProgressRelation(f.pool, userID, profileID, 3); ok {
-			return f.supersededEpisodeProgressPostgres(ctx, snapshots, relation, relArgs)
-		}
-	}
-
-	inProgress, err := f.episodeSnapshots(ctx, snapshots)
+	inProgress, err := f.episodeSnapshots(ctx, ProgressSnapshots(entries))
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +109,12 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx 
 		}
 	}
 
+	if relStore, ok := store.(userstore.CatalogProgressRelationStore); ok {
+		if relation, relArgs, ok := relStore.CatalogProgressRelation(f.pool, userID, profileID, 4); ok {
+			return f.supersededEpisodeProgressPostgres(ctx, inProgress, oldestInProgress, relation, relArgs)
+		}
+	}
+
 	completed, err := cache.snapshots(ctx, store, profileID, oldestInProgress)
 	if err != nil {
 		return nil, err
@@ -133,11 +129,9 @@ func (f *ContinueWatchingProgressFilter) SupersededEpisodeProgressIDsCached(ctx 
 	return f.querySupersededEpisodeProgress(ctx, query, inProgressIDs, inProgressUpdatedAts, completedIDs, completedUpdatedAts)
 }
 
-func (f *ContinueWatchingProgressFilter) supersededEpisodeProgressPostgres(ctx context.Context, snapshots []ProgressSnapshot, progressRelation string, relationArgs []any) (map[string]struct{}, error) {
-	inProgressIDs, inProgressUpdatedAts := splitProgressSnapshots(snapshots)
-	args := make([]any, 0, 2+len(relationArgs))
-	args = append(args, inProgressIDs, inProgressUpdatedAts)
-	args = append(args, relationArgs...)
+func (f *ContinueWatchingProgressFilter) supersededEpisodeProgressPostgres(ctx context.Context, inProgress []ProgressSnapshot, oldestInProgress time.Time, progressRelation string, relationArgs []any) (map[string]struct{}, error) {
+	inProgressIDs, inProgressUpdatedAts := splitProgressSnapshots(inProgress)
+	args := append([]any{inProgressIDs, inProgressUpdatedAts, oldestInProgress}, relationArgs...)
 	query := buildSupersededEpisodeProgressPostgresQuery(progressRelation)
 	return f.querySupersededEpisodeProgress(ctx, query, database.PlanPerRunArgs(f.pool, args)...)
 }
@@ -167,6 +161,9 @@ func (f *ContinueWatchingProgressFilter) querySupersededEpisodeProgress(ctx cont
 // such as jellycompat Resume do not know each entry's type, and an unfinished
 // movie would otherwise set the completed-walk cutoff.
 func (f *ContinueWatchingProgressFilter) episodeSnapshots(ctx context.Context, snapshots []ProgressSnapshot) ([]ProgressSnapshot, error) {
+	if len(snapshots) == 0 {
+		return snapshots, nil
+	}
 	ids, _ := splitProgressSnapshots(snapshots)
 	rows, err := f.pool.Query(ctx, `SELECT content_id FROM episodes WHERE content_id = ANY($1::text[])`, ids)
 	if err != nil {
@@ -387,36 +384,46 @@ func splitProgressSnapshots(snapshots []ProgressSnapshot) ([]string, []time.Time
 	return contentIDs, updatedAts
 }
 
-// buildSupersededEpisodeProgressPostgresQuery joins the caller's in-progress
-// snapshots against a profile progress relation sharing the catalog pool. Using
-// EXISTS lets PostgreSQL evaluate the check as a semi-join against later
-// episodes of each in-progress series rather than scanning completed history in
-// Go or stopping at a row cap.
+// buildSupersededEpisodeProgressPostgresQuery checks the in-progress episodes
+// against a progress relation in the catalog database, numbered from $4. $3 is
+// the oldest in-progress time: as on the fallback path, only rows completed
+// after it can supersede anything.
 //
-// completed IS TRUE keeps exact completed-row semantics (including rewatches
-// with completed = TRUE and position_seconds > 0) while preventing the planner
-// from matching idx_uwp_profile_completed_cursor, whose leading updated_at
-// cannot seek media_item_id. done_progress.updated_at carries the store's
-// whole-second precision and hidden-history visibility, matching the fallback
-// path. Specials (season 0) match only later specials.
+// The CTEs are materialized so the query reads those completions once.
+// Otherwise PostgreSQL underestimates the episodes in a long series and looks
+// up progress for every later episode of every in-progress one. The plain
+// completed and written_at conditions match idx_uwp_profile_completed_cursor.
+// written_at only bounds the read. The comparison uses updated_at, which has
+// the whole-second precision of the in-progress times. Specials (season 0)
+// match only later specials.
 func buildSupersededEpisodeProgressPostgresQuery(progressRelation string) string {
 	return fmt.Sprintf(`
-		WITH in_progress(content_id, updated_at) AS (
-			SELECT * FROM unnest($1::text[], $2::timestamptz[])
+		WITH in_progress AS MATERIALIZED (
+			SELECT ip.content_id, ip.series_id, ip.season_number, ip.episode_number, snapshot.updated_at
+			FROM unnest($1::text[], $2::timestamptz[]) AS snapshot(content_id, updated_at)
+			JOIN episodes ip ON ip.content_id = snapshot.content_id
+		),
+		recent AS MATERIALIZED (
+			SELECT progress.media_item_id, progress.updated_at
+			FROM %s progress
+			WHERE progress.completed
+			  AND progress.written_at >= $3
+		),
+		done AS MATERIALIZED (
+			SELECT e.series_id, e.season_number, e.episode_number, recent.updated_at
+			FROM recent
+			JOIN episodes e ON e.content_id = recent.media_item_id
+			WHERE e.series_id IN (SELECT series_id FROM in_progress)
 		)
 		SELECT ip.content_id
-		FROM in_progress ip_progress
-		JOIN episodes ip ON ip.content_id = ip_progress.content_id
+		FROM in_progress ip
 		WHERE EXISTS (
 			SELECT 1
-			FROM episodes done
-			JOIN %s done_progress
-			  ON done_progress.media_item_id = done.content_id
+			FROM done
 			WHERE done.series_id = ip.series_id
 			  AND (done.season_number, done.episode_number) > (ip.season_number, ip.episode_number)
 			  AND (done.season_number = 0) = (ip.season_number = 0)
-			  AND done_progress.completed IS TRUE
-			  AND done_progress.updated_at > ip_progress.updated_at
+			  AND done.updated_at > ip.updated_at
 		)`, progressRelation)
 }
 
