@@ -764,7 +764,15 @@ stall times it observes `silo_playback_stall_ratio{client,delivery}` (see
 `silo_playback_buffering_actions_total` and `silo_playback_routing_decisions_total` export every
 label set they can produce at 0 when an API process starts (proxy and transcode nodes never
 observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
-`increase()` count the first observation after a restart. Neither native app consumes
+`increase()` count the first observation after a restart.
+`silo_playback_routing_decisions_total{workload,execution,egress,outcome,reason}` counts committed
+route resolutions only; dry-run probes (such as host-class selection previews, bandwidth speed-test
+redirects, and rehome attempt-limit probes) do not increment it. When `outcome` is `selected`,
+`reason` is `selected` for the top-ranked candidate under the active routing policy and `fallback`
+when the resolver had to fall back to a lower-ranked candidate. On failure, `reason` is
+`route_client_unsupported` when every rejected shape failed only because the client does not accept
+proxy egress, and otherwise matches `outcome` (`routing_policy_unsatisfied` or
+`route_capacity_unavailable`). Neither native app consumes
 administrator resource DTOs, so the additive resource response needs no native model migration.
 
 `silo_playback_evidence_lost_total{reason}` counts playback evidence the server

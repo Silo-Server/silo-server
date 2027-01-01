@@ -126,6 +126,11 @@ type ResolveRequest struct {
 	// names the transcode node's job kind (see jobKind), which the planner
 	// balances across nodes kind by kind.
 	TranscodesAudio bool
+	// DryRun resolves the route without recording decision metrics, emitting
+	// decision logs, or clearing a prior reservation on a node-free shape.
+	// Callers probing a route without committing it set DryRun and release any
+	// provisional reservation the planner returned.
+	DryRun bool
 }
 
 // jobKind is the kind of job a transcode node runs for this request: a video
@@ -149,9 +154,12 @@ const (
 )
 
 type Decision struct {
-	Shape    Shape
-	Plan     nodepool.Plan
-	Outcome  Outcome
+	Shape   Shape
+	Plan    nodepool.Plan
+	Outcome Outcome
+	// Fallback reports that Resolve skipped one or more higher-ranked legal
+	// candidates before selecting Shape.
+	Fallback bool
 	Rejected []Rejection
 }
 
@@ -166,11 +174,11 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 		return Decision{}, err
 	}
 	if len(compiled.Candidates) == 0 {
-		return decided(request.Workload, Decision{Outcome: OutcomePolicyUnsatisfied, Rejected: compiled.Rejected})
+		return decided(request, Decision{Outcome: OutcomePolicyUnsatisfied, Rejected: compiled.Rejected})
 	}
 
 	plannerAttempted := false
-	for _, shape := range compiled.Candidates {
+	for idx, shape := range compiled.Candidates {
 		if _, excluded := request.ExcludedShapeIDs[shape.ID]; excluded {
 			continue
 		}
@@ -178,12 +186,17 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			// Exact route planning normally replaces this session's provisional
 			// reservation. A node-free route bypasses the planner, so explicitly
 			// clear any reservation left by the session's previous route.
-			if !plannerAttempted {
+			if !plannerAttempted && !request.DryRun {
 				if releaser, ok := planner.(sessionReservationReleaser); ok {
 					releaser.ReleaseSession(request.SessionID)
 				}
 			}
-			return decided(request.Workload, Decision{Shape: shape, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
+			return decided(request, Decision{
+				Shape:    shape,
+				Outcome:  OutcomeSelected,
+				Fallback: idx > 0,
+				Rejected: compiled.Rejected,
+			})
 		}
 		if planner == nil {
 			continue
@@ -208,17 +221,25 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			shape.NeedsProxyNode() != (plan.ProxyNode != nil) {
 			continue
 		}
-		return decided(request.Workload, Decision{Shape: shape, Plan: plan, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
+		return decided(request, Decision{
+			Shape:    shape,
+			Plan:     plan,
+			Outcome:  OutcomeSelected,
+			Fallback: idx > 0,
+			Rejected: compiled.Rejected,
+		})
 	}
 
-	return decided(request.Workload, Decision{Outcome: OutcomeCapacityUnavailable, Rejected: compiled.Rejected})
+	return decided(request, Decision{Outcome: OutcomeCapacityUnavailable, Rejected: compiled.Rejected})
 }
 
 // decided observes and returns a finished routing decision. Every exit from
 // Resolve goes through it so the metric and the log can never disagree about
-// what was chosen.
-func decided(workload Workload, decision Decision) (Decision, error) {
-	logDecision(workload, decision)
+// what was chosen. Dry-run probes skip both.
+func decided(request ResolveRequest, decision Decision) (Decision, error) {
+	if !request.DryRun {
+		logDecision(request.Workload, decision)
+	}
 	return decision, nil
 }
 
@@ -227,7 +248,8 @@ func logDecision(workload Workload, decision Decision) {
 	if decision.Selected() {
 		slog.Debug("playback route selected", "component", "noderouting",
 			"workload", decision.Shape.Workload, "shape", decision.Shape.ID,
-			"execution", decision.Shape.Execution, "egress", decision.Shape.Egress)
+			"execution", decision.Shape.Execution, "egress", decision.Shape.Egress,
+			"reason", decisionReason(decision))
 		return
 	}
 	slog.Warn("playback route unavailable", "component", "noderouting", "workload", workload,
