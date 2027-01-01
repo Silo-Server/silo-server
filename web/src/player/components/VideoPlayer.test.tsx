@@ -81,6 +81,7 @@ const hlsJS = vi.hoisted(() => ({
   startLoad: vi.fn(),
   stopLoad: vi.fn(),
   loadSource: vi.fn(),
+  recoverMediaError: vi.fn(),
   latest: null as null | { emit: (event: string, data: unknown) => void },
   // Seconds buffered past the playhead, as hls.js measures them.
   forwardBufferSeconds: 0,
@@ -273,6 +274,8 @@ vi.mock("hls.js", () => ({
     startLoad = hlsJS.startLoad;
     stopLoad = hlsJS.stopLoad;
     loadSource = hlsJS.loadSource;
+    recoverMediaError = hlsJS.recoverMediaError;
+    swapAudioCodec() {}
 
     bufferedToEnd = false;
     maxBufferLength: number;
@@ -1099,6 +1102,7 @@ describe("VideoPlayer lost connection", () => {
     hlsJS.startLoad.mockClear();
     hlsJS.stopLoad.mockClear();
     hlsJS.loadSource.mockClear();
+    hlsJS.recoverMediaError.mockClear();
     hlsJS.latest = null;
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -1180,6 +1184,52 @@ describe("VideoPlayer lost connection", () => {
     expect(onPlanFailure).toHaveBeenCalledOnce();
     expect(onPlanFailure.mock.calls[0]?.[0]).toMatchObject({ classification: "startup_timeout" });
   });
+
+  it("asks for another route at once when the browser refuses a stream's codec", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const onPlanFailure = vi.fn();
+    const url = "/playback/transcode/session-1/master.m3u8";
+    const plan = fixturePlanV3({
+      stream: { url, protocol: "hls", headers: {}, header_refresh: "none" },
+    });
+    renderPlayer({ plan, onPlanFailure });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+
+    // Each recovery meets the same refusal within milliseconds.
+    const refused = { fatal: true, type: "mediaError", details: "bufferAddCodecError" };
+    vi.spyOn(Date, "now").mockReturnValue(10_000);
+    act(() => hlsJS.latest?.emit("error", refused));
+    act(() => hlsJS.latest?.emit("error", refused));
+    expect(hlsJS.recoverMediaError).toHaveBeenCalledTimes(2);
+    expect(onPlanFailure).not.toHaveBeenCalled();
+
+    act(() => hlsJS.latest?.emit("error", refused));
+    expect(onPlanFailure).toHaveBeenCalledOnce();
+    expect(onPlanFailure.mock.calls[0]?.[0]).toMatchObject({ classification: "decoder_error" });
+  });
+
+  it("recovers a playing stream once from media errors in quick succession", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const onPlanFailure = vi.fn();
+    const url = "/playback/transcode/session-1/master.m3u8";
+    const plan = fixturePlanV3({
+      stream: { url, protocol: "hls", headers: {}, header_refresh: "none" },
+    });
+    const { container } = renderPlayer({ plan, onPlanFailure });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const video = container.querySelector("video")!;
+    markReady(video);
+    fireEvent.playing(video);
+
+    const failed = { fatal: true, type: "mediaError", details: "bufferAppendError" };
+    vi.spyOn(Date, "now").mockReturnValue(10_000);
+    for (let i = 0; i < 3; i++) act(() => hlsJS.latest?.emit("error", failed));
+    expect(hlsJS.recoverMediaError).toHaveBeenCalledOnce();
+    expect(onPlanFailure).not.toHaveBeenCalled();
+  });
+
   /** The element's playhead, readiness, and one buffered range from 0. */
   function setElementBuffer(
     video: HTMLVideoElement,
