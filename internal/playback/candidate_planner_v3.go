@@ -140,11 +140,8 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 	if input.SkipOptionalCopies {
 		return result
 	}
-	if single, ok := singleAudioInputV3(input, result); ok {
-		if copied := planPlaybackV3(single); copied.Plan != nil && copied.PlayMethod == PlayRemux {
-			copied.SingleAudioCopy = true
-			input, result = single, copied
-		}
+	if singleInput, copied, ok := singleAudioCopyV3(input, result); ok {
+		input, result = singleInput, copied
 	}
 	if cacheable, ok := cacheableHLSCopyV3(input, result); ok {
 		return cacheable
@@ -152,22 +149,29 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 	return result
 }
 
-// singleAudioInputV3 is the input that plans a remux of a file whose rate the
-// link forced into an encode. That rate counts every audio track because the
-// original sends them all. A remux sends one, so a file with dozens of tracks
-// can fit that way with its picture unchanged.
-func singleAudioInputV3(input PlannerInputV3, planned PlannerResultV3) (PlannerInputV3, bool) {
+// singleAudioCopyV3 is the remux to send, with the input that planned it, for a
+// file whose rate the link forced into an encode. That rate counts every audio
+// track because the original sends them all. A remux sends one, so a file with
+// dozens of tracks can fit that way with its picture unchanged.
+func singleAudioCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerInputV3, PlannerResultV3, bool) {
 	if planned.Plan == nil || planned.PlayMethod != PlayTranscode {
-		return input, false
+		return input, planned, false
 	}
 	budgetKbps := StreamBudgetKbpsV3(optionalValueV3(input.Request.BandwidthEstimateKbps))
 	source := SourceDescriptorFromFileV3(cmp.Or(input.EffectiveFile, input.RequestedFile), input.AudioTrackIndex)
 	if source.BitrateKbps <= budgetKbps || source.remuxKbps > budgetKbps {
-		return input, false
+		return input, planned, false
 	}
 	input.singleAudio = true
 	input.Request.BandwidthEstimateKbps = nil
-	return input, true
+	copied := planPlaybackV3(input)
+	// A surround conversion can send more than the track it replaces. The
+	// remux's rate still counts that track, so the sum is an upper bound.
+	if copied.Plan == nil || copied.PlayMethod != PlayRemux || source.remuxKbps+copied.TargetAudioBitrateKbps > budgetKbps {
+		return input, planned, false
+	}
+	copied.SingleAudioCopy = true
+	return input, copied, true
 }
 
 // cacheableHLSCopyV3 is the HLS copy a client that keeps HLS segments

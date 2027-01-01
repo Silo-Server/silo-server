@@ -184,4 +184,17 @@ func TestAutoCopiesOneAudioTrackOverAnEncode(t *testing.T) {
 	if result.Plan == nil || result.PlayMethod != PlayRemux || optionalValueV3(result.Plan.EffectiveRecipe.BitrateKbps) != sentKbps {
 		t.Fatalf("ordinary remux: %s states %v kbps, want %d", ExplainPlannerResultV3(result), result.Plan.EffectiveRecipe.BitrateKbps, sentKbps)
 	}
+
+	// A conversion for the sink can send more than the track it replaces, so it
+	// has to fit as well.
+	for estimateKbps, want := range map[int]PlayMethod{62_800: PlayTranscode, 65_000: PlayRemux} {
+		file := surroundSourceFileV3("dts", 6, "5.1(side)")
+		file.VideoTracks[0].Bitrate = 0
+		file.AudioTracks = append(file.AudioTracks, models.AudioTrack{Codec: "truehd", Channels: 8, Bitrate: 10_000})
+		request := surroundRequestV3("ac3", "eac3")
+		request.BandwidthEstimateKbps = &estimateKbps
+		if result := planSurroundV3(request, file, surroundRegistryV3()); result.PlayMethod != want {
+			t.Fatalf("50000 kbps and a 640 kbps conversion on a %d kbps link: %s, want %s", estimateKbps, ExplainPlannerResultV3(result), want)
+		}
+	}
 }

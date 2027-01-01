@@ -121,11 +121,11 @@ type PlannerInputV3 struct {
 	// Nil means nothing is known, which never rules a track out.
 	SubtitleTrackFacts SubtitleTrackFactsV3
 	// SkipOptionalCopies leaves out the copies PlanPlaybackV3 prefers over a
-	// route that also plays (cacheableHLSCopyV3 and singleAudioInputV3), for a
+	// route that also plays (cacheableHLSCopyV3 and singleAudioCopyV3), for a
 	// fallback from a refused optional route.
 	SkipOptionalCopies bool
 	// singleAudio plans without the original file, whose other audio tracks the
-	// link cannot carry (singleAudioInputV3).
+	// link cannot carry (singleAudioCopyV3).
 	singleAudio bool
 	// LocalNetwork reports that the request came from the server's local
 	// network (streamlocation.Local). False is treated as remote.
@@ -260,7 +260,7 @@ type PlannerResultV3 struct {
 	// still plays, so a server that cannot run the copy plans again without it.
 	ClientCacheCopy bool
 	// SingleAudioCopy marks a copy without the file's other audio tracks,
-	// chosen over an encode for a slow link (singleAudioInputV3). A server that
+	// chosen over an encode for a slow link (singleAudioCopyV3). A server that
 	// cannot run the copy plans again without it.
 	SingleAudioCopy bool
 }
