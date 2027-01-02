@@ -36,10 +36,9 @@ type guideImages struct {
 	Still    string `json:"still,omitempty"`
 	Backdrop string `json:"backdrop,omitempty"`
 	Poster   string `json:"poster,omitempty"`
-	// Icon is the row's icon as these were written. A server that does not
-	// know the column writes a row's icon and leaves these as they were: they
-	// are then another program's (openIcons).
-	Icon string `json:"icon,omitempty"`
+	// Owner is the program these were written for (livetv.GuideImagesOwner),
+	// "" where that was not recorded.
+	Owner string `json:"owner,omitempty"`
 	// Saved is set while the program's images have other addresses than they
 	// were first had from. A program whose icon alone moved has it with no
 	// typed image.
@@ -155,6 +154,11 @@ func fieldsOf(f guideFields) *guideFields {
 		return nil
 	}
 	return &f
+}
+
+// imagesOwner is the program r's image addresses are for.
+func (r row) imagesOwner() string {
+	return livetv.GuideImagesOwner(r.fields().Icon, r.Title, r.Subtitle, r.Description, r.Season, r.Episode)
 }
 
 // fields is what r's guide says beyond its titles, empty for none.

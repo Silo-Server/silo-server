@@ -179,10 +179,13 @@ type fetcher struct {
 	requests func(ctx context.Context, c Candidate) (Request, error)
 	// load, when set, answers an image's bytes from somewhere other than its
 	// source and where (fromShared, fromDisk), or false to fetch it there.
-	load   func(ctx context.Context, j *job) ([]byte, string, bool)
-	store  func(j *job, variants map[int][]byte) error
-	render func(ctx context.Context, data []byte) (map[int][]byte, error)
-	now    func() time.Time
+	load  func(ctx context.Context, j *job) ([]byte, string, bool)
+	store func(j *job, variants map[int][]byte) error
+	// fetchedNow, when set, answers the variants of an image just fetched from
+	// c's address for another digest.
+	fetchedNow func(c Candidate) map[int][]byte
+	render     func(ctx context.Context, data []byte) (map[int][]byte, error)
+	now        func() time.Time
 	// maxBytes bounds one image's body: its kind's MaxBytes.
 	maxBytes int64
 	// fetched is told of each fetch that ends, with its failure code or "".
@@ -619,6 +622,12 @@ func (f *fetcher) get(ctx context.Context, j *job) error {
 	if err != nil {
 		// The source is gone or cannot be read now.
 		return transient(codeUnreachable)
+	}
+	if f.fetchedNow != nil {
+		if variants := f.fetchedNow(j.candidate); variants != nil {
+			j.from = fromDisk
+			return f.keep(j, variants)
+		}
 	}
 	data, err := f.download(ctx, u, req)
 	if err != nil {

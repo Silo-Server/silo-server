@@ -224,7 +224,7 @@ func TestMovedImagesStayKeptUnderTheirFirstAddressDB(t *testing.T) {
 	}
 	// A server that does not know the images' column writes another program
 	// over the row and leaves the column as it was.
-	f.exec(`UPDATE tv_epg_programs SET title = 'Another Film', icon_ciphertext = '' WHERE channel_id = $1`, channel)
+	f.exec(`UPDATE tv_epg_programs SET title = 'Another Film' WHERE channel_id = $1`, channel)
 	refresh(doc("3", "Another Film"))
 	if _, images := read(); images.Saved != (savedImages{}) {
 		t.Errorf("over an older server's row: %+v; want none of the last program's pictures", images)

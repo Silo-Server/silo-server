@@ -216,6 +216,24 @@ func (c *diskCache) twin(digest string, variants map[int][]byte) (string, *cache
 	return "", nil
 }
 
+// read answers every variant of a stored image, nil when one cannot be read.
+func (c *diskCache) read(digest string) map[int][]byte {
+	out := make(map[int][]byte, len(c.sizes))
+	for _, size := range c.sizes {
+		f, _, ok := c.open(digest, size)
+		if !ok {
+			return nil
+		}
+		data, err := io.ReadAll(f)
+		_ = f.Close()
+		if err != nil {
+			return nil
+		}
+		out[size] = data
+	}
+	return out
+}
+
 // holds reports whether the files of digest are variants.
 func (c *diskCache) holds(digest string, variants map[int][]byte) bool {
 	for _, size := range c.sizes {

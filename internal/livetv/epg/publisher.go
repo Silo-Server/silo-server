@@ -324,7 +324,8 @@ func (p *Publisher) openIcons(stored []row) {
 		}
 		if images := more.Images; images != nil {
 			plain, err := p.Cipher.Decrypt(images.ciphertext, secret.RowAAD(programTable, programImagesColumn, stored[i].ID))
-			if err != nil || json.Unmarshal([]byte(plain), images) != nil || images.Icon != more.Icon {
+			if err != nil || json.Unmarshal([]byte(plain), images) != nil ||
+				images.Owner != "" && images.Owner != stored[i].imagesOwner() {
 				*images = guideImages{Still: unreadableIcon, ciphertext: images.ciphertext}
 			}
 		}
@@ -365,7 +366,7 @@ func (p *Publisher) sealIcons(pl *plan) error {
 		images := f.Images
 		if images != nil {
 			sealed := *images
-			sealed.Icon = f.Icon
+			sealed.Owner = r.imagesOwner()
 			if sealed.ciphertext, err = one(sealed.encode(), images.ciphertext, programImagesColumn, r.ID); err != nil {
 				return err
 			}

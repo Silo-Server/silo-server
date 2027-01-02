@@ -71,7 +71,7 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 		}
 	}
 	rows, err := s.db.Query(ctx, `
-		SELECT p.id, p.icon_ciphertext, p.images_ciphertext, g.id,
+		SELECT p.id, p.icon_ciphertext, p.images_ciphertext, p.title, p.subtitle, p.description, p.season_number, p.episode_number, g.id,
 			COALESCE(p.epg_generation, 0) || '/' || COALESCE(extract(epoch FROM g.last_refresh_at)::bigint, 0)
 		FROM tv_epg_programs p
 		JOIN tv_channels c ON c.id = p.channel_id
@@ -84,8 +84,9 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id, icon, sealed, guideID, stamp string
-		if err := rows.Scan(&id, &icon, &sealed, &guideID, &stamp); err != nil {
+		var id, icon, sealed, title, subtitle, description, guideID, stamp string
+		var season, episode *int
+		if err := rows.Scan(&id, &icon, &sealed, &title, &subtitle, &description, &season, &episode, &guideID, &stamp); err != nil {
 			return nil, err
 		}
 		store := &Store{cipher: s.cipher}
@@ -95,14 +96,14 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 			At      int64
 		}
 		var images struct {
-			Icon, Still, Backdrop, Poster string
-			Saved                         struct{ Icon, Still, Backdrop, Poster moved }
+			Owner, Still, Backdrop, Poster string
+			Saved                          struct{ Icon, Still, Backdrop, Poster moved }
 		}
 		if plain := store.open(sealed, secret.RowAAD(programTable, programImagesColumn, id)); plain != "" {
 			_ = json.Unmarshal([]byte(plain), &images) // the column holds what the publisher wrote
 		}
 		iconAddress := store.open(icon, secret.RowAAD(programTable, programIconColumn, id))
-		if images.Icon != iconAddress {
+		if images.Owner != "" && images.Owner != livetv.GuideImagesOwner(iconAddress, title, subtitle, description, season, episode) {
 			// A server that does not know the column wrote another program
 			// over it.
 			images.Still, images.Backdrop, images.Poster, images.Saved = "", "", "", struct{ Icon, Still, Backdrop, Poster moved }{}

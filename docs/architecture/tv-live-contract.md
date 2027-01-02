@@ -677,15 +677,16 @@ year, date and external ids), `images_ciphertext` also records the first
 address of a picture that moved, and when it left it (`keepSaved`). What was
 fetched from there before the move is served until it is a week old. From then
 the picture is fetched from its newest address, under a digest of the program's
-own that later moves don't change, so at most weekly. Nothing is stored under an
+own that later moves don't change, so at most weekly; programs whose picture is
+at the same address use one download. Nothing is stored under an
 address another program may name: a guide that replaces a shared "no image"
 picture for one program leaves the others theirs. A row of which only addresses
 moved is written without a cue to viewers. A picture that did change shows
 within about a week.
 
-The column also repeats the row's icon. An older server writes a row without
-knowing the column, and a different icon there says the pictures are another
-program's.
+The column also records which program it was written for
+(`GuideImagesOwner`). An older server writes a row without knowing the column,
+and a mismatch there says the pictures are another program's.
 
 #### What a program is
 

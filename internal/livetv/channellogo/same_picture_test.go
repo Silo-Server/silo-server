@@ -153,6 +153,43 @@ func TestAProgramsNewPictureIsNotShownForAnother(t *testing.T) {
 	}
 }
 
+// A picture many programs share is fetched once from the address it moved to,
+// though each keeps it under a name of its own.
+func TestASharedPictureThatMovedIsDownloadedOnce(t *testing.T) {
+	host := tinyLogoHost(t)
+	h := newHarnessOf(t, programImages)
+	for _, id := range []string{"a", "b", "c", "d"} {
+		h.candidates.set(id, movedImage(id, host.URL+"/l/a.png?v=1", host.URL+"/l/a.png?v=2", *h.now.Load())...)
+		if rec, err := h.get(h.urlOf(id), "", nil); err != nil || rec.Code != http.StatusOK {
+			t.Fatal(err)
+		}
+	}
+	if n := host.requests.Load(); n != 1 {
+		t.Errorf("%d downloads of one address; want 1", n)
+	}
+}
+
+// An address one of a program's pictures left and another still has is fetched
+// for the one that has it.
+func TestAnAddressOnePictureLeftServesTheOtherThatHasIt(t *testing.T) {
+	tiny := pngOf(t, 8, 8)
+	host := newLogoHost(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gone.png" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(tiny)
+	})
+	h := newHarnessOf(t, programImages)
+	h.candidates.set("ch", append(movedImage("ch", host.URL+"/icon.png", host.URL+"/gone.png", *h.now.Load()), playlistLogo(host.URL+"/icon.png"))...)
+	if _, err := h.get(h.urlOf("ch"), "", nil); err == nil {
+		t.Fatal("the missing picture was served")
+	}
+	if rec, err := h.get(h.urlOf("ch"), "", nil); err != nil || rec.Code != http.StatusOK {
+		t.Errorf("the picture that is there: %v", err)
+	}
+}
+
 // Identical pictures share their files and count once, also after a restart;
 // one digest's removal leaves the other's.
 func TestIdenticalPicturesAreKeptOnceOnDisk(t *testing.T) {

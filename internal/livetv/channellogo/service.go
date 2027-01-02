@@ -219,11 +219,17 @@ func New(cfg Config) *Service {
 			s.warnStorage(err)
 			return err
 		}
+		if j.from == "" && !j.candidate.SavedAs.IsZero() {
+			// For the other programs whose image is at the same address now
+			// (fetchedNow). Without it they fetch it themselves.
+			_ = cache.putAt(s.signer.digest(j.candidate.Address.Reveal()), variants, time.Time{}, tone)
+		}
 		if s.shared != nil && j.from != fromShared && !j.candidate.AdminOnly {
 			s.upload(j.digest, variants, tone)
 		}
 		return nil
 	}
+	s.fetcher.fetchedNow = s.fetchedNow
 	s.fetcher.fetched = func(_, code string) {
 		if code != "" && code != codeBusy && code != codeSourceOff {
 			// The code only: never the address, its host or the channel's
@@ -453,12 +459,18 @@ func (s *Service) candidateFor(ctx context.Context, channelID, digest string, ad
 	if err != nil {
 		return Candidate{}, false, err
 	}
+	found := -1
 	for i, d := range v.digests {
-		if d == digest {
-			return v.candidates[i], true, nil
+		// An address one of the program's images has left can be another's
+		// now: that one is fetched.
+		if d == digest && (found < 0 || v.candidates[i].MovedAt.IsZero()) {
+			found = i
 		}
 	}
-	return Candidate{}, false, nil
+	if found < 0 {
+		return Candidate{}, false, nil
+	}
+	return v.candidates[found], true, nil
 }
 
 // URLs signs an image URL for each channel or program that has a candidate
@@ -543,6 +555,26 @@ func (s *Service) sign(ctx context.Context, channelIDs []string, direct bool) (u
 		}
 	}
 	return urls, tones
+}
+
+// reuseFor is how long what was fetched from an address serves the other
+// programs whose image moved there.
+const reuseFor = 24 * time.Hour
+
+// fetchedNow answers the image at c's address when this server has just
+// fetched it for another program: an image many programs share moves for them
+// all, and each keeps it under a name of its own (SavedAs).
+func (s *Service) fetchedNow(c Candidate) map[int][]byte {
+	cache := s.cache.Load()
+	if cache == nil || c.SavedAs.IsZero() {
+		return nil
+	}
+	digest := s.signer.digest(c.Address.Reveal())
+	fetched, ok := cache.fetchedAt(digest)
+	if !ok || s.cfg.Now().Sub(fetched) > reuseFor {
+		return nil
+	}
+	return cache.read(digest)
 }
 
 // keepsOnDisk reports whether c may be handed out: an address its image has
