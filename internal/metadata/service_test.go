@@ -101,7 +101,7 @@ func (r *fakeItemRepo) GetByExternalID(_ context.Context, tmdbID, imdbID, tvdbID
 			return &cp, nil
 		}
 	}
-	return nil, fmt.Errorf("not found")
+	return nil, catalog.ErrItemNotFound
 }
 
 func (r *fakeItemRepo) Upsert(_ context.Context, item *models.MediaItem) error {

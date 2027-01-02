@@ -7,6 +7,128 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
+func TestProviderOwnerRequestEligibility(t *testing.T) {
+	request := providerOwnerRequest{itemType: "movie", ids: map[string]string{"tmdb": "603", "tvdb": "7"}}
+	column := request
+	column.columnFallback = true
+	movie := models.MediaItem{Type: "movie", Status: "matched", TmdbID: "603"}
+	for _, tc := range []struct {
+		name    string
+		request providerOwnerRequest
+		item    models.MediaItem
+		stored  map[string]string
+		want    bool
+	}{
+		{"matched durable owner", request, movie, map[string]string{"tvdb": "7"}, true},
+		{"no longer matched", request, models.MediaItem{Type: "movie", Status: "pending"}, map[string]string{"tmdb": "603"}, false},
+		{"wrong type", request, models.MediaItem{Type: "series", Status: "matched"}, map[string]string{"tmdb": "603"}, false},
+		{"durable claim lost despite matching column", request, movie, nil, false},
+		{"shared TVDB but different durable TMDB", request, movie, map[string]string{"tvdb": "7", "tmdb": "604"}, false},
+		{"column fallback", column, movie, nil, true},
+		{"matching column with equivalent durable slug", column, movie, map[string]string{"tmdb": "603-the-matrix"}, true},
+		{"equivalent slug is not the requested durable claim", request, movie, map[string]string{"tmdb": "603-the-matrix"}, false},
+		{"equivalent slug without a matching column", column, models.MediaItem{Type: "movie", Status: "matched"}, map[string]string{"tmdb": "603-the-matrix"}, false},
+		{"matching TVDB column superseded despite equivalent TMDB", column, models.MediaItem{Type: "movie", Status: "matched", TvdbID: "7"},
+			map[string]string{"tmdb": "603-the-matrix", "tvdb": "8"}, false},
+		{"column no longer holds requested ID", column, models.MediaItem{Type: "movie", Status: "matched"}, nil, false},
+		{"durable row overrides column", column, movie, map[string]string{"tmdb": "604"}, false},
+		{"canonical ISBN", providerOwnerRequest{itemType: "ebook", ids: map[string]string{"isbn": "0-306-40615-2"}},
+			models.MediaItem{Type: "ebook", Status: "matched"}, map[string]string{"isbn": "9780306406157"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.request.eligible(&tc.item, tc.stored); got != tc.want {
+				t.Fatalf("eligible = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// Each matched item holds just one requested ID, so both qualify. Only
+// recovery ranks the merge targets by the content type's anchor precedence.
+func TestProviderOwnerRecoveryPrefersAnchor(t *testing.T) {
+	for _, tc := range []struct {
+		kind, preferred, other string
+	}{
+		{"series", "tvdb", "tmdb"},
+		{"movie", "imdb", "tvdb"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			h := newTestHarness()
+			ids := map[string]string{tc.preferred: "123", tc.other: "456"}
+			for key, id := range ids {
+				item := &models.MediaItem{ContentID: key, Type: tc.kind, Status: "matched"}
+				seedProviderIdentity(t, h, item, []string{key, id}, nil)
+			}
+			var conflicts providerIDConflicts
+			got, err := h.service.findProviderIDOwner(t.Context(), ids, tc.kind, "", &conflicts)
+			if err != nil || got == nil || got.ContentID != tc.preferred {
+				t.Fatalf("recovery owner = %v, %v, want %s", got, err, tc.preferred)
+			}
+			if other := conflicts.otherOwners[tc.other]; other == nil || other.ContentID != tc.other {
+				t.Fatalf("missing secondary owner for %s", tc.other)
+			}
+			got, err = h.service.findExistingByProviderIDs(t.Context(), ids, tc.kind, "")
+			if err != nil || got == nil || got.ContentID != tc.other {
+				t.Fatalf("ordinary lookup = %v, %v, want %s", got, err, tc.other)
+			}
+		})
+	}
+}
+
+func TestProviderOwnerRecoverySkipsProvisionalColumn(t *testing.T) {
+	h := newTestHarness()
+	seedProviderIdentity(t, h, &models.MediaItem{
+		ContentID: "pending", Type: "movie", Status: "unmatched", TmdbID: "603",
+	}, nil, nil)
+	seedProviderIdentity(t, h, &models.MediaItem{
+		ContentID: "confirmed", Type: "movie", Status: "matched", ImdbID: "tt0133093",
+	}, nil, nil)
+
+	ids := map[string]string{"tmdb": "603", "imdb": "tt0133093"}
+	var conflicts providerIDConflicts
+	got, err := h.service.findProviderIDOwner(t.Context(), ids, "movie", "", &conflicts)
+	if err != nil || got == nil || got.ContentID != "confirmed" || !conflicts.columnFallback {
+		t.Fatalf("recovery owner = %v, %v, column fallback = %t, want confirmed via column", got, err, conflicts.columnFallback)
+	}
+}
+
+func TestProviderOwnerRecoveryRejectsSupersededColumn(t *testing.T) {
+	h := newTestHarness()
+	item := &models.MediaItem{ContentID: "movie-603", Type: "movie", Status: "matched", TvdbID: "7"}
+	seedProviderIdentity(t, h, item, []string{"tmdb", "603-the-matrix", "tvdb", "8"}, nil)
+	ids := map[string]string{"tmdb": "603", "tvdb": "7"}
+
+	// The TMDB slug agrees on the title, but the only exact column hit
+	// has been superseded by the movie's durable TVDB ID.
+	got, err := h.service.findProviderIDOwner(t.Context(), ids, "movie", "", &providerIDConflicts{})
+	if err != nil || got != nil {
+		t.Fatalf("recovery lookup = %v, %v, want no owner", got, err)
+	}
+	got, err = h.service.findExistingByProviderIDs(t.Context(), ids, "movie", "")
+	if err != nil || got == nil || got.ContentID != item.ContentID {
+		t.Fatalf("ordinary lookup = %v, %v, want %s", got, err, item.ContentID)
+	}
+}
+
+func TestProviderRetryRequiresUnchangedIdentity(t *testing.T) {
+	before := providerIdentitySnapshot{stored: map[string]string{"tmdb": "603", "tvdb": "7"}}
+	before.row.contentID, before.row.tmdb = "movie-603", "603"
+	current := before
+	current.stored = map[string]string{"tvdb": "7", "tmdb": "603"}
+	if !before.matches(current) {
+		t.Fatal("unchanged survivor rejected")
+	}
+	current.stored["tvdb"] = "8"
+	if before.matches(current) {
+		t.Fatal("retry accepted a different secondary ID despite a shared TMDB ID")
+	}
+	current = before
+	current.row.imdb = "tt0133093"
+	if before.matches(current) {
+		t.Fatal("retry accepted a changed column with unchanged durable IDs")
+	}
+}
+
 func TestIdentityProviderIDsContradict(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

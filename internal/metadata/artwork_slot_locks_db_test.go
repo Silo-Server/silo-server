@@ -239,10 +239,11 @@ func TestRefreshInAnotherLanguageKeepsStoredArtworkDB(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			// The other write commits right before the refresh writes the item.
+			// The other write commits right before the refresh locks the item to
+			// write it. Any later and it would wait for the refresh to commit.
 			var once sync.Once
 			refresher := newIdentifyLockFixture(smallPool(t, 4, queryHook(func(sql string, _ []any) {
-				if !tc.conflict && strings.Contains(sql, "INSERT INTO media_items ") {
+				if !tc.conflict && strings.Contains(sql, "FROM media_items ") && strings.Contains(sql, "FOR NO KEY UPDATE") {
 					once.Do(func() { store(t, refreshed, "kept") })
 				}
 			})))

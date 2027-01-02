@@ -32,7 +32,7 @@ func identityProviderIDSetsContradict(itemType string, a, b map[string][]string)
 		}
 		for _, left := range a[key] {
 			for _, right := range b[key] {
-				if sameProviderID(key, left, right) {
+				if SameProviderID(key, left, right) {
 					return false
 				}
 			}
@@ -42,7 +42,9 @@ func identityProviderIDSetsContradict(itemType string, a, b map[string][]string)
 	return false
 }
 
-func sameProviderID(provider, left, right string) bool {
+// SameProviderID compares title identity, treating a TMDB slug as its numeric
+// ID. Durable ownership still requires an exact match on the stored key.
+func SameProviderID(provider, left, right string) bool {
 	left, right = strings.TrimSpace(left), strings.TrimSpace(right)
 	if provider == contentid.ProviderTMDB {
 		left, right = NormalizeTMDBID(left), NormalizeTMDBID(right)

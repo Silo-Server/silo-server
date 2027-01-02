@@ -5,7 +5,7 @@ import (
 )
 
 func TestNormalizeDurableProviderIDsFiltersEphemeralKeys(t *testing.T) {
-	entries := normalizeDurableProviderIDs(map[string]string{
+	entries := NormalizeDurableProviderIDs(map[string]string{
 		"tmdb":      "27205",
 		"metadb":    "existing-content",
 		"_filepath": "/media/movie.mkv",
