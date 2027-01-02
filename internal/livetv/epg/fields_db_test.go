@@ -98,9 +98,10 @@ func TestARefreshStoresAProgramsOtherFieldsDB(t *testing.T) {
 }
 
 // A publisher without the cipher stores no image, and keeps publishing the
-// same document as unchanged.
+// same document as unchanged, also over images stored with a cipher.
 func TestAPublisherWithoutTheCipherStoresNoImageDB(t *testing.T) {
 	f := newGuideFixture(t)
+	cipher := f.publisher.Cipher
 	f.publisher.Cipher = nil
 	hour := f.now.Truncate(time.Hour)
 	f.writeDoc("guide.xml", fieldsDoc(hour, "http://img.example.test/film.jpg"))
@@ -119,6 +120,16 @@ func TestAPublisherWithoutTheCipherStoresNoImageDB(t *testing.T) {
 	if err := f.pool.QueryRow(context.Background(), `SELECT icon_ciphertext FROM tv_epg_programs WHERE channel_id = $1 AND title = 'A Film'`,
 		channel).Scan(&ciphertext); err != nil || ciphertext != "" {
 		t.Errorf("icon %q, %v; want none", ciphertext, err)
+	}
+	f.writeDoc("guide.xml", fieldsDoc(hour, "http://img.example.test/other.jpg"))
+	for _, c := range []*secret.Cipher{cipher, nil} {
+		f.publisher.Cipher, f.changed = c, nil
+		if _, err := f.refresher().RefreshReport(context.Background(), source.ID, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(f.changed) != 0 {
+		t.Errorf("a refresh without the cipher changed %v", f.changed)
 	}
 }
 

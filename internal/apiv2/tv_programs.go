@@ -82,7 +82,11 @@ func tvProgramOf(p tv.Program, channel tv.Channel) TVProgram {
 
 // isTVEpisode reports whether a live channel's program is an episode: it has
 // a season or episode number, or is of a series and has a title of its own.
+// A film is none, though some guides number one.
 func isTVEpisode(p TVProgram) bool {
+	if p.Kind == string(programkind.Movie) {
+		return false
+	}
 	return p.SeasonNumber != nil || p.EpisodeNumber != nil || p.Kind == string(programkind.Series) && p.Subtitle != ""
 }
 

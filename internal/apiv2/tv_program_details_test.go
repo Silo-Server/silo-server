@@ -68,6 +68,7 @@ func TestTVProgramDateIsAnAirDateOnlyForAnEpisode(t *testing.T) {
 		"a numbered episode": {tv.Program{EpisodeNumber: new(3)}, "2008-01-20", ""},
 		"a titled episode":   {tv.Program{Subtitle: "The Storm", Categories: []string{"Series"}}, "2008-01-20", ""},
 		"a film":             {tv.Program{Subtitle: "Director's Cut", Categories: []string{"Movie"}}, "", "2008-01-20"},
+		"a numbered film":    {tv.Program{EpisodeNumber: new(1), Categories: []string{"Movie"}}, "", "2008-01-20"},
 		"nothing known":      {tv.Program{}, "", "2008-01-20"},
 	} {
 		p := c.program

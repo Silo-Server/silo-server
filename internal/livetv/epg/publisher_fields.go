@@ -21,25 +21,43 @@ type guideFields struct {
 	// row stores, and what is written.
 	Icon           string
 	IconCiphertext string
-	// Images are the addresses of the pictures the guide names by type, and
-	// ImagesCiphertext what the row stores of them, as Icon is kept.
-	Images           guideImages
-	ImagesCiphertext string
+	// Images are the pictures the guide names by type, nil for none: a
+	// publication holds a million of these, and most guides name none. As
+	// More is, it is shared by a row's copies and changed by replacing it.
+	Images *guideImages
 	// Date is the guide's full date, YYYY-MM-DD.
 	Date string
 }
 
-// guideImages are a program's typed pictures by address; encrypted as one
-// JSON object.
+// guideImages are a program's typed pictures by address, encrypted as one
+// JSON object, and ciphertext is what the row stores of them.
 type guideImages struct {
 	Still    string `json:"still,omitempty"`
 	Backdrop string `json:"backdrop,omitempty"`
 	Poster   string `json:"poster,omitempty"`
+
+	ciphertext string
+}
+
+// imagesOf is a guide's typed pictures, nil for none.
+func imagesOf(images livetv.GuideImages) *guideImages {
+	if images == (livetv.GuideImages{}) {
+		return nil
+	}
+	return &guideImages{Still: images.Still.Reveal(), Backdrop: images.Backdrop.Reveal(), Poster: images.Poster.Reveal()}
+}
+
+// sameImages compares addresses, not ciphertext.
+func sameImages(a, b *guideImages) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Still == b.Still && a.Backdrop == b.Backdrop && a.Poster == b.Poster
 }
 
 // encode is "" for no pictures.
-func (g guideImages) encode() string {
-	if g == (guideImages{}) {
+func (g *guideImages) encode() string {
+	if g == nil {
 		return ""
 	}
 	encoded, _ := json.Marshal(g) // strings always encode
@@ -50,7 +68,7 @@ func (g guideImages) encode() string {
 func fieldsOf(f guideFields) *guideFields {
 	if f.Year == 0 && !f.IsPremiere && !f.PreviouslyShown && f.StarRating == "" && f.Language == "" && len(f.Credits) == 0 &&
 		len(f.ExternalIDs) == 0 && f.Icon == "" && f.IconCiphertext == "" &&
-		f.Images == (guideImages{}) && f.ImagesCiphertext == "" && f.Date == "" {
+		f.Images == nil && f.Date == "" {
 		return nil
 	}
 	return &f
@@ -77,7 +95,7 @@ func (r row) with(change func(*guideFields)) row {
 func sameFields(a, b guideFields) bool {
 	return a.Year == b.Year && a.IsPremiere == b.IsPremiere && a.PreviouslyShown == b.PreviouslyShown && a.StarRating == b.StarRating &&
 		a.Language == b.Language && slices.Equal(a.Credits, b.Credits) && slices.Equal(a.ExternalIDs, b.ExternalIDs) && a.Icon == b.Icon &&
-		a.Images == b.Images && a.Date == b.Date
+		sameImages(a.Images, b.Images) && a.Date == b.Date
 }
 
 // The credits and external ids a row stores, as JSON: credits a list of
