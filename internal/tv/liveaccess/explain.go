@@ -45,26 +45,37 @@ type Person struct {
 type People struct {
 	// Channels counts the target's channels that are not off.
 	Channels int
-	People   []Person
+	// With counts the profiles that can watch any of them, Without the rest.
+	With, Without int
+	People        []Person
 }
 
 // People lists the profiles after a key, at most limit, with what each has of
-// target's channels, and reports whether more follow.
-func (s *State) People(target Target, after *ProfileKey, limit int) (People, bool) {
+// target's channels, and reports whether more follow. with, unless nil, keeps
+// only those that can watch any, or only those that can't.
+func (s *State) People(target Target, with *bool, after *ProfileKey, limit int) (People, bool) {
 	side := newSide(s)
 	x := side.x
 	asked := x.target(target)
 	on := asked.Without(x.off)
 	out := People{Channels: on.Len()}
+	more := false
 	for _, key := range s.Keys() {
-		if after != nil && !after.before(key) {
+		a := side.access(key)
+		has := a.Channels.And(on)
+		any := has.Len() > 0
+		if any {
+			out.With++
+		} else {
+			out.Without++
+		}
+		if more || with != nil && *with != any || after != nil && !after.before(key) {
 			continue
 		}
 		if len(out.People) == limit {
-			return out, true
+			more = true
+			continue
 		}
-		a := side.access(key)
-		has := a.Channels.And(on)
 		person := Person{Profile: key, Limited: s.Profiles[key].Limited, Channels: has.Len(), Waiting: a.Waiting.And(on).Len(),
 			Automatic: a.Automatic.And(on).Len() > 0, All: s.AccountSetting(key.UserID).Mode == ModeAll}
 		if account := s.Accounts[key.UserID]; !account.Admin && account.Own == nil {
@@ -86,7 +97,7 @@ func (s *State) People(target Target, after *ProfileKey, limit int) (People, boo
 		}
 		out.People = append(out.People, person)
 	}
-	return out, false
+	return out, more
 }
 
 // ProfileChannel is a channel and a profile's access to it.

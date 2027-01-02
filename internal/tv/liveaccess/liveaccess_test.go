@@ -329,8 +329,8 @@ func TestPeopleAndChannels(t *testing.T) {
 	s := server()
 	s.Profiles[kid] = limited(true, "", collection("kids"))
 	describe := func(target Target) string {
-		page, more := s.People(target, nil, 2)
-		rest, _ := s.People(target, &page.People[1].Profile, 2)
+		page, more := s.People(target, nil, nil, 2)
+		rest, _ := s.People(target, nil, &page.People[1].Profile, 2)
 		if !more || len(rest.People) != 1 {
 			t.Fatalf("%+v: pages of %d and %d", target, len(page.People), len(rest.People))
 		}
@@ -358,6 +358,43 @@ func TestPeopleAndChannels(t *testing.T) {
 	if !more || last || first.Total != 2 {
 		t.Errorf("pages: more %t then %t, %d channels in all", more, last, first.Total)
 	}
+}
+
+// TestHolders has who was given a collection or a source, and that channels
+// wait only in a collection a limited profile has.
+func TestHolders(t *testing.T) {
+	s := server()
+	s.Accounts[9] = Account{Admin: true}
+	s.Accounts[10] = Account{GroupID: groupFriends, Own: &Setting{Mode: ModeChosen, Targets: []Target{channel("toons")}}}
+	s.Profiles[kid] = limited(true, "", collection("game"))
+	s.Accounts[userSam] = Account{GroupID: groupFriends}
+	describe := func(h Holders) string {
+		out := fmt.Sprintf("%d on, waiting %v:", h.Channels, h.Waiting)
+		for _, h := range h.Holders {
+			out += fmt.Sprintf(" %d/%d/%s has %t %d via %d used %d out %d above %d waits %d;", h.GroupID, h.UserID, h.ProfileID, h.Has, h.Channels, len(h.Via), len(h.UsedBy), h.NotInAccount, h.AboveLimit, h.Waiting)
+		}
+		return out
+	}
+	all := map[string]Holders{"game": s.Holders(collection("game")), "kids": s.Holders(collection("kids"))}
+	for id, summary := range s.CollectionSummaries() {
+		var has []Subject
+		for _, h := range all[id].Holders {
+			if h.Has {
+				has = append(has, h.Subject)
+			}
+		}
+		if !slices.Equal(summary.Holders, has) || summary.Waiting != len(all[id].Waiting) {
+			t.Errorf("%s: summary %+v, want %v and %d waiting", id, summary, has, len(all[id].Waiting))
+		}
+	}
+	want(t, "a collection a child has", describe(all["game"]), "2 on, waiting [one two]: 1/0/ has true 2 via 0 used 0 out 0 above 0 waits 0; 2/0/ has true 2 via 1 used 2 out 0 above 0 waits 0;"+
+		" 0/10/ has false 0 via 0 used 0 out 0 above 0 waits 0; 0/1/kid has true 0 via 0 used 0 out 0 above 0 waits 2; 0/1/teen has false 0 via 0 used 0 out 0 above 0 waits 0;")
+	// An account that has one of its channels another way doesn't have the
+	// collection.
+	want(t, "a collection no child has", describe(all["kids"]), "3 on, waiting []: 1/0/ has true 3 via 0 used 0 out 0 above 0 waits 0; 2/0/ has false 1 via 1 used 2 out 0 above 0 waits 0;"+
+		" 0/10/ has false 1 via 1 used 0 out 0 above 0 waits 0; 0/1/kid has false 1 via 0 used 0 out 2 above 0 waits 0; 0/1/teen has false 1 via 0 used 0 out 2 above 0 waits 0;")
+	want(t, "a source", describe(s.Holders(Target{Kind: TargetSource, SourceID: "list"})), "5 on, waiting []: 1/0/ has true 5 via 0 used 0 out 0 above 0 waits 0; 2/0/ has true 2 via 1 used 2 out 0 above 0 waits 0;"+
+		" 0/10/ has true 1 via 1 used 0 out 0 above 0 waits 0; 0/1/kid has true 0 via 0 used 0 out 3 above 0 waits 2; 0/1/teen has false 0 via 0 used 0 out 3 above 0 waits 0;")
 }
 
 // TestDraft has the numbers an editor shows before anything is saved.

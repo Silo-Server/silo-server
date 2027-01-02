@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useT } from "@/i18n";
 
 import { GuideFilterField } from "./GuideFilterField";
@@ -17,6 +18,7 @@ export function NewCollectionFields({
 }) {
   const t = useT();
   const errorId = useId();
+  const active = useLiveAccessActive();
   const { nameId, error } = draft;
   return (
     <>
@@ -42,11 +44,14 @@ export function NewCollectionFields({
           {error}
         </p>
       ) : null}
-      <GuideFilterField
-        defaultVisible={draft.defaultVisible}
-        onChange={draft.setDefaultVisible}
-        disabled={disabled}
-      />
+      {/* Who has access is set elsewhere: a new collection is a guide filter until that is changed. */}
+      {active ? null : (
+        <GuideFilterField
+          defaultVisible={draft.defaultVisible}
+          onChange={draft.setDefaultVisible}
+          disabled={disabled}
+        />
+      )}
     </>
   );
 }

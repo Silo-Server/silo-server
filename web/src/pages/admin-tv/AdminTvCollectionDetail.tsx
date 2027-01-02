@@ -33,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLiveAccessActive, useLiveAccessSubjects } from "@/hooks/queries/admin/liveAccess";
 import { adminTvKeys, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -46,7 +47,15 @@ import { DetailCard } from "@/pages/admin-users/detail/ui";
 
 import { TvWhoCanWatch } from "./access/TvWhoCanWatch";
 import { CollectionAddDialog } from "./CollectionAddDialog";
-import { contentsBody, contentsOf, sameContents, useContentsDraft } from "./collectionContents";
+import {
+  contentsBody,
+  contentsOf,
+  sameContents,
+  useContentsDraft,
+  withGroupReplaced,
+  withLeftOut,
+  withoutGroup,
+} from "./collectionContents";
 import type { CollectionContents } from "./collectionContents";
 import { CollectionContentsPanel } from "./CollectionContentsPanel";
 import {
@@ -60,6 +69,8 @@ import {
 } from "./collectionGrants";
 import { CollectionGrantsPanel } from "./CollectionGrantsPanel";
 import { CollectionPreview } from "./CollectionPreview";
+import { CollectionNews } from "./liveAccess/CollectionNews";
+import { WhoHasAccess } from "./liveAccess/WhoHasAccess";
 import {
   COLLECTION_ORDER_LABEL,
   COLLECTION_ORDERS,
@@ -110,6 +121,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   const t = useT();
   const navigate = useNavigate();
   const invalidate = useInvalidateAdminTv();
+  const active = useLiveAccessActive();
   const {
     editor,
     adopt,
@@ -156,7 +168,9 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+    enabled: !active,
   });
+  const holders = useLiveAccessSubjects({ collectionId: collection.id, access: "has" }, active);
   const [grants, setGrants] = useState<GrantsDraft | null>(null);
   const shownGrants = grants?.draft ?? storedGrants.data ?? [];
   const grantsChanged = grants !== null && grantsDirty(grants);
@@ -346,7 +360,11 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
     ...(grantsChanged ? [t("web.admin.tv.builder.grants.part")] : []),
   ];
   // Who sees what joins later: a child sees the collections granted to it.
-  const childProfiles = shownGrants.filter((profile) => profile.is_child).length;
+  const childProfiles = active
+    ? (holders.data?.pages ?? [])
+        .flatMap((page) => page.items)
+        .filter(({ kind }) => kind === "profile").length
+    : shownGrants.filter((profile) => profile.is_child).length;
   const manual = details.order === "manual";
 
   return (
@@ -455,6 +473,28 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         </div>
       </DetailCard>
 
+      {active ? (
+        <CollectionNews
+          collection={collection}
+          contents={contents}
+          edited={contentsDirty}
+          disabled={busy}
+          onLeaveOut={(id) => editContents((now) => withLeftOut(now, id, undefined, true))}
+          onReplaceGroup={(gone, next) =>
+            editContents((now) =>
+              next
+                ? withGroupReplaced(now, gone, {
+                    source_id: gone.source_id,
+                    group: next.group,
+                    channel_count: next.channels,
+                    left_out_count: 0,
+                    state: "following",
+                  })
+                : withoutGroup(now, gone, [], false),
+            )
+          }
+        />
+      ) : null}
       <CollectionPreview
         collection={collection}
         contents={contents}
@@ -550,42 +590,57 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         </div>
       </DetailCard>
 
-      <TvWhoCanWatch target={{ collectionId: collection.id }} collapsed />
-
-      <details className="surface-panel group rounded-2xl p-4 sm:p-5">
-        <PanelSummary
-          large
-          title={t("web.admin.tv.collections.profilePermissions")}
-          facts={[
-            storedGrants.data
-              ? t("web.admin.tv.collections.granted.profiles", {
-                  count: shownGrants.length,
-                  count_text: formatCount(shownGrants.length),
-                })
-              : undefined,
-            childProfiles > 0
-              ? t("web.admin.tv.collections.who.children", {
-                  count: childProfiles,
-                  count_text: formatCount(childProfiles),
-                })
-              : undefined,
-          ]}
+      {active ? (
+        <WhoHasAccess
+          asked={{ collectionId: collection.id }}
+          help={t("web.admin.tv.liveAccess.who.help", {
+            link: (chunks) => (
+              <Link className="text-foreground underline underline-offset-2" to={LIST}>
+                {chunks}
+              </Link>
+            ),
+          })}
         />
-        <div className="mt-4">
-          <CollectionGrantsPanel
-            value={shownGrants}
-            onChange={(next) =>
-              // The baseline is what the page showed when the editing began.
-              setGrants(grantsDraft(grants?.base ?? storedGrants.data ?? [], next))
-            }
-            loading={storedGrants.isLoading}
-            failed={storedGrants.isError}
-            onRetry={() => void storedGrants.refetch()}
-            disabled={busy}
-            headingId={grantsHeadingId}
-          />
-        </div>
-      </details>
+      ) : (
+        <>
+          <TvWhoCanWatch target={{ collectionId: collection.id }} collapsed />
+
+          <details className="surface-panel group rounded-2xl p-4 sm:p-5">
+            <PanelSummary
+              large
+              title={t("web.admin.tv.collections.profilePermissions")}
+              facts={[
+                storedGrants.data
+                  ? t("web.admin.tv.collections.granted.profiles", {
+                      count: shownGrants.length,
+                      count_text: formatCount(shownGrants.length),
+                    })
+                  : undefined,
+                childProfiles > 0
+                  ? t("web.admin.tv.collections.who.children", {
+                      count: childProfiles,
+                      count_text: formatCount(childProfiles),
+                    })
+                  : undefined,
+              ]}
+            />
+            <div className="mt-4">
+              <CollectionGrantsPanel
+                value={shownGrants}
+                onChange={(next) =>
+                  // The baseline is what the page showed when the editing began.
+                  setGrants(grantsDraft(grants?.base ?? storedGrants.data ?? [], next))
+                }
+                loading={storedGrants.isLoading}
+                failed={storedGrants.isError}
+                onRetry={() => void storedGrants.refetch()}
+                disabled={busy}
+                headingId={grantsHeadingId}
+              />
+            </div>
+          </details>
+        </>
+      )}
 
       <CollectionAddDialog
         open={adding}
@@ -595,7 +650,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         overflow={overflow}
         childProfiles={childProfiles}
         grantsUnread={
-          grants === null && storedGrants.isError && collection.granted_profile_count > 0
+          !active && grants === null && storedGrants.isError && collection.granted_profile_count > 0
         }
         disabled={busy}
         onEdit={editContents}
@@ -633,7 +688,11 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
           if (!open) setDeleteError(null);
         }}
         title={t("web.admin.tv.collections.deleteTitle", { name: collection.name })}
-        description={t("web.admin.tv.collections.deleteDescription")}
+        description={t(
+          active
+            ? "web.admin.tv.liveAccess.collection.deleteText"
+            : "web.admin.tv.collections.deleteDescription",
+        )}
         confirmLabel={t("web.admin.tv.collections.delete")}
         variant="destructive"
         irreversible

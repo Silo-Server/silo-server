@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NewChannelsField } from "./NewChannelsField";
 import { Switch } from "@/components/ui/switch";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useAuth } from "@/hooks/useAuth";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -47,6 +48,7 @@ import { focusHeading } from "../tvText";
 import { rebase, useGuardedEditor, useSingleFlight } from "../useGuardedEditor";
 import { useWarnSharedNumbers } from "../useWarnSharedNumbers";
 import { TvWhoCanWatch } from "@/pages/admin-tv/access/TvWhoCanWatch";
+import { WhoHasAccess } from "@/pages/admin-tv/liveAccess/WhoHasAccess";
 import { AddressField } from "./AddressField";
 import { RefreshEveryField } from "./detailShared";
 import { FollowedGroups } from "./FollowedGroups";
@@ -111,6 +113,7 @@ const NEW_CHANNELS_FACT: Record<AdminTvSource["new_channels"], MessageKey> = {
 function SourceEditor({ initial }: { initial: Guarded<AdminTvSource> }) {
   const t = useT();
   const navigate = useNavigate();
+  const active = useLiveAccessActive();
   const invalidateTv = useInvalidateAdminTv();
   const guideSources = useAdminTvGuideSources();
   const {
@@ -718,7 +721,14 @@ function SourceEditor({ initial }: { initial: Guarded<AdminTvSource> }) {
         </div>
       </RefusableSection>
 
-      <TvWhoCanWatch target={{ sourceId: source.id }} collapsed />
+      {active ? (
+        <WhoHasAccess
+          asked={{ sourceId: source.id }}
+          help={t("web.admin.tv.liveAccess.who.admins")}
+        />
+      ) : (
+        <TvWhoCanWatch target={{ sourceId: source.id }} collapsed />
+      )}
 
       <SourceChannelsPanel
         source={listed && listed.updated_at >= source.updated_at ? listed : source}

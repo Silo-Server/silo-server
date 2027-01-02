@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { tvSearchText, useAdminTvSources } from "@/hooks/queries/admin/tv";
 import { useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
 import { useDebounce } from "@/hooks/useDebounce";
@@ -42,7 +43,7 @@ export function CollectionGroupPicker({
   held: readonly ContentGroup[];
   /** The collection's own channels. */
   ownChannels: readonly string[];
-  /** How many child profiles can see the collection. */
+  /** How many child profiles, or with live access settings limited ones, have the collection. */
   childProfiles: number;
   /** It is granted to profiles that could not be read: any may be a child. */
   grantsUnread: boolean;
@@ -54,6 +55,7 @@ export function CollectionGroupPicker({
   const searchId = useId();
   const sourceId = useId();
   const sources = useAdminTvSources({ everyMs: false });
+  const active = useLiveAccessActive();
   const [picked, setPicked] = useState<string | null>(null);
   const source = picked ?? sources.data?.[0]?.id ?? "";
   const [typed, setTyped] = useState("");
@@ -286,13 +288,17 @@ export function CollectionGroupPicker({
       </RadioGroup>
       {way === "sync" && (childProfiles > 0 || grantsUnread) ? (
         <p className="flex items-start gap-2 text-sm">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
-          {grantsUnread
-            ? t("web.admin.tv.builder.grants.loadFailed")
-            : t("web.admin.tv.collections.contents.childWarning", {
-                count: childProfiles,
-                count_text: formatCount(childProfiles),
-              })}
+          {active ? null : (
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
+          )}
+          {active
+            ? t("web.admin.tv.liveAccess.collection.syncWaits")
+            : grantsUnread
+              ? t("web.admin.tv.builder.grants.loadFailed")
+              : t("web.admin.tv.collections.contents.childWarning", {
+                  count: childProfiles,
+                  count_text: formatCount(childProfiles),
+                })}
         </p>
       ) : null}
       {error ? (

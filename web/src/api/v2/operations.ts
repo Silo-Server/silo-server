@@ -407,9 +407,11 @@ export const v2Operations = {
   "GET /api/v2/admin/tv/home-rows": "listAdminTVHomeRows",
   "GET /api/v2/admin/tv/jobs/{job_id}": "getAdminTVJob",
   "GET /api/v2/admin/tv/live-access": "getAdminTVLiveAccess",
+  "GET /api/v2/admin/tv/live-access/collections": "listAdminTVLiveAccessCollections",
   "GET /api/v2/admin/tv/live-access/groups": "listAdminTVLiveAccessGroups",
   "GET /api/v2/admin/tv/live-access/groups/{group_id}": "getAdminTVLiveAccessGroup",
   "GET /api/v2/admin/tv/live-access/people": "listAdminTVLiveAccessPeople",
+  "GET /api/v2/admin/tv/live-access/subjects": "listAdminTVLiveAccessSubjects",
   "GET /api/v2/admin/tv/live-access/users/{user_id}": "getAdminTVLiveAccessUser",
   "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles": "listAdminTVLiveAccessProfiles",
   "GET /api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}":

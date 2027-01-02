@@ -109645,6 +109645,220 @@
       "value": "name"
     }
   ],
+  "web.admin.tv.liveAccess.collection.affects": [
+    {
+      "type": 0,
+      "value": "Affects "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.allow": [
+    {
+      "type": 0,
+      "value": "Allow"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.allowNamed": [
+    {
+      "type": 0,
+      "value": "Allow "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.allowThese": [
+    {
+      "type": 0,
+      "value": "Allow all "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.deleteText": [
+    {
+      "type": 0,
+      "value": "The channels stay in Silo. If this changes who has access, you see whose before it is deleted."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.filter": [
+    {
+      "type": 0,
+      "value": "Show as a filter in the guide"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.filterHelp": [
+    {
+      "type": 0,
+      "value": "Lets viewers filter the guide by this collection. It doesn’t change access."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.leaveOut": [
+    {
+      "type": 0,
+      "value": "Leave out"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.leaveOutNamed": [
+    {
+      "type": 0,
+      "value": "Leave out "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.moreWaiting": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " more are shown once you have answered these."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.saveFirst": [
+    {
+      "type": 0,
+      "value": "Save or discard your changes to this collection before you allow channels."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.syncWaits": [
+    {
+      "type": 0,
+      "value": "Kids or profiles with a limit have this collection. You see today’s channels before they are added. Later ones wait until you allow them."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.waitingHint": [
+    {
+      "type": 0,
+      "value": "Allow adds access for all of them. Leave out removes the channel from this collection for everyone."
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.waitingText": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kids and profiles with a limit have no access until you allow it."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kids and profiles with a limit have no access until you allow them."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.collection.waitingTitle": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " new channel waiting"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " new channels waiting"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.filter": [
+    {
+      "type": 0,
+      "value": "Filter in the guide"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.noFilter": [
+    {
+      "type": 0,
+      "value": "Not a filter"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.selectAll": [
+    {
+      "type": 0,
+      "value": "Select all"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.selectAllNamed": [
+    {
+      "type": 0,
+      "value": "Select all collections"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.selectHint": [
+    {
+      "type": 0,
+      "value": "Select collections to add or remove access."
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.selectOne": [
+    {
+      "type": 0,
+      "value": "Select "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.selected": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " selected"
+    }
+  ],
+  "web.admin.tv.liveAccess.collections.subtitle": [
+    {
+      "type": 0,
+      "value": "Your own selections of channels from your sources."
+    }
+  ],
   "web.admin.tv.liveAccess.count.channels": [
     {
       "type": 6,
@@ -110789,6 +111003,498 @@
     {
       "type": 0,
       "value": "Waiting"
+    }
+  ],
+  "web.admin.tv.liveAccess.settings.enable": [
+    {
+      "type": 0,
+      "value": "Shows "
+    },
+    {
+      "type": 1,
+      "value": "label"
+    },
+    {
+      "type": 0,
+      "value": " to everyone with access to at least one channel and builds channel schedules. Turning it off keeps your channels, collections and access."
+    }
+  ],
+  "web.admin.tv.liveAccess.settings.where": [
+    {
+      "type": 0,
+      "value": "Set access on the "
+    },
+    {
+      "type": 8,
+      "value": "groups",
+      "children": [
+        {
+          "type": 0,
+          "value": "access group"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " or the "
+    },
+    {
+      "type": 8,
+      "value": "users",
+      "children": [
+        {
+          "type": 0,
+          "value": "user"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.add": [
+    {
+      "type": 0,
+      "value": "Add access"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.addInstead": [
+    {
+      "type": 0,
+      "value": "Add access for "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " instead"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.changedElsewhere": [
+    {
+      "type": 0,
+      "value": "This access was changed somewhere else. Check it and try again."
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.chooseFirst": [
+    {
+      "type": 8,
+      "value": "person",
+      "children": [
+        {
+          "type": 1,
+          "value": "name"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": " has access to all channels. Choose channels on its page first."
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.find": [
+    {
+      "type": 0,
+      "value": "Find an access group, user or profile"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.hasAll": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " already has access to all channels."
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.regular": [
+    {
+      "type": 0,
+      "value": "Regular profiles have the same access as their user."
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.remove": [
+    {
+      "type": 0,
+      "value": "Remove access"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.removeInstead": [
+    {
+      "type": 0,
+      "value": "Remove access for "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": " instead"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.reviewAdd": [
+    {
+      "type": 0,
+      "value": "Add access to "
+    },
+    {
+      "type": 1,
+      "value": "collections"
+    },
+    {
+      "type": 0,
+      "value": " for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.reviewRemove": [
+    {
+      "type": 0,
+      "value": "Remove access to "
+    },
+    {
+      "type": 1,
+      "value": "collections"
+    },
+    {
+      "type": 0,
+      "value": " for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "?"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.throughGroup": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " has access through "
+    },
+    {
+      "type": 1,
+      "value": "group"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.unchanged": [
+    {
+      "type": 0,
+      "value": "Unchanged: "
+    },
+    {
+      "type": 1,
+      "value": "collections"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.user": [
+    {
+      "type": 0,
+      "value": "user"
+    }
+  ],
+  "web.admin.tv.liveAccess.shortcut.who": [
+    {
+      "type": 0,
+      "value": "Who"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.aboveLimit": [
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " above the limit"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.accessTo": [
+    {
+      "type": 0,
+      "value": "Access to "
+    },
+    {
+      "type": 1,
+      "value": "channel"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.admins": [
+    {
+      "type": 0,
+      "value": "Admins have access to all of them."
+    }
+  ],
+  "web.admin.tv.liveAccess.who.automatic": [
+    {
+      "type": 0,
+      "value": "Automatic, within the rating limit"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.collectionsHelp": [
+    {
+      "type": 0,
+      "value": "Adding a channel to a collection can change who has access."
+    }
+  ],
+  "web.admin.tv.liveAccess.who.empty": [
+    {
+      "type": 0,
+      "value": "Nobody has access."
+    }
+  ],
+  "web.admin.tv.liveAccess.who.everyone": [
+    {
+      "type": 0,
+      "value": "See everyone"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.from": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "From "
+            },
+            {
+              "type": 1,
+              "value": "source"
+            },
+            {
+              "type": 0,
+              "value": ". In the collection "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "From "
+            },
+            {
+              "type": 1,
+              "value": "source"
+            },
+            {
+              "type": 0,
+              "value": ". In the collections "
+            },
+            {
+              "type": 1,
+              "value": "names"
+            },
+            {
+              "type": 0,
+              "value": "."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.fromAlone": [
+    {
+      "type": 0,
+      "value": "From "
+    },
+    {
+      "type": 1,
+      "value": "source"
+    },
+    {
+      "type": 0,
+      "value": ". Not in a collection."
+    }
+  ],
+  "web.admin.tv.liveAccess.who.group": [
+    {
+      "type": 0,
+      "value": "access group"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.help": [
+    {
+      "type": 0,
+      "value": "To add or remove access, open a name, or use "
+    },
+    {
+      "type": 8,
+      "value": "link",
+      "children": [
+        {
+          "type": 0,
+          "value": "Channel collections"
+        }
+      ]
+    },
+    {
+      "type": 0,
+      "value": ". A profile never has access to more than its user, or to a channel rated above its limit."
+    }
+  ],
+  "web.admin.tv.liveAccess.who.more": [
+    {
+      "type": 0,
+      "value": "and "
+    },
+    {
+      "type": 1,
+      "value": "count_text"
+    },
+    {
+      "type": 0,
+      "value": " more"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.nobody": [
+    {
+      "type": 0,
+      "value": "Nobody"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.part": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "some_text"
+            },
+            {
+              "type": 0,
+              "value": " of "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " channel"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "some_text"
+            },
+            {
+              "type": 0,
+              "value": " of "
+            },
+            {
+              "type": 1,
+              "value": "total_text"
+            },
+            {
+              "type": 0,
+              "value": " channels"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.profile": [
+    {
+      "type": 0,
+      "value": "profile of "
+    },
+    {
+      "type": 1,
+      "value": "user"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.rating": [
+    {
+      "type": 0,
+      "value": "Above the rating limit"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.ratingHelp": [
+    {
+      "type": 0,
+      "value": "If a new rating changes who has access, you see whose before it is saved."
+    }
+  ],
+  "web.admin.tv.liveAccess.who.through": [
+    {
+      "type": 1,
+      "value": "channels"
+    },
+    {
+      "type": 0,
+      "value": ", through "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.title": [
+    {
+      "type": 0,
+      "value": "Who has access"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.usedBy": [
+    {
+      "type": 0,
+      "value": "Used by "
+    },
+    {
+      "type": 1,
+      "value": "names"
+    }
+  ],
+  "web.admin.tv.liveAccess.who.user": [
+    {
+      "type": 0,
+      "value": "user, own setting"
     }
   ],
   "web.admin.tv.liveBuffer.help": [

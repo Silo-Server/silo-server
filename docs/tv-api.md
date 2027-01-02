@@ -2034,6 +2034,8 @@ server, except the preview.
 | `listAdminTVLiveAccessProfiles` | GET `/api/v2/admin/tv/live-access/users/{user_id}/profiles` |
 | `draftAdminTVLiveAccess` | POST `/api/v2/admin/tv/live-access/draft` |
 | `listAdminTVLiveAccessPeople` | GET `/api/v2/admin/tv/live-access/people` |
+| `listAdminTVLiveAccessSubjects` | GET `/api/v2/admin/tv/live-access/subjects` |
+| `listAdminTVLiveAccessCollections` | GET `/api/v2/admin/tv/live-access/collections` |
 | `allowAdminTVCollectionChannels` | POST `/api/v2/admin/tv/collections/{collection_id}/allowed-channels` |
 | `explainAdminTVAccess` | GET `/api/v2/admin/tv/access/explain` |
 | `listAdminTVSources`, `createAdminTVSource` | GET, POST `/api/v2/admin/tv/sources` |
@@ -2485,6 +2487,12 @@ a review.
 virtual channels), `collection_id` and `channel_id`, and lists every profile with
 how many of the channels it can watch, through what, or why none.
 `listAdminTVLiveAccessProfileChannels` lists every channel for one profile.
+`access=has` or `access=none` keeps one side of it. `listAdminTVLiveAccessSubjects`
+lists whose access can be set: access groups, accounts, and kids and limited
+profiles. With `source_id` or `collection_id` it says what each has of those
+channels, leaves out accounts that follow their group, and names a collection’s
+waiting channels. `listAdminTVLiveAccessCollections` sums that up for every
+collection.
 
 **Drafts.** `draftAdminTVLiveAccess` answers what a setting would give before it is
 saved: how many channels, and how much of each collection. It stores nothing.

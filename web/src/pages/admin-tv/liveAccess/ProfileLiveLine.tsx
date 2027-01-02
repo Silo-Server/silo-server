@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
 
 import type { LiveAccessProfileSummary } from "@/api/v2/adminTvLiveAccess";
 import { Button } from "@/components/ui/button";
@@ -56,11 +57,20 @@ export function ProfileLiveLine({
   const t = useT();
   const text = useProfileChannelsText();
   const [open, setOpen] = useState(false);
+  // Opened from a name on a Live page: this profile's line among the others.
+  const named = new URLSearchParams(useLocation().search).get("profile") === summary.profile_id;
+  const list = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!named) return;
+    list.current?.scrollIntoView({ block: "center" });
+    list.current?.focus({ preventScroll: true });
+  }, [named]);
   return (
     <div className="text-muted-foreground flex flex-wrap items-baseline gap-x-2 text-xs">
       <span>{t("web.admin.tv.liveAccess.profiles.label")}</span>
       <span className="text-foreground">{text(summary, user.name)}</span>
       <Button
+        ref={list}
         type="button"
         variant="link"
         className="text-foreground h-auto p-0 text-xs underline"

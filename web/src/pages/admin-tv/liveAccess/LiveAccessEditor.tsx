@@ -8,6 +8,7 @@ import type { AccessSubjectRef } from "@/api/v2/adminTvAccess";
 import {
   draftLiveAccess,
   LIVE_ACCESS_MAX_TARGETS,
+  liveAccessTarget as targetOf,
   liveAccessTargetKey,
   previewLiveAccessSetting,
   reviewOfError,
@@ -39,7 +40,7 @@ import {
   useLiveAccessProfileChannels,
   useRefreshLiveAccess,
 } from "@/hooks/queries/admin/liveAccess";
-import { tvSearchText, useAdminTvSources } from "@/hooks/queries/admin/tv";
+import { useAdminTvSources } from "@/hooks/queries/admin/tv";
 import { useAccessChannels, useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -49,7 +50,9 @@ import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
 import { useSingleFlight } from "@/pages/admin-tv/useGuardedEditor";
 
+import { CollectionNote } from "./CollectionNote";
 import { LiveAccessReviewList } from "./LiveAccessReviewList";
+import { ReplaceMissingGroup } from "./ReplaceMissingGroup";
 import { useTargetNames } from "./targetText";
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -65,15 +68,6 @@ export interface LiveAccessEditorProps {
   onClose: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }
-
-const targetOf = ({
-  kind,
-  source_id,
-  group,
-  collection_id,
-  channel_id,
-  name,
-}: LiveAccessTarget) => ({ kind, source_id, group, collection_id, channel_id, name });
 
 /**
  * Chooses the live channels of an access group, a user, or a kids or limited
@@ -530,64 +524,14 @@ function MissingGroups({
 }
 
 function MissingGroup({ target, picker }: { target: LiveAccessTarget; picker: Picker }) {
-  const t = useT();
-  const [search, setSearch] = useState("");
-  const wanted = useDebounce(search.trim(), SEARCH_DEBOUNCE_MS);
-  // It may have channels that are only switched off. Looks until it is found or
-  // there are no more: other groups can have its name in theirs.
-  const same = useAccessSourceGroups(
-    target.source_id ?? "",
-    tvSearchText(target.group ?? ""),
-    true,
-  );
-  const exists = same.data?.pages.some((page) =>
-    page.items.some((item) => item.name === target.group),
-  );
-  const { hasNextPage, isFetching, isError, fetchNextPage } = same;
-  useEffect(() => {
-    if (!exists && hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [exists, hasNextPage, isFetching, isError, fetchNextPage]);
-  const gone = same.isSuccess && !exists && !hasNextPage;
-  const groups = useAccessSourceGroups(target.source_id ?? "", wanted, gone);
-  const items = groups.data?.pages.flatMap((page) => page.items) ?? [];
-  if (!gone) return null;
   return (
-    <div role="alert" className="border-destructive/40 space-y-2 rounded-lg border p-3 text-sm">
-      <p className="wrap-anywhere">
-        {t("web.admin.tv.liveAccess.editor.groupGone", {
-          group: target.group ?? "",
-          source: target.name || t("web.admin.tv.liveAccess.names.gone"),
-        })}
-      </p>
-      {search || groups.hasNextPage ? (
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={t("web.admin.tv.liveAccess.editor.findGroup")}
-          aria-label={t("web.admin.tv.liveAccess.editor.findGroup")}
-        />
-      ) : null}
-      <select
-        className="border-input bg-background h-9 w-full rounded-md border px-2"
-        aria-label={t("web.admin.tv.liveAccess.editor.replaceGroup", { group: target.group ?? "" })}
-        value=""
-        onChange={(event) => {
-          const picked = event.target.value;
-          if (picked === "remove") picker.toggle(target, false);
-          else if (picked.startsWith("group:"))
-            picker.replace(target, { ...target, group: picked.slice("group:".length) });
-        }}
-      >
-        <option value="">{t("web.admin.tv.liveAccess.editor.chooseGroup")}</option>
-        {items.map((item) => (
-          <option key={item.name} value={`group:${item.name}`}>
-            {item.name}
-          </option>
-        ))}
-        <option value="remove">{t("web.admin.tv.liveAccess.editor.removeGroup")}</option>
-      </select>
-    </div>
+    <ReplaceMissingGroup
+      sourceId={target.source_id ?? ""}
+      sourceName={target.name}
+      group={target.group ?? ""}
+      onReplace={(group) => picker.replace(target, { ...target, group })}
+      onRemove={() => picker.toggle(target, false)}
+    />
   );
 }
 
@@ -649,47 +593,6 @@ function Collections({
       ))}
     </Section>
   );
-}
-
-/** “Adds 4 of 7 · 1 waiting”: what of a collection a limited profile gets. */
-function CollectionNote({
-  collection,
-  ticked,
-  profile,
-}: {
-  collection: LiveAccessDraftCollection;
-  ticked: boolean;
-  profile: { user: string; rating: string };
-}) {
-  const t = useT();
-  const parts = [
-    t(ticked ? "web.admin.tv.liveAccess.editor.accessTo" : "web.admin.tv.liveAccess.editor.adds", {
-      // Adding it gives no channel the profile already has through its limit.
-      ready_text: numberText(ticked ? collection.ready : collection.adds),
-      total_text: numberText(collection.channels),
-    }),
-  ];
-  const count = (n: number) => ({ count_text: numberText(n) });
-  if (collection.waiting)
-    parts.push(t("web.admin.tv.liveAccess.editor.waiting", count(collection.waiting)));
-  if (collection.not_in_account)
-    parts.push(
-      t(
-        collection.above_limit || collection.off || collection.waiting
-          ? "web.admin.tv.liveAccess.editor.userMissing"
-          : "web.admin.tv.liveAccess.editor.userMissingRest",
-        { user: profile.user, ...count(collection.not_in_account) },
-      ),
-    );
-  if (collection.above_limit)
-    parts.push(
-      t("web.admin.tv.liveAccess.editor.above", {
-        rating: profile.rating,
-        ...count(collection.above_limit),
-      }),
-    );
-  if (collection.off) parts.push(t("web.admin.tv.liveAccess.editor.off", count(collection.off)));
-  return parts.join(" · ");
 }
 
 function Sources({ picker, loading }: { picker: Picker; loading: boolean }) {
