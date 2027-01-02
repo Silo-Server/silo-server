@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/metadata/showstatus"
 )
 
 // CalendarEvent represents a single calendar entry — a movie release,
@@ -133,15 +134,39 @@ func (r *CalendarRepository) buildListEventsQuery(f CalendarFilter) (string, []a
 	episodeBranch := r.buildEpisodeBranch()
 	seasonBranch := r.buildSeasonBranch()
 
+	// A renewal can show up before the current season is over. Check visible
+	// aired episodes directly so synthetic seasons without a seasons row still
+	// qualify, and fall back to a later season's premiere date only while it
+	// has no episode rows.
 	query := fmt.Sprintf(`WITH filtered_episodes AS (%s),
-     episode_seasons AS (
-       SELECT DISTINCT series_id, season_number
-       FROM filtered_episodes
+     finished_seasons AS (
+       SELECT es.series_id, es.season_number
+       FROM (SELECT DISTINCT series_id, season_number FROM filtered_episodes) es
+       JOIN media_items mi ON mi.content_id = es.series_id
+       WHERE mi.show_status IN ('`+showstatus.Ended+`', '`+showstatus.Canceled+`')
+          OR EXISTS (
+            SELECT 1 FROM episodes le
+            WHERE le.series_id = es.series_id
+              AND le.season_number > es.season_number
+              AND le.air_date <= CURRENT_DATE
+              AND `+episodeShownSQL("le")+`
+          )
+          OR EXISTS (
+            SELECT 1 FROM seasons later
+            WHERE later.series_id = es.series_id
+              AND later.season_number > es.season_number
+              AND later.air_date <= CURRENT_DATE
+              AND NOT EXISTS (
+                SELECT 1 FROM episodes le
+                WHERE le.series_id = later.series_id
+                  AND le.season_number = later.season_number
+              )
+          )
      ),
      season_finales AS (
        SELECT e.series_id, e.season_number, MAX(e.episode_number) AS max_episode_number
        FROM episodes e
-       JOIN episode_seasons es ON es.series_id = e.series_id AND es.season_number = e.season_number
+       JOIN finished_seasons fin ON fin.series_id = e.series_id AND fin.season_number = e.season_number
        WHERE NOT e.unlisted
        GROUP BY e.series_id, e.season_number
      ),

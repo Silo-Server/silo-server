@@ -35,7 +35,12 @@ the other rows alone and unlists only the ones it created that the provider
 doesn't list (`unlistCreatedEpisodes`). A row with an `episode_libraries` link
 is always listed. Unlisted rows keep their text and IDs. The calendar,
 upcoming lists and series air dates skip an unlisted row unless a library
-holds its file (`episodeShownSQL`); a season's finale follows its listed rows.
+holds its file (`episodeShownSQL`). A regular season's `finale` badge marks
+its highest-numbered listed row only when stored `show_status` is `ended` or
+`cancelled`, or when a later regular season has begun by stored air dates. That
+later season needs a calendar-visible episode with an air date on or before the
+database `CURRENT_DATE`, or a season premiere date on or before `CURRENT_DATE`
+only when it has no episodes at all.
 Nothing is marked when that provider failed, has no episodes, or isn't the
 series' provider because the refreshing library's chain lacks it, and nothing
 is unlisted while its own seasons are unknown (`defaultOrderMarking`): a full
