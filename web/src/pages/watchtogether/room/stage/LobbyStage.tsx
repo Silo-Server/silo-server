@@ -58,7 +58,6 @@ export function LobbyStagedStage({
   showLegacyControls = true,
   onChange,
   onSetReady,
-  onCopyInvite,
   onSetPolicy,
 }: {
   room: WatchTogetherRoomSnapshot;
@@ -69,7 +68,6 @@ export function LobbyStagedStage({
   showLegacyControls?: boolean;
   onChange: () => void;
   onSetReady: (ready: boolean) => void;
-  onCopyInvite: () => void;
   onSetPolicy: (policy: GuestControlPolicy) => void;
 }) {
   const t = useT();
@@ -154,7 +152,6 @@ export function LobbyStagedStage({
       <InviteBar
         room={room}
         isHost={isHost}
-        onCopyInvite={onCopyInvite}
         onSetPolicy={onSetPolicy}
         showLegacyControls={showLegacyControls}
       />

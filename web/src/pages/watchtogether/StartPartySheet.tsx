@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { useOptionalAuth } from "@/hooks/useAuth";
 import { useSettingValue } from "@/hooks/queries/settingValues";
 import { useViewTransitionNavigate } from "@/hooks/useViewTransition";
+import { useWatchTogetherInviteOrigins } from "@/hooks/useWatchTogetherInviteOrigins";
 import { useSeasonEpisodes, useSeasons } from "@/hooks/queries/episodes";
 import { useT, type MessageKey } from "@/i18n";
 import EpisodeRangeBadge from "@/components/EpisodeRangeBadge";
@@ -29,6 +30,7 @@ import { decodeThumbhash } from "@/lib/thumbhash";
 import { SETTING_KEYS } from "@/lib/settingsContract";
 import type { EpisodeListItem, ItemDetail } from "@/api/types";
 import { rememberRecentRoom } from "./hooks/useRecentRooms";
+import { InviteLinkMenu } from "./room/InviteLinkMenu";
 
 /** What the sheet will stage: a movie or one episode. */
 export interface StartPartyTarget {
@@ -195,6 +197,7 @@ export function StartPartySheet({
   const savedPolicy = useSettingValue<string>(SETTING_KEYS.WATCH_PARTY_GUEST_CONTROL_POLICY, {
     enabled: open,
   });
+  const inviteOrigins = useWatchTogetherInviteOrigins({ enabled: open });
   // Leave the saved profile choice intact until the host chooses a new grant.
   const upgrades = usePartyUpgrades(open);
   const [guestChoice, setGuestChoice] = useState<"everyone" | "limited" | "host" | null>(null);
@@ -244,115 +247,119 @@ export function StartPartySheet({
       ? seasonDisplayName(item.is_specials ? 0 : item.season_number)
       : undefined;
 
-  const create = useCallback(async () => {
-    const draft = captureRoomCreationDraft(mode);
-    const authority = draft.authority;
-    const active = () => !!authority && isCapturedProfileAuthorityActive(authority);
-    if (!active()) return;
-    setBusy(true);
-    try {
-      const created = await createWatchTogetherRoom(draft);
-      if (!active() || !created.room_access_token) return;
-      const roomId = created.room.room_id;
-      // An untouched sheet inherits the server's current profile choice.
-      // The older profile enum cannot distinguish a pause grant from full controls.
-      const policy = guestsCanPause ? "guest_play_pause" : "host_only";
-      const seek = guestChoice === "everyone";
-      const inherit =
-        guestChoice === null &&
-        (upgrades || !savedPolicy.isSuccess || created.room.guest_control_policy === policy);
-      if (inherit) {
-        if (upgrades || created.room.guest_control_policy !== policy) {
-          toast.info(
-            created.room.guest_control_policy !== "guest_play_pause"
-              ? t("web.watchTogether.startSheet.policyHostOnly")
-              : created.room.guests_can_seek
-                ? t("watchParty.next.sharedControls")
-                : t("watchParty.next.legacy"),
-          );
-        }
-      } else {
-        const notApplied = () =>
-          toast.error(
-            guestsCanPause
-              ? t("web.watchTogether.startSheet.policyFailed")
-              : t("web.watchTogether.startSheet.policyHostOnlyFailed"),
-          );
-        const updated = await updateRoomPolicy(roomId, policy, authority!, seek).catch(
-          (error: unknown) => {
-            if (error instanceof StaleApiRequestContextError) throw error;
-            notApplied();
-            return null;
-          },
-        );
-        if (updated && updated.room.guest_control_policy !== policy) notApplied();
-        else if (updated && seek && !updated.room.guests_can_seek)
-          toast.error(t("web.watchTogether.actions.genericFailed"));
-        if (!active()) return;
-      }
-      if (target && mode === "host_pick") {
-        await stageRoomItem(
-          roomId,
-          { content_id: target.content_id, library_id: target.library_id },
-          authority!,
-        ).catch((error: unknown) => {
-          if (error instanceof StaleApiRequestContextError) throw error;
-          toast.error(t("web.watchTogether.startSheet.stageFailed"));
-        });
-        if (!active()) return;
-      }
-      if (auth?.user && auth.profile) {
-        rememberRecentRoom({
-          room: created.room,
-          token: created.room_access_token,
-          userId: auth.user.id,
-          profileId: auth.profile.id,
-          title: target ? [target.title, target.subtitle].filter(Boolean).join(" · ") : undefined,
-        });
-      }
-      await copyWatchTogetherInvite(created.room.invite_path, created.room.code);
+  const create = useCallback(
+    async (inviteOrigin: string | undefined) => {
+      const draft = captureRoomCreationDraft(mode);
+      const authority = draft.authority;
+      const active = () => !!authority && isCapturedProfileAuthorityActive(authority);
       if (!active()) return;
-      const href = `/rooms/${encodeURIComponent(roomId)}?room_token=${encodeURIComponent(created.room_access_token)}`;
-      // In vote mode the item becomes the first suggestion from inside the
-      // room, where the suggestion draft has the room proof it needs.
-      navigate(href, {
-        replace: false,
-        state:
-          target && mode === "vote"
-            ? {
-                suggestFirst: {
-                  content_id: target.content_id,
-                  content_type: item.type === "movie" ? "movie" : "episode",
-                  title: target.title,
-                  subtitle: target.subtitle ?? "",
-                  poster_url: target.poster_url ?? "",
-                },
-              }
-            : undefined,
-      });
-      onOpenChange(false);
-    } catch (error) {
-      if (error instanceof StaleApiRequestContextError) return;
-      if (active())
-        toast.error(
-          error instanceof Error ? error.message : t("web.watchTogether.startSheet.createFailed"),
-        );
-    } finally {
-      setBusy(false);
-    }
-  }, [
-    auth?.profile,
-    auth?.user,
-    guestsCanPause,
-    guestChoice,
-    upgrades,
-    savedPolicy.isSuccess,
-    mode,
-    navigate,
-    onOpenChange,
-    t,
-    target,
-  ]);
+      setBusy(true);
+      try {
+        const created = await createWatchTogetherRoom(draft);
+        if (!active() || !created.room_access_token) return;
+        const roomId = created.room.room_id;
+        // An untouched sheet inherits the server's current profile choice.
+        // The older profile enum cannot distinguish a pause grant from full controls.
+        const policy = guestsCanPause ? "guest_play_pause" : "host_only";
+        const seek = guestChoice === "everyone";
+        const inherit =
+          guestChoice === null &&
+          (upgrades || !savedPolicy.isSuccess || created.room.guest_control_policy === policy);
+        if (inherit) {
+          if (upgrades || created.room.guest_control_policy !== policy) {
+            toast.info(
+              created.room.guest_control_policy !== "guest_play_pause"
+                ? t("web.watchTogether.startSheet.policyHostOnly")
+                : created.room.guests_can_seek
+                  ? t("watchParty.next.sharedControls")
+                  : t("watchParty.next.legacy"),
+            );
+          }
+        } else {
+          const notApplied = () =>
+            toast.error(
+              guestsCanPause
+                ? t("web.watchTogether.startSheet.policyFailed")
+                : t("web.watchTogether.startSheet.policyHostOnlyFailed"),
+            );
+          const updated = await updateRoomPolicy(roomId, policy, authority!, seek).catch(
+            (error: unknown) => {
+              if (error instanceof StaleApiRequestContextError) throw error;
+              notApplied();
+              return null;
+            },
+          );
+          if (updated && updated.room.guest_control_policy !== policy) notApplied();
+          else if (updated && seek && !updated.room.guests_can_seek)
+            toast.error(t("web.watchTogether.actions.genericFailed"));
+          if (!active()) return;
+        }
+        if (target && mode === "host_pick") {
+          await stageRoomItem(
+            roomId,
+            { content_id: target.content_id, library_id: target.library_id },
+            authority!,
+          ).catch((error: unknown) => {
+            if (error instanceof StaleApiRequestContextError) throw error;
+            toast.error(t("web.watchTogether.startSheet.stageFailed"));
+          });
+          if (!active()) return;
+        }
+        if (auth?.user && auth.profile) {
+          rememberRecentRoom({
+            room: created.room,
+            token: created.room_access_token,
+            userId: auth.user.id,
+            profileId: auth.profile.id,
+            title: target ? [target.title, target.subtitle].filter(Boolean).join(" · ") : undefined,
+          });
+        }
+        await copyWatchTogetherInvite(created.room.invite_path, created.room.code, inviteOrigin);
+        if (!active()) return;
+        const href = `/rooms/${encodeURIComponent(roomId)}?room_token=${encodeURIComponent(created.room_access_token)}`;
+        // In vote mode the item becomes the first suggestion from inside the
+        // room, where the suggestion draft has the room proof it needs.
+        navigate(href, {
+          replace: false,
+          state:
+            target && mode === "vote"
+              ? {
+                  suggestFirst: {
+                    content_id: target.content_id,
+                    content_type: item.type === "movie" ? "movie" : "episode",
+                    title: target.title,
+                    subtitle: target.subtitle ?? "",
+                    poster_url: target.poster_url ?? "",
+                  },
+                }
+              : undefined,
+        });
+        onOpenChange(false);
+      } catch (error) {
+        if (error instanceof StaleApiRequestContextError) return;
+        if (active())
+          toast.error(
+            error instanceof Error ? error.message : t("web.watchTogether.startSheet.createFailed"),
+          );
+      } finally {
+        setBusy(false);
+      }
+    },
+    [
+      auth?.profile,
+      auth?.user,
+      guestsCanPause,
+      guestChoice,
+      item.type,
+      upgrades,
+      savedPolicy.isSuccess,
+      mode,
+      navigate,
+      onOpenChange,
+      t,
+      target,
+    ],
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -520,16 +527,17 @@ export function StartPartySheet({
           </label>
         )}
 
-        <Button
-          type="button"
-          onClick={() => void create()}
-          disabled={busy || choosing || savedPolicy.isFetching || (targetLoading && !target)}
-          className="h-11"
-        >
-          {busy
-            ? t("web.watchTogether.startSheet.creating")
-            : t("web.watchTogether.startSheet.create")}
-        </Button>
+        <InviteLinkMenu origins={inviteOrigins} onPick={(origin) => void create(origin)}>
+          <Button
+            type="button"
+            disabled={busy || choosing || savedPolicy.isFetching || (targetLoading && !target)}
+            className="h-11"
+          >
+            {busy
+              ? t("web.watchTogether.startSheet.creating")
+              : t("web.watchTogether.startSheet.create")}
+          </Button>
+        </InviteLinkMenu>
         <p className="text-muted-foreground text-center text-xs">
           {t("web.watchTogether.startSheet.footnote")}
         </p>

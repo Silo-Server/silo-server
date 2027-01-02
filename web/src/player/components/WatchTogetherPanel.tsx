@@ -7,14 +7,17 @@ import {
 } from "@/components/watchtogether/ConnectionStatusDot";
 import { EndWatchPartyDialog } from "@/components/watchtogether/EndWatchPartyDialog";
 import { useT } from "@/i18n";
+import { useWatchTogetherInviteOrigins } from "@/hooks/useWatchTogetherInviteOrigins";
 import type { GuestControlPolicy, WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
+import { InviteLinkMenu } from "@/pages/watchtogether/room/InviteLinkMenu";
 
 interface WatchTogetherPanelProps {
   room: WatchTogetherRoomSnapshot | null;
   sendRoomMessage?: PartyOptionsProps["sendRoomMessage"];
   connectionState: WatchTogetherConnectionState;
   visible: boolean;
-  onCopyInvite: () => void;
+  /** Gets the address the link should be on. */
+  onCopyInvite: (origin: string | undefined) => void;
   onToggleGuestControl: (policy: GuestControlPolicy) => void;
   onEndRoom: () => void;
   onStopPlayback: () => void;
@@ -44,6 +47,10 @@ export function WatchTogetherPanel({
 }: WatchTogetherPanelProps) {
   const t = useT();
   const [endConfirmOpen, setEndConfirmOpen] = useState(false);
+  const origins = useWatchTogetherInviteOrigins({ enabled: Boolean(room?.invite_path) });
+  // The invite menu opens beside the card, in the player: fullscreen hides the
+  // page body, and the card clips what it holds.
+  const [card, setCard] = useState<HTMLDivElement | null>(null);
   const isHost = room?.self_can_manage_room === true;
   const policy = room?.guest_control_policy ?? "host_only";
 
@@ -57,6 +64,7 @@ export function WatchTogetherPanel({
 
   return (
     <div
+      ref={setCard}
       aria-hidden={!visible}
       inert={!visible}
       className={`hud-party-panel absolute end-4 top-4 z-50 max-h-[calc(100%-2rem)] w-64 max-w-[calc(100%-2rem)] overflow-auto rounded-xl border border-white/10 bg-black/80 p-3 text-white shadow-2xl backdrop-blur-xl transition-opacity duration-300 ${
@@ -139,14 +147,15 @@ export function WatchTogetherPanel({
       {/* Actions */}
       {isHost ? (
         <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-white/8 pt-2.5">
-          <button
-            type="button"
-            onClick={onCopyInvite}
-            aria-label={t("web.player.watchTogether.copyInviteLabel")}
-            className="rounded-md bg-white/12 px-2.5 py-1 text-[0.6875rem] font-medium text-white/90 transition-colors hover:bg-white/20"
-          >
-            {t("web.player.watchTogether.invite")}
-          </button>
+          <InviteLinkMenu origins={origins} onPick={onCopyInvite} container={card?.parentElement}>
+            <button
+              type="button"
+              aria-label={t("web.player.watchTogether.copyInviteLabel")}
+              className="rounded-md bg-white/12 px-2.5 py-1 text-[0.6875rem] font-medium text-white/90 transition-colors hover:bg-white/20"
+            >
+              {t("web.player.watchTogether.invite")}
+            </button>
+          </InviteLinkMenu>
           {!sendRoomMessage ? (
             <button
               type="button"

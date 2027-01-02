@@ -234,6 +234,10 @@ vi.mock("../hooks/useSubtitleDelay", async () => {
 const subtitleBrightness = vi.hoisted(() => ({
   value: { sdr: 100, hdr: 100, dolbyVision: 100 },
 }));
+const publicServer = vi.hoisted(() => ({ url: null as string | null }));
+vi.mock("@/hooks/queries/serverConnections", () => ({
+  usePublicServerURL: () => ({ data: publicServer.url }),
+}));
 vi.mock("@/hooks/queries/subtitleBrightness", () => ({
   useSubtitleBrightnessSetting: () => ({ brightness: subtitleBrightness.value }),
 }));
@@ -1744,6 +1748,37 @@ describe("VideoPlayer Watch Companion", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Watch Companion" }));
 
     expect(card.getAttribute("aria-hidden"), "the card while the panel is open").toBe("true");
+  });
+
+  it("keeps the controls while the host picks an invite address, and only then", async () => {
+    publicServer.url = "https://silo.example.com";
+    onTestFinished(() => void (publicServer.url = null));
+    const connection = roomConnection();
+    const { container } = renderPlayer({
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: {
+        ...connection,
+        room: {
+          ...connection.room!,
+          self_can_manage_room: true,
+          invite_path: "/rooms/join?token=t",
+        },
+      },
+    });
+    const video = container.querySelector("video")!;
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    fireEvent.play(video);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
+
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(screen.getByRole("menuitem", { name: "silo.example.com" })).toBeInTheDocument();
+    expect(controls.current?.visible, "the controls with the addresses open").toBe(true);
+
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(controls.current?.visible, "the controls once they are closed").toBe(false);
   });
 
   // The way back holds the file and the moment the question was asked at.

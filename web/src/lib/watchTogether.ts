@@ -1,3 +1,4 @@
+import { isLoopbackURL } from "@/lib/loopbackUrl";
 import { createRoom, type RoomCreationDraft } from "@/api/v2/watchTogetherCreate";
 import { promoteRoomSuggestion } from "@/api/v2/watchTogetherSuggestionPromote";
 import {
@@ -285,12 +286,38 @@ export async function promoteWatchTogetherSuggestion(
   return promoteRoomSuggestion(roomId, roomToken, suggestionId, authority);
 }
 
-export function buildWatchTogetherInviteUrl(invitePath?: string | null) {
+/** An invitation's link on `origin`, by default the address this page is on. */
+export function buildWatchTogetherInviteUrl(invitePath?: string | null, origin?: string) {
   if (!invitePath) {
     return null;
   }
   if (typeof window === "undefined") {
     return invitePath;
   }
-  return new URL(invitePath, window.location.origin).toString();
+  return new URL(invitePath, origin ?? window.location.origin).toString();
+}
+
+/**
+ * The addresses a host can put in an invite link: the server's public URL when
+ * one is set, then the address this page is on. Only the host knows which one
+ * a guest can open (a party on Tailscale, or a router that can't reach its own
+ * public address, needs the page's), so both are offered when they differ. A
+ * public URL that isn't valid, or only opens on the server itself, is left out.
+ */
+export function watchTogetherInviteOrigins(publicUrl: string | null | undefined): string[] {
+  const pageOrigin = window.location.origin;
+  if (!publicUrl || isLoopbackURL(publicUrl)) return [pageOrigin];
+  let publicOrigin: string;
+  try {
+    publicOrigin = new URL(publicUrl).origin;
+  } catch {
+    return [pageOrigin];
+  }
+  return publicOrigin === pageOrigin ? [pageOrigin] : [publicOrigin, pageOrigin];
+}
+
+/** How each address is shown, with the scheme only when it tells them apart. */
+export function watchTogetherInviteAddresses(origins: string[]): string[] {
+  const hosts = origins.map((origin) => new URL(origin).host);
+  return new Set(hosts).size < hosts.length ? origins : hosts;
 }

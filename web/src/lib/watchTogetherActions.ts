@@ -13,15 +13,17 @@ import {
 import { copyTextToClipboard } from "@/lib/clipboard";
 
 /**
- * Copies the room invite link to the clipboard with toast feedback.
+ * Copies the room invite link to the clipboard with toast feedback, on
+ * `origin` when the host picked an address and on the page's otherwise.
  * Returns false when the invite link is not available yet (no toast is shown),
  * so callers can surface their own "not ready" message.
  */
 export async function copyWatchTogetherInvite(
   invitePath: string | null | undefined,
   roomCode?: string | null,
+  origin?: string,
 ): Promise<boolean> {
-  const inviteUrl = buildWatchTogetherInviteUrl(invitePath);
+  const inviteUrl = buildWatchTogetherInviteUrl(invitePath, origin);
   if (!inviteUrl) {
     return false;
   }

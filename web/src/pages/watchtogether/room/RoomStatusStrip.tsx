@@ -14,9 +14,12 @@ import {
   type WatchTogetherConnectionState,
 } from "@/components/watchtogether/ConnectionStatusDot";
 import { EndWatchPartyDialog } from "@/components/watchtogether/EndWatchPartyDialog";
+import { useWatchTogetherInviteOrigins } from "@/hooks/useWatchTogetherInviteOrigins";
 import { useT, type MessageKey } from "@/i18n";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import type { WatchTogetherRoomSnapshot, WatchTogetherSelectionMode } from "@/lib/watchTogether";
+import { copyWatchTogetherInvite } from "@/lib/watchTogetherActions";
+import { InviteLinkMenu } from "./InviteLinkMenu";
 
 const modeLabels: Record<WatchTogetherSelectionMode, MessageKey> = {
   host_pick: "web.watchTogether.common.hostPicks",
@@ -32,7 +35,6 @@ export function RoomStatusStrip({
   onLeave,
   onEnd,
   ending,
-  onCopyInvite,
 }: {
   room: WatchTogetherRoomSnapshot | null;
   connectionState: WatchTogetherConnectionState;
@@ -42,9 +44,9 @@ export function RoomStatusStrip({
   onLeave: () => void;
   onEnd: () => Promise<void>;
   ending: boolean;
-  onCopyInvite?: () => void;
 }) {
   const t = useT();
+  const inviteOrigins = useWatchTogetherInviteOrigins({ enabled: Boolean(room?.invite_path) });
   const [endOpen, setEndOpen] = useState(false);
   const count = room?.member_count ?? 0;
   const phaseLabel =
@@ -83,16 +85,20 @@ export function RoomStatusStrip({
           </button>
         ) : null}
 
-        {room && onCopyInvite ? (
-          <button
-            type="button"
-            onClick={onCopyInvite}
-            className="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs whitespace-nowrap transition-colors"
-            aria-label={t("web.watchTogether.strip.copyInvite")}
+        {room?.invite_path ? (
+          <InviteLinkMenu
+            origins={inviteOrigins}
+            onPick={(origin) => void copyWatchTogetherInvite(room.invite_path, room.code, origin)}
           >
-            <LinkIcon className="size-3" />
-            <span className="hidden sm:inline">{t("web.watchTogether.strip.inviteLink")}</span>
-          </button>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-3 py-1 text-xs whitespace-nowrap transition-colors"
+              aria-label={t("web.watchTogether.strip.copyInvite")}
+            >
+              <LinkIcon className="size-3" />
+              <span className="hidden sm:inline">{t("web.watchTogether.strip.inviteLink")}</span>
+            </button>
+          </InviteLinkMenu>
         ) : null}
 
         {room ? (

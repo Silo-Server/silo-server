@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { WatchTogetherRoomSnapshot } from "@/lib/watchTogether";
@@ -10,7 +10,13 @@ import WatchTogetherRoomPage from "./WatchTogetherRoomPage";
 const state = vi.hoisted(() => ({
   connection: null as unknown as WatchTogetherRoomConnectionResult,
   startPlayback: vi.fn(),
+  publicUrl: null as string | null,
+  copied: vi.fn(async (_text: string) => {}),
 }));
+vi.mock("@/hooks/queries/serverConnections", () => ({
+  usePublicServerURL: () => ({ data: state.publicUrl, isLoading: false }),
+}));
+vi.mock("@/lib/clipboard", () => ({ copyTextToClipboard: state.copied }));
 vi.mock("@/player/hooks/useWatchTogetherRoomConnection", () => ({
   useWatchTogetherRoomConnection: () => state.connection,
 }));
@@ -143,6 +149,8 @@ function renderPage(
 beforeEach(() => {
   localStorage.clear();
   state.startPlayback.mockClear();
+  state.publicUrl = null;
+  state.copied.mockClear();
 });
 afterEach(cleanup);
 
@@ -198,5 +206,36 @@ describe("WatchTogetherRoomPage", () => {
       expect.objectContaining({ contentId: "arrival", fileId: 8 }),
       "automatic",
     );
+  });
+
+  it("lets the host copy the public link or the page's own when they differ", async () => {
+    state.publicUrl = "https://silo.example.com";
+    renderPage(connection());
+    const openMenu = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
+    openMenu();
+    const items = await screen.findAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "silo.example.com",
+      window.location.host,
+    ]);
+    fireEvent.click(items[0]!);
+    expect(state.copied).toHaveBeenLastCalledWith("https://silo.example.com/rooms/join?token=t");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    openMenu();
+    fireEvent.click((await screen.findAllByRole("menuitem"))[1]!);
+    expect(state.copied).toHaveBeenLastCalledWith(`${window.location.origin}/rooms/join?token=t`);
+  });
+
+  it.each([
+    null,
+    window.location.origin,
+    "http://127.0.0.1:8080",
+    "https://silo.example.com:99999",
+  ])("copies the page's link at once when the public URL is %s", (publicUrl) => {
+    state.publicUrl = publicUrl;
+    renderPage(connection());
+    fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
+    expect(state.copied).toHaveBeenCalledWith(`${window.location.origin}/rooms/join?token=t`);
   });
 });

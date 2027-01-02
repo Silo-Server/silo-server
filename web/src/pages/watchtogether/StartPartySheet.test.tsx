@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { AppIntlProvider, createAppIntl } from "@/i18n";
 import { makeItemDetail } from "@/pages/ItemDetail/itemDetail.test-support";
@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(async () => ({})),
   phase: null as "lobby" | "playing" | null,
   setPolicy: vi.fn(),
+  publicUrl: undefined as string | undefined,
+  copyInvite: vi.fn(async () => true),
 }));
 
 vi.mock("@/components/watchtogether/usePartyUpgrades", () => ({ usePartyUpgrades: () => true }));
@@ -60,12 +62,20 @@ vi.mock("@/api/client", async (importOriginal) => ({
 vi.mock("@/api/v2/watchTogetherCreate", () => ({
   captureRoomCreationDraft: () => ({ authority: {}, body: {} }),
 }));
-vi.mock("@/lib/watchTogether", () => ({ createWatchTogetherRoom: mocks.createRoom }));
+vi.mock("@/lib/watchTogether", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/watchTogether")>()),
+  createWatchTogetherRoom: mocks.createRoom,
+}));
+vi.mock("@/hooks/queries/serverConnections", () => ({
+  usePublicServerURL: () => ({ data: mocks.publicUrl }),
+}));
 vi.mock("@/api/v2/watchTogetherStage", () => ({ stageRoomItem: mocks.stage }));
-vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: vi.fn(async () => {}) }));
+vi.mock("@/lib/watchTogetherActions", () => ({ copyWatchTogetherInvite: mocks.copyInvite }));
 
 beforeEach(() => {
   mocks.phase = null;
+  mocks.publicUrl = undefined;
+  mocks.copyInvite.mockClear();
   mocks.setPolicy.mockClear();
   mocks.replace.mockClear();
   mocks.stage.mockClear();
@@ -149,4 +159,76 @@ it("grants seeking only when the host explicitly chooses everyone before creatin
     expect.anything(),
     true,
   );
+});
+
+it("creates with the page's address until the public URL is known, then lets the host choose", async () => {
+  const sheet = () => (
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />
+  );
+  const { rerender } = render(sheet());
+  fireEvent.click(createButton());
+  await waitFor(() =>
+    expect(mocks.copyInvite).toHaveBeenLastCalledWith("/join/ABCD", "ABCD", window.location.origin),
+  );
+  await waitFor(() => expect(createButton()).toBeEnabled());
+
+  mocks.publicUrl = "https://silo.example.com";
+  mocks.createRoom.mockClear();
+  const button = createButton();
+  button.focus();
+  rerender(sheet());
+  expect(createButton(), "the focused button once the public URL is known").toBe(button);
+  fireEvent.click(createButton());
+  const items = await screen.findAllByRole("menuitem");
+  expect(items.map((item) => item.textContent)).toEqual(["silo.example.com", window.location.host]);
+  expect(mocks.createRoom).not.toHaveBeenCalled();
+  fireEvent.click(items[0]!);
+  await waitFor(() =>
+    expect(mocks.copyInvite).toHaveBeenLastCalledWith(
+      "/join/ABCD",
+      "ABCD",
+      "https://silo.example.com",
+    ),
+  );
+  expect(mocks.createRoom).toHaveBeenCalledTimes(1);
+});
+
+it("creates one party from a held key or a double click on an address", async () => {
+  // jsdom runs no animations, and a menu without one is gone after the first pick.
+  const computed = window.getComputedStyle.bind(window);
+  const style = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const result = computed(element, pseudo);
+    if (element.getAttribute("role") !== "menu") return result;
+    return new Proxy(result, {
+      get: (target, key) =>
+        key === "animationName"
+          ? `menu-${element.getAttribute("data-state")}`
+          : Reflect.get(target, key, target),
+    });
+  });
+  onTestFinished(() => style.mockRestore());
+  mocks.publicUrl = "https://silo.example.com";
+  mocks.createRoom.mockClear();
+  render(
+    <StartPartySheet
+      open
+      onOpenChange={vi.fn()}
+      item={makeItemDetail("movie", { title: "Signal" })}
+      defaultTarget={{ content_id: "movie", title: "Signal" }}
+    />,
+  );
+  fireEvent.click(createButton());
+  const item = await screen.findByRole("menuitem", { name: "silo.example.com" });
+  fireEvent.keyDown(item, { key: "Enter", repeat: true });
+  expect(mocks.createRoom, "with the key that opened the menu still held").not.toHaveBeenCalled();
+  fireEvent.click(item);
+  expect(item.isConnected, "the item while the menu closes").toBe(true);
+  fireEvent.click(item);
+  await waitFor(() => expect(mocks.copyInvite).toHaveBeenCalled());
+  expect(mocks.createRoom).toHaveBeenCalledTimes(1);
 });
