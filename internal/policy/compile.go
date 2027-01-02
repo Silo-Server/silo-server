@@ -128,13 +128,13 @@ func parsePolicyModule(path, source string, caps *ast.Capabilities) (*ast.Module
 
 func compileModulesWithTimeout(ctx context.Context, modules map[string]*ast.Module, caps *ast.Capabilities) error {
 	if err := ctx.Err(); err != nil {
-		return compileErrorMessage(err.Error())
+		return compileUnfinished(err.Error())
 	}
 
 	select {
 	case compileSlots <- struct{}{}:
 	case <-ctx.Done():
-		return compileErrorMessage("policy compiler is busy; try again shortly")
+		return compileUnfinished("policy compiler is busy; try again shortly")
 	}
 
 	result := make(chan error, 1)
@@ -155,7 +155,7 @@ func compileModulesWithTimeout(ctx context.Context, modules map[string]*ast.Modu
 	case err := <-result:
 		return err
 	case <-ctx.Done():
-		return compileErrorMessage(fmt.Sprintf("policy compile exceeded %s budget", compileCheckTimeout))
+		return compileUnfinished(fmt.Sprintf("policy compile exceeded %s budget", compileCheckTimeout))
 	}
 }
 
@@ -189,6 +189,12 @@ func validPolicyDomain(domain string) bool {
 
 func compileErrorMessage(message string) *CompileError {
 	return &CompileError{Issues: []CompileIssue{{Message: message}}}
+}
+
+func compileUnfinished(message string) *CompileError {
+	err := compileErrorMessage(message)
+	err.unfinished = true
+	return err
 }
 
 func compileErrorAt(location *ast.Location, message string) *CompileError {

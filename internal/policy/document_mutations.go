@@ -11,6 +11,10 @@ import (
 
 var ErrDocumentRevisionMismatch = errors.New("policy document revision mismatch")
 
+// errGenerationMoved: another policy change was committed since the caller read
+// the generation it decided on.
+var errGenerationMoved = errors.New("policy generation moved")
+
 // AnyDocumentRevision selects a current existing document without an exact
 // witness. Missing documents remain not found, including wildcard deletes.
 const AnyDocumentRevision int64 = -1
@@ -58,12 +62,6 @@ type DocumentMutation struct {
 	Generation int64
 }
 
-func (s *PolicyStore) ActivateIfRevision(ctx context.Context, id, versionID, expected int64, evalBudget ...time.Duration) (DocumentMutation, error) {
-	return s.activate(ctx, id, versionID, &expected, mutationEvalBudget(evalBudget))
-}
-func (s *PolicyStore) SetEnabledIfRevision(ctx context.Context, id int64, enabled bool, expected int64, evalBudget ...time.Duration) (DocumentMutation, error) {
-	return s.setEnabled(ctx, id, enabled, &expected, mutationEvalBudget(evalBudget))
-}
 func (s *PolicyStore) DeleteDocumentIfRevision(ctx context.Context, id, expected int64) error {
 	return s.deleteDocument(ctx, id, &expected)
 }
@@ -88,7 +86,10 @@ func lockPolicyDocument(ctx context.Context, tx pgx.Tx, id int64, expected *int6
 	return document, nil
 }
 
-func (s *PolicyStore) mutateDocument(ctx context.Context, id int64, expected *int64, write func(pgx.Tx, Document) error) (DocumentMutation, error) {
+// mutateDocument commits write and the next policy generation together. With a
+// checked generation it commits only when no other policy change did since that
+// one: every change to the enabled sources takes the generation row's lock.
+func (s *PolicyStore) mutateDocument(ctx context.Context, id int64, expected, checked *int64, write func(pgx.Tx, Document) error) (DocumentMutation, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return DocumentMutation{}, err
@@ -104,6 +105,9 @@ func (s *PolicyStore) mutateDocument(ctx context.Context, id int64, expected *in
 	generation, err := bumpGeneration(ctx, tx)
 	if err != nil {
 		return DocumentMutation{}, err
+	}
+	if checked != nil && generation != *checked+1 {
+		return DocumentMutation{}, errGenerationMoved
 	}
 	document, err = scanDocument(tx.QueryRow(ctx, `SELECT `+documentColumns+` FROM policy_documents WHERE id = $1`, id))
 	if err != nil {
@@ -122,8 +126,8 @@ func checkPolicySource(ctx context.Context, domain, source string, budget time.D
 	return GuardEvalCost(ctx, domain, source, budget)
 }
 
-func (s *PolicyStore) activate(ctx context.Context, id, versionID int64, expected *int64, budget time.Duration) (DocumentMutation, error) {
-	return s.mutateDocument(ctx, id, expected, func(tx pgx.Tx, document Document) error {
+func (s *PolicyStore) activate(ctx context.Context, id, versionID int64, expected, checked *int64, budget time.Duration) (DocumentMutation, error) {
+	return s.mutateDocument(ctx, id, expected, checked, func(tx pgx.Tx, document Document) error {
 		var compiled bool
 		var source string
 		err := tx.QueryRow(ctx, `SELECT compiled_ok, rego_source FROM policy_document_versions WHERE id = $1 AND document_id = $2`, versionID, id).Scan(&compiled, &source)
@@ -144,8 +148,8 @@ func (s *PolicyStore) activate(ctx context.Context, id, versionID int64, expecte
 	})
 }
 
-func (s *PolicyStore) setEnabled(ctx context.Context, id int64, enabled bool, expected *int64, budget time.Duration) (DocumentMutation, error) {
-	return s.mutateDocument(ctx, id, expected, func(tx pgx.Tx, document Document) error {
+func (s *PolicyStore) setEnabled(ctx context.Context, id int64, enabled bool, expected, checked *int64, budget time.Duration) (DocumentMutation, error) {
+	return s.mutateDocument(ctx, id, expected, checked, func(tx pgx.Tx, document Document) error {
 		if enabled && document.ActiveVersionID != nil {
 			var source string
 			if err := tx.QueryRow(ctx, `SELECT rego_source FROM policy_document_versions WHERE id=$1 AND document_id=$2`, *document.ActiveVersionID, id).Scan(&source); err != nil {
@@ -161,6 +165,20 @@ func (s *PolicyStore) setEnabled(ctx context.Context, id int64, enabled bool, ex
 		}
 		return nil
 	})
+}
+
+// DisableDomain turns off the enabled document of domain, keeping its versions,
+// and returns it. It is ErrDocumentNotFound when none is enabled, and
+// ErrDocumentRevisionMismatch when the document changed meanwhile, so that
+// another one may be enabled now. A server loads the change at its next
+// generation poll.
+func (s *PolicyStore) DisableDomain(ctx context.Context, domain string) (Document, error) {
+	document, err := scanDocument(s.pool.QueryRow(ctx, `SELECT `+documentColumns+` FROM policy_documents WHERE domain = $1 AND enabled`, domain))
+	if err != nil {
+		return Document{}, err
+	}
+	result, err := s.setEnabled(ctx, document.ID, false, &document.Revision, nil, defaultEvalTimeout)
+	return result.Document, err
 }
 
 func (s *PolicyStore) deleteDocument(ctx context.Context, id int64, expected *int64) error {

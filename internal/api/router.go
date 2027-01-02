@@ -2952,10 +2952,15 @@ func newChiRouter(deps Dependencies) chi.Router {
 
 	var policyHandler *handlers.PolicyHandler
 	if deps.PolicySystem != nil && deps.DB != nil {
+		var managementAccess policy.ManagementAccess
+		if resolver, ok := viewerResolver.(*policy.ViewerResolver); ok {
+			managementAccess = apimw.NewPolicyManagementAccess(resolver, checkPrimaryProfile, householdRequiresProfile)
+		}
 		policyHandler = handlers.NewPolicyHandler(
 			deps.PolicySystem,
 			policy.NewPolicyStore(deps.DB),
 			policy.NewDecisionRepository(deps.DB),
+			managementAccess,
 			func() bool {
 				cfg := deps.CurrentConfig()
 				return cfg != nil && cfg.Policy.EditorEnabled

@@ -19,6 +19,9 @@ var (
 	// cost guard: evaluating it exceeded the configured eval budget, so
 	// activating it would convert to request-path failures for every viewer.
 	ErrPolicySlowEval = errors.New("policy evaluation exceeds the eval budget")
+	// ErrPolicyLocksOutAdmin marks a policy change rejected because the
+	// administrator making it could no longer manage policies afterwards.
+	ErrPolicyLocksOutAdmin = errors.New("policy would stop its administrator from managing policies")
 	// ErrUnknownDecision marks requests for a decision that is not loaded.
 	ErrUnknownDecision = errors.New("unknown policy decision")
 	// ErrCompileFailed marks policy compilation failures with structured issues.
@@ -35,6 +38,9 @@ type CompileIssue struct {
 // CompileError carries structured policy compiler diagnostics.
 type CompileError struct {
 	Issues []CompileIssue `json:"errors"`
+	// unfinished: the compiler was busy or ran out of time, which says nothing
+	// about whether the source is valid.
+	unfinished bool
 }
 
 func (e *CompileError) Error() string {

@@ -31,6 +31,14 @@ type ViewerResolver struct {
 	shared *pgxpool.Pool
 }
 
+// WithPDP returns a copy of the resolver that reads the same facts and asks
+// pdp to decide, such as a policy that is not running yet.
+func (r *ViewerResolver) WithPDP(pdp *PDP) *ViewerResolver {
+	resolver := *r
+	resolver.pdp = pdp
+	return &resolver
+}
+
 // WithUnratedContentPolicy installs the reader for access.unrated_content and
 // returns the resolver. See access.Resolver.WithUnratedContentPolicy.
 func (r *ViewerResolver) WithUnratedContentPolicy(policy access.UnratedContentPolicy) *ViewerResolver {

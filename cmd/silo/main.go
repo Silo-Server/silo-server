@@ -914,6 +914,13 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 1 && os.Args[1] == "policy" {
+		if err := runPolicyCommand(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			log.Fatalf("policy: %v", err)
+		}
+		return
+	}
+
 	if len(os.Args) > 1 && os.Args[1] == "stream-keys" {
 		if err := runStreamKeysCommand(context.Background(), os.Args[2:], os.Stdout); err != nil {
 			log.Fatalf("stream-keys: %v", err)
