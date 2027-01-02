@@ -3,17 +3,20 @@ package playback
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Silo-Server/silo-server/internal/embeddedsub"
+	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
-// Most lines of a SubRip track are plain text, which FFmpeg copies into
-// WebVTT as it is. An on-demand segment whose window holds only such lines is
-// written here instead of starting an FFmpeg for it. Anything else in the
-// window sends all of it to FFmpeg, so both ways give the same bytes.
+// An on-demand window of plain SubRip or WebVTT cues can be written here
+// when FFmpeg would produce the same bytes. One ineligible cue sends the
+// whole window through FFmpeg.
 
 // Longer texts and cues than these are left to FFmpeg, which has limits.
 const (
@@ -28,9 +31,20 @@ var plainStyled = regexp.MustCompile(`<i>([^<>]+)</i>|<b>([^<>]+)</b>|<u>([^<>]+
 // plainWindowWebVTT returns the WebVTT FFmpeg converts a window's packets to,
 // or false when any of them needs FFmpeg.
 func plainWindowWebVTT(in *SubtitlePacketInput) ([]byte, bool) {
-	if in.validate() != nil || in.Stream != nil || in.Track.CodecID != "S_TEXT/UTF8" ||
-		in.Index.TimestampScale != int64(time.Millisecond) {
+	if in.validate() != nil || in.Stream != nil || in.Index.TimestampScale != int64(time.Millisecond) {
 		return nil, false
+	}
+	codec := in.Track.CodecID
+	webVTT := codec == matroska.CodecIDWebVTT || codec == matroska.CodecIDWebMWebVTT
+	if codec != "S_TEXT/UTF8" && !webVTT {
+		return nil, false
+	}
+	if webVTT {
+		header := string(bytes.TrimRight(in.Track.CodecPrivate, "\r\n"))
+		if in.Index.Container != embeddedsub.ContainerMatroska || len(in.Packets) == 0 ||
+			in.SourceStartTime%time.Millisecond != 0 || header != "" && header != "WEBVTT" {
+			return nil, false
+		}
 	}
 	var out bytes.Buffer
 	out.WriteString("WEBVTT\n")
@@ -42,8 +56,19 @@ func plainWindowWebVTT(in *SubtitlePacketInput) ([]byte, bool) {
 			return nil, false
 		}
 		previous = at
-		text := strings.ReplaceAll(string(p.Data), "\r\n", "\n")
-		if !plainSubRip(text) {
+		data := p.Data
+		if webVTT {
+			if p.Duration%time.Millisecond != 0 || at > math.MaxInt64-p.Duration {
+				return nil, false
+			}
+			var ok bool
+			data, ok = p.WebVTTTextWithoutMetadata(codec)
+			if !ok {
+				return nil, false
+			}
+		}
+		text := strings.ReplaceAll(string(data), "\r\n", "\n")
+		if !plainCueText(text) {
 			return nil, false
 		}
 		fmt.Fprintf(&out, "\n%s --> %s\n%s\n", webVTTTimestamp(at), webVTTTimestamp(at+p.Duration), text)
@@ -51,10 +76,10 @@ func plainWindowWebVTT(in *SubtitlePacketInput) ([]byte, bool) {
 	return out.Bytes(), true
 }
 
-// plainSubRip reports whether text is one FFmpeg copies unchanged: no markup,
-// control character or byte order mark read backwards (U+FFFE), and no line that
-// is blank or that starts or ends with a space.
-func plainSubRip(text string) bool {
+// plainCueText accepts the subset of SubRip and WebVTT text FFmpeg copies
+// unchanged: simple styling, no control character or U+FFFE, and no blank
+// lines or lines that start or end with a space.
+func plainCueText(text string) bool {
 	special := func(r rune) bool {
 		return r != '\n' && unicode.IsControl(r) || strings.ContainsRune("<>{}\\&\uFFFE", r)
 	}

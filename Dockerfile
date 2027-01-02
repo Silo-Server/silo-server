@@ -121,7 +121,8 @@ ARG INTEL_NEO_VERSION=26.44.40734.8
 ARG INTEL_IGC_LEGACY_VERSION=1.0.17537.24
 ARG INTEL_NEO_LEGACY_VERSION=24.35.30872.36
 # internal/playback/subtitle_plain_webvtt.go writes the bytes this FFmpeg does.
-# Before a bump, run TestPlainSubRipConvertsWithoutFFmpeg with the new ffmpeg on PATH.
+# Before a bump, run TestPlainSubRipConvertsWithoutFFmpeg and
+# TestPlainEmbeddedWebVTTMatchesFFmpeg with the new ffmpeg on PATH.
 ARG SILO_FFMPEG_VERSION=8.1.3-silo9
 ARG SILO_FFMPEG_SHA256_AMD64=6590aa95cbd860920f7003fb738e6f6783bad16a0090eae2c8bc5892d70aff99
 ARG SILO_FFMPEG_SHA256_ARM64=ecf7831ef1146e8ad209ec42390be77ad9207c20cf37ebd6dc880ff15ad1587e
