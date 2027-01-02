@@ -22,7 +22,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/metadata"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 	"github.com/Silo-Server/silo-server/internal/sections"
 )
@@ -425,22 +424,12 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 	return h.toLibraryResponseWithPoster(ctx, folder), nil
 }
 
-// publishLibraryEnabledChanged tells administrator catalog subscribers that turning the
-// library on or off changed which items the admin listing returns.
+// publishLibraryEnabledChanged announces a saved change to whether the library
+// is on, even if the caller has gone away.
 func (h *LibraryHandler) publishLibraryEnabledChanged(ctx context.Context, libraryID int, enabled bool) {
-	if h.RealtimeHub == nil {
-		return
-	}
-	reason := "library_disabled"
-	if enabled {
-		reason = "library_enabled"
-	}
-	if err := h.RealtimeHub.PublishCatalogLibraryChanged(ctx, notifications.LibraryChangeEvent{
-		LibraryID: libraryID,
-		Reason:    reason,
-		// The listing this tells mirrors to re-read is administrator-only.
-		AdminOnly: true,
-	}); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := h.RealtimeHub.PublishLibraryEnabledChanged(ctx, libraryID, enabled); err != nil {
 		slog.WarnContext(ctx, "publish library enabled change", "component", "api", "library_id", libraryID, "error", err)
 	}
 }
@@ -539,6 +528,9 @@ func (h *LibraryHandler) DeleteLibrary(ctx context.Context, id, userID int) (*mo
 			slog.InfoContext(ctx, "library delete: canceled queued scans", "component", "api", "library_id", folder.ID, "canceled", queuedCancelled)
 		}
 	}
+	// In the background, so it adds no wait of its own when Redis is slow or
+	// unreachable.
+	go h.publishLibraryEnabledChanged(ctx, folder.ID, false)
 	publishEventJob(ctx, h.EventsHub, "job.created", job)
 	return job, nil
 }

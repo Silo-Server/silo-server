@@ -4543,7 +4543,8 @@ func main() {
 			adminjob.NewRepository(deps.DB),
 			catalogseed.NewService(deps.DB, catalog.NewPersonRepository(deps.DB), recommendations.NewRepo(deps.DB)).
 				WithEmbeddingModel(cfg.Recommendations.EmbeddingModel).
-				WithLibraryCreated(sectionRepo.SeedNewLibrarySections),
+				WithLibraryCreated(sectionRepo.SeedNewLibrarySections).
+				WithRealtimeHub(deps.RealtimeHub),
 			artifactStore,
 			itemRefreshExecutor,
 			libraryRefreshExecutor,

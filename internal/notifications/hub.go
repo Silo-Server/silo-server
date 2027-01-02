@@ -129,6 +129,22 @@ func (h *Hub) PublishCatalogLibraryChanged(ctx context.Context, event LibraryCha
 	return h.PublishLibraryChanged(ctx, event)
 }
 
+// PublishLibraryEnabledChanged tells administrator catalog subscribers that a
+// library was turned on or off, which changes which items the admin listing
+// returns.
+func (h *Hub) PublishLibraryEnabledChanged(ctx context.Context, libraryID int, enabled bool) error {
+	reason := "library_disabled"
+	if enabled {
+		reason = "library_enabled"
+	}
+	return h.PublishCatalogLibraryChanged(ctx, LibraryChangeEvent{
+		LibraryID: libraryID,
+		Reason:    reason,
+		// The listing this tells mirrors to re-read is administrator-only.
+		AdminOnly: true,
+	})
+}
+
 func (h *Hub) PublishMetadataUpdated(ctx context.Context, event MetadataUpdateEvent) error {
 	if h == nil || h.inner == nil {
 		return nil
