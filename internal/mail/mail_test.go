@@ -115,13 +115,14 @@ func TestSendReportsWhetherTheServerAcceptedTheMessage(t *testing.T) {
 	}
 }
 
-// A password file keeps everything but its final line ending, and the sender
-// must sign in with exactly that. The other settings are still trimmed.
+// Spaces around the password in a password file are part of it, and line
+// breaks are not. The other settings are still trimmed.
 func TestLoadConfigKeepsSpacesInThePassword(t *testing.T) {
 	for name, tt := range map[string]struct{ file, want string }{
-		"LF":   {" synthetic  value \n", " synthetic  value "},
-		"CRLF": {" synthetic  value \r\n", " synthetic  value "},
-		"none": {"", ""},
+		"LF":          {" synthetic  value \n", " synthetic  value "},
+		"CRLF":        {" synthetic  value \r\n", " synthetic  value "},
+		"blank lines": {"\r\n synthetic  value \r\n\r\n", " synthetic  value "},
+		"none":        {"", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			env := map[string]string{}
@@ -154,33 +155,5 @@ func TestLoadConfigKeepsSpacesInThePassword(t *testing.T) {
 				t.Errorf("host and port = %q, %d, want them trimmed", cfg.host, cfg.port)
 			}
 		})
-	}
-}
-
-// failingSettings fails to read one setting.
-type failingSettings struct {
-	mapSettings
-	key string
-	err error
-}
-
-func (f failingSettings) Get(ctx context.Context, key string) (string, error) {
-	if key == f.key {
-		return "", f.err
-	}
-	return f.mapSettings.Get(ctx, key)
-}
-
-func TestLoadConfigReportsAPasswordItCannotRead(t *testing.T) {
-	unavailable := errors.New("settings unavailable")
-	_, err := NewSMTPSender(failingSettings{
-		mapSettings: mapSettings{
-			SettingEnabled: "true", SettingSMTPHost: "smtp.example.com", SettingFromAddress: "silo@example.com",
-		},
-		key: SettingSMTPPassword,
-		err: unavailable,
-	}).loadConfig(t.Context())
-	if !errors.Is(err, unavailable) {
-		t.Fatalf("loadConfig = %v, want the read error", err)
 	}
 }

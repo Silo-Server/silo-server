@@ -166,12 +166,14 @@ func (s *SMTPSender) loadConfig(ctx context.Context) (*smtpConfig, error) {
 	if !enabled {
 		return nil, ErrNotConfigured
 	}
+	// Spaces can be part of the password. Line breaks around it can't be: they
+	// come from a password file with a blank line.
 	cfg := &smtpConfig{
 		host:        get(SettingSMTPHost),
 		port:        587,
 		security:    strings.ToLower(get(SettingSMTPSecurity)),
 		username:    get(SettingSMTPUsername),
-		password:    read(SettingSMTPPassword), // spaces can be part of it
+		password:    strings.Trim(read(SettingSMTPPassword), "\r\n"),
 		fromAddress: get(SettingFromAddress),
 		fromName:    get(SettingFromName),
 	}
