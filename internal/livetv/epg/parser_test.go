@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -401,7 +402,7 @@ func TestParserReadsAProgramsOtherFields(t *testing.T) {
 	endless := randomText(2 * livetv.MaxGuideDescriptionRunes)
 	var credits strings.Builder
 	for i := range 14 {
-		fmt.Fprintf(&credits, "<actor>Actor %d</actor>", i)
+		fmt.Fprintf(&credits, `<actor role="Part &#x200b;%d">Actor %d<image type="person">http://img.example.test/face.jpg</image></actor>`, i, i)
 	}
 	long := strings.Repeat("é", 200)
 	doc := `<?xml version="1.0" encoding="UTF-8"?>
@@ -420,6 +421,13 @@ func TestParserReadsAProgramsOtherFields(t *testing.T) {
     <sub-title>` + endless + `</sub-title><desc>` + endless + `</desc><category>` + endless + `</category><rating><value>` + endless + `</value></rating>
     <star-rating system="imdb"><value>7.5/10</value></star-rating><star-rating><value>3/5</value></star-rating>
     <icon src=" http://img.example.test/film.jpg "/>
+    <image type="poster" size="3" orient="L">http://img.example.test/sideways.jpg</image>
+    <image type="poster" size="1" orient="P">http://img.example.test/poster-small.jpg</image>
+    <image type="poster" size="2" orient="P">http://img.example.test/poster.jpg</image>
+    <image type="Backdrop" size="3" orient="L"> http://img.example.test/backdrop.jpg </image>
+    <image type="backdrop" size="3" orient="L">http://img.example.test/second.jpg</image>
+    <image type="still" size="3">ftp://img.example.test/unfetchable.jpg</image><image type="still">http://img.example.test/still.jpg</image>
+    <image>http://img.example.test/unknown.jpg</image>
   </programme>
   <programme start="20261207220000 +0000" stop="20261207230000 +0000" channel="film.example">
     <title>Bare</title><date>19</date><episode-num system="SxxExx">S02E03</episode-num>
@@ -441,8 +449,17 @@ func TestParserReadsAProgramsOtherFields(t *testing.T) {
 		t.Errorf("film = %+v", film)
 	}
 	if len(film.Credits) != livetv.MaxGuideCredits || film.Credits[0] != (livetv.GuideCredit{Role: "director", Name: "Dee Rector"}) ||
-		film.Credits[1] != (livetv.GuideCredit{Role: "actor", Name: "Actor 0"}) {
-		t.Errorf("credits = %+v; want the director once, then actors, ten in all", film.Credits)
+		film.Credits[1] != (livetv.GuideCredit{Role: "actor", Name: "Actor 0", Character: "Part 0"}) {
+		t.Errorf("credits = %+v; want the director once, then actors with their parts, ten in all", film.Credits)
+	}
+	if film.Date != "1995-06-01" {
+		t.Errorf("date = %q; want the guide's full date", film.Date)
+	}
+	// Of each type the picture of its own orientation, then the largest,
+	// then the first; one the server could not fetch is passed over.
+	if got := []string{film.Images.Still.Reveal(), film.Images.Backdrop.Reveal(), film.Images.Poster.Reveal()}; !slices.Equal(got, []string{
+		"http://img.example.test/still.jpg", "http://img.example.test/backdrop.jpg", "http://img.example.test/poster.jpg"}) {
+		t.Errorf("still, backdrop and poster = %q", got)
 	}
 	if film.SeasonNumber == nil || *film.SeasonNumber != 1 || *film.EpisodeNumber != 3 {
 		t.Errorf("episode = %v %v; want 1 3 from xmltv_ns", film.SeasonNumber, film.EpisodeNumber)
@@ -472,6 +489,20 @@ func TestParserReadsAProgramsOtherFields(t *testing.T) {
 	for _, c := range film.Credits {
 		if utf8.RuneCountInString(c.Name) > livetv.MaxGuideCreditRunes {
 			t.Errorf("a credit of %d runes", utf8.RuneCountInString(c.Name))
+		}
+	}
+}
+
+// A full date is kept only when the guide gives a real one: a year, a month
+// or a day that does not exist is never made up into a date.
+func TestAGuideDateIsARealDay(t *testing.T) {
+	for date, want := range map[string]string{
+		"19950601": "1995-06-01", "1995-06-01": "1995-06-01", "19950601203000 +0100": "1995-06-01", "1995-06-01T20:30:00Z": "1995-06-01",
+		"20240229": "2024-02-29", "20230229": "", "1995": "", "199506": "", "1995-06": "", "19950600": "", "1995-13-01": "",
+		"30200101": "", "1995-06-011": "", "19950601x": "", "": "",
+	} {
+		if got := guideDate(date); got != want {
+			t.Errorf("guideDate(%q) = %q, want %q", date, got, want)
 		}
 	}
 }

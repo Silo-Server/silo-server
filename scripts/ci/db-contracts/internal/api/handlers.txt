@@ -26,6 +26,7 @@
 # logo's objects follow the channel.
 ./internal/api/handlers TestTVProgramSummariesCarryTheCatalogsCardDB
 ./internal/api/handlers TestTVProgramSummariesCostTheSameForAnyNumberOfItemsDB
+./internal/api/handlers TestTVProgramDetailsCarryDatesRatingsAndCreditsDB
 ./internal/api/handlers TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB
 
 # A guide row's blocks of short programs are the same blocks through any

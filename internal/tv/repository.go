@@ -167,7 +167,7 @@ func (r *Repository) UpdateChannel(ctx context.Context, in Channel) (Channel, er
 
 const programColumns = `id, channel_id, start_at, end_at, title, subtitle, description, season_number,
 	episode_number, categories, icon_artwork_ref, rating, is_live, is_new, origin, file_id, COALESCE(release_year, 0),
-	is_premiere, previously_shown, star_rating, icon_ciphertext <> '', inferred_kind`
+	is_premiere, previously_shown, star_rating, icon_ciphertext <> '' OR has_wide_image, inferred_kind`
 
 func scanProgram(row pgx.CollectableRow) (Program, error) {
 	var p Program
@@ -177,8 +177,10 @@ func scanProgram(row pgx.CollectableRow) (Program, error) {
 	return p, err
 }
 
-// scanProgramDetail is scanProgram with the credits and language, which only
-// a read of one program carries.
+// programDetailColumns are what only a read of one program carries.
+const programDetailColumns = `credits, language, has_poster, COALESCE(to_char(release_date, 'YYYY-MM-DD'), '')`
+
+// scanProgramDetail is scanProgram with programDetailColumns.
 func scanProgramDetail(row pgx.CollectableRow) (Program, error) {
 	var (
 		p       Program
@@ -186,7 +188,8 @@ func scanProgramDetail(row pgx.CollectableRow) (Program, error) {
 	)
 	err := row.Scan(&p.ID, &p.ChannelID, &p.StartAt, &p.EndAt, &p.Title, &p.Subtitle, &p.Description, &p.SeasonNumber,
 		&p.EpisodeNumber, &p.Categories, &p.IconArtworkRef, &p.Rating, &p.IsLive, &p.IsNew, &p.Origin, &p.FileID,
-		&p.Year, &p.IsPremiere, &p.PreviouslyShown, &p.StarRating, &p.HasImage, &p.InferredKind, &credits, &p.Language)
+		&p.Year, &p.IsPremiere, &p.PreviouslyShown, &p.StarRating, &p.HasImage, &p.InferredKind, &credits, &p.Language,
+		&p.HasPoster, &p.Date)
 	if err == nil && len(credits) > 0 {
 		_ = json.Unmarshal(credits, &p.Credits) // the column holds what the publisher wrote
 	}
@@ -215,7 +218,7 @@ func (r *Repository) CreateProgram(ctx context.Context, in Program) (Program, er
 
 func (r *Repository) GetProgram(ctx context.Context, id string) (Program, error) {
 	return queryOne(ctx, r.db, scanProgramDetail, `
-		SELECT `+programColumns+`, credits, language FROM tv_epg_programs WHERE id = $1 AND origin <> 'placeholder'`, id)
+		SELECT `+programColumns+`, `+programDetailColumns+` FROM tv_epg_programs WHERE id = $1 AND origin <> 'placeholder'`, id)
 }
 
 // ListPrograms returns the slots filter keeps, by start time then channel.

@@ -54,6 +54,10 @@ type TVViewerService interface {
 	// artwork at the size art asks for. An item the catalog would not show
 	// the profile has no entry.
 	TVProgramSummaries(ctx context.Context, scope access.Scope, itemIDs []string, art imagesize.Request) (map[string]tv.ProgramSummary, error)
+	// TVProgramDetails is TVProgramSummaries of one item, with the people
+	// the catalog credits on it. The zero value is an item the catalog would
+	// not show the profile.
+	TVProgramDetails(ctx context.Context, scope access.Scope, itemID string, art imagesize.Request) (tv.ProgramDetails, error)
 	// SignTVChannelLogos signs the logos of channels, a page of
 	// TVChannelPage, in place. The list leaves them unsigned: a lineup of
 	// tens of thousands of live channels would otherwise sign them all for

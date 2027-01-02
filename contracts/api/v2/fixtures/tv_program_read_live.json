@@ -1,0 +1,37 @@
+{
+  "id": "prog-live",
+  "channel_id": "ch-001",
+  "start_at": "2026-01-02T17:30:00.000Z",
+  "end_at": "2026-01-02T18:30:00.000Z",
+  "title": "Harbor Lights",
+  "kind": "series",
+  "kind_inferred": true,
+  "subtitle": "The Storm",
+  "season_number": 2,
+  "episode_number": 5,
+  "categories": [
+    "Drama"
+  ],
+  "rating": "TV-PG",
+  "year": 2008,
+  "is_live": false,
+  "is_new": false,
+  "star_rating": "7.5/10",
+  "image_url": "/api/v2/tv/program-images/prog-live/0123456789abcdef0123456789abcdef?exp=1767412800&sig=c2lnbmF0dXJl",
+  "poster_url": "/api/v2/tv/program-images/prog-live.poster/fedcba9876543210fedcba9876543210?exp=1767412800&sig=c2lnbmF0dXJl",
+  "is_repeat": true,
+  "air_date": "2008-01-20",
+  "credits": [
+    {
+      "role": "director",
+      "name": "Dee Rector"
+    },
+    {
+      "role": "actor",
+      "name": "Ann Actor",
+      "character": "Captain Rowe"
+    }
+  ],
+  "language": "en",
+  "description": "A storm reaches the harbor."
+}

@@ -17,7 +17,7 @@ func TestAProgramsOwnReadCarriesItsImageDB(t *testing.T) {
 	}
 	// What the publisher seals for a guide's image; the service is a fake,
 	// so only its presence counts.
-	f.exec(`UPDATE tv_epg_programs SET icon_ciphertext = 'sealed' WHERE id = $1`, programID)
+	f.exec(`UPDATE tv_epg_programs SET icon_ciphertext = 'sealed', has_poster = true WHERE id = $1`, programID)
 	images := &fakeProgramImages{}
 	f.viewer.SetProgramImages(func() TVProgramImages { return images })
 
@@ -27,5 +27,8 @@ func TestAProgramsOwnReadCarriesItsImageDB(t *testing.T) {
 	}
 	if want := "/api/v2/tv/program-images/" + programID + "/signed"; got.ImageURL != want {
 		t.Errorf("image URL %q; want %q", got.ImageURL, want)
+	}
+	if want := "/api/v2/tv/program-images/" + programID + ".poster/signed"; got.PosterURL != want {
+		t.Errorf("poster URL %q; want %q", got.PosterURL, want)
 	}
 }

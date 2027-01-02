@@ -181,7 +181,8 @@ type Program struct {
 	// What a live channel's guide says beyond titles: the year (0 for
 	// none), first airing and repeat, a star rating ("7.5/10"), and
 	// whether it names an image (served by the program image route, never
-	// by address). Credits and Language are read by GetProgram alone.
+	// by address). Credits, Language, Date and HasPoster are read by
+	// GetProgram alone.
 	Year                        int
 	IsPremiere, PreviouslyShown bool
 	StarRating                  string
@@ -192,9 +193,15 @@ type Program struct {
 	// ImageURL is the signed URL of the image, set by the viewer reads
 	// that answer the program (never stored, never the guide's address).
 	ImageURL string
-	Credits  []Credit
-	Language string
-	Origin   ProgramOrigin
+	// HasPoster is whether the guide names a poster, and PosterURL its
+	// signed URL, as ImageURL is for the wide image.
+	HasPoster bool
+	PosterURL string
+	Credits   []Credit
+	Language  string
+	// Date is the full date the guide gives, YYYY-MM-DD, "" for none.
+	Date   string
+	Origin ProgramOrigin
 	// FileID is the media file a scheduled slot plays. Deleting the file
 	// deletes the slot.
 	FileID *int
@@ -216,12 +223,13 @@ func (p Program) Kind(channel Channel) (kind programkind.Kind, inferred bool) {
 	})
 }
 
-// Credit is one person a guide credits on a program: a role (director,
-// actor, writer, adapter, producer, composer, editor, presenter,
-// commentator, guest) and a name.
+// Credit is one person a guide or the library credits on a program: a role
+// (director, actor, writer, adapter, producer, composer, editor, presenter,
+// commentator, guest), a name, and who an actor plays, when known.
 type Credit struct {
-	Role string `json:"role"`
-	Name string `json:"name"`
+	Role      string `json:"role"`
+	Name      string `json:"name"`
+	Character string `json:"character,omitempty"`
 }
 
 // ProgramFilter narrows ListPrograms to slots that overlap [From, To). A zero

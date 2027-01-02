@@ -10,6 +10,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/settingsresolve"
@@ -322,8 +323,8 @@ type TVProgramImages interface {
 // program has an image URL.
 func (h *TVViewerHandler) SetProgramImages(images func() TVProgramImages) { h.programImages = images }
 
-// signProgramImages sets ImageURL on each program that names an image, in
-// one read. A program is given a copy of its own before it is changed: a
+// signProgramImages sets ImageURL, and PosterURL for a program read on its
+// own, on each program that names an image, in one read. A program is given a copy of its own before it is changed: a
 // cell's program may be shared with what the projection keeps.
 func (h *TVViewerHandler) signProgramImages(ctx context.Context, programs ...**tv.Program) {
 	if h.programImages == nil {
@@ -338,6 +339,9 @@ func (h *TVViewerHandler) signProgramImages(ctx context.Context, programs ...**t
 		if *p != nil && (*p).HasImage {
 			ids = append(ids, (*p).ID)
 		}
+		if *p != nil && (*p).HasPoster {
+			ids = append(ids, channellogo.PosterID((*p).ID))
+		}
 	}
 	if len(ids) == 0 {
 		return
@@ -347,9 +351,10 @@ func (h *TVViewerHandler) signProgramImages(ctx context.Context, programs ...**t
 		if *p == nil {
 			continue
 		}
-		if url, ok := urls[(*p).ID]; ok {
+		url, poster := urls[(*p).ID], urls[channellogo.PosterID((*p).ID)]
+		if url != "" || poster != "" {
 			signed := **p
-			signed.ImageURL = url
+			signed.ImageURL, signed.PosterURL = url, poster
 			*p = &signed
 		}
 	}

@@ -64,6 +64,16 @@ func (f *fakeTVViewer) TVProgramSummaries(_ context.Context, _ access.Scope, ite
 	return out, nil
 }
 
+// TVProgramDetails answers the summary it holds of the item with its credits.
+func (f *fakeTVViewer) TVProgramDetails(ctx context.Context, scope access.Scope, itemID string, art imagesize.Request) (tv.ProgramDetails, error) {
+	found, err := f.TVProgramSummaries(ctx, scope, []string{itemID}, art)
+	summary, ok := found[itemID]
+	if err != nil || !ok {
+		return tv.ProgramDetails{}, err
+	}
+	return tv.ProgramDetails{ProgramSummary: summary, Credits: f.credits[itemID]}, nil
+}
+
 // tvSignedURL is an artwork URL of the length the artwork route signs: a
 // key of a cached variant, an expiry and a signature.
 func tvSignedURL(kind, id string) string {

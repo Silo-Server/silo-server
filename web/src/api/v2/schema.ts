@@ -17588,7 +17588,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The image a live channel's guide names for a program (a still or a poster), fetched and kept by the server: a WebP image fitted without distortion within the width w asks for. Follow a program's image_url; never build this URL. 404 for a URL that is not this server's or has expired, an image the program no longer names, or one the server could not get: draw the program without it and do not ask again. 503 while the server is still fetching it: ask again after Retry-After, or draw the program without it. 429 past the address's budget of image requests that cost the server something; a stored image is never counted. */
+    /** The image a live channel's guide names for a program (a still or a poster), fetched and kept by the server: a WebP image fitted without distortion within the width w asks for. Follow a program's image_url or poster_url; never build this URL. 404 for a URL that is not this server's or has expired, an image the program no longer names, or one the server could not get: draw the program without it and do not ask again. 503 while the server is still fetching it: ask again after Retry-After, or draw the program without it. 429 past the address's budget of image requests that cost the server something; a stored image is never counted. */
     get: operations["getTVProgramImage"];
     put?: never;
     post?: never;
@@ -51300,6 +51300,8 @@ export interface components {
       live_quick_start?: boolean;
       /** @description Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes */
       live_stall_reports: boolean;
+      /** @description Whether getTVProgram answers a program's full details for both kinds of channel: release_date, air_date, is_repeat, poster_url, an actor's character, and for a scheduled channel's slot description, year, star_rating, credits and summary, read from the library. Absent on an older server, which answers a live channel's credits without characters and nothing of a scheduled slot's item but its id */
+      program_details?: boolean;
       /** @description Opaque revision of this document */
       revision: string;
       /**
@@ -52145,6 +52147,12 @@ export interface components {
       width_percent: number;
     };
     TVProgram: {
+      /**
+       * Format: date
+       * @description Only on getTVProgram: the day an episode first aired, from the guide or the library, when that gives a full date. Show it in place of year. Absent for anything that is not an episode
+       * @example 2008-01-20
+       */
+      air_date?: string;
       /** @description Genres; empty, never null */
       categories: string[];
       /**
@@ -52152,9 +52160,9 @@ export interface components {
        * @example 1
        */
       channel_id: string;
-      /** @description Only on getTVProgram, for a live channel's slot: the people its guide credits, in the guide's order, at most 10 */
+      /** @description Only on getTVProgram: the people credited on the program, at most 10. For a live channel's slot those its guide credits, in the guide's order; for a scheduled slot those the library credits on the movie or the episode's series, directors first and then the cast in billing order, so an episode's guest actors can be missing */
       credits?: components["schemas"]["TVProgramCredit"][];
-      /** @description Only on getTVProgram, and only when the slot stores one. A scheduled slot stores none: take media_item_id from this response and read that item's description from the catalog */
+      /** @description Only on getTVProgram: the whole description, the guide's for a live channel's slot and the library's, in the profile's metadata language, for a scheduled one. Absent when there is none */
       description?: string;
       /**
        * Format: date-time
@@ -52170,7 +52178,7 @@ export interface components {
       id: string;
       /**
        * Format: uri-reference
-       * @description A live channel's slot only: the URL of the image its guide names for the program (a still or a poster), served by getTVProgramImage. Follow it; never build it. Signed for this response; absent when the guide names none. Draw the program without it while it answers 404 or 503
+       * @description A live channel's slot only: the URL of the wide image its guide names for the program, served by getTVProgramImage: a still, else a backdrop, else the image the guide names without saying what it shows, which can be a poster. A scheduled slot's artwork is in its summary. Follow it; never build it. Signed for this response; absent when the guide names none. Draw the program without it while it answers 404 or 503
        */
       image_url?: string;
       /** @description Whether guide data marks the slot as a live broadcast */
@@ -52179,6 +52187,8 @@ export interface components {
       is_new: boolean;
       /** @description Whether guide data marks the slot as a premiere: a film's or a series' first showing, on this channel or anywhere. Absent when not */
       is_premiere?: boolean;
+      /** @description Only on getTVProgram, for a live channel's slot: whether guide data marks it as shown before. Absent when not */
+      is_repeat?: boolean;
       /**
        * @description What the program is, for coloring a guide and naming a program's type. From the library item a scheduled channel plays, a live channel's guide categories, the kind an administrator set for the channel, or else inferred. Absent when the server cannot tell; more values can be added, and a client treats one it does not know as absent
        * @enum {string}
@@ -52198,12 +52208,23 @@ export interface components {
        * @example 1
        */
       media_item_id?: string;
+      /**
+       * Format: uri-reference
+       * @description Only on getTVProgram, for a live channel's slot: the URL of the poster its guide names, served as image_url is and under the same rules. Absent when the guide names no image as a poster; a poster-shaped space then draws image_url
+       */
+      poster_url?: string;
       /** @description The slot's content rating, when it has one */
       rating?: string;
+      /**
+       * Format: date
+       * @description Only on getTVProgram: the full date the guide or the library gives a program that is not an episode. A guide does not say what happened on it, so show year unless the program is a movie. Never with air_date
+       * @example 1995-06-30
+       */
+      release_date?: string;
       /** Format: int64 */
       season_number?: number;
       /**
-       * @description A live channel's slot only: the rating its guide gives, as a score out of a scale ("7.5/10", "3.5/5") or a bare number up to 10, written without spaces or trailing zeros; a guide's rating in any other form is left out
+       * @description A live channel's slot: the rating its guide gives. A scheduled slot, on getTVProgram only: the library's rating of the movie or the episode, out of 10. Written as a score out of a scale ("7.5/10", "3.5/5") or a bare number up to 10, written without spaces or trailing zeros; a guide's rating in any other form is left out
        * @example 7.5/10
        */
       star_rating?: string;
@@ -52214,20 +52235,24 @@ export interface components {
       start_at: string;
       /** @description An episode's title, when the slot is an episode with one */
       subtitle?: string;
+      /** @description Only on getTVProgram, for a scheduled channel's slot: the catalog item it plays as the guide's summaries and getTVOnNow carry it, with its artwork. Absent when the catalog does not show the item to the acting profile; what this read takes from the library is absent with it */
+      summary?: components["schemas"]["TVProgramSummary"];
       /** @description The movie's or the series' title; data, not translated. With listing none it is the channel's name, for a client that does not read listing */
       title: string;
       /**
        * Format: int64
-       * @description The release year. For a live channel's slot, the year its guide gives, on every read. For a scheduled slot, only on tuneTVChannel: the year of the item on air, the movie's or an episode's series', as the catalog shows it to the acting profile; the guide and getTVOnNow carry a scheduled slot's year in its summary instead. Absent when there is none
+       * @description The release year. For a live channel's slot, the year its guide gives, on every read. For a scheduled slot, only on tuneTVChannel and getTVProgram: the year of the item on air, the movie's or an episode's series', as the catalog shows it to the acting profile; the guide and getTVOnNow carry a scheduled slot's year in its summary instead. getTVProgram answers it for both. Absent when there is none
        * @example 1995
        */
       year?: number;
     };
     TVProgramCredit: {
+      /** @description Who an actor plays, when the guide or the library says. Data, not translated */
+      character?: string;
       /** @description Data, not translated */
       name: string;
       /**
-       * @description What the guide credits them as
+       * @description What they are credited as
        * @enum {string}
        */
       role:
@@ -210651,7 +210676,20 @@ export interface operations {
   };
   getTVProgram: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Width in device pixels the client draws backdrop_url and backdrop_urls at. Overrides image_size for backdrops */
+        backdrop_width?: number;
+        /** @description Artwork size for every image in the response; absent picks each surface's default */
+        image_size?: "small" | "medium" | "large" | "original";
+        /** @description Width in device pixels the client draws logo_url at. Overrides image_size for logos */
+        logo_width?: number;
+        /** @description Width in device pixels the client draws a cast or crew photo_url at. Overrides image_size for headshots */
+        photo_width?: number;
+        /** @description Width in device pixels the client draws poster_url at. Overrides image_size for posters: the narrowest cached size at least this wide, else the original */
+        poster_width?: number;
+        /** @description Width in device pixels the client draws an episode's or a local extra's still_url at. Overrides image_size for those stills */
+        still_width?: number;
+      };
       header: {
         /** @description The household profile acting for this request; it must belong to the authenticated account. */
         "X-Profile-Id": string;

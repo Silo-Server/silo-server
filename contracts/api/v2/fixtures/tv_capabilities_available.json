@@ -1,10 +1,11 @@
 {
-  "revision": "db4fafe467fa6ee6cc585e6e508892fe65dd141c1f6c42cdfa0287ceff4e7db4",
+  "revision": "778e066361ddc55af399dc0542dcc18adb67968e32cedbbfe9b15d01967ff0ad",
   "state": "available",
   "allowed": true,
   "supported_modes": [
     "scheduled"
   ],
+  "program_details": true,
   "timeshift_window_seconds": 1800,
   "home_rows": false,
   "live_stall_reports": false,

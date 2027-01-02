@@ -109,8 +109,9 @@ const unreadableIcon = "\x00unreadable"
 
 // Program images' addresses are encrypted in their row.
 const (
-	programTable      = "tv_epg_programs"
-	programIconColumn = "icon_ciphertext"
+	programTable        = "tv_epg_programs"
+	programIconColumn   = "icon_ciphertext"
+	programImagesColumn = "images_ciphertext"
 )
 
 func (r row) span() span { return span{start: r.Start, end: r.End} }
@@ -124,13 +125,15 @@ func programRow(p livetv.GuideProgram, sourceID string, generation int64) row {
 		Season: p.SeasonNumber, Episode: p.EpisodeNumber, Categories: categories, Rating: p.Rating, IsLive: p.IsLive, IsNew: p.IsNew,
 		Origin: tv.ProgramOriginXMLTV, SourceID: sourceID, Generation: generation,
 		More: fieldsOf(guideFields{Year: p.Year, IsPremiere: p.IsPremiere, PreviouslyShown: p.PreviouslyShown, StarRating: p.StarRating,
-			Language: p.Language, Credits: p.Credits, ExternalIDs: p.ExternalIDs, Icon: p.Icon.Reveal()})}
+			Language: p.Language, Credits: p.Credits, ExternalIDs: p.ExternalIDs, Icon: p.Icon.Reveal(), Date: p.Date,
+			Images: guideImages{Still: p.Images.Still.Reveal(), Backdrop: p.Images.Backdrop.Reveal(), Poster: p.Images.Poster.Reveal()}})}
 }
 
 // An unchanged image may only use the new guide settings if the new
 // document also supplied it. Retained rows keep their old generation.
 func renewIcon(stored, r row) bool {
-	return stored.Generation != r.Generation && r.fields().Icon != ""
+	f := r.fields()
+	return stored.Generation != r.Generation && (f.Icon != "" || f.Images != (guideImages{}))
 }
 
 // sameRow compares what the viewer sees, independent of the generation.
@@ -209,7 +212,7 @@ func (p *Publisher) publish(ctx context.Context, guideSourceID string, generatio
 			rows[i].Kind = kinds[i]
 			if p.Cipher == nil && rows[i].More != nil {
 				// No image is stored without the cipher: nor compared.
-				rows[i] = rows[i].with(func(f *guideFields) { f.Icon = "" })
+				rows[i] = rows[i].with(func(f *guideFields) { f.Icon, f.Images = "", guideImages{} })
 			}
 		}
 		schedules[key] = schedule{key: key, rows: rows, capped: capped}
@@ -302,40 +305,65 @@ func (p *Publisher) inChannelTx(ctx context.Context, fn func(tx pgx.Tx) error) e
 // under the current key, or with none.
 func (p *Publisher) openIcons(stored []row) {
 	for i := range stored {
-		if p.Cipher == nil || stored[i].fields().IconCiphertext == "" {
+		more := stored[i].More
+		if p.Cipher == nil || more == nil {
 			continue
 		}
-		plain, err := p.Cipher.Decrypt(stored[i].More.IconCiphertext, secret.RowAAD(programTable, programIconColumn, stored[i].ID))
-		if err != nil {
-			plain = unreadableIcon
+		// Read from the database, so the fields are the row's own: changed
+		// in place.
+		if more.IconCiphertext != "" {
+			plain, err := p.Cipher.Decrypt(more.IconCiphertext, secret.RowAAD(programTable, programIconColumn, stored[i].ID))
+			if err != nil {
+				plain = unreadableIcon
+			}
+			more.Icon = plain
 		}
-		// Read from the database, so its own: changed in place.
-		stored[i].More.Icon = plain
+		if more.ImagesCiphertext != "" {
+			plain, err := p.Cipher.Decrypt(more.ImagesCiphertext, secret.RowAAD(programTable, programImagesColumn, stored[i].ID))
+			if err != nil || json.Unmarshal([]byte(plain), &more.Images) != nil {
+				more.Images = guideImages{Still: unreadableIcon}
+			}
+		}
 	}
 }
 
-// sealIcons encrypts the image address of each row a plan writes from the
+// sealIcons encrypts the image addresses of each row a plan writes from the
 // guide, under the row's id, which an insert is given here. A cut of a
-// stored row keeps its ciphertext.
+// stored row keeps its ciphertexts.
 func (p *Publisher) sealIcons(pl *plan) error {
+	// one is what the row stores for an address: none without the cipher,
+	// and its own ciphertext for a stored row's.
+	one := func(plain, stored, column, id string) (string, error) {
+		switch {
+		case plain == "" || p.Cipher == nil:
+			return "", nil
+		case stored != "":
+			return stored, nil
+		}
+		sealed, err := p.Cipher.Encrypt(plain, secret.RowAAD(programTable, column, id))
+		if err != nil {
+			return "", fmt.Errorf("epg: seal a program image's address: %w", err)
+		}
+		return sealed, nil
+	}
 	seal := func(r *row) error {
-		if r.Origin != tv.ProgramOriginXMLTV || r.SourceID == "" {
+		if r.Origin != tv.ProgramOriginXMLTV || r.SourceID == "" || r.More == nil {
 			return nil
 		}
 		f := r.fields()
-		if f.Icon == "" || p.Cipher == nil {
-			if f.IconCiphertext != "" {
-				*r = r.with(func(f *guideFields) { f.IconCiphertext = "" })
-			}
-			return nil
-		}
-		sealed, err := p.Cipher.Encrypt(f.Icon, secret.RowAAD(programTable, programIconColumn, r.ID))
+		icon, err := one(f.Icon, f.IconCiphertext, programIconColumn, r.ID)
 		if err != nil {
-			return fmt.Errorf("epg: seal a program image's address: %w", err)
+			return err
 		}
-		// The fields may be shared with this row's copies for other
-		// channels, whose ids seal it differently.
-		*r = r.with(func(f *guideFields) { f.IconCiphertext = sealed })
+		images, err := one(f.Images.encode(), f.ImagesCiphertext, programImagesColumn, r.ID)
+		if err != nil {
+			return err
+		}
+		if icon != f.IconCiphertext || images != f.ImagesCiphertext {
+			// The fields may be shared with this row's copies for other
+			// channels, whose ids seal them differently.
+			*r = r.with(func(f *guideFields) { f.IconCiphertext, f.ImagesCiphertext = icon, images })
+		}
 		return nil
 	}
 	for i := range pl.inserts {
@@ -345,10 +373,6 @@ func (p *Publisher) sealIcons(pl *plan) error {
 		}
 	}
 	for i := range pl.updates {
-		if f := pl.updates[i].fields(); f.IconCiphertext != "" && f.Icon != "" {
-			// A stored row, cut: its ciphertext is still its own.
-			continue
-		}
 		if err := seal(&pl.updates[i]); err != nil {
 			return err
 		}
@@ -452,7 +476,7 @@ func clearGuideRows(ctx context.Context, tx pgx.Tx, channelID, keep string, now 
 const rowColumns = `id, start_at, end_at, title, subtitle, description, season_number, episode_number, categories, rating,
 	is_live, is_new, origin, COALESCE(epg_source_id, ''), COALESCE(epg_generation, 0), COALESCE(release_year, 0), is_premiere,
 	previously_shown, star_rating, language, NULLIF(credits, '[]'::jsonb), NULLIF(external_ids, '{}'::jsonb), icon_ciphertext,
-	inferred_kind`
+	inferred_kind, images_ciphertext, COALESCE(to_char(release_date, 'YYYY-MM-DD'), '')`
 
 // readTimelines visits each locked channel in the database's id order,
 // including channels with no rows. Reuse the buffer across channels so a
@@ -484,7 +508,7 @@ func readTimelines(ctx context.Context, tx pgx.Tx, ids []string, from time.Time,
 		)
 		err := rows.Scan(&x.ChannelID, &x.ID, &x.Start, &x.End, &x.Title, &x.Subtitle, &x.Description, &x.Season, &x.Episode, &x.Categories,
 			&x.Rating, &x.IsLive, &x.IsNew, &origin, &x.SourceID, &x.Generation, &f.Year, &f.IsPremiere, &f.PreviouslyShown,
-			&f.StarRating, &f.Language, &credits, &extIDs, &f.IconCiphertext, &x.Kind)
+			&f.StarRating, &f.Language, &credits, &extIDs, &f.IconCiphertext, &x.Kind, &f.ImagesCiphertext, &f.Date)
 		if err != nil {
 			return storeError(err)
 		}
@@ -648,6 +672,8 @@ func writeRows(ctx context.Context, tx pgx.Tx, rows []row, update bool) error {
 		stars, languages   = make([]string, n), make([]string, n)
 		creditss, extIDss  = make([]string, n), make([]string, n)
 		icons, kinds       = make([]string, n), make([]string, n)
+		images, dates      = make([]string, n), make([]string, n)
+		wides, posters     = make([]bool, n), make([]bool, n)
 	)
 	years = make([]*int, n)
 	for i, r := range rows {
@@ -660,6 +686,10 @@ func writeRows(ctx context.Context, tx pgx.Tx, rows []row, update bool) error {
 				years[i] = &f.Year
 			}
 			premieres[i], repeats[i], stars[i], languages[i], icons[i] = f.IsPremiere, f.PreviouslyShown, f.StarRating, f.Language, f.IconCiphertext
+			images[i], dates[i] = f.ImagesCiphertext, f.Date
+			if f.ImagesCiphertext != "" {
+				wides[i], posters[i] = f.Images.Still != "" || f.Images.Backdrop != "", f.Images.Poster != ""
+			}
 			creditss[i], extIDss[i] = encodeCredits(f.Credits), encodeExternalIDs(f.ExternalIDs)
 		}
 		starts[i], ends[i], titles[i], subtitles[i], descriptions[i] = r.Start, r.End, r.Title, r.Subtitle, r.Description
@@ -672,12 +702,13 @@ func writeRows(ctx context.Context, tx pgx.Tx, rows []row, update bool) error {
 	}
 	values := `unnest($1::text[], $2::timestamptz[], $3::timestamptz[], $4::text[], $5::text[], $6::text[], $7::int[], $8::int[],
 		$9::text[], $10::text[], $11::bool[], $12::bool[], $13::text[], $14::text[], $15::bigint[], $16::text[], $17::int[], $18::bool[],
-		$19::bool[], $20::text[], $21::text[], $22::text[], $23::text[], $24::text[], $25::text[])
+		$19::bool[], $20::text[], $21::text[], $22::text[], $23::text[], $24::text[], $25::text[],
+		$26::text[], $27::bool[], $28::bool[], $29::text[])
 		AS t (id, start_at, end_at, title, subtitle, description, season_number, episode_number, categories, rating, is_live, is_new,
 			origin, epg_source_id, epg_generation, channel_id, release_year, is_premiere, previously_shown, star_rating, language, credits,
-			external_ids, icon_ciphertext, inferred_kind)`
+			external_ids, icon_ciphertext, inferred_kind, images_ciphertext, has_wide_image, has_poster, release_date)`
 	args := []any{ids, starts, ends, titles, subtitles, descriptions, seasons, episodes, categories, ratings, lives, news, origins, sources, generations, channels,
-		years, premieres, repeats, stars, languages, creditss, extIDss, icons, kinds}
+		years, premieres, repeats, stars, languages, creditss, extIDss, icons, kinds, images, wides, posters, dates}
 	var sql string
 	if update {
 		sql = `UPDATE tv_epg_programs p SET start_at = t.start_at, end_at = t.end_at, title = t.title, subtitle = t.subtitle,
@@ -687,17 +718,21 @@ func writeRows(ctx context.Context, tx pgx.Tx, rows []row, update bool) error {
 				release_year = t.release_year, is_premiere = t.is_premiere, previously_shown = t.previously_shown,
 				star_rating = t.star_rating, language = t.language, credits = COALESCE(NULLIF(t.credits, '')::jsonb, '[]'::jsonb),
 				external_ids = COALESCE(NULLIF(t.external_ids, '')::jsonb, '{}'::jsonb),
-				icon_ciphertext = t.icon_ciphertext, inferred_kind = t.inferred_kind
+				icon_ciphertext = t.icon_ciphertext, inferred_kind = t.inferred_kind,
+				images_ciphertext = t.images_ciphertext, has_wide_image = t.has_wide_image, has_poster = t.has_poster,
+				release_date = NULLIF(t.release_date, '')::date
 			FROM ` + values + ` WHERE p.id = t.id AND p.channel_id = t.channel_id`
 	} else {
 		sql = `INSERT INTO tv_epg_programs (id, channel_id, start_at, end_at, title, subtitle, description, season_number, episode_number,
 				categories, rating, is_live, is_new, origin, epg_source_id, epg_generation, release_year, is_premiere, previously_shown,
-				star_rating, language, credits, external_ids, icon_ciphertext, inferred_kind)
+				star_rating, language, credits, external_ids, icon_ciphertext, inferred_kind, images_ciphertext, has_wide_image,
+				has_poster, release_date)
 			SELECT t.id, t.channel_id, t.start_at, t.end_at, t.title, t.subtitle, t.description, t.season_number, t.episode_number,
 				ARRAY(SELECT jsonb_array_elements_text(t.categories::jsonb)), t.rating, t.is_live, t.is_new, t.origin,
 				NULLIF(t.epg_source_id, ''), t.epg_generation, t.release_year, t.is_premiere, t.previously_shown, t.star_rating,
 				t.language, COALESCE(NULLIF(t.credits, '')::jsonb, '[]'::jsonb),
-				COALESCE(NULLIF(t.external_ids, '')::jsonb, '{}'::jsonb), t.icon_ciphertext, t.inferred_kind
+				COALESCE(NULLIF(t.external_ids, '')::jsonb, '{}'::jsonb), t.icon_ciphertext, t.inferred_kind,
+				t.images_ciphertext, t.has_wide_image, t.has_poster, NULLIF(t.release_date, '')::date
 			FROM ` + values
 	}
 	if _, err := tx.Exec(ctx, sql, args...); err != nil {

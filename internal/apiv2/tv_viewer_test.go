@@ -49,6 +49,8 @@ type fakeTVViewer struct {
 	// summaryCalls the item ids and artwork sizes it was asked for, in order.
 	summaries    map[string]tv.ProgramSummary
 	summaryCalls []fakeTVSummaryCall
+	// credits are the people the catalog credits, by item id.
+	credits map[string][]tv.Credit
 	// onNowQueries are the on-now reads it answered, in order.
 	onNowQueries []tv.OnNowQuery
 	// signs makes it give the channels it is asked to sign a logo, and

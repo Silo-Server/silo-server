@@ -656,13 +656,19 @@ publication never reuses the row of a stored slot.
 `withoutRaisedMarks` takes a trailing word of raised letters or small
 capitals that reads "Live" or "New" off a title and sets the matching flag.
 `GuideProgram` carries title, subtitle, description, rating, categories,
-episode numbers, year, language, credits, premiere and repeat flags, star
-rating, external IDs and icon. `getTVProgram` includes credits and language.
+episode numbers, year, full date, language, credits with an actor's character,
+premiere and repeat flags, star rating, external IDs, icon and typed images.
+`getTVProgram` alone answers credits, dates, language, the repeat flag and the
+poster. For a scheduled slot it reads the same members from the catalog, under
+the profile's access filter (`TVViewerHandler.TVProgramDetails`).
 External IDs remain internal. A season and episode number at the start of a
 description or the end of a title is moved into the number fields when the guide
 gives none there. Year is limited to 1870 through 2100, credits
 to ten and external IDs to eight. `<icon>` supplies the image, encrypted
-per program ID. Repeated publication compares decrypted addresses. A key
+per program ID. `<image>` elements of type still, backdrop and poster are
+encrypted together in `images_ciphertext`; `has_wide_image` and `has_poster`
+say what it holds, so a guide page opens nothing. An `<image>` without one of
+those types is not read. Repeated publication compares decrypted addresses. A key
 change that prevents decryption forces replacement or clearing.
 
 #### What a program is

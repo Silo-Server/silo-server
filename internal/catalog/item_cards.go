@@ -30,6 +30,16 @@ func (s *DetailService) GetMediaItemCardsByIDs(ctx context.Context, contentIDs [
 	return s.itemCardsByIDs(ctx, contentIDs, filter, false)
 }
 
+// ItemPeople lists the people credited on a movie or a series, by kind and
+// billing order, without resolving their photos. It checks no access: a
+// caller asks only about an item an access-filtered read has shown.
+func (s *DetailService) ItemPeople(ctx context.Context, contentID string) ([]models.ItemPerson, error) {
+	if s == nil || s.personRepo == nil {
+		return nil, nil
+	}
+	return s.personRepo.ListForItem(ctx, contentID)
+}
+
 func (s *DetailService) itemCardsByIDs(ctx context.Context, contentIDs []string, filter AccessFilter, includeEpisodes bool) (map[string]*ItemDetail, error) {
 	if len(contentIDs) == 0 || s == nil || s.itemRepo == nil {
 		return map[string]*ItemDetail{}, nil

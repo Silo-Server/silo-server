@@ -131,6 +131,13 @@ type GuideProgram struct {
 	Rating        string
 	IsLive, IsNew bool
 	Icon          Secret
+	// Images are the pictures the guide names by type (its <image>
+	// elements); Icon is the one it names without saying what it shows.
+	Images GuideImages
+	// Date is the full date the guide gives the program (its <date>), as
+	// YYYY-MM-DD, "" when it gives only a year, none, or no real date. It
+	// does not say what happened on it: most guides mean the first airing.
+	Date string
 	// Year is the year the guide dates the program (its <date>), 0 when it
 	// gives none or one out of MinGuideYear to MaxGuideYear.
 	Year int
@@ -158,6 +165,15 @@ type GuideCredit struct {
 	// producer, composer, editor, presenter, commentator or guest.
 	Role string
 	Name string
+	// Character is who an actor plays, "" when the guide does not say.
+	Character string
+}
+
+// GuideImages are the addresses of a program's pictures by type, each
+// empty when the guide names none: a still from the program, a backdrop,
+// and a poster.
+type GuideImages struct {
+	Still, Backdrop, Poster Secret
 }
 
 // GuideExternalID is one id another system gives a program.

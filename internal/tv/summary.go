@@ -33,4 +33,17 @@ type ProgramSummary struct {
 	PosterURL       string
 	PosterThumbhash string
 	LogoURL         string
+	// Date is the movie's release date or the episode's air date,
+	// YYYY-MM-DD, and StarRating the item's own rating as "8.1/10": each ""
+	// when the catalog has none. Only a read of one program answers them.
+	Date       string
+	StarRating string
+}
+
+// ProgramDetails is what the catalog says, to one profile, of the item a
+// scheduled slot plays when a viewer opens it: its summary, and the people
+// the catalog credits on the movie or on the episode's series.
+type ProgramDetails struct {
+	ProgramSummary
+	Credits []Credit
 }

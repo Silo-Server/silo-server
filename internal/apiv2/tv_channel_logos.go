@@ -45,14 +45,14 @@ func registerTVChannelLogos(reg *Registry) {
 	})
 }
 
-// registerTVProgramImages registers the route a program's image_url names:
+// registerTVProgramImages registers the route a program's image_url and poster_url name:
 // the image its guide names for it, kept as a channel's logo is, with its
 // own sizes, bounds, cache and budget.
 func registerTVProgramImages(reg *Registry) {
 	registerTVImageRoute(reg, tvImageRoute{path: "/tv/program-images/{program_id}/{digest}", idParam: "program_id", noun: "image",
 		get: "getTVProgramImage", head: "headTVProgramImage", service: reg.deps.TVProgramImages,
 		summary: "The image a live channel's guide names for a program (a still or a poster), fetched and kept by the server: a WebP image " +
-			"fitted without distortion within the width w asks for. Follow a program's image_url; never build this URL. " +
+			"fitted without distortion within the width w asks for. Follow a program's image_url or poster_url; never build this URL. " +
 			"404 for a URL that is not this server's or has expired, an image the program no longer names, or one the server could not get: " +
 			"draw the program without it and do not ask again. 503 while the server is still fetching it: ask again after Retry-After, or draw the program without it. " +
 			"429 past the address's budget of image requests that cost the server something; a stored image is never counted.",

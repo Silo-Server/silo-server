@@ -19,10 +19,11 @@ func fieldsDoc(hour time.Time, icon string) string {
 <tv>
   <channel id="film.example"><display-name>Film</display-name></channel>
   <programme start="` + xmltvTime(hour, "+0000") + `" stop="` + xmltvTime(hour.Add(2*time.Hour), "+0000") + `" channel="film.example">
-    <title>A Film</title><desc>A sailor (Ann Actor) returns to a town (Bo Sample).</desc><date>1995</date><language>en</language><premiere/><previously-shown/>
-    <credits><director>Dee Rector</director><actor>Ann Actor</actor></credits>
+    <title>A Film</title><desc>A sailor (Ann Actor) returns to a town (Bo Sample).</desc><date>19950601</date><language>en</language><premiere/><previously-shown/>
+    <credits><director>Dee Rector</director><actor role="Captain Rowe">Ann Actor</actor></credits>
     <episode-num system="imdb.com">tt0000001</episode-num><star-rating><value>7.5/10</value></star-rating>
-    <icon src="` + icon + `"/><rating><value>` + randomText(20000) + `</value></rating>
+    <icon src="` + icon + `"/><image type="still">http://img.example.test/still.jpg</image>
+    <image type="poster">http://img.example.test/poster.jpg</image><rating><value>` + randomText(20000) + `</value></rating>
   </programme>
 </tv>`
 }
@@ -66,6 +67,18 @@ func TestARefreshStoresAProgramsOtherFieldsDB(t *testing.T) {
 	}
 	if plain, err := f.publisher.Cipher.Decrypt(ciphertext, secret.RowAAD("tv_epg_programs", "icon_ciphertext", id)); err != nil || plain != icon {
 		t.Errorf("decrypted %q, %v", plain, err)
+	}
+	if people[1]["character"] != "Captain Rowe" {
+		t.Errorf("stored credits %s; want the actor's character", credits)
+	}
+	var date, images string
+	var wide, poster bool
+	if err := f.pool.QueryRow(context.Background(), `SELECT release_date::text, images_ciphertext, has_wide_image, has_poster FROM tv_epg_programs WHERE id = $1`, id).
+		Scan(&date, &images, &wide, &poster); err != nil {
+		t.Fatal(err)
+	}
+	if date != "1995-06-01" || !wide || !poster || images == "" || strings.Contains(images, "img.example.test") {
+		t.Errorf("stored: date %q, wide %v, poster %v, images %q; want the full date and both images, encrypted", date, wide, poster, images)
 	}
 	f.changed = nil
 	report, err := f.refresher().RefreshReport(context.Background(), source.ID, false)
