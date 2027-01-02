@@ -106,6 +106,28 @@ export async function setAdminSettingValue(
   current(authority);
   return settingValueRow(result);
 }
+/** Store several values on an account at once. Either all of them save or none do. */
+export async function setAdminSettingValues(
+  userId: number,
+  identity: AdminSettingIdentity,
+  values: Record<string, unknown>,
+  authority = captureAdminSettingAuthority(),
+) {
+  current(authority);
+  const result = await v2("PUT /api/v2/admin/users/{id}/settings/values/batch", {
+    path: { id: String(userId) },
+    body: {
+      entries: Object.entries(values).map(([key, value]) => ({ key, ...query(identity), value })),
+    },
+    profileContext: authority,
+    retryAuthentication: false,
+  });
+  current(authority);
+  // Every entry stored a value, so the optional members of the shared shape are set.
+  return result.items.map((row) =>
+    settingValueRow({ ...row, revision: row.revision ?? 0, value: row.value }),
+  );
+}
 export async function deleteAdminSettingValue(
   userId: number,
   key: string,

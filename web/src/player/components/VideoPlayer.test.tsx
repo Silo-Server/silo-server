@@ -18,6 +18,8 @@ import type {
   VideoFitMode,
 } from "../types";
 import { ChannelBar } from "@/components/tv/ChannelBar";
+import { DiskBuffer } from "../diskBuffer";
+import { DISK_BUFFER_CHOICES, setDiskBufferLimitBytes } from "../diskBuffer/settings";
 import { VideoPlayer } from "./VideoPlayer";
 
 const realtimeOptions = vi.hoisted(() => ({
@@ -251,6 +253,7 @@ vi.mock("../hooks/useSubtitleLayout", () => ({
 }));
 vi.mock("hls.js", () => ({
   default: class MockHls {
+    static DefaultConfig = { streamController: class {} };
     static Events = {
       ERROR: "error",
       MANIFEST_PARSED: "manifestParsed",
@@ -1292,6 +1295,26 @@ describe("VideoPlayer lost connection", () => {
     expect(onConnectionLost).toHaveBeenCalledExactlyOnceWith(1_200, false);
   });
 
+  it("plays a seek target on disk after hls.js gave up, without a reconnect", async () => {
+    vi.stubGlobal("indexedDB", { databases: vi.fn(async () => []) });
+    setDiskBufferLimitBytes(DISK_BUFFER_CHOICES[1]);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(DiskBuffer.prototype, "holds").mockImplementation((position) => position === 1_200);
+    try {
+      const onConnectionLost = vi.fn();
+      const { video } = await drainingHlsStream({ onConnectionLost });
+      hlsJS.startLoad.mockClear();
+
+      act(() => controls.current?.onSeek(1_200));
+      expect(video.currentTime).toBe(1_200);
+      expect(hlsJS.startLoad).toHaveBeenCalledExactlyOnceWith(1_200, true);
+      expect(onConnectionLost).not.toHaveBeenCalled();
+    } finally {
+      setDiskBufferLimitBytes(0);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     { reanchored: false, reconnectsAt: [1_200, true] },
     { reanchored: true, reconnectsAt: null },
@@ -1468,6 +1491,23 @@ describe("VideoPlayer recap auto-skip", () => {
     fireFrameTimeUpdate(video);
 
     expect(onSeek).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Skip Recap" })).toBeTruthy();
+  });
+
+  // The automatic skip does not try again, so the pill is the way past.
+  it("offers Skip Recap when the automatic skip was refused", async () => {
+    const onReanchorSeek = vi.fn(() => false);
+    await playTo(101, {
+      plan: fixturePlanV3({
+        ...directPlan,
+        delivery: "server_remux_progressive",
+        timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+      }),
+      onReanchorSeek,
+    });
+
+    expect(onReanchorSeek).toHaveBeenCalledExactlyOnceWith(recap.end);
+    expect(await screen.findByRole("button", { name: "Skip Recap" })).toBeTruthy();
   });
 
   it("skips the recap of another version than the one the jumped-to line is in", async () => {
@@ -1480,6 +1520,90 @@ describe("VideoPlayer recap auto-skip", () => {
     await playTo(101, { initialPosition: 20, lineSeconds: 22, lineFileId: 7 });
 
     expect(onSeek).toHaveBeenCalledExactlyOnceWith(recap.end);
+  });
+});
+
+describe("VideoPlayer skip pills", () => {
+  const PROMPT_MS = 10_000;
+  const onSeek = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    onSeek.mockClear();
+    hlsJS.supported = false;
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function play(overrides: Partial<Parameters<typeof VideoPlayer>[0]>) {
+    const { container } = renderPlayer({ onSeek, ...overrides });
+    const video = container.querySelector("video")!;
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const at = (seconds: number) => {
+      video.currentTime = seconds;
+      fireFrameTimeUpdate(video);
+    };
+    await advance(0);
+    fireEvent.loadedMetadata(video);
+    fireFrameTimeUpdate(video);
+    fireEvent.playing(video);
+    onSeek.mockClear();
+    return { advance, at, pill: (name: string) => screen.queryByRole("button", { name }) };
+  }
+
+  it("gives Space and Escape to the credits pill only while its timer runs", async () => {
+    const credits = { start: 20, end: 50 };
+    const { advance, at, pill } = await play({ credits });
+    const press = (key: string) => fireEvent.keyDown(document.body, { key });
+
+    at(21);
+    await advance(PROMPT_MS);
+    press(" ");
+    expect(onSeek).not.toHaveBeenCalled();
+
+    at(5);
+    at(21);
+    press(" ");
+    expect(onSeek).toHaveBeenCalledExactlyOnceWith(credits.end);
+    expect(pill("Skip Credits")).toBeNull();
+  });
+
+  it("leaves focus on another control when the range ends", async () => {
+    const { at } = await play({ credits: { start: 20, end: 50 } });
+    at(21);
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    elsewhere.focus();
+
+    at(50);
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it("gives a recap that starts under the intro pill its full time afterwards", async () => {
+    const { advance, at, pill } = await play({
+      intro: { start: 10, end: 60 },
+      recap: { start: 12, end: 40 },
+    });
+    at(11);
+    at(13);
+    expect(pill("Skip Intro")).not.toBeNull();
+    expect(pill("Skip Recap")).toBeNull();
+
+    await advance(PROMPT_MS);
+    expect(pill("Skip Intro")).toBeNull();
+    await advance(PROMPT_MS - 1);
+    expect(pill("Skip Recap")).not.toBeNull();
+    await advance(1);
+    expect(pill("Skip Recap")).toBeNull();
   });
 });
 

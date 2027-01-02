@@ -92,6 +92,8 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/(mine|status|search|[0-9]+)$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/detail/[^/]+/[^/]+$`)},
 		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/requests/discover(/(genres|networks|studios|[^/]+|rows/[^/]+|browse/(genre|network|studio)/[^/]+))?$`)},
+		// A person's titles outside the library carry their request state.
+		scopeRoute{http.MethodGet, regexp.MustCompile(`^/api/v2/(catalog/people/[^/]+/missing-titles|capabilities/person-missing-titles)$`)},
 		scopeRoute{http.MethodPost, regexp.MustCompile(`^/api/v2/requests(/[0-9]+/cancel)?$`)},
 		scopeRoute{http.MethodDelete, regexp.MustCompile(`^/api/v2/requests/[0-9]+$`)},
 		scopeRoute{http.MethodPut, regexp.MustCompile(`^/api/v2/requests/follows/[^/]+/[^/]+$`)},
@@ -128,8 +130,8 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 	// files, storage, settings, logs, API keys, audit, per-device setting
 	// values, node sessions, request integrations, settings and routes), and
 	// node rows are read through their summary. Host resources, download
-	// preparations and media requests withhold paths and failure text from
-	// scoped keys in their handlers.
+	// preparations, media requests and live channel performance withhold
+	// paths, failure text and source names from scoped keys in their handlers.
 	auth.ScopeAdminMonitorRead: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions$`)},
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions/capabilities$`)},
@@ -166,6 +168,10 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 		// Problem counts only: the queue carries reporters' words and
 		// tracker errors.
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/issues/counts$`)},
+		// Live TV viewers and streams, their history and how channels play.
+		// Sources, guides and TV settings carry addresses and stay out.
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/tv/streams$`)},
+		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/tv/live/(history|insights|performance)$`)},
 	},
 	// The catalog listing with file paths, which the listing handler gives
 	// only to unscoped callers and keys holding this scope.
@@ -176,6 +182,7 @@ var apiKeyScopeRoutes = map[string][]scopeRoute{
 	auth.ScopeAdminSessionsControl: {
 		{http.MethodGet, regexp.MustCompile(`^/api/v2/admin/sessions/command-capabilities$`)},
 		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/sessions/[^/]+/(pause|resume|stop|message|terminate)$`)},
+		{http.MethodPost, regexp.MustCompile(`^/api/v2/admin/tv/streams/[^/]+/stop$`)},
 	},
 	// The two refreshes and the job they start. A source's id comes from an
 	// administrator: the scope lists nothing.

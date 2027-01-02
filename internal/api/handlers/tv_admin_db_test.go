@@ -780,6 +780,55 @@ func TestTVAdminWritesValidateAndTakeOnlyAuthoredFieldsDB(t *testing.T) {
 	}
 }
 
+// The order covers the entire database, including collections made by other tests.
+func TestTVAdminCollectionOrderDB(t *testing.T) {
+	f := newTVAdminFixtureAt(t, dbtest.Own(t))
+	a, b, c := f.collection("A"), f.collection("B"), f.collection("C")
+	admin := f.account()
+	const path = "/api/v2/admin/tv/collection-order"
+	ctx, _ := audittest.Context(t, f.pool, audittest.Request{Method: http.MethodPut, Pattern: path, Path: path, UserID: &admin})
+	before := []string{a.ID, b.ID, c.ID}
+	after := []string{c.ID, a.ID, b.ID}
+	// A concurrent permission save takes a foreign-key lock per grant, in
+	// arbitrary order. It must be able to take them even mid-reorder.
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := f.repo.WithTx(tx).ReplaceCollectionOrder(ctx, before, after); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `SELECT id FROM tv_collections FOR KEY SHARE NOWAIT`); err != nil {
+		t.Fatalf("reorder blocked a grant: %v", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	save := f.h.ReplaceAdminTVCollectionOrder
+	if err := save(ctx, before, []string{a.ID, b.ID, b.ID}); err == nil {
+		t.Fatal("accepted duplicate collection")
+	}
+	if err := save(ctx, before, after); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(ctx, before, before); !errors.Is(err, tv.ErrStaleRevision) {
+		t.Fatalf("stale order: %v", err)
+	}
+	if err := save(ctx, after, after); err != nil {
+		t.Fatal(err)
+	}
+	audittest.One(t, f.pool, auditmutation.ActionTVCollectionUpdated, auditmutation.TargetTVCollection, "order")
+	if err := f.h.DeleteAdminTVCollection(ctx, c.ID, c.Revision); !errors.Is(err, tv.ErrStaleRevision) {
+		t.Fatalf("old collection validator after move: %v", err)
+	}
+	d := f.collection("D")
+	if got, err := f.h.AdminTVCollectionOrder(ctx); err != nil || !slices.Equal(got, append(after, d.ID)) {
+		t.Fatalf("order after creation: %v, %v", got, err)
+	}
+}
+
 // TestTVAdminCollectionChannelsDB pins the channel list write: the list is
 // stored whole in the order given, a later write in another order replaces
 // it, and a list naming a channel twice or one that does not exist is

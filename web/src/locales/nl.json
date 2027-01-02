@@ -2927,6 +2927,18 @@
       "value": "De helderheid wordt alleen op dit apparaat opgeslagen. Andere apparaten gebruiken de instellingen van het profiel."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Kies een voorkeurstaal voor ondertitels. Zonder voorkeurstaal kunnen alleen geforceerde ondertitels verschijnen."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Kies een ondertiteltaal"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3471,6 +3483,24 @@
     {
       "type": 0,
       "value": "Ondertitelhelderheid"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Gebruikt als een titel geen ondertitels heeft in je voorkeurstaal."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Alternatieve ondertiteltaal"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Geen"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -48368,7 +48398,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken en openen."
+      "value": "Typ een naam of vraag om een instelling of pagina te openen."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48406,25 +48436,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Geen beheersecties gevonden"
+      "value": "Geen instellingen of pagina’s gevonden"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Je instellingen"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Beheersecties"
+      "value": "Instellingen en beheerpagina’s"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken…"
+      "value": "Instellingen zoeken of een vraag typen…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48462,7 +48498,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -91939,13 +91975,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken"
+      "value": "Instellingen en beheerpagina’s zoeken"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Beheersecties zoeken ("
+      "value": "Instellingen en beheerpagina’s zoeken ("
     },
     {
       "type": 1,
@@ -97573,7 +97609,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Wat nu wordt uitgezonden, speelt na een wijziging nog tot het einde door."
+      "value": "Wat nu wordt uitgezonden, speelt tot het einde door, tenzij je het vervangt wanneer je opslaat."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98052,6 +98088,94 @@
       "value": "Nieuw kanaal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Laten uitspelen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Er kijkt nu niemand naar dit kanaal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” loopt tot "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Laat het uitspelen voordat de nieuwe planning begint, of vervang het nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Nu vervangen"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Het programma dat nu wordt uitgezonden vervangen?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Als je het nu vervangt, stopt het afspelen voor "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " huidige kijker. De kijker kan het kanaal opnieuw openen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Als je het nu vervangt, stopt het afspelen voor alle "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " huidige kijkers. Ze kunnen het kanaal opnieuw openen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98178,6 +98302,12 @@
       "value": "Kies bronnen, filter met regels en kies een afspeelvolgorde. Het voorbeeld wordt direct bijgewerkt."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "De bibliotheken waaruit dit kanaal afspeelt, zijn verwijderd. Kies uit welke bibliotheken het nu moet afspelen."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98188,6 +98318,12 @@
     {
       "type": 0,
       "value": "Regels"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Een bibliotheek waaruit dit kanaal afspeelde, is verwijderd. Het blijft afspelen uit de andere."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98886,6 +99022,12 @@
     {
       "type": 0,
       "value": "Voer een geldige minimale gidsduur in."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Kan nog niet opslaan: kies een bibliotheek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -102743,6 +102885,48 @@
       "value": "Kanaalvolgorde"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Alleen profielen met een directe toekenning zien het filter. Andere profielen kunnen nog steeds kanalen bekijken waartoe ze toegang hebben."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Deze instelling bepaalt ook de rij Nu op tv van de collectie op Home. De kanaaltoegang verandert niet; die beheer je in Gebruikers en Toegangsgroepen."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Gidsfilter alleen voor profielen met een toekenning"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Standaard tonen"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profielen zien het filter als ze een kanaal in de collectie kunnen bekijken. Kinderprofielen hebben altijd een directe toekenning nodig."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Gidsfilter standaard getoond"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Gidsfilter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103027,6 +103211,12 @@
       "value": "Voorbeeld"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Deze toekenningen staan ook in Gebruikers onder Liverechten van elk profiel. Kinderprofielen hebben een directe toekenning nodig. Limieten voor leeftijdsclassificatie en bibliotheek blijven gelden."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103039,6 +103229,34 @@
     {
       "type": 0,
       "value": " profielen toegang geven. Verwijder enkele profielen voordat je opslaat."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profielrechten"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " herschikken"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "De collectielijst is gewijzigd. Bekijk de nieuwste volgorde en probeer het opnieuw."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Kan de volgorde van de collecties niet opslaan."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -110134,6 +110352,12 @@
     {
       "type": 0,
       "value": "Zou als eerste stoppen"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Het programma dat nu wordt uitgezonden, is niet vervangen. Het speelt tot het einde door."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -162986,6 +163210,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niet-beschikbare bibliotheek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niet-beschikbare bibliotheken"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Verwijderd of verborgen"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -171327,7 +171591,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Probeer een categorie, functie of naam van een instelling."
+      "value": "Probeer de naam van een instelling of beschrijf wat je wilt wijzigen."
     }
   ],
   "web.settings.interface.addLink": [
@@ -171892,6 +172156,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Alternatieve ondertitels: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -180112,6 +180386,44 @@
       "value": "AI-functies"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Draait om 04:00 in de tijdzone van de server, bewaart 7 kopieën en maakt een back-up vóór upgrades."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo maakt een back-up van de database en van geüploade afbeeldingen, avatars en ondertitels, niet van je mediabestanden. Wijzig de planning later in Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Kan de back-upinstellingen van de server niet laden."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": " wordt gebruikt."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zorg voor back-ups van je server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -180164,6 +180476,12 @@
       "value": "Kan de instellingen van de server niet laden."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Voer een volledig adres in, zoals http://192.168.1.20:8080, zonder pad."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -180191,7 +180509,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Om de iOS- en Android-apps te bereiken, stuurt Silo een verzoek via de pushrelay van het Silo-project en daarna via Apple of Google. De relay ontvangt nooit titels, berichttekst of namen. De app haalt de inhoud op van je eigen server."
+      "value": "Gebruikt de dienst Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -180203,7 +180521,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Meldingen op telefoon en tablet toestaan?"
+      "value": "Pushmeldingen inschakelen"
     }
   ],
   "web.setup.choices.reload": [
@@ -180650,10 +180968,40 @@
       "value": "Je bibliotheken"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titels en artwork"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Welke providers Silo raadpleegt, in welke volgorde, en of bestanden naast je media worden gelezen."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nieuwe bibliotheek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan wijzigingen niet volgen"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Voorvertoningen en overslaandetectie"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Hoofdstukminiaturen, voorvertoningen bij het spoelen en het vinden van delen om over te slaan. Dit draait op de achtergrond op de processor."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -180720,6 +181068,12 @@
     {
       "type": 0,
       "value": "Voeg je media toe"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Volgt wijzigingen"
     }
   ],
   "web.setup.media.addFailed": [
@@ -180826,6 +181180,18 @@
     {
       "type": 0,
       "value": "Geen mediamap gevonden"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andere talen"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservetaal als een titel ontbreekt, en extra talen om op te slaan tijdens de eerste scan."
     }
   ],
   "web.setup.media.overlaps": [
@@ -181384,6 +181750,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Back-ups"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -181576,6 +181948,24 @@
     {
       "type": 0,
       "value": "Op zoek naar je titels…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Autoscan instellen"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Laat Sonarr, Radarr en andere apps aan Silo doorgeven wanneer er nieuwe bestanden binnenkomen"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Je back-upsleutel bevestigen"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -182396,6 +182786,168 @@
     {
       "type": 0,
       "value": "Laat leeg om de opgeslagen gebruikersnaam te behouden."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Controleren of Silo deze mappen kan volgen…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo werkt deze bibliotheek binnen enkele seconden bij wanneer bestanden worden toegevoegd, hernoemd of verwijderd."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet volgen."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "De nachtelijke scan vindt nieuwe bestanden nog steeds. Wil je ze sneller oppikken, stel dan na het instellen Autoscan in, zodat Sonarr, Radarr en andere apps Silo laten weten wanneer er bestanden binnenkomen."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Deze server heeft de limiet voor gevolgde mappen bereikt, dus Silo kan "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " niet volgen."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " staat op een netwerkschijf ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") die Silo geen wijzigingen doorgeeft, dus Silo kan deze map niet volgen."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Er is een minuut verstreken en Silo heeft geen wijziging in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gezien."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Alleen de nachtelijke scan, Autoscan of “Nu scannen” vindt nieuwe bestanden."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Deze server laat Silo deze mappen volgen. Test het om zeker te weten dat wijzigingen doorkomen."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Wijzigingen volgen"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Volgen testen"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Opnieuw testen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Elke wijziging direct in die map telt. Silo wacht één minuut en werkt dit bij zodra er een wijziging is gezien."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kon de test niet uitvoeren."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Maak een nieuwe map in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " staat op een gepoolde of gedeelde schijf ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Wijzigingen buiten dit koppelpunt bereiken Silo mogelijk niet, dus test het om zeker te zijn."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo heeft de wijziging in "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " gezien, dus volgen werkt. Als je een testmap hebt gemaakt, kun je die nu verwijderen."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

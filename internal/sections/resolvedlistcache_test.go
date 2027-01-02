@@ -425,6 +425,28 @@ func TestScanWithoutRedisRefreshesRecentlyAdded(t *testing.T) {
 	}
 }
 
+// A library refresh can rename any title, so the next read of a cached row
+// rebuilds it, with no Redis subscriber to hear of the refresh.
+func TestLibraryRefreshWithoutRedisRebuildsCachedRows(t *testing.T) {
+	resetResolvedListCacheForTest()
+	defer resetResolvedListCacheForTest()
+
+	bus := cache.NewObservedEventBus(cache.NewEventBus(config.RedisConfig{}))
+	ObserveCatalogPublishes(bus)
+	key := resolvedListCacheKey(ResolvedSection{SectionType: SectionRecentlyReleased, ItemLimit: 20}, nil, []int{1}, catalog.AccessFilter{})
+	now := time.Now()
+	if _, _, err := getOrRefresh(t.Context(), key, now, 0, resolvedListMaxStale, staticLoader(mediaItems("old"), nil)); err != nil {
+		t.Fatal(err)
+	}
+	if err := bus.Publish(t.Context(), cache.ChannelCatalog, cache.Event{Type: cache.EventMetadataUpdated, Payload: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := getOrRefresh(t.Context(), key, now.Add(time.Minute), 0, resolvedListMaxStale, staticLoader(mediaItems("new"), nil))
+	if err != nil || !slices.Equal(itemIDs(items), []string{"new"}) {
+		t.Fatalf("read after the library refresh = %v, %v; want [new]", itemIDs(items), err)
+	}
+}
+
 // Recently added TV rows hold only arrivals within the viewer's playback
 // quality ceiling, so a row cached for a viewer with one must not be served
 // to a viewer with another, or to one with none.

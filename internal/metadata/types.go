@@ -171,8 +171,10 @@ type MatchDecision struct {
 	// sidecar (NFO) the server could not read rather than by a provider, so
 	// the queue's message points at the share instead of a provider outage.
 	localSidecarUnreadable bool
-	// Local evidence from the search that produced this movie decision.
-	localMovieDigest string
+	// storedIDs are the provider IDs the item had when the match began, and
+	// sidecars the files the match was about to read (failedMatchDigest).
+	storedIDs map[string]string
+	sidecars  *matchSidecars
 }
 
 type MatchDecisionCandidate struct {
@@ -189,6 +191,8 @@ type MatchFailure struct {
 	Kind     MatchOutcome
 	Message  string
 	Decision *MatchDecision
+	// inputDigest is the matchInputDigest of the failed match.
+	inputDigest string
 }
 
 // MatchOutcome is the stable matcher/queue failure taxonomy exposed in
@@ -544,6 +548,9 @@ type CacheImageRequest struct {
 	// content ID and the image type (e.g. the 8-hex content hash of a local
 	// sidecar file) so re-cached art rotates to a fresh key.
 	KeyDiscriminator string
+	// Background encodes the image on the calling goroutine's thread alone.
+	// For a caller that lowered the priority of that thread.
+	Background bool
 }
 
 // CacheImageResult is returned by ImageCacher on success.
@@ -686,6 +693,8 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// These matches retain the source of each ID through the provider merge.
+	customIDs models.EpisodeProviderIDs
 	// Providers with the same slug share a result list. Keep each answer's
 	// installation until the numbering provider's date has been selected.
 	installationID int
