@@ -201,7 +201,9 @@ type AdminHandler struct {
 	BootstrapSensitiveConfigured map[string]bool
 	BootstrapSensitiveValues     map[string]string
 	// BootstrapEnvVars names the environment variable that sets each key in
-	// BootstrapSensitiveConfigured, for the admin UI to show.
+	// BootstrapSensitiveConfigured, for the admin UI to show. A key there
+	// without a BootstrapSensitiveValues entry is stored for the whole
+	// cluster: it is locked here, and the settings show its stored row.
 	BootstrapEnvVars        map[string]string
 	RedisBootstrapAvailable bool
 	OnUserSessionsRevoked   func(ctx context.Context, userID int)
@@ -1609,9 +1611,10 @@ func (h *AdminHandler) environmentRefusesSave(key, value string) bool {
 	return key != config.RedisDBSettingKey || strings.TrimSpace(value) != ""
 }
 
-// EnvironmentSetting is the value the process environment supplies for key;
-// set is false when it supplies none. A save of such a key is refused
-// (environmentRefusesSave), and a selective restore keeps it.
+// EnvironmentSetting reports whether the process environment sets key, and
+// the value it overrides the stored one with: empty when the setting is stored
+// for the whole cluster, so its row is in effect. A save of such a key is
+// refused (environmentRefusesSave), and a selective restore keeps it.
 func (h *AdminHandler) EnvironmentSetting(key string) (value string, set bool) {
 	if !h.BootstrapSensitiveConfigured[key] {
 		return "", false

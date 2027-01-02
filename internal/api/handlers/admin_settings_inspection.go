@@ -55,7 +55,7 @@ func (h *AdminHandler) adminSensitiveSettingsStatus(all map[string]string) Admin
 		if machineManagedSettingKeys[key] {
 			continue
 		}
-		if all[key] != "" || h.BootstrapSensitiveConfigured[key] || h.BootstrapSensitiveValues[key] != "" {
+		if all[key] != "" || h.BootstrapSensitiveValues[key] != "" {
 			configured[key] = struct{}{}
 		}
 	}

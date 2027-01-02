@@ -40,9 +40,19 @@ be read from the file its `_FILE` variant names, such as `REDIS_URL_FILE` or
   over the settings it will run on, the artwork root check, and the recorded
   storage location guard, but not the transcode directory's overlap check), writes the values that differ to `server_settings`
   in one batch, and publishes a settings-changed event for each. Stored
-  and effective settings then show the value; secrets are stored encrypted and,
-  like every secret, only appear in `configured`. An invalid value stops
-  startup with an error naming the variable.
+  and effective settings show the stored value, which all API servers share.
+  If servers were started with different values, the last one to start wins and
+  all of them show its value; each still locks the keys its own environment
+  sets. For a key that needs a restart, parts of an earlier server may keep its
+  own value until it restarts. When it restarts, it checks its environment
+  values against the settings stored by then and stores them again. If they no
+  longer fit, startup fails with an error listing the variables its environment
+  sets and what does not fit, such as
+  `email.smtp_host is required when email is enabled` when it sets
+  `SILO_SMTP_ENABLED=true`, a later server started with `false`, and an admin
+  cleared `email.smtp_host`. Secrets are stored encrypted and, like every
+  secret, only appear in `configured`, while a value is stored. An invalid value
+  stops startup with an error naming the variable.
 - Process: the value overlays this server's settings at startup and on every
   reload and is never stored, so effective settings show it on this server
   only.

@@ -571,6 +571,51 @@ func TestRestoreRechecksAccessSettingsUnderTheLockDB(t *testing.T) {
 	}
 }
 
+// TestRestoreComparesLockedSettingsWithTheStoredValueDB: a setting the
+// environment stores for the whole cluster is compared with its stored value,
+// which another server may have written, and one it overrides for this process
+// with the override. Neither is ever restored.
+func TestRestoreComparesLockedSettingsWithTheStoredValueDB(t *testing.T) {
+	f := newSelectiveFixture(t)
+	ctx := t.Context()
+	const stored, process = "signup.enabled", "scanner.workers"
+	setSetting(t, f.pool, f.settings, stored, "false")
+	setSetting(t, f.pool, f.settings, process, "2")
+	source, err := backupUnderLock(t, f.svc, KindManual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.targets.EnvironmentValue = func(key string) (string, bool) {
+		return map[string]string{process: "7"}[key], key == stored || key == process
+	}
+	check := func(key, status, current string) {
+		t.Helper()
+		preview, err := f.svc.Preview(ctx, source.ID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, section := range preview.Sections {
+			for _, item := range section.Items {
+				for _, s := range item.Settings {
+					if s.Key == key {
+						if s.Status != status || s.CurrentValue != current {
+							t.Fatalf("%s = %+v, want %s with current value %q", key, s, status, current)
+						}
+						return
+					}
+				}
+			}
+		}
+		t.Fatalf("%s is not in the preview", key)
+	}
+	check(stored, ItemOnThisServer, "false")
+	check(process, SettingManagedByEnvironment, "7")
+	if err := f.settings.Set(ctx, stored, "true"); err != nil {
+		t.Fatal(err)
+	}
+	check(stored, SettingManagedByEnvironment, "true")
+}
+
 // TestRestoreNeverSendsLiveSecretsToARestoredAddressDB: restoring a mail
 // server address the backup has no password for clears the password here
 // and turns email off, rather than sending this server's password to the

@@ -29,3 +29,7 @@
 
 # Collection text survives profile transfer and unreadable data stops export.
 ./internal/backup TestProfileExportCollectionRoundTripDB
+
+# A restore preview compares a setting the environment locks with the value in
+# effect, not with nothing or this server's startup value.
+./internal/backup TestRestoreComparesLockedSettingsWithTheStoredValueDB
