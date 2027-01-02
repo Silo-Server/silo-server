@@ -230,7 +230,11 @@ it rejects silently counts as "no NFO".
   actor and director keeps both credits.
 - Episodes: `<uniqueid>`s become the episode's provider ids, unless the file
   describes several episodes, serves several (one NFO beside a
-  multi-episode video), or declares numbers other than the filename's. The
+  multi-episode video), or declares numbers other than the filename's. An
+  episode with no TMDB, TVDB or IMDb ID also counts as matched by another
+  `<uniqueid>` type when that type is a provider one of its libraries uses, or
+  its libraries use no other provider. Any other type, such as Sonarr's own
+  `sonarr` number, leaves the episode due for a refresh. The
   air date falls back from `<aired>` to `<premiered>` and `<releasedate>`. Episodes have
   no Rotten Tomatoes columns, so those ratings are read but not stored.
 - Seasons: a tvshow `<namedseason number="N">` titles season N when its

@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -220,6 +221,12 @@ func MergeEpisodeResult(source, target *EpisodeResult, mode MergeMode) {
 		return
 	}
 
+	if len(source.customIDs) > 0 {
+		// Keep the first answer per source without mutating a provider's result.
+		ids := maps.Clone(source.customIDs)
+		maps.Copy(ids, target.customIDs)
+		target.customIDs = ids
+	}
 	mergeScalar(&target.ContentID, source.ContentID, mode)
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
 	mergeInt(&target.EpisodeNumber, source.EpisodeNumber, mode)
