@@ -1291,6 +1291,10 @@ func (s *Scanner) scanPaths(
 			return
 		case actionUnchanged:
 			unchangedCount.Add(1)
+		case actionCataloged:
+			// This walk may be older than the other scan's groups.
+			conflicts.record(errScanIdentityChanged, groupInference.Assignments[path])
+			unchangedCount.Add(1)
 		case actionNoVideoRetired:
 			retiredCount.Add(1)
 			noVideoCount.Add(1)
@@ -2477,8 +2481,9 @@ func (s *Scanner) markMissingExcludingProtected(
 }
 
 // reprobeScopeRoots checks the configured children folded into a populated
-// root. A failed walk or file read can mean the root itself disappeared
-// after listing, even if the scanner already read some of its files.
+// root. A failed walk or file read, or a file another scan stored meanwhile,
+// can mean the root itself disappeared after listing, even if the scanner
+// already read some of its files.
 func (s *Scanner) reprobeScopeRoots(
 	ctx context.Context,
 	folderID int,
@@ -2487,7 +2492,7 @@ func (s *Scanner) reprobeScopeRoots(
 	cleanupArmed bool,
 ) (unreachable []string, suspect []string, err error) {
 	parent := firstScope(scope.reconcileRoots)
-	complete := scope.result.Errors == 0 && len(scope.walkFailures) == 0
+	complete := scope.result.Errors == 0 && len(scope.walkFailures) == 0 && len(scope.conflictedLocations) == 0
 	var recheck []string
 	for _, root := range configuredRoots {
 		if root == parent && complete {
@@ -3203,8 +3208,11 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// Look up only this specific file instead of loading the entire folder.
 	existingByPath := make(map[string]*scanStateFile, 1)
 	existing, err := s.fileRepo.GetByPath(ctx, filePath)
-	if err == nil {
+	switch {
+	case err == nil:
 		existingByPath[filePath] = scanStateFromMediaFile(existing)
+	case !errors.Is(err, ErrFileNotFound):
+		return fmt.Errorf("reading the stored row of %s: %w", cleanFile, err)
 	}
 
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity
@@ -3283,8 +3291,12 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 		// Nothing was cataloged, so no root or group is recorded for the path.
 		return s.reconcileRetiredNoVideoFile(ctx, folder, cleanFile, existingByPath[filePath])
 	}
-	if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder, groupInference, previous, scanID, providerCheckPending(previous) || slices.Contains(reasons, "moved")); err != nil {
-		return fmt.Errorf("recording snapshots for file: %w", err)
+	// The scan that cataloged the file first records its group. This scan's view
+	// may already be older. What follows reads the stored rows.
+	if action != actionCataloged {
+		if err := seedFileSnapshots(ctx, s.fileRepo.Pool(), folder, groupInference, previous, scanID, providerCheckPending(previous) || slices.Contains(reasons, "moved")); err != nil {
+			return fmt.Errorf("recording snapshots for file: %w", err)
+		}
 	}
 	scopePath := filepath.Dir(filePath)
 	if err := s.syncPresentFileState(ctx, folder.ID, filePath); err != nil {
@@ -3605,10 +3617,14 @@ const (
 	// actionNoVideoRetired is one whose present row was marked missing.
 	actionNoVideo
 	actionNoVideoRetired
+	// actionCataloged is a new file that an overlapping scan cataloged first,
+	// just as this one would have.
+	actionCataloged
 )
 
 // processFileWithRetry retries a stale metadata update once and counts
 // the file only when its last attempt finishes.
+// A new file that an overlapping scan cataloged first is no error.
 func (s *Scanner) processFileWithRetry(
 	ctx context.Context,
 	filePath string,
@@ -3630,10 +3646,50 @@ func (s *Scanner) processFileWithRetry(
 		action, reasons, err = s.processFile(ctx, filePath, folder, fresh, existingContentStatuses,
 			assignment, groupAssignment, newExternalSubtitleDirCache(folder.Type), scanID)
 	}
+	if existingByPath[filePath] == nil && errors.Is(err, errScanIdentityChanged) &&
+		s.catalogedMeanwhile(ctx, folder, filePath, assignment, groupAssignment, subtitleCache, err) {
+		action, reasons, err = actionCataloged, nil, nil
+	}
 	if action != actionConfirm {
 		observeFile(action, err)
 	}
 	return action, reasons, err
+}
+
+// catalogedMeanwhile reports whether scanErr means only that an overlapping scan
+// cataloged a new file first, and left this scan nothing to add: the stored row
+// has every subtitle this scan found and would count as unchanged. Another row
+// in its place and a failed move stay errors.
+func (s *Scanner) catalogedMeanwhile(ctx context.Context, folder *models.MediaFolder, filePath string, assignment fileRootAssignment, group fileGroupAssignment, subtitleCache *externalSubtitleDirCache, scanErr error) bool {
+	if _, move := errors.AsType[*moveRecoveryError](scanErr); move {
+		return false
+	}
+	file, err := s.fileRepo.GetByPath(ctx, filePath)
+	if err != nil || file.MediaFolderID != folder.ID || file.ExtraID != "" {
+		return false
+	}
+	info, err := fspath.StatContext(ctx, filePath)
+	if err != nil {
+		return false
+	}
+	stored := scanStateFromMediaFile(file)
+	// The other scan may have listed the folder before a subtitle arrived.
+	subtitles, err := subtitleCache.Detect(filePath)
+	if err != nil {
+		return false
+	}
+	for _, path := range externalSubtitleInfoPaths(subtitles) {
+		if !slices.Contains(stored.ExternalSubtitlePaths, path) {
+			return false
+		}
+	}
+	if reasons := scanStateUpdateReasons(stored, info.Size(), info.ModTime(), stored.ExternalSubtitlePaths, true,
+		newScanFileIdentity(filePath, folder.Type, assignment, stored), group, s.ffprobePath != ""); len(reasons) > 0 {
+		slog.DebugContext(ctx, "scanner: an overlapping scan cataloged the file differently", "component", "scanner", "path", filePath, "reasons", reasons)
+		return false
+	}
+	slog.DebugContext(ctx, "scanner: an overlapping scan cataloged the file first", "component", "scanner", "path", filePath)
+	return true
 }
 
 // processFile handles a single file: checks if it changed, gathers hints,
