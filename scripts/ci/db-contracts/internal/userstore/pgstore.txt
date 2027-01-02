@@ -2,3 +2,7 @@
 ./internal/userstore/pgstore TestPostgresDeleteProfileDuringPlaybackStopDB
 # A deleted profile leaves no live TV viewing history.
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesItsLiveHistory
+
+# Saving a profile's allowed libraries fails while one of them is being deleted,
+# or an empty list leaves the profile with libraries it lost.
+./internal/userstore/pgstore TestSaveAllowedLibrariesDuringLibraryDeleteDB
