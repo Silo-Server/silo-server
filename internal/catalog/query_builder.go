@@ -1716,26 +1716,34 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 }
 
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
-	whereParts := []string{"mf.missing_since IS NULL"}
+	files := "media_files"
 	var args []any
 	if len(qb.libraryIDs) > 0 {
 		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
-		whereParts = append(whereParts, qb.fileInScope("mf", "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]"))
 		args = append(args, scopeArgs...)
+		// Owned and shared files are read apart. An OR over both would check
+		// every owned file twice.
+		libraries := "ARRAY[" + strings.Join(placeholders, ", ") + "]::int[]"
+		files = "(SELECT * FROM media_files owned WHERE owned.media_folder_id = ANY(" + libraries + ")"
+		if !qb.ownedFilesOnly {
+			files += " UNION ALL SELECT * FROM media_files shared WHERE " + fileSharedWithSQL("shared", libraries) +
+				" AND NOT (shared.media_folder_id = ANY(" + libraries + "))"
+		}
+		files += ")"
 	}
 	groupExpr := qb.mediaFileGroupExpr("mf")
 
 	joinSQL := fmt.Sprintf(
 		`LEFT JOIN (
 			SELECT %s AS content_id, %s AS %s
-			FROM media_files mf
-			WHERE %s
+			FROM %s mf
+			WHERE mf.missing_since IS NULL
 			GROUP BY %s
 		) sort_files ON sort_files.content_id = %s.content_id`,
 		groupExpr,
 		aggregateExpr,
 		columnAlias,
-		strings.Join(whereParts, " AND "),
+		files,
 		groupExpr,
 		qb.alias,
 	)

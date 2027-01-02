@@ -403,9 +403,6 @@ func playableFile(key, fileKey string, libraryID int, spanIDs []string, sampled 
 		*args = append(*args, value)
 		return len(*args)
 	})}
-	if libraryID > 0 {
-		conditions = append(conditions, catalog.FileInLibrariesSQL("mf", "ARRAY["+bind(args, libraryID)+"]::int[]"))
-	}
 	var fileAccess []string
 	fileAccess, *args = catalog.MediaFileAccessSQL("mf", access, *args)
 	conditions = append(conditions, fileAccess...)

@@ -14,6 +14,9 @@ CREATE INDEX CONCURRENTLY idx_media_files_shared_content
     ON public.media_files (content_id)
     WHERE shared_library_ids <> '{}';
 
+-- Until the table is analyzed, the planner takes many files for shared ones.
+ANALYZE public.media_files;
+
 -- +goose Down
 DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_files_shared_content;
 DROP INDEX CONCURRENTLY IF EXISTS public.idx_media_files_shared_library_ids;

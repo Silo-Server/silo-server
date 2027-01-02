@@ -671,9 +671,14 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 		itemPredicate = " AND mil.content_id = ANY($2::text[])"
 	}
 	keepFile := playableFileExists
-	sameFolder := " AND " + FileInLibrarySQL("mf", "mil.media_folder_id")
+	// Files the folder owns and files it shares are looked up apart. One OR over
+	// both would read every file on the server for each scan of any library.
+	sameFolder := []string{
+		" AND mf.media_folder_id = mil.media_folder_id",
+		" AND mf.shared_library_ids <> '{}' AND mil.media_folder_id = ANY(mf.shared_library_ids)",
+	}
 	if mode == reconcileFilelessRelinks {
-		sameFolder = ""
+		sameFolder = []string{""}
 		keepFile = anyMediaFilePredicate
 	}
 	if scope != nil {
@@ -699,19 +704,24 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 		}
 	}
 
+	noKeptFile := ""
+	for _, inFolder := range sameFolder {
+		noKeptFile += `
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM media_files mf
+			WHERE mf.content_id = mil.content_id` + inFolder + `
+			  AND (` + keepFile + `)
+		  )`
+	}
+
 	// Manga series items (type='manga') are virtual parents with no media_file of
 	// their own — their membership is keyed to having chapters, not files. Exclude
 	// them here so file-presence reconciliation never sweeps a live series; orphan
 	// series (no remaining chapters) are cleaned up separately by the manga scan.
 	rows, err := tx.Query(ctx, `
 		DELETE FROM media_item_libraries mil
-		WHERE mil.media_folder_id `+folders+itemPredicate+`
-		  AND NOT EXISTS (
-			SELECT 1
-			FROM media_files mf
-			WHERE mf.content_id = mil.content_id`+sameFolder+`
-			  AND (`+keepFile+`)
-		  )
+		WHERE mil.media_folder_id `+folders+itemPredicate+noKeptFile+`
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM media_items mi

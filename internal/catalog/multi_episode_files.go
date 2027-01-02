@@ -94,7 +94,15 @@ var ServedEpisodeFilesSQL = `
 var NoServingEpisodeFileSQL = `NOT EXISTS (
 		SELECT 1
 		FROM media_files mf
-		WHERE ` + FileInLibrarySQL("mf", "el.media_folder_id") + `
+		WHERE mf.media_folder_id = el.media_folder_id
+		  AND mf.episode_id = el.episode_id
+		  AND mf.missing_since IS NULL
+	)
+	AND NOT EXISTS (
+		SELECT 1
+		FROM media_files mf
+		WHERE mf.shared_library_ids <> '{}'
+		  AND el.media_folder_id = ANY(mf.shared_library_ids)
 		  AND mf.episode_id = el.episode_id
 		  AND mf.missing_since IS NULL
 	)
