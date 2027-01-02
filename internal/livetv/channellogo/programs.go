@@ -168,12 +168,15 @@ func (w ProgramWarmer) WarmStamps(ctx context.Context) (map[string]string, error
 		return nil, err
 	}
 	turn := strconv.FormatInt(time.Now().Unix()/int64(programsAgain/time.Second), 10)
-	var id, stamp string
-	_, err = pgx.ForEachRow(rows, []any{&id, &stamp}, func() error {
+	defer rows.Close()
+	for rows.Next() {
+		var id, stamp string
+		if err := rows.Scan(&id, &stamp); err != nil {
+			return nil, err
+		}
 		out[warmGuidePrefix+id] = stamp + "/" + turn
-		return nil
-	})
-	return out, err
+	}
+	return out, rows.Err()
 }
 
 // WarmChannels answers the programs of a guide source, those on a channel a

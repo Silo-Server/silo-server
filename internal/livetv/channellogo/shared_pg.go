@@ -4,6 +4,7 @@ import (
 	"context"
 	"hash/fnv"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -111,16 +112,33 @@ func (x PGIndex) Forget(ctx context.Context, kind, store string, unnamedSince, n
 	return total, err
 }
 
+// Trim reads which images go and deletes them in batches, as Forget does: a
+// limit set much lower lets go of most of them.
 func (x PGIndex) Trim(ctx context.Context, kind, store string, maxBytes int64) (int, error) {
-	tag, err := x.DB.Exec(ctx, `
+	rows, err := x.DB.Query(ctx, `
 		WITH objects AS (
 			SELECT original_key, max(bytes) AS bytes, max(named_at) AS named_at FROM tv_image_objects
 			WHERE kind = $1 AND store = $2 AND original_key <> '' GROUP BY original_key),
 		kept AS (
 			SELECT original_key, sum(bytes) OVER (ORDER BY named_at DESC, original_key) AS upto, sum(bytes) OVER () AS total FROM objects)
-		DELETE FROM tv_image_objects o USING kept k
-		WHERE o.kind = $1 AND o.original_key = k.original_key AND k.total > $3::bigint AND k.upto > $3::bigint / 10 * 9`, kind, store, maxBytes)
-	return int(tag.RowsAffected()), err
+		SELECT original_key FROM kept WHERE total > $3::bigint AND upto > $3::bigint / 10 * 9`, kind, store, maxBytes)
+	if err != nil {
+		return 0, err
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return 0, err
+	}
+	total := 0
+	for batch := range slices.Chunk(keys, forgetBatch) {
+		tag, err := x.DB.Exec(ctx, `DELETE FROM tv_image_objects WHERE kind = $1 AND store = $2 AND original_key <> '' AND original_key = ANY($3)`,
+			kind, store, batch)
+		if err != nil {
+			return total, err
+		}
+		total += int(tag.RowsAffected())
+	}
+	return total, nil
 }
 
 func (x PGIndex) Clear(ctx context.Context, kind string, before time.Time) (int, error) {

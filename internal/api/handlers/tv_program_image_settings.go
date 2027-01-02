@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -92,7 +94,8 @@ func (h *AdminHandler) CheckTVProgramImageDir(ctx context.Context, dir string) e
 		return err
 	}
 	settings := h.effectiveAdminSettings(stored)
-	if path := overlappingPath(dir, append([]string{settings[artworkLocalPathKey], settings[transcodeDirKey], settings["jellyfin_compat.web_install_dir"]},
+	if path := overlappingPath(dir, append([]string{settings[artworkLocalPathKey], settings[transcodeDirKey], settings["jellyfin_compat.web_install_dir"],
+		strings.TrimSpace(os.Getenv("SILO_PLUGIN_CACHE_DIR"))},
 		siloDataDirs...)); path != "" {
 		return refuse("The folder can't contain or be inside " + path + ", where Silo keeps other data. Choose another folder.")
 	}

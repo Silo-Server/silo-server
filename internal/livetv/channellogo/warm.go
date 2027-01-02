@@ -271,8 +271,10 @@ func (w *warmer) step(ctx context.Context) bool {
 	}
 	if taken == 0 && len(b.views) > 0 {
 		// The cache is at warming's share of it: warming stops until a
-		// source changes.
-		w.stop()
+		// source changes, unless programs that are over make room.
+		if !w.makeRoom(cache) {
+			w.stop()
+		}
 		return ctx.Err() == nil
 	}
 	b.views = b.views[taken:]
@@ -405,6 +407,18 @@ func (w *warmer) room(cache *diskCache, queued int) bool {
 		return true
 	}
 	return bytes+int64(queued+1)*(bytes/int64(logos)) <= cache.bound()/4*3
+}
+
+// makeRoom removes the program images nothing has named or asked for in
+// programsAhead, and reports whether any went: each pass names those of the
+// programs still to come, so these are of programs that are over. Without it
+// one day's programs would keep the next day's out until forgetAfter.
+func (w *warmer) makeRoom(cache *diskCache) bool {
+	if w.s.cfg.Kind.Domain != ProgramImageKind.Domain || w.room(cache, 0) {
+		return false
+	}
+	since := w.s.cfg.Now().Add(-programsAhead)
+	return cache.drop(func(e *cacheEntry) bool { return e.used.Before(since) && e.named.Before(since) }) > 0
 }
 
 // stop ends warming until a stamp changes, and says so once.

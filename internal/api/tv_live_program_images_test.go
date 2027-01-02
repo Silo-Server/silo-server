@@ -3,9 +3,11 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -1177,4 +1179,98 @@ func TestProgramImagesUseTheFolderTheSettingsName(t *testing.T) {
 			}
 		})
 	}
+}
+
+// programImagesAt starts the program images part with settings, as a server
+// does, and answers it with its status.
+func programImagesAt(t *testing.T, transcodeDir string, read func(context.Context) (tv.Settings, error)) *liveTV {
+	t.Helper()
+	pool, err := pgxpool.New(t.Context(), "postgres://nobody@127.0.0.1:1/none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New(bytes.Repeat([]byte{1}, secret.MinMasterKeyLen))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{}
+	cfg.Auth.JWTSecret = "secret"
+	cfg.Playback.TranscodeDir = transcodeDir
+	core := &liveTV{Settings: read}
+	if err := buildLiveTVProgramImages(Dependencies{DB: pool, SecretCipher: cipher, Config: cfg}, core); err != nil {
+		t.Fatal(err)
+	}
+	if err := startLiveTVProgramImages(t.Context(), core); err != nil || core.programImages == nil {
+		t.Fatalf("start: %v", err)
+	}
+	t.Cleanup(func() { _ = closeLiveTVProgramImages(context.Background(), core) })
+	return core
+}
+
+// writeProgramImage saves a picture of size bytes in dir as the cache does.
+func writeProgramImage(t *testing.T, dir, digest string, size int64) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, digest[:2]), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, edge := range channellogo.ProgramImageKind.Sizes {
+		name := filepath.Join(dir, digest[:2], digest+"."+strconv.Itoa(edge)+".webp")
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(name, size/3); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A restart keeps what was saved: under a limit above the default one, where
+// the former folder is the one in use by another path, and in a folder an
+// administrator chose while the settings cannot be read.
+func TestARestartKeepsTheSavedProgramImages(t *testing.T) {
+	t.Setenv(ProgramImageDirEnv, "")
+	digests := []string{"aa" + strings.Repeat("0", 30), "bb" + strings.Repeat("0", 30)}
+	settings := tv.DefaultSettings()
+	read := func(context.Context) (tv.Settings, error) { return settings, nil }
+
+	t.Run("limit", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "images")
+		useProgramImageDir(t, dir)
+		for _, digest := range digests {
+			writeProgramImage(t, dir, digest, tv.DefaultProgramImageBytes/3*2) // sparse
+		}
+		settings := settings
+		settings.ProgramImageMaxBytes = 4 * tv.DefaultProgramImageBytes
+		core := programImagesAt(t, filepath.Join(t.TempDir(), "transcode"), func(context.Context) (tv.Settings, error) { return settings, nil })
+		if n, _, err := core.programImages.Usage(t.Context()); err != nil || n != 2 {
+			t.Errorf("%d images after a restart, %v; want both, which fit the limit", n, err)
+		}
+	})
+	t.Run("same folder", func(t *testing.T) {
+		root := t.TempDir()
+		real := filepath.Join(root, "config")
+		if err := os.Mkdir(real, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, filepath.Join(root, "data")); err != nil {
+			t.Fatal(err)
+		}
+		useProgramImageDir(t, filepath.Join(root, "data", programImageDirName))
+		writeProgramImage(t, filepath.Join(real, programImageDirName), digests[0], 30)
+		programImagesAt(t, filepath.Join(real, "transcode"), read)
+		if _, err := os.Stat(filepath.Join(real, programImageDirName, "aa", digests[0]+".320.webp")); err != nil {
+			t.Errorf("the folder in use was cleared as the former one: %v", err)
+		}
+	})
+	t.Run("settings unread", func(t *testing.T) {
+		root := t.TempDir()
+		useProgramImageDir(t, filepath.Join(root, "data"))
+		chosen := filepath.Join(root, programImageDirName)
+		writeProgramImage(t, chosen, digests[0], 30)
+		programImagesAt(t, filepath.Join(root, "transcode"), func(context.Context) (tv.Settings, error) { return tv.Settings{}, errors.New("no database") })
+		if _, err := os.Stat(filepath.Join(chosen, "aa", digests[0]+".320.webp")); err != nil {
+			t.Errorf("a folder the settings may name was cleared: %v", err)
+		}
+	})
 }

@@ -2189,7 +2189,7 @@ changes nothing.
 | `program_image_storage` | `server` | `server`, `bucket` | Where the pictures guides name for programs are saved: in a folder on each server, or one copy for all servers in the bucket artwork is kept in. Applies when a server restarts. See [saved program pictures](#saved-program-pictures). |
 | `program_image_dir` | empty | a full path, or empty | The folder on each server; empty is the default one. Applies when a server restarts. |
 | `program_image_saving` | `viewed` | `viewed`, `ahead` | When a picture is saved: when someone first sees it, or also for programs in the next 24 hours. `ahead` needs `program_image_storage` `server`. |
-| `program_image_max_bytes` | 536870912 | 67108864 to 1099511627776 | How much saved pictures may take, on each server or in the bucket. The least recently used go first. |
+| `program_image_max_bytes` | 536870912 | 67108864 to 1099511627776 | How much saved pictures may take, on each server or in the bucket. The least recently used go first. A lower limit applies at once on a server, and within about an hour in the bucket. |
 | `show_source_groups` | true | true, false | Whether `listTVGroups` offers viewers the groups of live sources, beside the collections. Off, it is empty for every profile; a Home row, a filter by `group` or a collection made from a group keeps working. |
 
 The answer also carries facts of the server that no write takes.
@@ -2483,9 +2483,12 @@ name another storage or folder than the one in use.
 - A write of `program_image_dir` answers `422 validation_failed` with the reason
   for a path that is not full, a folder that holds or is inside a library,
   the artwork, the transcode directory or Silo's other data, or one the server
-  cannot write to. Only the server that answers checks it; each server uses the
+  cannot write to. The folder must belong to the user Silo runs as, must not be
+  writable by other users, and must not be a link. Only the server that answers checks it; each server uses the
   same path on its own disk.
 - In a folder that holds other files, Silo removes only the pictures it saved.
+  Give each Silo installation a folder of its own: two that share one remove
+  each other's pictures, and download them again.
 - Pictures are not moved when the place changes. Copies in the bucket are
   removed, and those in a folder an administrator chose are left.
 - Pictures no program has used for a week are removed.

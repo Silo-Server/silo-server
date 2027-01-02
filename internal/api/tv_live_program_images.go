@@ -91,7 +91,7 @@ func buildLiveTVProgramImages(deps Dependencies, core *liveTV) error {
 	shared := liveTVSharedImages(deps)
 	part := &programImagesPart{core: core, bucket: shared != nil}
 	core.programImagesPart = part
-	cfg := channellogo.Config{Kind: channellogo.ProgramImageKind, MaxBytes: tv.DefaultProgramImageBytes}
+	cfg := channellogo.Config{Kind: channellogo.ProgramImageKind}
 	settings, err := core.programImageSettings(context.Background())
 	switch {
 	case err != nil:
@@ -99,17 +99,22 @@ func buildLiveTVProgramImages(deps Dependencies, core *liveTV) error {
 		// use is found again when the server next starts.
 		slog.Warn("the TV program image settings could not be read; images are saved on this server until it restarts", "component", "tv", "error", err)
 		settings = tv.DefaultSettings()
+		// The limit in force is read once the service runs (Tune). Until then
+		// nothing is evicted.
+		settings.ProgramImageMaxBytes = tv.MaxProgramImageBytes
 	case part.storageOf(settings) == tv.ProgramImagesInBucket:
 		cfg.Shared = shared
 	default:
 		cfg.Former = channellogo.PGIndex{DB: deps.DB}
 	}
+	cfg.MaxBytes = settings.ProgramImageMaxBytes
 	part.storage, part.setting = part.storageOf(settings), settings.ProgramImageDir
 	cfg.Dir, part.source = programImageDir(settings)
 	transcodeDir := deps.CurrentConfig().Playback.TranscodeDir
 	if part.source != tv.ProgramImageDirEnvironment {
 		cfg.FallbackParent = func() string { return liveTVImageFallbackParent(transcodeDir) }
-		if former, _ := liveTVImageConfig(ProgramImageDirEnv, programImageDirName, transcodeDir); former != cfg.Dir {
+		if former, _ := liveTVImageConfig(ProgramImageDirEnv, programImageDirName, transcodeDir); err == nil && former != cfg.Dir {
+			// With the settings unread, it can be the folder they name.
 			part.formerly = former
 		}
 	}
@@ -135,7 +140,7 @@ func buildLiveTVProgramImages(deps Dependencies, core *liveTV) error {
 
 func startLiveTVProgramImages(ctx context.Context, core *liveTV) error {
 	core.programImages = startLiveTVImages(ctx, core.programImages, "program images")
-	if part := core.programImagesPart; core.programImages != nil && part.formerly != "" {
+	if part := core.programImagesPart; core.programImages != nil && part.formerly != "" && !sameFolder(part.formerly, core.programImages) {
 		// What the server left beside the transcode directory before the
 		// folder could be chosen.
 		if err := channellogo.RemoveCache(part.formerly, channellogo.ProgramImageKind); err != nil {
@@ -143,6 +148,15 @@ func startLiveTVProgramImages(ctx context.Context, core *liveTV) error {
 		}
 	}
 	return nil
+}
+
+// sameFolder reports whether dir is the folder service keeps its images in by
+// another path: the all-in-one image links /var/lib/silo to /config/silo.
+func sameFolder(dir string, service *channellogo.Service) bool {
+	used, _ := service.Dir()
+	a, errA := os.Stat(dir)
+	b, errB := os.Stat(used)
+	return errA == nil && errB == nil && os.SameFile(a, b)
 }
 
 // ProgramImageStatus is handlers.TVProgramImageStorage.
