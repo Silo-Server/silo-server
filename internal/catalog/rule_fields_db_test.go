@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // The title, decade, runtime, rating, newest-episode, keyword and "not in the
@@ -256,6 +258,74 @@ func TestRuleFieldsFilterCatalogDB(t *testing.T) {
 			t.Errorf("%s: list count %d, want %d", tt.name, got, len(tt.want))
 		}
 	}
+
+	t.Run("calendar bounds", func(t *testing.T) {
+		// Havana's 25-hour day starts with two occurrences of midnight.
+		cfg := pool.Config()
+		cfg.ConnConfig.RuntimeParams["timezone"] = "America/Havana"
+		local, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer local.Close()
+		const day = "2024-11-03"
+		const first = "2024-11-03T00:00:00-04:00"
+		const second = "2024-11-03T00:00:00-05:00"
+		const last = "2024-11-03T23:59:59.999999-05:00"
+		const next = "2024-11-04T00:00:00-05:00"
+		batchEquivExec(t, local, `UPDATE media_items SET created_at = CASE content_id
+			WHEN $1 THEN $3::timestamptz ELSE $4::timestamptz END WHERE content_id IN ($1, $2)`,
+			id("fresh"), id("stale"), first, second)
+		batchEquivExec(t, local, `UPDATE episodes SET created_at = CASE content_id
+			WHEN $1 THEN $3::timestamptz ELSE $4::timestamptz END WHERE content_id IN ($1, $2)`,
+			id("fresh-e1"), id("stale-e1"), last, next)
+		batchEquivExec(t, local, `UPDATE media_items SET latest_episode_added_at = e.created_at
+			FROM episodes e WHERE e.series_id = media_items.content_id AND e.content_id IN ($1, $2)`, id("fresh-e1"), id("stale-e1"))
+		batchEquivExec(t, local, `UPDATE user_watch_history SET watched_at = $2 WHERE id = $1`, prefix+"-history", last)
+
+		sameDay := []any{day, day}
+		for _, tc := range []struct {
+			name, scope string
+			rules       []QueryRule
+			want        []string
+		}{
+			{"both midnights", "series", []QueryRule{{Field: "added_at", Op: "between", Value: sameDay}}, []string{id("fresh"), id("stale")}},
+			{"after previous day", "series", []QueryRule{{Field: "added_at", Op: "gt", Value: "2024-11-02"}}, []string{id("fresh"), id("stale")}},
+			{"before first midnight", "series", []QueryRule{{Field: "added_at", Op: "lt", Value: day}}, nil},
+			{"added on", "episode", []QueryRule{{Field: "added_at", Op: "between", Value: sameDay}}, []string{id("fresh-e1")}},
+			{"added after", "episode", []QueryRule{{Field: "added_at", Op: "gt", Value: day}}, []string{id("stale-e1")}},
+			{"added after instant", "episode", []QueryRule{{Field: "added_at", Op: "gt", Value: first}}, []string{id("fresh-e1"), id("stale-e1")}},
+			{"through exact instant", "episode", []QueryRule{{Field: "added_at", Op: "between", Value: []any{day, last}}}, []string{id("fresh-e1")}},
+			{"watched on", "episode", []QueryRule{
+				{Field: "last_watched", Op: "gt", Value: "2024-11-02"},
+				{Field: "last_watched", Op: "between", Value: []any{last, day}},
+			}, []string{id("fresh-e1")}},
+			{"watched through", "series", []QueryRule{{Field: "last_watched", Op: "lte", Value: day}}, []string{id("fresh"), id("stale")}},
+			{"latest episode on", "series", []QueryRule{{Field: "latest_episode_added", Op: "between", Value: sameDay}}, []string{id("fresh")}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				def := QueryDefinition{
+					MediaScope: tc.scope,
+					LibraryIDs: []int{shows},
+					Groups:     []QueryGroup{{Match: "all", Rules: tc.rules}},
+					Sort:       QuerySort{Field: "title", Order: "asc"},
+				}.Normalize()
+				reader := &QueryExecutor{Pool: local, Scope: tc.scope}
+				items, total, err := reader.Preview(ctx, def, viewer, 10)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := contentIDs(items)
+				slices.Sort(got)
+				if !slices.Equal(got, tc.want) || total != len(tc.want) {
+					t.Fatalf("preview = %v (total %d), want %v", got, total, tc.want)
+				}
+				if tc.scope == "episode" {
+					checkEpisodeCountPaths(t, reader, def, viewer, len(tc.want))
+				}
+			})
+		}
+	})
 
 	t.Run("show title combines with watched and episode-title exclusions", func(t *testing.T) {
 		batchEquivExec(t, pool, `INSERT INTO user_profiles (id, user_id, name) VALUES ($1, $2, 'other')`, profile+"-other", userID)
