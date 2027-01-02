@@ -234,4 +234,11 @@ func TestMovedImagesStayKeptUnderTheirFirstAddressDB(t *testing.T) {
 	if _, images := read(); images.Saved != (savedImages{}) {
 		t.Errorf("another program in the slot: %+v; want none of the last one's pictures", images)
 	}
+	// Many guides title every film of a slot alike: what it says of the film
+	// tells them apart.
+	refresh(doc("7", "Another Film"))
+	refresh(strings.ReplaceAll(doc("8", "Another Film"), "A sailor", "A farmer"))
+	if _, images := read(); images.Saved != (savedImages{}) {
+		t.Errorf("another film under the same title: %+v; want none of the last one's pictures", images)
+	}
 }

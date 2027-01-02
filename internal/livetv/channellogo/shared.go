@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
 	"github.com/Silo-Server/silo-server/internal/blobstore"
@@ -140,9 +142,11 @@ type sharedState struct {
 	object   string
 	identity string
 
-	slots    chan struct{}
-	mu       sync.Mutex
-	uploads  map[string]chan struct{}
+	slots   chan struct{}
+	mu      sync.Mutex
+	uploads map[string]chan struct{}
+	// puts joins the writes of one program image under several addresses.
+	puts     singleflight.Group
 	failures chan sharedWrite
 	ioWG     sync.WaitGroup
 	// closing is set once Close has begun: no shared read or upload starts after.
@@ -293,9 +297,8 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 			// a collector deleting it, and keeps a queued deletion off the
 			// object.
 			err = sh.Index.Postpone(ctx, group)
-			// Another address may have stored the same program image.
-			if shared := sh.kind == ProgramImageKind.Domain; err == nil && (!shared || !sh.holds(ctx, key)) {
-				err = sh.Store.Put(ctx, key, data)
+			if err == nil {
+				err = sh.put(ctx, key, data)
 			}
 		}
 		if err == nil {
@@ -325,6 +328,22 @@ func (s *Service) keyOf(digest, content string) (key, group string) {
 	}
 	group = sharedRoot + "/" + sh.dir + "/" + digest + "/" + content[:8] + "/"
 	return artworkkey.Original(group+sh.object, content, ".webp"), group
+}
+
+// put writes data under key. Another address may have stored the same program
+// image, or be storing it now, as when a guide page is opened: it is then not
+// written again.
+func (sh *sharedState) put(ctx context.Context, key string, data []byte) error {
+	if sh.kind != ProgramImageKind.Domain {
+		return sh.Store.Put(ctx, key, data)
+	}
+	_, err, _ := sh.puts.Do(key, func() (any, error) {
+		if sh.holds(ctx, key) {
+			return nil, nil
+		}
+		return nil, sh.Store.Put(ctx, key, data)
+	})
+	return err
 }
 
 // holds reports whether the store has an object under key. One that cannot be

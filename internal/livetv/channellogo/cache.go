@@ -188,23 +188,56 @@ func (c *diskCache) releaseLocked(digest string) {
 	}
 }
 
-// twin answers a stored image whose largest variant is data, other than
-// digest's own, and its files.
-func (c *diskCache) twin(digest string, data []byte) (string, *cacheFiles) {
+// twin answers a stored image with the same variants, digest's own before
+// another's, and its files. Only images whose largest variant is as long are
+// read, each picture once.
+func (c *diskCache) twin(digest string, variants map[int][]byte) (string, *cacheFiles) {
+	length := int64(len(largest(variants)))
 	c.mu.Lock()
-	same := map[string]*cacheFiles{}
+	if own, ok := c.entries[digest]; ok && own.files.largest == length {
+		c.mu.Unlock()
+		if c.holds(digest, variants) {
+			return digest, own.files
+		}
+		c.mu.Lock()
+	}
+	same := map[*cacheFiles]string{}
 	for other, entry := range c.entries {
-		if other != digest && entry.files.largest == int64(len(data)) {
-			same[other] = entry.files
+		if other != digest && entry.files.largest == length {
+			same[entry.files] = other
 		}
 	}
 	c.mu.Unlock()
-	for other, files := range same {
-		if stored, err := c.root.ReadFile(variantName(other, c.sizes[len(c.sizes)-1])); err == nil && bytes.Equal(stored, data) {
+	for files, other := range same {
+		if c.holds(other, variants) {
 			return other, files
 		}
 	}
 	return "", nil
+}
+
+// holds reports whether the files of digest are variants.
+func (c *diskCache) holds(digest string, variants map[int][]byte) bool {
+	for _, size := range c.sizes {
+		data, ok := variants[size]
+		stored, err := c.root.ReadFile(variantName(digest, size))
+		if !ok || err != nil || !bytes.Equal(stored, data) {
+			return false
+		}
+	}
+	return true
+}
+
+// touchLocked gives the files of digest the time they were fetched, which a
+// restart reads back (load), unless theirs is later. Links share one time: of
+// the images that share files, a restart takes all as fetched with the last.
+func (c *diskCache) touchLocked(digest string, fetched time.Time) {
+	for _, size := range c.sizes {
+		name := variantName(digest, size)
+		if info, err := c.root.Stat(name); err == nil && info.ModTime().Before(fetched) {
+			_ = c.root.Chtimes(name, fetched, fetched)
+		}
+	}
 }
 
 func parseVariantName(name string) (digest string, size int, ok bool) {
@@ -328,12 +361,12 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 		}
 	}
 	files := &cacheFiles{largest: int64(len(largest(variants)))}
-	// An identical image's files are linked, not written again. Should one
-	// have been replaced or removed since, or the disk not link, every variant
-	// is written.
-	twin, shared := c.twin(digest, largest(variants))
+	// An identical image's files are linked, not written again, and the
+	// digest's own are left as they are. Should one have been replaced or
+	// removed since, or the disk not link, every variant is written.
+	twin, shared := c.twin(digest, variants)
 	for _, size := range c.sizes {
-		if shared == nil {
+		if shared == nil || twin == digest {
 			break
 		}
 		temp := variantName(digest, size) + "." + hex.EncodeToString(suffix) + ".tmp"
@@ -379,8 +412,14 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 		removeTemps()
 		return nil
 	}
-	for _, size := range c.sizes {
-		if err := c.root.Rename(temps[size], variantName(digest, size)); err != nil {
+	if old := c.entries[digest]; old != nil && old.files == shared {
+		// The digest has these files already. A rename onto a link to the
+		// same file would do nothing and leave the temporary name.
+		removeTemps()
+		clear(temps)
+	}
+	for size, temp := range temps {
+		if err := c.root.Rename(temp, variantName(digest, size)); err != nil {
 			// Some variants may be the new ones now and some the old: the
 			// logo is neither, so it goes.
 			c.dropLocked(digest)
@@ -399,6 +438,9 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 	}
 	c.releaseLocked(digest)
 	c.holdLocked(digest, entry)
+	if shared != nil {
+		c.touchLocked(digest, fetched)
+	}
 	c.evictLocked()
 	c.mu.Unlock()
 	return nil

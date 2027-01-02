@@ -672,10 +672,11 @@ those types is not read. Repeated publication compares decrypted addresses. A ke
 change that prevents decryption forces replacement or clearing.
 
 Many guides give every picture a new address on each refresh. When the slot
-still holds the same program (title, subtitle and episode numbers), a picture
-whose address moved stays kept under the address it was first had from:
-`images_ciphertext` records both (`keepSaved`), the URL's digest stands for the
-first, and fetches use the newest. A row of which only addresses moved is
+still holds the same program (title, subtitle, episode numbers, description,
+year, date and external ids), a picture whose address moved stays kept under
+the address it was first had from: `images_ciphertext` records both
+(`keepSaved`), the URL's digest stands for the first, and fetches use the
+newest. A row of which only addresses moved is
 written without a cue to viewers. After a week the next move starts again under
 the new address, so a picture that did change shows within about that time.
 

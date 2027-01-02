@@ -2,6 +2,7 @@ package channellogo
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"os"
 	"strings"
@@ -29,6 +30,35 @@ func TestOnePictureUnderTwoAddressesIsUploadedOnce(t *testing.T) {
 	}
 	if strings.Contains(first, "img") || !strings.HasPrefix(h.urlOf("ch"), assetBase) {
 		t.Errorf("key %q, URL %q", first, h.urlOf("ch"))
+	}
+}
+
+// Addresses of one picture that are fetched at the same time, as a guide page
+// does, write it once between them.
+func TestAddressesOfOnePictureFetchedTogetherUploadItOnce(t *testing.T) {
+	host := tinyLogoHost(t)
+	d := newDeployment()
+	gate := make(chan struct{})
+	d.store.gate.Store(&gate)
+	h := d.server(t, programImages)
+	ids := []string{"a", "b", "c", "d"}
+	for _, id := range ids {
+		h.candidates.set(id, playlistLogo(host.URL+"/l/a.png?v="+id))
+		if rec, err := h.get(h.urlOf(id), "", nil); err != nil || rec.Code != http.StatusOK {
+			t.Fatal(err)
+		}
+	}
+	// Each has asked for its object before the first write may end.
+	waitFor(t, "every upload under way", func() bool {
+		d.index.mu.Lock()
+		defer d.index.mu.Unlock()
+		return len(d.index.postponed) == len(ids)
+	})
+	settle()
+	close(gate)
+	waitFor(t, "every address recorded", func() bool { return d.index.count() == len(ids) })
+	if n := d.store.puts.Load(); n != 1 {
+		t.Errorf("%d writes of one picture; want 1", n)
 	}
 }
 
@@ -108,6 +138,56 @@ func TestIdenticalPicturesAreKeptOnceOnDisk(t *testing.T) {
 	check("one changed", 3, 3*one)
 	if data, err := os.ReadFile(dir + "/" + variantName(b, Sizes[0])); err != nil || data[0] != 'x' {
 		t.Errorf("the other image: %.1q, %v", data, err)
+	}
+}
+
+// The weekly check of a picture that is the same leaves nothing but its files,
+// and a restart knows of the check: it does not ask for the picture again.
+func TestAnUnchangedPictureKeepsItsFilesAndTheTimeOfItsCheck(t *testing.T) {
+	dir := t.TempDir() + "/images"
+	now := time.Now()
+	open := func() *diskCache {
+		t.Helper()
+		cache, err := openDiskCacheFor(dir, 1<<20, func() time.Time { return now }, Sizes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cache
+	}
+	picture := map[int][]byte{}
+	for _, size := range Sizes {
+		picture[size] = []byte(strings.Repeat("x", size))
+	}
+	digests := []string{strings.Repeat("a", 32), strings.Repeat("b", 32)}
+	cache := open()
+	check := func() {
+		t.Helper()
+		for _, digest := range digests {
+			if err := cache.putAt(digest, picture, time.Time{}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check()
+	now = now.Add(RefreshAfter + time.Hour)
+	check()
+	files := 0
+	_ = fs.WalkDir(os.DirFS(dir), ".", func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files++
+		}
+		return err
+	})
+	if want := len(digests) * len(Sizes); files != want {
+		t.Errorf("%d files on disk; want %d", files, want)
+	}
+	_ = cache.close()
+	cache = open()
+	defer func() { _ = cache.close() }()
+	for _, digest := range digests {
+		if at, ok := cache.fetchedAt(digest); !ok || now.Sub(at) > time.Minute {
+			t.Errorf("%s: reopened as fetched %v ago, %v; want the time of its last check", digest[:2], now.Sub(at), ok)
+		}
 	}
 }
 

@@ -50,8 +50,9 @@ $$;
 -- +goose StatementEnd
 
 -- +goose Down
-DELETE FROM public.tv_image_objects WHERE original_key LIKE 'tv-images/programs/c%';
-DELETE FROM public.blob_gc_queue WHERE prefix LIKE 'tv-images/programs/c%';
+-- Only the shared objects' rows: a digest of the older form can begin with c.
+DELETE FROM public.tv_image_objects WHERE original_key ~ '^tv-images/programs/c[0-9a-f]{32}/';
+DELETE FROM public.blob_gc_queue WHERE prefix ~ '^tv-images/programs/c[0-9a-f]{32}/';
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.queue_displaced_tv_images()
 RETURNS trigger

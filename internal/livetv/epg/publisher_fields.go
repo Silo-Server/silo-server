@@ -64,13 +64,16 @@ const keepSavedFor = 7 * 24 * time.Hour
 // keepSaved is r, which the guide gives in place of stored, with each image
 // whose address moved kept under the one it has. same reports that nothing but
 // addresses moved and every image is kept: a viewer sees no change. An image
-// of another program is not kept, nor one kept for keepSavedFor.
+// of another program is not kept, nor one kept for keepSavedFor. Guides title
+// many films and matches alike ("Movie"), so the description, year, date and
+// external ids tell programs apart as well.
 func keepSaved(stored, r row, now time.Time) (out row, same bool) {
+	before, after := stored.fields(), r.fields()
 	if stored.Origin != r.Origin || stored.SourceID != r.SourceID || stored.Title != r.Title || stored.Subtitle != r.Subtitle ||
-		!equalInt(stored.Season, r.Season) || !equalInt(stored.Episode, r.Episode) {
+		!equalInt(stored.Season, r.Season) || !equalInt(stored.Episode, r.Episode) || stored.Description != r.Description ||
+		before.Year != after.Year || before.Date != after.Date || !slices.Equal(before.ExternalIDs, after.ExternalIDs) {
 		return r, false
 	}
-	before, after := stored.fields(), r.fields()
 	var was, is guideImages
 	if before.Images != nil {
 		was = *before.Images
