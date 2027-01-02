@@ -24,6 +24,24 @@ export function validPicturesMB(text: string): boolean {
   return Number.isInteger(n) && n >= MIN_PICTURES_MB && n <= MAX_PICTURES_MB;
 }
 
+const PICTURE_CHOICES = [
+  "program_image_storage",
+  "program_image_dir",
+  "program_image_saving",
+] as const;
+
+export function samePictureSettings(a: AdminTvSettings, b: AdminTvSettings): boolean {
+  return [...PICTURE_CHOICES, "program_image_max_bytes" as const].every((key) => a[key] === b[key]);
+}
+
+/** Whether `latest` saves to the bucket now, which takes neither a folder nor saving ahead. */
+export function bucketDropsEdits(edits: PictureEdits, latest: AdminTvSettings): boolean {
+  return (
+    (edits.program_image_storage ?? latest.program_image_storage) === "bucket" &&
+    (edits.program_image_dir !== undefined || edits.program_image_saving === "ahead")
+  );
+}
+
 /** Drops from `edits` what the saved settings already say, and what the chosen storage does not take. */
 export function settlePictureEdits(edits: PictureEdits, saved: AdminTvSettings) {
   if ((edits.program_image_storage ?? saved.program_image_storage) === "bucket") {
@@ -31,13 +49,10 @@ export function settlePictureEdits(edits: PictureEdits, saved: AdminTvSettings) 
     delete edits.program_image_dir;
     edits.program_image_saving = "viewed";
   }
-  for (const key of [
-    "program_image_storage",
-    "program_image_dir",
-    "program_image_saving",
-  ] as const) {
-    const edit = key === "program_image_dir" ? edits[key]?.trim() : edits[key];
-    if (edit === undefined || saved[key] === undefined || edit === saved[key]) delete edits[key];
+  for (const key of PICTURE_CHOICES) {
+    // The folder is compared as typed: a space after the saved one can be the start of a longer name.
+    if (edits[key] === undefined || saved[key] === undefined || edits[key] === saved[key])
+      delete edits[key];
   }
   const limit = edits.picturesMB;
   if (

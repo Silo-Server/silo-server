@@ -128,9 +128,9 @@ export function GuidePictures({
         dirty={edits.program_image_storage !== undefined}
         restartRequired
         description={t(
-          offersBucket
-            ? "web.admin.tv.pictures.storageHelp"
-            : "web.admin.tv.pictures.storageNoBucket",
+          status && !offersBucket
+            ? "web.admin.tv.pictures.storageNoBucket"
+            : "web.admin.tv.pictures.storageHelp",
         )}
         descriptionId={`${id}-storage-help`}
         status={
@@ -202,7 +202,7 @@ export function GuidePictures({
                 ? (status.dir ?? "")
                 : (edits.program_image_dir ?? saved.program_image_dir ?? "")
             }
-            placeholder={status?.default_dir}
+            placeholder={locked ? undefined : status?.default_dir}
             disabled={disabled || locked}
             aria-invalid={Boolean(errors.program_image_dir)}
             aria-describedby={describedBy("folder", errors.program_image_dir)}

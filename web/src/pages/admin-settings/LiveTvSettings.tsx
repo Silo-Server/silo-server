@@ -42,7 +42,9 @@ import { useSingleFlight } from "@/pages/admin-tv/useGuardedEditor";
 import { FieldGroup } from "./FieldGroup";
 import { GuidePictures } from "./GuidePictures";
 import {
+  bucketDropsEdits,
   picturesPatch,
+  samePictureSettings,
   settlePictureEdits,
   validPicturesMB,
   type PictureEdits,
@@ -204,6 +206,8 @@ export default function LiveTvSettings() {
     // A background read started before the save cannot replace the new validator.
     void queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, next);
+    if (!samePictureSettings(previous, next.value))
+      void queryClient.invalidateQueries({ queryKey: adminTvKeys.programImages(scope) });
     const modeChanged = previous.access_mode !== next.value.access_mode;
     if (modeChanged) void queryClient.invalidateQueries({ queryKey: adminTvAccessKeys.all(scope) });
     const accessChanged =
@@ -236,10 +240,6 @@ export default function LiveTvSettings() {
         const saved = await patchAdminTvSettings(active.base, settingsPatch(active.edits));
         adopt(active.base.value, saved);
         discard();
-        if (active.edits.pictures)
-          void queryClient.invalidateQueries({
-            queryKey: adminTvKeys.programImages(adminTvScope(saved.profileContext)),
-          });
         if (enabledDirty)
           toast.success(
             saved.value.enabled
@@ -259,6 +259,13 @@ export default function LiveTvSettings() {
         else {
           const refused = Object.entries(tvFieldErrors(err));
           const pictures = refused.filter(([field]) => field.startsWith("program_image_"));
+          // The server checks these before the version, so the refusal can be about a change made elsewhere.
+          const latest =
+            pictures.length > 0
+              ? await getAdminTvSettings(active.base.profileContext).catch(() => undefined)
+              : undefined;
+          if (latest && !samePictureSettings(active.base.value, latest.value))
+            return reconcile(active, latest);
           setPictureErrors(Object.fromEntries(pictures));
           if (refused.length === 0 || pictures.length < refused.length)
             setError(readableErrorText(err, t("web.admin.tv.settings.saveFailed")));
@@ -268,14 +275,16 @@ export default function LiveTvSettings() {
   }
 
   /** The sparse edits survive a conflict. Untouched fields follow the new record. */
-  async function reconcile(mine: Draft) {
+  async function reconcile(mine: Draft, read?: Guarded<AdminTvSettings>) {
     setReloadError("");
     try {
-      const latest = await getAdminTvSettings(mine.base.profileContext);
+      const latest = read ?? (await getAdminTvSettings(mine.base.profileContext));
       adopt(mine.base.value, latest);
       const next = draftOn(latest, mine.edits);
       setDraft(next);
-      setReloaded(next !== null);
+      const dropped = bucketDropsEdits(mine.edits.pictures ?? {}, latest.value);
+      setReloaded(next !== null && !dropped);
+      if (dropped) setError(t("web.admin.settings.requests.system.conflict"));
     } catch (err) {
       setReloadError(readableErrorText(err, t("web.admin.tv.access.settings.reloadFailed")));
     }
