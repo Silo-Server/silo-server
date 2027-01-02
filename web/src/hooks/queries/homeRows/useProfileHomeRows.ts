@@ -34,8 +34,8 @@ interface PageState {
   removed: RemovedSystemOverride[];
 }
 
-/** Told whether a change was saved: false when it failed, or was dropped unsent. */
-type Settled = (saved: boolean) => void;
+/** Told whether a change was saved: false when it failed (with the error), or was dropped unsent. */
+type Settled = (saved: boolean, error?: unknown) => void;
 
 /** `profile` is the household profile that made the change; only it is written. */
 type QueueEntry = { page: PageRef; profile: ProfileRequestContextSnapshot; settled: Settled[] } & (
@@ -106,7 +106,7 @@ export interface ProfileHomeRows {
    * one hero banner, so saving a featured row makes the hero before it a
    * regular row in the same save.
    */
-  saveSection(section: SettingsSectionEntry): void;
+  saveSection(section: SettingsSectionEntry, settled?: Settled): void;
   /** Removes server rows from this page and deletes the profile's own rows, in one save. */
   remove(ids: string | readonly string[]): void;
   /** Drops every override this profile saved for the page. */
@@ -220,11 +220,13 @@ export function useProfileHomeRows(): ProfileHomeRows {
         continue;
       }
       let saved = false;
+      let failure: unknown;
       try {
         await send(entry);
         saved = true;
         if (entry.kind === "reset") toast.success(t("web.common.toast.homeRows.reset"));
       } catch (error) {
+        failure = error;
         if (entry.kind === "reset") {
           toast.error(t("web.common.toast.homeRows.resetFailed"));
         } else {
@@ -240,7 +242,7 @@ export function useProfileHomeRows(): ProfileHomeRows {
       }
       // A failed save may still have landed, so refetch after every attempt.
       await queryClient.invalidateQueries({ queryKey: sectionKeys.all });
-      for (const settled of entry.settled) settled(saved);
+      for (const settled of entry.settled) settled(saved, failure);
       // A newer change by the same profile carries the user's latest state,
       // this save's edits included, so it names this save's rows too: the
       // overrides it builds on may not hold them yet if the save failed or
@@ -355,24 +357,28 @@ export function useProfileHomeRows(): ProfileHomeRows {
   );
 
   const saveSection = useCallback(
-    (section: SettingsSectionEntry) => {
+    (section: SettingsSectionEntry, settled?: Settled) => {
       const previousHeroes = section.featured
         ? sections.filter((s) => s.featured && s.id !== section.id).map((s) => s.id)
         : [];
-      change([section.id, ...previousHeroes], (state) => {
-        const others = section.featured
-          ? state.sections.map((s) => (s.featured ? { ...s, featured: false } : s))
-          : state.sections;
-        return {
-          ...state,
-          sections: others.some((s) => s.id === section.id)
-            ? others.map((s) => (s.id === section.id ? section : s))
-            : [
-                ...others,
-                { ...section, position: nextAppendPosition(others.map((s) => s.position)) },
-              ],
-        };
-      });
+      change(
+        [section.id, ...previousHeroes],
+        (state) => {
+          const others = section.featured
+            ? state.sections.map((s) => (s.featured ? { ...s, featured: false } : s))
+            : state.sections;
+          return {
+            ...state,
+            sections: others.some((s) => s.id === section.id)
+              ? others.map((s) => (s.id === section.id ? section : s))
+              : [
+                  ...others,
+                  { ...section, position: nextAppendPosition(others.map((s) => s.position)) },
+                ],
+          };
+        },
+        settled,
+      );
     },
     [change, sections],
   );
