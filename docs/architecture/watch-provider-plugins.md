@@ -369,6 +369,16 @@ sweep: Silo reports its real position when it ends the play.
 A viewing that moves to another screen keeps one scrobble session, under the ID
 of the first screen's play. It has ended when the plays on all its screens have.
 
+A multi-episode file plays as its first episode, or in a Jellyfin client as the
+one the viewer opened, so that is the only one with a start and pauses. When the
+play finishes, a provider also gets a completed stop for each other episode of
+the file, but not for a later one the profile had already watched. Each has its
+own scrobble session, `<play's session ID>:<media item ID>`, which keeps the
+play's Watch Party account. It is stored even while the connection is rate
+limited, and the sweep retries an undelivered one as it does the play's own stop.
+They go out after the play's own stop: a provider dates a play when its stop
+arrives, so a delayed one could be imported as a second play.
+
 An episode's `title` is its own, and its `year` is its series' year, as on
 the import side. An item whose event kind differs from its catalog kind gets
 no titles: an episode without provider IDs is sent as a movie, and must not

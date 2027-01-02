@@ -2451,6 +2451,25 @@ func (s *Service) ScrobbleStop(ctx context.Context, event ScrobbleEvent) error {
 	return s.scrobble(ctx, event, scrobbleActionStop, false)
 }
 
+// SaveSpannedStop stores the stop of a spanned episode (ScrobbleEvent.SpannedBy)
+// that ScrobbleStop sends later. If the server dies in between, the sweep sends
+// it.
+func (s *Service) SaveSpannedStop(ctx context.Context, event ScrobbleEvent) error {
+	conns, err := s.repo.ListScrobbleConnections(ctx, event, false)
+	if err != nil {
+		return err
+	}
+	for _, conn := range conns {
+		if provider, ok := s.registry.Get(conn.Provider); !ok || !provider.Capabilities().ScrobblePlayback {
+			continue
+		}
+		if err := s.repo.UpsertScrobbleSession(ctx, event, conn.ID, scrobbleActionStop); err != nil && !errors.Is(err, errScrobbleSuperseded) {
+			return err
+		}
+	}
+	return nil
+}
+
 // ScrobbleStopConfirmed waits for each provider dispatch and reports provider
 // or persistence failures to the caller. It is used when the caller owns a
 // durable terminal event that must not be acknowledged after a mere enqueue.
@@ -2518,7 +2537,9 @@ func (s *Service) scrobble(ctx context.Context, event ScrobbleEvent, action stri
 			connAction = scrobbleActionStop
 		}
 		var writeErr error
-		if connAction == scrobbleActionStart {
+		if connAction == scrobbleActionStart || event.SpannedBy != "" {
+			// The sweep retries an undelivered stop, and an import recognizes the
+			// provider's copy of the play, only when the session is stored.
 			writeErr = s.repo.UpsertScrobbleSession(ctx, event, conn.ID, connAction)
 		} else if !confirm {
 			writeErr = s.repo.UpdateScrobbleSession(ctx, event.PlaybackSessionID, conn.ID, connAction, event.PositionSeconds, event.Completed, event.HistoryID, "", nil)

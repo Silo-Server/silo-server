@@ -1864,7 +1864,9 @@ func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event 
 		SELECT `+connectionColumns+`
 		FROM watch_provider_connections c
 		WHERE user_id = $1 AND profile_id = $2 AND scrobble_enabled = true
-			AND (rate_limited_until IS NULL OR rate_limited_until <= now())
+			-- The stop of a spanned episode is stored for a throttled connection
+			-- too. Nothing else would leave the sweep a trace of it.
+			AND ($5 <> '' OR rate_limited_until IS NULL OR rate_limited_until <= now())
 			-- A reconnect may reuse the connection ID. Never route later
 			-- playback to a different account, or overwrite an active lease
 			-- with an asynchronous pause or resume.
@@ -1876,7 +1878,7 @@ func (r *PostgresRepository) ListScrobbleConnections(ctx context.Context, event 
 				)
 			)
 		ORDER BY provider
-	`, event.UserID, event.ProfileID, event.PlaybackSessionID, confirm)
+	`, event.UserID, event.ProfileID, event.PlaybackSessionID, confirm, event.SpannedBy)
 	if err != nil {
 		return nil, fmt.Errorf("list scrobble connections: %w", err)
 	}
@@ -1921,11 +1923,14 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 			playback_session_id, connection_id, media_item_id, provider_item_key, kind,
 			imdb_id, tmdb_id, tvdb_id, series_imdb_id, series_tmdb_id, series_tvdb_id,
 			season_number, episode_number, history_id, started_at, last_progress,
-			duration_seconds, completed, last_action, last_error
+			duration_seconds, completed, last_action, last_error, party_provider_account_id
 		)
 		VALUES (
 			$1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10,
-			$11, $12, $13, $14, $15, $16, $17, $18, $19, ''
+			$11, $12, $13, $14, $15, $16, $17, $18, $19, '',
+			-- A spanned episode goes only to its play's Watch Party account.
+			(SELECT party_provider_account_id FROM watch_provider_scrobble_sessions
+				WHERE playback_session_id = $20 AND connection_id = $2::uuid)
 		)
 		ON CONFLICT (playback_session_id, connection_id) DO UPDATE SET
 			media_item_id = EXCLUDED.media_item_id,
@@ -1947,10 +1952,12 @@ func (r *PostgresRepository) UpsertScrobbleSession(ctx context.Context, event Sc
 			last_error = '',
 			updated_at = now()
 		WHERE watch_provider_scrobble_sessions.last_action NOT IN (`+reservedScrobbleActions+`)
+			-- A repeated stop of the play must not send a delivered episode again.
+			AND ($20 = '' OR watch_provider_scrobble_sessions.stop_sent_at IS NULL)
 	`, event.PlaybackSessionID, connectionID, event.MediaItemID, event.ProviderItemKey, event.Kind,
 		event.IMDbID, event.TMDBID, event.TVDBID, event.SeriesIMDbID, event.SeriesTMDBID,
 		event.SeriesTVDBID, event.SeasonNumber, event.EpisodeNumber, event.HistoryID,
-		event.OccurredAt, event.PositionSeconds, event.DurationSeconds, event.Completed, action)
+		event.OccurredAt, event.PositionSeconds, event.DurationSeconds, event.Completed, action, event.SpannedBy)
 	if err != nil {
 		return fmt.Errorf("upsert scrobble session: %w", err)
 	}

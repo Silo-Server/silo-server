@@ -82,6 +82,12 @@ type recordingPlaybackWatchScrobbler struct {
 	starts []watchsync.ScrobbleEvent
 	pauses []watchsync.ScrobbleEvent
 	stops  []watchsync.ScrobbleEvent
+	saved  []watchsync.ScrobbleEvent
+}
+
+func (s *recordingPlaybackWatchScrobbler) SaveSpannedStop(_ context.Context, event watchsync.ScrobbleEvent) error {
+	s.saved = append(s.saved, event)
+	return nil
 }
 
 func (s *recordingPlaybackWatchScrobbler) ScrobbleStart(_ context.Context, event watchsync.ScrobbleEvent) error {
@@ -893,6 +899,98 @@ func TestPersistStopAndHistory_MarksSpannedEpisodesWatched(t *testing.T) {
 		if got := progress[id].Completed; got != want {
 			t.Errorf("%s completed = %v, want %v", id, got, want)
 		}
+	}
+}
+
+// Watch providers hear of every episode a finished multi-episode file marks
+// watched, not only the one the file plays as (issue #7570), and of none the
+// viewer had watched before. A Jellyfin frontend reports the episode its client
+// opened, so its finish adds only the others.
+func TestFinishedMultiEpisodeFileScrobblesEveryEpisode(t *testing.T) {
+	stop := func(h *PlaybackHandler) context.Context {
+		return h.withNativeStop(context.Background(), nil, "session-1", playback.StopReceiptV3{StopID: "stop-1"})
+	}
+	for _, tc := range []struct {
+		name   string
+		compat bool
+		end    func(*PlaybackHandler, *playback.Session)
+		want   []string
+	}{
+		{"native stop", false, func(h *PlaybackHandler, s *playback.Session) {
+			h.recordStoppedSession(stop(h), s, PlaybackEndStopped)
+		}, []string{"episode-1", "episode-3"}},
+		{"native stop repeated after its server died before telling providers", false, func(h *PlaybackHandler, s *playback.Session) {
+			h.recordStopHistory(stop(h), s, PlaybackEndStopped)
+			h.recordStoppedSession(stop(h), s, PlaybackEndStopped)
+		}, []string{"episode-1", "episode-3"}},
+		{"Jellyfin finish reported twice", true, func(h *PlaybackHandler, s *playback.Session) {
+			h.handleFinishedSession(context.Background(), s)
+			h.handleFinishedSession(context.Background(), s)
+		}, []string{"episode-3"}},
+		{"Jellyfin client opened the last episode", true, func(h *PlaybackHandler, s *playback.Session) {
+			store, err := h.StoreProvider.ForUser(context.Background(), 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Its Stopped report marks the episode before the play finishes.
+			if _, err := userstore.MarkWatchedBatch(context.Background(), store, "profile-1", []userstore.MarkWatchedTarget{{MediaItemID: "episode-3"}}, nil); err != nil {
+				t.Fatal(err)
+			}
+			played := &playback.PlayedItem{MediaItemID: "episode-3"}
+			h.handleFinishedSession(playback.WithPlayedItem(context.Background(), played), s)
+			// Its own report comes first, so the other must survive a crash until then.
+			if scrobbler := h.WatchScrobbler.(*recordingPlaybackWatchScrobbler); len(scrobbler.saved) != 1 || len(scrobbler.stops) != 0 {
+				t.Errorf("before the frontend's report: %d stops saved and %d sent, want 1 and 0", len(scrobbler.saved), len(scrobbler.stops))
+			}
+			played.AfterReport()
+		}, []string{"episode-1"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			store := newPlaybackTestStore(t)
+			if _, err := userstore.MarkWatchedBatch(ctx, store, "profile-1", []userstore.MarkWatchedTarget{{MediaItemID: "episode-2"}}, nil); err != nil {
+				t.Fatal(err)
+			}
+			scrobbler := &recordingPlaybackWatchScrobbler{}
+			handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: &models.MediaFile{
+				ID: 42, ContentID: "series-1", EpisodeID: "episode-1", Duration: 3600, MultiEpisodeStart: 1, MultiEpisodeEnd: 3,
+			}})
+			handler.StoreProvider = testUserStoreProvider{store: store}
+			handler.WatchScrobbler = scrobbler
+			handler.EpisodeLookup = testSeasonEpisodeLookup{spanned: []string{"episode-2", "episode-3"}}
+
+			tc.end(handler, &playback.Session{
+				ID: "session-1", UserID: 1, ProfileID: "profile-1", MediaFileID: 42, Position: 3590, IsJellyfinCompat: tc.compat,
+			})
+
+			history, err := store.ListHistory(ctx, "profile-1", 10, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recorded := map[string]string{}
+			for _, entry := range history {
+				recorded[entry.MediaItemID] = entry.ID
+			}
+			var got []string
+			sessions := map[string]bool{}
+			for _, event := range scrobbler.stops {
+				got = append(got, event.MediaItemID)
+				sessions[event.PlaybackSessionID] = true
+				// A provider judges the watch by its progress.
+				if !event.Completed || event.PositionSeconds != 3590 || event.DurationSeconds != 3600 {
+					t.Errorf("%s stop = %+v, want a finished play of the whole file", event.MediaItemID, event)
+				}
+				if event.HistoryID == "" || event.HistoryID != recorded[event.MediaItemID] {
+					t.Errorf("%s stop names history %q, want %q", event.MediaItemID, event.HistoryID, recorded[event.MediaItemID])
+				}
+			}
+			if !slices.Equal(got, tc.want) || len(scrobbler.pauses) != 0 {
+				t.Errorf("stops for %v and %d pauses, want stops for %v", got, len(scrobbler.pauses), tc.want)
+			}
+			if len(sessions) != len(got) {
+				t.Errorf("%d stops share %d scrobble sessions; a provider keeps one play per session", len(got), len(sessions))
+			}
+		})
 	}
 }
 

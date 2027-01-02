@@ -2158,12 +2158,26 @@ func (h *PlaybackHandler) cleanupPlaySession(
 	upstreamSession *playback.Session,
 	transcodeNodeURL string,
 ) {
+	h.finishPlaySession(ctx, playSession, upstreamSession, transcodeNodeURL)()
+}
+
+// finishPlaySession is cleanupPlaySession for a caller that delivers the play's
+// own provider event next. It returns what reports the other episodes of a
+// multi-episode file, to run after that delivery started.
+func (h *PlaybackHandler) finishPlaySession(
+	ctx context.Context,
+	playSession *PlaybackSession,
+	upstreamSession *playback.Session,
+	transcodeNodeURL string,
+) (reportOthers func()) {
+	played := &playback.PlayedItem{MediaItemID: playSession.ItemID}
 	h.tm.CloseTranscodeSession(playSession.UpstreamSessionID, transcodeNodeURL)
 	if h.sessionMgr != nil {
 		// The play is over, so finish rather than stop the native session: its
 		// finish hook records the play in watch and admin history. Mid-play
 		// replacements keep using StopSession.
 		if finisher, ok := h.sessionMgr.(sessionFinisher); ok {
+			ctx := playback.WithPlayedItem(ctx, played)
 			err := finisher.FinishSession(ctx, playSession.UpstreamSessionID)
 			// The stop reached a replica without the native copy. Record the
 			// play from the stop's snapshot, or, when the stop reported no
@@ -2203,6 +2217,11 @@ func (h *PlaybackHandler) cleanupPlaySession(
 	// Clients often drop the connection right after reporting a stop, so detach
 	// the sync from request cancellation to keep the admin view accurate.
 	h.syncSessionsNow(context.WithoutCancel(ctx), "compat_stop")
+	return func() {
+		if played.AfterReport != nil {
+			played.AfterReport()
+		}
+	}
 }
 
 // compatTargetAudioProfile is the profile FFmpeg's native aac encoder writes;
@@ -2383,16 +2402,21 @@ func (h *PlaybackHandler) finishCompatTerminalStage(
 		}
 		return
 	}
+	reportOthers := func() {}
 	if !cleanupDone {
-		h.cleanupPlaySession(ctx, staged, upstreamSession, transcodeNodeURL)
+		reportOthers = h.finishPlaySession(ctx, staged, upstreamSession, transcodeNodeURL)
 	}
 	if authoritative {
 		h.deliverCompatTerminalDetached(ctx, staged.ID, staged.CompatToken, true, staged.ExpiresAt, true)
+		reportOthers()
 		return
 	}
-	h.scheduleCompatTerminalDelivery(
-		staged.ID, staged.CompatToken, false, staged.ExpiresAt, h.compatTerminalFallbackDelay(), 0,
-	)
+	// The play's own stop goes out after the delay, or sooner if the client's
+	// Stopped report arrives meanwhile.
+	time.AfterFunc(h.compatTerminalFallbackDelay(), func() {
+		h.deliverCompatTerminal(context.Background(), staged.ID, staged.CompatToken, false, staged.ExpiresAt, 0, true)
+		reportOthers()
+	})
 }
 
 func (h *PlaybackHandler) scheduleCompatTerminalHide(

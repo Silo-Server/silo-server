@@ -409,6 +409,9 @@ type PlaybackWatchScrobbler interface {
 	ScrobbleStart(ctx context.Context, event watchsync.ScrobbleEvent) error
 	ScrobblePause(ctx context.Context, event watchsync.ScrobbleEvent) error
 	ScrobbleStop(ctx context.Context, event watchsync.ScrobbleEvent) error
+	// SaveSpannedStop stores the stop of another episode of a multi-episode
+	// file that ScrobbleStop sends later.
+	SaveSpannedStop(ctx context.Context, event watchsync.ScrobbleEvent) error
 }
 
 type sessionExpirationHookAdder interface {
@@ -1348,20 +1351,33 @@ func (h *PlaybackHandler) persistStopAndHistory(ctx context.Context, session *pl
 	// repeated stop of a play already in history marks it again, so a range
 	// an earlier stop failed to mark is not lost; the mark skips episodes
 	// already completed.
-	var spanWritten bool
 	if (historyID == "" || session.IsJellyfinCompat) && (result.Completed || (result.AlreadyRecorded &&
 		thresholds.Watched(position, duration))) {
 		targets, spanErr := h.spannedEpisodeTargets(ctx, file)
 		if spanErr == nil {
-			spanWritten, spanErr = watchSvc.RecordSpannedEpisodesWatched(ctx, session.UserID, session.ProfileID, targets, stoppedAt)
+			result.Spanned, spanErr = watchSvc.RecordSpannedEpisodesWatched(ctx, session.UserID, session.ProfileID, targets, stoppedAt)
 		}
 		if spanErr != nil {
 			slog.ErrorContext(ctx, "failed to mark multi-episode file episodes watched", "component", "api", "session", session.ID, "error", spanErr)
 		}
+		played := playback.PlayedItemFromContext(ctx)
+		if result.Completed && played != nil && slices.ContainsFunc(targets, func(target watchstate.LeafWatchTarget) bool {
+			return target.MediaItemID == played.MediaItemID
+		}) {
+			// The client opened a later episode. Its frontend reports that one, so
+			// the first is among the others.
+			others := []userstore.WatchHistoryEntry{{ID: result.HistoryID, MediaItemID: targetID}}
+			for _, entry := range result.Spanned {
+				if entry.MediaItemID != played.MediaItemID {
+					others = append(others, entry)
+				}
+			}
+			result.Spanned = others
+		}
 	}
 	// Let other clients re-read after the final writes, including when an
 	// earlier progress sample already marked the first episode watched.
-	if (result.ProgressWritten || result.HistoryID != "" || spanWritten) && h.EventsHub != nil && session.UserID > 0 && session.ProfileID != "" {
+	if (result.ProgressWritten || result.HistoryID != "" || len(result.Spanned) != 0) && h.EventsHub != nil && session.UserID > 0 && session.ProfileID != "" {
 		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		publishErr := h.EventsHub.PublishJSON(publishCtx, evt.ChannelUserState, userStateChangedEvent, userStateEventPayload{
@@ -1674,6 +1690,7 @@ func (h *PlaybackHandler) notifyStoppedSession(ctx context.Context, session *pla
 			if err := h.WatchScrobbler.ScrobbleStop(ctx, event); err != nil {
 				slog.WarnContext(ctx, "failed to queue watch provider stop scrobble", "component", "api", "session", session.ID, "error", err)
 			}
+			h.scrobbleStops(ctx, h.spannedEpisodeEvents(ctx, event, stopResult.Spanned))
 		} else if ok {
 			event.SessionEnded = reason == PlaybackEndAborted || (reason == PlaybackEndExpired && !session.IsJellyfinCompat)
 			if err := h.WatchScrobbler.ScrobblePause(ctx, event); err != nil {
@@ -1684,6 +1701,25 @@ func (h *PlaybackHandler) notifyStoppedSession(ctx context.Context, session *pla
 	if h.AdminStore != nil {
 		if err := h.AdminStore.DeleteSession(ctx, session.ID); err != nil {
 			slog.ErrorContext(ctx, "failed to delete synced session", "component", "api", "session", session.ID, "error", err)
+		}
+	}
+}
+
+// spannedEpisodeEvents are the stops of the episodes a finished multi-episode
+// file also played. The play's own event names one episode, and a provider
+// cannot know that the file holds more.
+func (h *PlaybackHandler) spannedEpisodeEvents(ctx context.Context, play watchsync.ScrobbleEvent, spanned []userstore.WatchHistoryEntry) []watchsync.ScrobbleEvent {
+	events := make([]watchsync.ScrobbleEvent, 0, len(spanned))
+	for _, entry := range spanned {
+		events = append(events, watchsync.ResolveScrobbleIdentity(ctx, h.StableIdentityResolver, play.SpannedEpisode(entry.MediaItemID, entry.ID)))
+	}
+	return events
+}
+
+func (h *PlaybackHandler) scrobbleStops(ctx context.Context, events []watchsync.ScrobbleEvent) {
+	for _, event := range events {
+		if err := h.WatchScrobbler.ScrobbleStop(ctx, event); err != nil {
+			slog.WarnContext(ctx, "failed to queue watch provider stop scrobble", "component", "api", "session", event.PlaybackSessionID, "error", err)
 		}
 	}
 }
@@ -2002,9 +2038,9 @@ func (h *PlaybackHandler) playEndedElsewhere(ctx context.Context, sessionID stri
 
 // handleFinishedSession records a play that another playback frontend ended
 // through FinishSession or FinishDetached. That frontend owns the rest of its
-// stop: transcode and transport teardown, watch-provider scrobbles, and the
-// live-session sync. The end reason travels in ctx; without one the client
-// stopped the play.
+// stop: transcode and transport teardown, the watch-provider scrobble of the
+// item its client played, and the live-session sync. The end reason travels in
+// ctx; without one the client stopped the play.
 func (h *PlaybackHandler) handleFinishedSession(ctx context.Context, session *playback.Session) {
 	if h == nil || session == nil || session.ID == "" {
 		return
@@ -2030,7 +2066,26 @@ func (h *PlaybackHandler) handleFinishedSession(ctx context.Context, session *pl
 			observeEndSample(session, session.Position, session.IsPaused, time.Now())
 		}
 	}
-	h.recordStopHistory(ctx, session, reason)
+	result := h.recordStopHistory(ctx, session, reason)
+	if len(result.Spanned) == 0 || h.WatchScrobbler == nil {
+		return
+	}
+	event, ok := h.scrobbleEventForStoppedSession(ctx, session, result)
+	if !ok {
+		return
+	}
+	events := h.spannedEpisodeEvents(ctx, event, result.Spanned)
+	played := playback.PlayedItemFromContext(ctx)
+	if played == nil {
+		h.scrobbleStops(ctx, events)
+		return
+	}
+	for _, event := range events {
+		if err := h.WatchScrobbler.SaveSpannedStop(ctx, event); err != nil {
+			slog.WarnContext(ctx, "failed to save watch provider stop scrobble", "component", "api", "session", event.PlaybackSessionID, "error", err)
+		}
+	}
+	played.AfterReport = func() { h.scrobbleStops(ctx, events) }
 }
 
 // detachedFinisher runs the session manager's finish hooks for a play this

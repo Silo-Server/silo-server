@@ -15,6 +15,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/watchsync"
 )
 
 // newFinishRecordingHandler swaps the fake session manager for the real one,
@@ -83,6 +84,40 @@ func TestJellyfinStopFinishesUpstreamSessionOnce(t *testing.T) {
 			}
 			if got := (*finished)[0]; got.ID != "upstream-1" || got.Position != want {
 				t.Fatalf("finished %q at %v, want upstream-1 at %v", got.ID, got.Position, want)
+			}
+		})
+	}
+}
+
+// The finish hook reports the other episodes of a multi-episode file only after
+// the play's own stop is on its way. Sent first, they would hold that stop up at
+// a provider that takes one report a second, and an import would then take the
+// provider's later-dated copy for a second play.
+func TestJellyfinStopIsReportedBeforeTheFilesOtherEpisodes(t *testing.T) {
+	for _, ending := range []string{"Stopped", "ActiveEncodings"} {
+		t.Run(ending, func(t *testing.T) {
+			handler, sourceID, _ := newFinishRecordingHandler(t)
+			handler.terminalFallbackDelay = time.Millisecond
+			scrobbler := &channelCompatWatchScrobbler{stopEvents: make(chan watchsync.ScrobbleEvent, 2)}
+			handler.WatchScrobbler = scrobbler
+			stopsBefore := make(chan int, 2)
+			handler.sessionMgr.(*playback.SessionManager).AddFinishHook(func(ctx context.Context, _ *playback.Session) {
+				playback.PlayedItemFromContext(ctx).AfterReport = func() { stopsBefore <- len(scrobbler.stopEvents) }
+			})
+			report := `{"PlaySessionId":"play-1","MediaSourceId":"` + sourceID + `","PositionTicks":35000000000}`
+			postCompatPlaybackRequest(t, handler.HandleSessionPlayingProgress, http.MethodPost, "/Sessions/Playing/Progress", report)
+			if ending == "Stopped" {
+				postCompatPlaybackRequest(t, handler.HandleSessionPlayingStopped, http.MethodPost, "/Sessions/Playing/Stopped", report)
+			} else {
+				postCompatPlaybackRequest(t, handler.HandleDeleteActiveEncodings, http.MethodDelete, "/Videos/ActiveEncodings?PlaySessionId=play-1", "")
+			}
+			select {
+			case got := <-stopsBefore:
+				if got != 1 {
+					t.Fatalf("the other episodes followed %d stops, want the play's own", got)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the other episodes were not reported")
 			}
 		})
 	}

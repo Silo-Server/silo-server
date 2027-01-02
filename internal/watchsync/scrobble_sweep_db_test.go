@@ -291,10 +291,12 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 		exportWatched bool
 		unwatched     bool
 		unnamed       bool // the event does not name its history entry
+		spanned       bool // the stop of a later episode in the play's file
 		want          int
 	}{
 		{name: "provider that mirrors sessions", mirror: true, want: 1},
 		{name: "provider that keeps the pause", want: 1},
+		{name: "later episode of a multi-episode file", spanned: true, want: 1},
 		{name: "watched export carries it", exportWatched: true},
 		{name: "marked unwatched since", unwatched: true},
 		{name: "marked unwatched since, without a history ID", unwatched: true, unnamed: true},
@@ -333,10 +335,16 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 				historyID = ""
 			}
 			finished := f.addPlay(t, testMovieMediaID, "start", "stopped", 5*time.Hour)
-			if err := service.ScrobbleStop(ctx, ScrobbleEvent{
+			event := ScrobbleEvent{
 				PlaybackSessionID: finished, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, MediaItemID: testMovieMediaID,
 				HistoryID: historyID, PositionSeconds: 6900, DurationSeconds: 7200, Completed: true, OccurredAt: time.Now(),
-			}); err != nil {
+			}
+			if tt.spanned {
+				f.exec(t, `UPDATE watch_provider_scrobble_sessions SET media_item_id='first-episode',stop_sent_at=now() WHERE playback_session_id=$1`, finished)
+				event = event.SpannedEpisode(testMovieMediaID, historyID)
+				finished = event.PlaybackSessionID
+			}
+			if err := service.ScrobbleStop(ctx, event); err != nil {
 				t.Fatal(err)
 			}
 			<-sent
@@ -361,6 +369,106 @@ func TestScrobbleSweepDeliversAFinishedPlayDB(t *testing.T) {
 			}
 			if event := <-sent; event.PlaybackSessionID != finished || !event.Completed || event.PositionSeconds != 6900 {
 				t.Fatalf("sent %+v, want the finished play", event)
+			}
+		})
+	}
+}
+
+// A play's other episodes follow its Watch Party account: a viewer who links
+// another account mid-play must not have them sent there. A repeated stop, after
+// a server died part way, must not send a delivered one again.
+func TestSpannedEpisodeStopDB(t *testing.T) {
+	ctx := t.Context()
+	f := newSweepDBFixture(t)
+	play := f.addPlay(t, "first-episode", "start", "stopped", 5*time.Minute)
+	f.exec(t, `UPDATE watch_provider_scrobble_sessions SET party_provider_account_id='account' WHERE playback_session_id=$1`, play)
+	sent := make(chan ScrobbleEvent, 4)
+	failure := errors.New("provider is down")
+	service := NewService(f.repo, registryWith(t, f.keeper(func(event ScrobbleEvent) error {
+		sent <- event
+		return failure
+	})))
+	event := ScrobbleEvent{
+		PlaybackSessionID: play, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, PositionSeconds: 6900, DurationSeconds: 7200, OccurredAt: time.Now(),
+	}.SpannedEpisode(testMovieMediaID, "history-2")
+	stop := func() {
+		t.Helper()
+		if err := service.ScrobbleStop(ctx, event); err != nil {
+			t.Fatal(err)
+		}
+		waitForScrobbleQueues(t, service)
+	}
+	link := func(account string) {
+		t.Helper()
+		f.exec(t, `UPDATE watch_provider_connections SET provider_account_id=$2 WHERE id=$1`, f.conn.ID, account)
+	}
+	link("other-account")
+	stop()
+	if len(sent) != 0 {
+		t.Fatal("the episode went to an account linked after the party started")
+	}
+	link("account")
+	stop()
+	link("other-account")
+	stop() // its own session keeps the binding for a retry
+	if len(sent) != 1 {
+		t.Fatalf("sent %d stops, want only the one to the party's account", len(sent))
+	}
+	link("account")
+	failure = nil
+	stop()
+	stop()
+	if len(sent) != 2 {
+		t.Fatalf("sent %d stops, want the failed one, its retry and no repeat after delivery", len(sent))
+	}
+}
+
+// A play's other episodes reach the provider later when they could not be sent as
+// it finished: the play's own stop met the rate limit, or the server died before
+// it sent them. Without watched export nothing else reports them.
+func TestUnsentSpannedEpisodeIsSweptDB(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		throttled bool
+		submit    func(*Service, context.Context, ScrobbleEvent) error
+	}{
+		{"connection is rate limited", true, (*Service).ScrobbleStop},
+		{"server died after saving it", false, (*Service).SaveSpannedStop},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newSweepDBFixture(t)
+			f.exec(t, `UPDATE watch_provider_connections SET export_watched_enabled=false,
+				rate_limited_until=CASE WHEN $2 THEN now()+interval '1 hour' END WHERE id=$1`, f.conn.ID, tt.throttled)
+			play := f.addPlay(t, "first-episode", "stop", "stopped", 5*time.Hour)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET stop_sent_at=now() WHERE playback_session_id=$1`, play)
+			sent := make(chan ScrobbleEvent, 2)
+			service := NewService(f.repo, registryWith(t, f.keeper(func(event ScrobbleEvent) error {
+				sent <- event
+				return nil
+			})))
+			event := ScrobbleEvent{
+				PlaybackSessionID: play, UserID: f.conn.UserID, ProfileID: f.conn.ProfileID, PositionSeconds: 6900, DurationSeconds: 7200, OccurredAt: time.Now(),
+			}.SpannedEpisode(testMovieMediaID, "history-2")
+			if err := tt.submit(service, ctx, event); err != nil {
+				t.Fatal(err)
+			}
+			waitForScrobbleQueues(t, service)
+			if len(sent) != 0 {
+				t.Fatal("the stop was sent at once")
+			}
+			f.exec(t, `UPDATE watch_provider_connections SET rate_limited_until=NULL WHERE id=$1`, f.conn.ID)
+			f.exec(t, `UPDATE watch_provider_scrobble_sessions SET updated_at=now()-interval '5 hours' WHERE playback_session_id=$1`, event.PlaybackSessionID)
+			for range 2 { // the second finds it delivered
+				if err := service.SweepOpenScrobbles(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(sent) != 1 {
+				t.Fatalf("the sweep sent %d stops, want 1", len(sent))
+			}
+			if got := <-sent; got.MediaItemID != testMovieMediaID || !got.Completed {
+				t.Fatalf("sent %+v, want the finished episode", got)
 			}
 		})
 	}

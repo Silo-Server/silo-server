@@ -65,10 +65,12 @@ func (r *PostgresRepository) withScrobbleSweepLock(ctx context.Context, fn func(
 
 // lifecycleIDSQL is scrobble session alias's key in playback_session_lifecycle.
 // It casts the text side, because casting the lifecycle's UUID would hide its
-// primary key from the planner.
+// primary key from the planner. The session of a later episode of a
+// multi-episode file (ScrobbleEvent.SpannedEpisode) has the key of its play.
 func lifecycleIDSQL(alias string) string {
-	return `CASE WHEN ` + alias + `.playback_session_id ~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
-		THEN ` + alias + `.playback_session_id::uuid END`
+	playID := `split_part(` + alias + `.playback_session_id, '` + spannedSessionSeparator + `', 1)`
+	return `CASE WHEN ` + playID + ` ~ '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+		THEN ` + playID + `::uuid END`
 }
 
 // viewingPlaysSQL selects each viewing that moved between screens, once per
