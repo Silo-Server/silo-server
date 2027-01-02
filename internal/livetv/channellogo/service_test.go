@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -525,5 +526,103 @@ func TestCacheEvictsLeastRecentlyUsedAndDropsPartialLogos(t *testing.T) {
 	}
 	if _, err := reopened.root.Stat(variantName(digest('e'), 64)); err == nil {
 		t.Error("a partial logo is kept")
+	}
+}
+
+func TestServiceStartFallsBackWhenPrimaryDirCannotOpen(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory mode permissions")
+	}
+	roParent := filepath.Join(t.TempDir(), "ro")
+	if err := os.MkdirAll(roParent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(roParent, 0o700) })
+
+	for _, tc := range []struct {
+		name string
+		kind Kind
+	}{
+		{"tv-channel-logos", LogoKind},
+		{"tv-program-images", ProgramImageKind},
+	} {
+		t.Run(tc.name+"/restart_and_concurrent_close", func(t *testing.T) {
+			primary := filepath.Join(roParent, tc.name)
+			fallbackParent := t.TempDir()
+
+			var logs bytes.Buffer
+			svc := New(Config{
+				Kind:           tc.kind,
+				Dir:            primary,
+				FallbackParent: func() string { return fallbackParent },
+				Secret:         "secret",
+				Log:            slog.New(slog.NewTextHandler(&logs, nil)),
+			})
+			if err := svc.Start(t.Context()); err != nil {
+				t.Fatalf("first Start failed: %v", err)
+			}
+			if svc.cfg.Dir != primary {
+				t.Errorf("cfg.Dir was mutated to %q, want %q", svc.cfg.Dir, primary)
+			}
+			firstDir := svc.cache.Load().dir
+			if filepath.Dir(firstDir) != fallbackParent || !strings.HasPrefix(filepath.Base(firstDir), tc.name+"-") {
+				t.Errorf("first active dir = %q, want fresh directory under %q", firstDir, fallbackParent)
+			}
+			if _, err := os.Stat(firstDir); err != nil {
+				t.Errorf("first fallback dir was not created: %v", err)
+			}
+
+			// Concurrent Close calls must be race-free and remove the fallback dir once.
+			startClose := make(chan struct{})
+			var wg sync.WaitGroup
+			for range 2 {
+				wg.Go(func() {
+					<-startClose
+					if err := svc.Close(); err != nil {
+						t.Errorf("concurrent Close failed: %v", err)
+					}
+				})
+			}
+			close(startClose)
+			wg.Wait()
+			if _, err := os.Stat(firstDir); !os.IsNotExist(err) {
+				t.Errorf("first ephemeral fallback dir %q was not removed on Close", firstDir)
+			}
+
+			// Second Start must keep using the immutable primary (triggering a fresh
+			// ephemeral fallback) and remove it cleanly on the second Close.
+			if err := svc.Start(t.Context()); err != nil {
+				t.Fatalf("second Start failed: %v", err)
+			}
+			secondDir := svc.cache.Load().dir
+			if secondDir == firstDir {
+				t.Errorf("second Start reused first ephemeral dir %q", firstDir)
+			}
+			if err := svc.Close(); err != nil {
+				t.Fatalf("second Close failed: %v", err)
+			}
+			if list, err := os.ReadDir(fallbackParent); err != nil || len(list) != 0 {
+				t.Errorf("fallback parent %q not empty after second Close: %v (err=%v)", fallbackParent, list, err)
+			}
+		})
+	}
+
+	// When both primary and fallback parent cannot be opened, Start returns an
+	// error naming both attempts.
+	primary := filepath.Join(roParent, "tv-channel-logos")
+	var logs bytes.Buffer
+	failing := New(Config{
+		Dir:            primary,
+		FallbackParent: func() string { return roParent },
+		Secret:         "secret",
+		Log:            slog.New(slog.NewTextHandler(&logs, nil)),
+	})
+	err := failing.Start(t.Context())
+	if err == nil {
+		_ = failing.Close()
+		t.Fatal("Start succeeded when both primary and fallback parent were unwritable")
+	}
+	if !strings.Contains(err.Error(), primary) || !strings.Contains(err.Error(), roParent) {
+		t.Errorf("error should report both primary and fallback parent paths: %v", err)
 	}
 }

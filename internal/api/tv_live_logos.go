@@ -2,9 +2,12 @@ package api
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/apiv2"
@@ -12,6 +15,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/livetv/channellogo"
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // The logos part of the live core: the logos live sources name for their
@@ -62,19 +66,12 @@ func liveTVImagesPossible(deps Dependencies) bool {
 
 // newLiveTVImages makes an image service of the kind cfg names, cached in
 // the directory dirEnv names or, by default, in name beside the transcode
-// directory. Turning live channels off stops its images on this server at
-// once.
+// directory (falling back to a fresh private directory under os.TempDir at
+// Start when that sibling cannot be opened). Turning live channels off stops
+// its images on this server at once.
 func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg channellogo.Config) *channellogo.Service {
 	server := deps.CurrentConfig()
-	cfg.Dir = os.Getenv(dirEnv)
-	if cfg.Dir == "" {
-		transcodeDir := server.Playback.TranscodeDir
-		if transcodeDir == "" {
-			transcodeDir = config.DefaultTranscodeDir
-		}
-		cfg.Dir = filepath.Join(filepath.Dir(filepath.Clean(transcodeDir)), name)
-	}
-	cfg.Dir = filepath.Clean(cfg.Dir)
+	cfg.Dir, cfg.FallbackParent = liveTVImageConfig(dirEnv, name, server.Playback.TranscodeDir)
 	cfg.Secret = server.Auth.JWTSecret
 	cfg.Requests = channellogo.SourceRequests{
 		Sources: func() livetv.SourceStore { return core.Sources },
@@ -85,6 +82,183 @@ func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg c
 	service := channellogo.New(cfg)
 	core.OnSettingsWritten(service.SettingsWritten)
 	return service
+}
+
+// liveTVImageConfig returns the primary cache directory and lazy fallback
+// parent resolver for a Live TV image service without touching the disk. An
+// explicit environment variable is returned verbatim (cleaned) with a nil
+// fallback. Otherwise the default is a sibling of transcodeDir so existing
+// caches stay put, with a fresh private directory created under os.TempDir at
+// Start when that sibling cannot be opened, provided os.TempDir resolves
+// outside transcodeDir and the live HLS scratch root so neither cleanup sweep
+// can remove it.
+func liveTVImageConfig(dirEnv, name, transcodeDir string) (dir string, fallbackParent func() string) {
+	if explicit := os.Getenv(dirEnv); explicit != "" {
+		return filepath.Clean(explicit), nil
+	}
+	if transcodeDir == "" {
+		transcodeDir = config.DefaultTranscodeDir
+	}
+	cleanTranscode := filepath.Clean(transcodeDir)
+	dir = filepath.Join(filepath.Dir(cleanTranscode), name)
+	return dir, func() string {
+		return liveTVImageFallbackParent(transcodeDir)
+	}
+}
+
+// liveTVImageFallbackParent returns the resolved os.TempDir directory when it
+// exists and is outside transcodeDir and the live HLS scratch root (checking
+// both raw and cleaned forms, with POSIX ".." resolution and dangling-symlink
+// rejection). Because Service.Start creates a fresh unique 0700 directory
+// inside the returned parent (os.MkdirTemp) and removes it on Close, the
+// fallback cache never sweeps or collides with pre-existing files, symlinks,
+// or sibling playback/scratch directories under os.TempDir.
+func liveTVImageFallbackParent(transcodeDir string) string {
+	resolvedTempDir, err := resolvePOSIXPath(os.TempDir())
+	if err != nil {
+		return ""
+	}
+	info, statErr := os.Stat(resolvedTempDir)
+	if statErr != nil || !info.IsDir() {
+		return ""
+	}
+	excluded := []string{transcodeDir}
+	if cleanTranscode := filepath.Clean(transcodeDir); cleanTranscode != transcodeDir {
+		excluded = append(excluded, cleanTranscode)
+	}
+	if rawScratch := os.Getenv(playback.LiveScratchEnv); rawScratch != "" {
+		excluded = append(excluded, rawScratch)
+		if cleanScratch := filepath.Clean(rawScratch); cleanScratch != rawScratch {
+			excluded = append(excluded, cleanScratch)
+		}
+	} else {
+		excluded = append(excluded, playback.LiveScratchRoot(transcodeDir))
+	}
+	for _, excl := range excluded {
+		resolvedExcl, err := resolvePOSIXPath(excl)
+		if err != nil {
+			return ""
+		}
+		if pathWithin(resolvedExcl, resolvedTempDir) {
+			return ""
+		}
+	}
+	return resolvedTempDir
+}
+
+const maxSymlinkHops = 255
+
+// resolvePOSIXPath resolves symlinks component by component using POSIX
+// semantics: ".." is applied only after preceding symlinks have been resolved,
+// never collapsed lexically beforehand. Dangling symlink components, symlink
+// loops, non-directory intermediate components, and ".." through absent
+// directories are rejected so fallback checks fail closed.
+func resolvePOSIXPath(p string) (string, error) {
+	var cur string
+	var queue []string
+	if filepath.IsAbs(p) {
+		cur, queue = splitRawAbsPath(p)
+	} else {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		var cwdSegs []string
+		cur, cwdSegs = splitRawAbsPath(cwd)
+		queue = append(cwdSegs, splitRawRelPath(p)...)
+	}
+	links := 0
+	for len(queue) > 0 {
+		seg := queue[0]
+		queue = queue[1:]
+		if seg == "" || seg == "." {
+			continue
+		}
+		if seg == ".." {
+			cur = filepath.Dir(cur)
+			continue
+		}
+		next := filepath.Join(cur, seg)
+		info, lstatErr := os.Lstat(next) //nolint:gosec // G703: next is a resolved operator-configured or os.TempDir path component
+		if lstatErr != nil {
+			if !errors.Is(lstatErr, fs.ErrNotExist) {
+				return "", lstatErr
+			}
+			// Ordinary absent leaf: remaining segments cannot exist under it,
+			// and ".." through an absent directory is not a valid POSIX path.
+			cur = next
+			for _, rem := range queue {
+				if rem == "" || rem == "." {
+					continue
+				}
+				if rem == ".." {
+					return "", lstatErr
+				}
+				cur = filepath.Join(cur, rem)
+			}
+			return filepath.Clean(cur), nil
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			if _, statErr := os.Stat(next); statErr != nil { //nolint:gosec // G703: reject dangling or unreadable symlink targets
+				return "", statErr
+			}
+			links++
+			if links > maxSymlinkHops {
+				return "", errors.New("too many symlinks")
+			}
+			target, readErr := os.Readlink(next)
+			if readErr != nil {
+				return "", readErr
+			}
+			var targetSegs []string
+			if filepath.IsAbs(target) {
+				cur, targetSegs = splitRawAbsPath(target)
+			} else {
+				targetSegs = splitRawRelPath(target)
+			}
+			queue = append(targetSegs, queue...)
+			continue
+		}
+		if len(queue) > 0 && !info.IsDir() {
+			return "", errors.New("not a directory")
+		}
+		cur = next
+	}
+	return filepath.Clean(cur), nil
+}
+
+// splitRawAbsPath splits an uncleaned absolute path into its root (e.g. "/")
+// and raw path components without collapsing "..".
+func splitRawAbsPath(abs string) (string, []string) {
+	vol := filepath.VolumeName(abs)
+	rest := strings.TrimPrefix(abs, vol)
+	sep := string(filepath.Separator)
+	root := vol + sep
+	return root, splitRawRelPath(rest)
+}
+
+// splitRawRelPath splits an uncleaned path into raw components, dropping empty
+// and "." segments while preserving "..".
+func splitRawRelPath(rel string) []string {
+	sep := string(filepath.Separator)
+	parts := strings.Split(rel, sep)
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" || part == "." {
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+// pathWithin reports whether target is equal to or nested inside base.
+func pathWithin(base, target string) bool {
+	rel, err := filepath.Rel(base, target)
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
 }
 
 // startLiveTVImages starts service, which may be nil, and answers it, or nil
