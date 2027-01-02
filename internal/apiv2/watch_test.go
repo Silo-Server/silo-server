@@ -50,7 +50,7 @@ func (f *fakeWatch) WatchDetail(_ context.Context, userID int, profileID, conten
 			PosterURL: "/api/images/poster/heat.jpg?size=medium", PosterThumbhash: "poster-hash",
 			BackdropURL: "/api/images/backdrop/heat.jpg?size=medium", BackdropThumbhash: "backdrop-hash",
 			Versions: []catalogpkg.FileVersion{{
-				FileID: 42, Resolution: "1080p", CodecVideo: "h264", CodecAudio: "eac3", Container: "mkv", FileSize: 1024, Duration: 10200, Bitrate: 8000000,
+				FileID: 42, Resolution: "1080p", CodecVideo: "h264", CodecAudio: "eac3", Container: "mkv", FileSize: 1024, Duration: 10200, Bitrate: 8000,
 				AddedAt:        time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 				VideoTracks:    []models.VideoTrack{{Codec: "h264", Width: 1920, Height: 1080}},
 				AudioTracks:    []models.AudioTrack{{Language: "eng", Codec: "eac3", Channels: 6, Default: true}},

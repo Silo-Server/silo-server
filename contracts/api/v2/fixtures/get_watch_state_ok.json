@@ -13,7 +13,7 @@
       "container": "mkv",
       "file_size": 1024,
       "duration_seconds": 10200,
-      "bitrate": 8000000,
+      "bitrate": 8000,
       "added_at": "2026-01-02T03:04:05.000Z",
       "video_tracks": [
         {
