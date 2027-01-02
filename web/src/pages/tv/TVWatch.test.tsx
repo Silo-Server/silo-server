@@ -391,6 +391,28 @@ describe("a tuned channel", () => {
     expect(screen.getByRole("button", { name: "Next channel" })).toBeInTheDocument();
   });
 
+  it("does not restart a program whose media ends well before its stored length", async () => {
+    server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 10 * MINUTE)]);
+    renderPage("/live/watch/ch-2");
+    const first = await playerFor("a");
+    await act(async () =>
+      first.props.onPlaybackStateChange?.({
+        currentTime: 2900,
+        duration: 3000,
+        playing: true,
+        fileId: 4217,
+      }),
+    );
+
+    await act(async () =>
+      first.props.onEnded?.({ positionSeconds: 3000, mediaEndConfirmed: true }),
+    );
+
+    expect(await screen.findByText("Nothing playing right now")).toBeInTheDocument();
+    await advance(60_000);
+    expect(allPlayers()).toHaveLength(1);
+  });
+
   it("goes back to the page it was opened from on Exit, its search with it, also after a channel change", async () => {
     for (const id of ["ch-1", "ch-2"])
       server.tunes.set(id, [onAir(`on-${id}`, 4200, Date.now() + 30 * MINUTE)]);

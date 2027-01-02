@@ -936,6 +936,23 @@ func artworkIdentityInputs(effective map[string]string) (backend string, inputs 
 	return backend, inputs
 }
 
+// StorageLocationChanged reports whether the saved settings place artwork or
+// private objects somewhere other than running, the settings a process started
+// with. Saved values count even where this process's environment overrides
+// them: another server can start on them.
+func StorageLocationChanged(running, saved map[string]string) bool {
+	runningBackend, runningInputs := artworkIdentityInputs(config.EffectiveAdminSettings(running))
+	backend, inputs := artworkIdentityInputs(config.EffectiveAdminSettings(saved))
+	if backend != runningBackend {
+		return true
+	}
+	if backend == blobstore.BackendLocal &&
+		blobstore.SameLocalRoot(assetsIdentity(backend, runningInputs), assetsIdentity(backend, inputs)) {
+		inputs[artworkLocalPathKey] = runningInputs[artworkLocalPathKey]
+	}
+	return !maps.Equal(inputs, runningInputs)
+}
+
 // rejectArtworkIdentityChange refuses a write that would move artwork storage
 // after it has been recorded. A write that leaves the location settings as they
 // are saves, including re-saving the same values or adding a bucket an explicit
@@ -1680,6 +1697,21 @@ func (h *AdminHandler) checkBackupDestination(changed, before, after map[string]
 	return nil
 }
 
+// checkSettingsTakeEffect refuses changes that nothing would ever read
+// (config.CheckSettingTakesEffect).
+func (h *AdminHandler) checkSettingsTakeEffect(stored, changes map[string]string) error {
+	runningUserStore := ""
+	if h.Config != nil {
+		runningUserStore = h.Config.UserDB.Backend
+	}
+	for _, key := range slices.Sorted(maps.Keys(changes)) {
+		if err := config.CheckSettingTakesEffect(stored, key, changes[key], runningUserStore); err != nil {
+			return &APIError{Status: http.StatusBadRequest, Code: codeBadRequest, Message: err.Error()}
+		}
+	}
+	return nil
+}
+
 func (h *AdminHandler) beforeServerSettingCommit(ctx context.Context, tx pgx.Tx, key, value string) error {
 	if h.BeforeServerSettingCommit == nil {
 		return nil
@@ -1869,6 +1901,10 @@ func (h *AdminHandler) applyAdminSettings(ctx context.Context, tx pgx.Tx, prepar
 				}
 			}
 
+			if err := h.checkSettingsTakeEffect(stored, normalized); err != nil {
+				preconditionErr = err
+				return nil, err
+			}
 			prospective, rows := h.prospectiveSettings(stored, normalized)
 			if err := h.confirmRedisSave(stored, prospective, checkedRedis); err != nil {
 				preconditionErr = err
@@ -2206,6 +2242,9 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 		req.Value = strconv.FormatBool(enabled)
 	}
 	change := map[string]string{key: req.Value}
+	if err := h.checkTranscodeDirSave(ctx, change, "value"); err != nil {
+		return AdminSettingUpdateResult{}, nil, err
+	}
 	checkedRedis, err := h.checkRedisSave(ctx, change)
 	if err != nil {
 		return AdminSettingUpdateResult{}, nil, err
@@ -2233,6 +2272,10 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 				}
 			}
 
+			if err := h.checkSettingsTakeEffect(stored, change); err != nil {
+				preconditionErr = err
+				return nil, err
+			}
 			prospective, rows := h.prospectiveSettings(stored, change)
 			row := rows[key]
 			if err := h.confirmRedisSave(stored, prospective, checkedRedis); err != nil {

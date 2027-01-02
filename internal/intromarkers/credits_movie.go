@@ -82,7 +82,7 @@ func movieTailSamples(window fingerprintWindow) []float64 {
 // movieTailRequest samples the keyframe at or before every sample time of a
 // movie's tail window, with the same statistics as the episode tail pass.
 // It reads no audio: movies place no credits from audio.
-func movieTailRequest(ctx context.Context, candidate Candidate, window fingerprintWindow) mediasample.Request {
+func movieTailRequest(candidate Candidate, window fingerprintWindow) mediasample.Request {
 	return mediasample.Request{
 		Input:   candidate.FilePath,
 		Samples: &mediasample.Samples{Seconds: movieTailSamples(window)},
@@ -94,18 +94,16 @@ func movieTailRequest(ctx context.Context, candidate Candidate, window fingerpri
 		},
 		Threads:       1,
 		VideoBitDepth: mediasample.VideoBitDepthHint(candidate.VideoBitDepth),
-		Background:    backgroundAnalysis(ctx),
 	}
 }
 
 // movieSilenceRequest reads the silences in window of a movie's audio.
-func movieSilenceRequest(ctx context.Context, candidate Candidate, window fingerprintWindow) mediasample.Request {
+func movieSilenceRequest(candidate Candidate, window fingerprintWindow) mediasample.Request {
 	return mediasample.Request{
-		Input:      candidate.FilePath,
-		Window:     &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration()},
-		Audio:      &mediasample.AudioOutput{Silence: &mediasample.SilenceParams{NoiseDB: tailSilenceNoiseDB, MinSeconds: tailSilenceSeconds}},
-		Threads:    1,
-		Background: backgroundAnalysis(ctx),
+		Input:   candidate.FilePath,
+		Window:  &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration()},
+		Audio:   &mediasample.AudioOutput{Silence: &mediasample.SilenceParams{NoiseDB: tailSilenceNoiseDB, MinSeconds: tailSilenceSeconds}},
+		Threads: 1,
 	}
 }
 
@@ -128,7 +126,7 @@ func (e *ChromaprintExtractor) PreflightMovieTail(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return caps.Require(movieTailRequest(ctx, tailPreflightCandidate, fingerprintWindow{End: 1}))
+	return caps.Require(movieTailRequest(tailPreflightCandidate, fingerprintWindow{End: 1}))
 }
 
 // SampleMovieTail runs the movie tail pass over the candidate's tail window.
@@ -137,7 +135,7 @@ func (e *ChromaprintExtractor) SampleMovieTail(ctx context.Context, candidate Ca
 	if window.empty() {
 		return creditsTail{}, fmt.Errorf("file %d has no tail window", candidate.FileID)
 	}
-	req := movieTailRequest(ctx, candidate, window)
+	req := movieTailRequest(candidate, window)
 	result, err := runAnalysis(ctx, e.config, e.tailRunner(ctx, &req), req)
 	if err != nil {
 		return creditsTail{}, fmt.Errorf("sampling the movie tail of file %d: %w", candidate.FileID, err)
@@ -152,7 +150,7 @@ func (e *ChromaprintExtractor) SampleMovieTail(ctx context.Context, candidate Ca
 // SampleMovieSilences returns the silences in window of the candidate's
 // audio.
 func (e *ChromaprintExtractor) SampleMovieSilences(ctx context.Context, candidate Candidate, window fingerprintWindow) ([]mediasample.Interval, error) {
-	result, err := runAnalysis(ctx, e.config, analysisRunner(e.config), movieSilenceRequest(ctx, candidate, window))
+	result, err := runAnalysis(ctx, e.config, analysisRunner(e.config), movieSilenceRequest(candidate, window))
 	if err != nil {
 		return nil, fmt.Errorf("detecting movie credits silence for file %d: %w", candidate.FileID, err)
 	}

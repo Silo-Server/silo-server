@@ -913,6 +913,7 @@ func (s *Service) executeSyncRun(ctx context.Context, conn Connection, run SyncR
 	// original watch time, and providers undrop a show that is watched.
 	if conn.SyncDroppedEnabled && provider.Capabilities().SyncDropped {
 		result, err := s.syncDropped(ctx, conn, cfg, provider)
+		signalsChanged = signalsChanged || result.Imported > 0
 		run.Warning = appendWarning(run.Warning, result.Warnings)
 		afterFlow("dropped shows", err)
 	}

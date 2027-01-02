@@ -72,6 +72,15 @@ func publishWatchedChange(ctx context.Context, events UserStateEvents, session *
 	}
 }
 
+// publishProfileChange announces a change the compatibility socket has no
+// message for, such as a favorite or a play's stop, to Silo's own clients.
+func publishProfileChange(ctx context.Context, events UserStateEvents, session *Session) {
+	if events == nil || session == nil {
+		return
+	}
+	evt.PublishProfileState(context.WithoutCancel(ctx), events, session.StreamAppUserID, session.ProfileID)
+}
+
 // userDataChangedMessage is Jellyfin's UserDataChanged socket message.
 type userDataChangedMessage struct {
 	UserID       string                 `json:"UserId"`

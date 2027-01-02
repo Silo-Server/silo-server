@@ -43,6 +43,9 @@ type Request struct {
 	// and leave the decoder at ffmpeg's default (see buildImageArgs). Zero
 	// leaves ffmpeg's default.
 	Threads int `json:"threads,omitempty"`
+	// Readers is how many ffmpeg processes a software Sheets list may be
+	// split between, sharing Threads (see sheets_split.go). Zero means one.
+	Readers int `json:"readers,omitempty"`
 	// VideoBitDepth is the bit depth of the input's first video stream, zero
 	// when unknown. A hardware attempt on VideoToolbox needs it to download
 	// the decoded surfaces, whose format follows the source's depth; an
@@ -50,9 +53,10 @@ type Request struct {
 	// a probed depth through VideoBitDepthHint so an implausible probe value
 	// becomes unknown instead of invalidating the request.
 	VideoBitDepth int `json:"video_bit_depth,omitempty"`
-	// Background marks work nobody is waiting on. On Linux its ffmpeg runs at
-	// the lowest CPU priority (nice 19) and in the idle I/O class; elsewhere it
-	// runs like any other request.
+	// Background marks work that should yield CPU and disk I/O to playback. On
+	// Linux its ffmpeg runs at the lowest CPU priority (nice 19) and in the
+	// idle I/O class; elsewhere it runs like any other request. This is
+	// independent of WithInteractive, which controls limiter slot reservation.
 	Background bool `json:"background,omitempty"`
 	// skipFrame replaces the keyframe -skip_frame value for a Sheets run
 	// once the input is probed, and lowDelay adds the decoder's low-delay
@@ -310,6 +314,9 @@ func (r Request) Validate() error {
 	}
 	if r.Threads < 0 || r.Threads > maxThreads {
 		return fmt.Errorf("threads %d is outside 0..%d", r.Threads, maxThreads)
+	}
+	if r.Readers < 0 || r.Readers > maxThreads {
+		return fmt.Errorf("readers %d is outside 0..%d", r.Readers, maxThreads)
 	}
 	if r.VideoBitDepth < 0 || r.VideoBitDepth > maxVideoBitDepth {
 		return fmt.Errorf("video bit depth %d is outside 0..%d", r.VideoBitDepth, maxVideoBitDepth)

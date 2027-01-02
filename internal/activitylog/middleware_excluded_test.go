@@ -7,13 +7,15 @@ import (
 )
 
 // Requests that only a capability in their path authorizes and that come in
-// bursts, a live stream's playlists and segments and a guide page's channel
-// logos and program images, are not activity: a flood of made-up ones would be a row each.
+// bursts, a live stream's playlists and segments, a guide page's channel logos
+// and program images and a screen of posters, are not activity: a flood of
+// made-up ones would be a row each.
 func TestCapabilityImageAndStreamPathsWriteNoRow(t *testing.T) {
 	for path, want := range map[string]int{
 		"/api/v2/tv/live/s/grant/master.m3u8":                                        0,
 		"/api/v2/tv/channel-logos/ch-1/0123456789abcdef0123456789abcdef?exp=1&sig=s": 0,
 		"/api/v2/tv/program-images/p-1/0123456789abcdef0123456789abcdef?exp=1&sig=s": 0,
+		"/api/v2/artwork/tmdb/movies/123/poster/w500.rev.webp?exp=1&sig=s":           0,
 		"/api/v2/tv/channels": 1,
 	} {
 		capture := &captureWriter{}
