@@ -1,6 +1,7 @@
 package requests
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ import (
 )
 
 type TMDBClient interface {
-	SearchMedia(ctx context.Context, mediaType, query string, page int) (*tmdb.MediaPage, error)
+	SearchMedia(ctx context.Context, mediaType, query string, page int, language string) (*tmdb.MediaPage, error)
 	ChartPage(ctx context.Context, params tmdb.ChartParams, page int) (*tmdb.MediaPage, error)
 	GetMediaDetail(ctx context.Context, mediaType string, id int) (*tmdb.MediaDetail, error)
 	DiscoverPage(ctx context.Context, mediaType string, params tmdb.DiscoverParams, page int) (*tmdb.MediaPage, error)
@@ -102,6 +103,7 @@ type Service struct {
 	lifecycle         LifecycleNotifier
 	watchlistPref     WatchlistPreference
 	titleObserver     TitleObserver
+	catalogMetadata   CatalogMetadata
 	discoverSnapshots DiscoverSnapshots
 	discoverRefresher DiscoverListRefresher
 	Now               func() time.Time
@@ -605,7 +607,7 @@ func (s *Service) Search(ctx context.Context, viewer Viewer, query string, media
 	if query == "" {
 		return nil, fmt.Errorf("%w: query is required", ErrInvalidInput)
 	}
-	raw, err := s.tmdb.SearchMedia(ctx, string(mediaType), query, page)
+	raw, err := s.tmdb.SearchMedia(ctx, string(mediaType), query, page, viewerLanguage(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -675,6 +677,7 @@ func (s *Service) GetDetail(ctx context.Context, viewer Viewer, mediaType MediaT
 		return nil, err
 	}
 	primaryMatch := primaryPresence[raw.ID]
+	raw = s.localizedDetail(ctx, raw)
 	primaryRequests, err := s.store.ListActiveByTMDB(ctx, mediaType, []int{raw.ID})
 	if err != nil {
 		return nil, err
@@ -847,16 +850,18 @@ func (s *Service) CreateRequest(ctx context.Context, viewer Viewer, input Create
 			year := detail.Year
 			normalized.Year = &year
 		}
-		// A caller without the display fields (a watchlist add keeps only
-		// its own snapshot) gets TMDB's; one that sent them keeps its own.
-		if normalized.Overview == "" {
-			normalized.Overview = strings.TrimSpace(detail.Overview)
+		// A localized card sent back by the client must not become the
+		// fallback shown to every other profile. Keep the client snapshot
+		// when the default detail is incomplete.
+		localized := viewerLanguage(ctx) != ""
+		if normalized.Overview == "" || localized {
+			normalized.Overview = cmp.Or(strings.TrimSpace(detail.Overview), normalized.Overview)
 		}
-		if normalized.PosterPath == "" {
-			normalized.PosterPath = tmdbImagePathOrEmpty(detail.PosterPath)
+		if normalized.PosterPath == "" || localized {
+			normalized.PosterPath = cmp.Or(tmdbImagePathOrEmpty(detail.PosterPath), normalized.PosterPath)
 		}
-		if normalized.BackdropPath == "" {
-			normalized.BackdropPath = tmdbImagePathOrEmpty(detail.BackdropPath)
+		if normalized.BackdropPath == "" || localized {
+			normalized.BackdropPath = cmp.Or(tmdbImagePathOrEmpty(detail.BackdropPath), normalized.BackdropPath)
 		}
 	}
 	facts := s.routingFacts(ctx, detail)
@@ -964,7 +969,7 @@ func (s *Service) ListMine(ctx context.Context, viewer Viewer, filter ListFilter
 	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
 		return nil, err
 	}
-	return reqs, nil
+	return s.localizedRequests(ctx, reqs), nil
 }
 
 func (s *Service) ListAdmin(ctx context.Context, viewer Viewer, filter ListFilter) ([]*Request, error) {
@@ -994,7 +999,7 @@ func (s *Service) ListAdmin(ctx context.Context, viewer Viewer, filter ListFilte
 	if err := s.attachLibraryContent(ctx, reqs...); err != nil {
 		return nil, err
 	}
-	return reqs, nil
+	return s.localizedRequests(ctx, reqs), nil
 }
 
 // maxAdminQueryLength bounds the admin queue's title search.
@@ -1119,7 +1124,7 @@ func (s *Service) withLibraryContent(ctx context.Context, req *Request) *Request
 		slog.WarnContext(ctx, "requests: attach library content to mutation response failed", "component", "requests",
 			"request_id", req.ID, "err", err)
 	}
-	return req
+	return s.localizedRequest(ctx, req)
 }
 
 func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Request, error) {
@@ -1139,7 +1144,7 @@ func (s *Service) GetRequest(ctx context.Context, viewer Viewer, id string) (*Re
 	if err := s.attachLibraryContent(ctx, req); err != nil {
 		return nil, err
 	}
-	return req, nil
+	return s.localizedRequest(ctx, req), nil
 }
 
 // ensureViewerMayManage lets a viewer read or withdraw a request: an admin
@@ -1191,7 +1196,7 @@ func (s *Service) Decline(ctx context.Context, viewer Viewer, id, reason string)
 		return nil, err
 	}
 	s.notifyLifecycle(ctx, *declined, LifecycleNotifier.RequestDeclined)
-	return declined, nil
+	return s.localizedRequest(ctx, declined), nil
 }
 
 // Cancel withdraws a request that has not been sent to a downstream service:
@@ -1256,7 +1261,7 @@ func (s *Service) cancel(ctx context.Context, viewer Viewer, id, reason string, 
 	if err != nil {
 		return nil, err
 	}
-	return withdrawn, nil
+	return s.localizedRequest(ctx, withdrawn), nil
 }
 
 // RemoveFailed deletes a failed request for good. Owners can remove their

@@ -530,6 +530,8 @@ export function QueryCacheManager() {
       qc.removeQueries({ queryKey: ["home-row-peek"] });
       qc.removeQueries({ queryKey: ["calendar"] });
       qc.removeQueries({ queryKey: ["requests"] });
+      qc.removeQueries({ queryKey: ["admin", "requests", "queue"] });
+      qc.removeQueries({ queryKey: ["admin", "requestDiscover", "preview"] });
       qc.removeQueries({ queryKey: ["issues"] });
       qc.removeQueries({ queryKey: ["notifications"] });
       // Recommendation rows include per-profile user_state (is_favorite, etc.);

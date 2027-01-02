@@ -1,9 +1,26 @@
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import type { ItemDetail } from "@/api/types";
-import { catalogKeys } from "./keys";
-import { updateCatalogItemDetail } from "./mediaSurfaceRefresh";
+import { adminKeys, catalogKeys, requestKeys } from "./keys";
+import { refreshLocalizedMediaQueries, updateCatalogItemDetail } from "./mediaSurfaceRefresh";
 import { PERSONAL_STATE_WRITE_KEY } from "./personalStateWrites";
+
+it("drops in-flight request metadata and invalidates saved rows on a language change", async () => {
+  const client = new QueryClient();
+  const key = requestKeys.detail("movie", 42);
+  const rows = adminKeys.requestQueue({});
+  client.setQueryData(rows, ["River"]);
+  let finish!: (title: string) => void;
+  const pending = client.fetchQuery({
+    queryKey: key,
+    queryFn: () => new Promise<string>((resolve) => (finish = resolve)),
+  });
+  await refreshLocalizedMediaQueries(client);
+  finish("River");
+  await Promise.allSettled([pending]);
+  expect(client.getQueryData(key)).toBeUndefined();
+  expect(client.getQueryState(rows)?.isInvalidated).toBe(true);
+});
 
 describe("updateCatalogItemDetail", () => {
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));

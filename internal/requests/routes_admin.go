@@ -949,7 +949,7 @@ func (s *Service) SearchRouteTitles(ctx context.Context, viewer Viewer, mediaTyp
 	if s.tmdb == nil {
 		return nil, ErrIntegrationUnreachable
 	}
-	page, err := s.tmdb.SearchMedia(ctx, string(mediaType), query, 1)
+	page, err := s.tmdb.SearchMedia(ctx, string(mediaType), query, 1, "")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrIntegrationUnreachable, err)
 	}

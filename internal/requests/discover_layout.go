@@ -250,6 +250,9 @@ func (s *Service) PreviewDiscoverRow(ctx context.Context, v Viewer, row discover
 		source: source, page: 1, want: sectionResultsPerPage, budget: sectionBackfillBudgetAggregate,
 		hideAvailable: normalized.HideAvailable,
 	})
+	if err == nil && normalized.List != nil {
+		s.localizeLists(ctx, page.Results)
+	}
 	return page, err
 }
 

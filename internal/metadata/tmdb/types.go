@@ -68,6 +68,7 @@ type MediaPage struct {
 // is shaped to map 1:1 onto TMDBDiscoverSpec. Limit caps the total results
 // the client paginates over.
 type DiscoverParams struct {
+	Language         string // presentation only, independent of OriginalLanguage
 	WithGenres       []int
 	WithoutGenres    []int
 	WithCompanies    []int
@@ -244,6 +245,7 @@ type MediaDetail struct {
 	Year          int
 	Runtime       int
 	Genres        []string
+	genreEntries  []genreEntry // Names and IDs can be missing independently.
 	VoteAverage   float64
 	VoteCount     int
 	Status        string

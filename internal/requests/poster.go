@@ -30,6 +30,15 @@ func tmdbImagePathOrEmpty(path string) string {
 	return path
 }
 
+// HasStoredPoster reports whether the admin poster endpoint can serve
+// this request, independently of the viewer's translated poster_path.
+func (r *Request) HasStoredPoster() bool {
+	if r.storedPosterPath != nil {
+		return ValidTMDBImagePath(*r.storedPosterPath)
+	}
+	return ValidTMDBImagePath(r.PosterPath)
+}
+
 // AdminRequestPosterURL returns the TMDB URL of the poster of the request id
 // names, or "" when its poster_path is not a TMDB image path. It reads the
 // stored row only, so it answers while requests are turned off, as the admin

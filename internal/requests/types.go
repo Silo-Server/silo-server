@@ -270,6 +270,7 @@ type Request struct {
 	Year                 *int      `json:"year,omitempty"`
 	Overview             string    `json:"overview,omitempty"`
 	PosterPath           string    `json:"poster_path,omitempty"`
+	storedPosterPath     *string   // Original path on localized response copies only.
 	BackdropPath         string    `json:"backdrop_path,omitempty"`
 	Status               Status    `json:"status"`
 	Outcome              Outcome   `json:"outcome"`

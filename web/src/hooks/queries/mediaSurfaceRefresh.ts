@@ -21,6 +21,7 @@ import {
   personKeys,
   progressKeys,
   recKeys,
+  requestKeys,
   sectionKeys,
   shuffleKeys,
   watchlistKeys,
@@ -672,6 +673,9 @@ function cacheHasItemDetail(queryClient: QueryClient, itemId: string): boolean {
 // the Watch Together picker's rows and catalog searches (pickerKeys in the
 // picker's usePickerData; its room presence and member state are not localized).
 const LOCALIZED_READ_PREFIXES = [
+  requestKeys.all,
+  adminKeys.requestQueueRoot(),
+  ["admin", "requestDiscover", "preview"],
   collectionKeys.all,
   episodeKeys.all,
   calendarKeys.all,
