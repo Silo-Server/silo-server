@@ -233,6 +233,7 @@ func TestABSRotationOnOlderServerKeepsLoginSessionDB(t *testing.T) {
 
 // TestABSRefusedSignInLeavesNoLoginSessionDB: a sign-in refused for its
 // profile or PIN, after the password matched, leaves no login session behind.
+// Neither does one on a server that can't store its signing key.
 func TestABSRefusedSignInLeavesNoLoginSessionDB(t *testing.T) {
 	pool, users, user := absTestAccount(t)
 	ctx := t.Context()
@@ -274,6 +275,22 @@ func TestABSRefusedSignInLeavesNoLoginSessionDB(t *testing.T) {
 		if n := live(); n != 0 {
 			t.Errorf("%s: %d live login sessions left, want none", tc.name, n)
 		}
+	}
+	router := chi.NewRouter()
+	abs.New(abs.Dependencies{
+		MediaStore:    &ABSMediaStore{},
+		TokenStore:    &ABSSessionStore{Pool: pool},
+		CredValidator: validator,
+		Config:        &ABSConfigProvider{Settings: refusingSettingsStore{err: errors.New("settings are read-only")}},
+	}).Mount(router)
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(fmt.Sprintf(`{"username":%q,"password":%q}`, user.Username+"#Parent", absTestPassword+"#4321")))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusInternalServerError {
+		t.Errorf("no signing key: status %d, want 500", rec.Code)
+	}
+	if n := live(); n != 0 {
+		t.Errorf("no signing key: %d live login sessions left, want none", n)
 	}
 	if _, err := validator.Validate(ctx, user.Username+"#Parent", absTestPassword+"#4321"); err != nil {
 		t.Fatalf("right PIN: %v", err)
