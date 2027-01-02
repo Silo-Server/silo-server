@@ -989,11 +989,12 @@ verifies the whole archive again.
 
 The restore table (`internal/backup/restore_settings.go`) is an allowlist,
 grouped by the admin page that edits each key: a key or prefix with its class.
+A key the settings API would refuse as unknown (`config.KnownAdminSetting`),
+such as one an earlier version used, is never offered.
 
 - **portable**: offered.
 - **external service**: offered, and flagged in review as connecting to an
-  outside service (mail, Discord, request integrations, metadata provider
-  credentials, AI keys).
+  outside service (mail, Discord, requests, metadata provider credentials).
 - **server-specific**: never offered: the server's identity and URLs, storage
   identities, locations and credentials (`artwork.*`, `s3.*`, `storage.*`),
   the search provider and its endpoint, key, and index, `database.*`,
