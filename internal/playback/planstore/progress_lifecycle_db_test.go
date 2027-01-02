@@ -465,6 +465,9 @@ func TestStopReceiptKeepsTheLastPlayedTimeDB(t *testing.T) {
 	if !receipt.PlayedAt.Equal(moved) {
 		t.Fatalf("stop is ordered at %v, want the last play at %v", receipt.PlayedAt, moved)
 	}
+	if receipt.Previous == nil || receipt.Previous.Position != 200 {
+		t.Fatalf("stop replaced %+v, want the report at 200", receipt.Previous)
+	}
 
 	ctx, _, store, session = newLifecycleAttemptDB(t)
 	attempt, err := store.GetAttempt(ctx, session)
@@ -566,5 +569,58 @@ func TestReleasedMultipartHoldSurvivesAReplanDB(t *testing.T) {
 	if err != nil || got.CurrentPlanID != "plan-2" || got.NormalizedRequest.MultipartStart == nil ||
 		*got.NormalizedRequest.MultipartStart != (playback.MultipartStartV3{PartIndex: 2}) {
 		t.Fatalf("after the replan = %+v, %v, want part 2 without a hold", got.NormalizedRequest.MultipartStart, err)
+	}
+}
+
+// The stop that wins an attempt while an administrator's stop is pending says
+// so in its receipt. Each command withdraws only its own mark, a lapsed mark
+// doesn't count, and marking leaves updated_at alone, which the idle expiry
+// reads as activity.
+func TestAdminStopMarksPerCommandDB(t *testing.T) {
+	commandA, commandB := uuid.NewString(), uuid.NewString()
+	for _, tc := range []struct {
+		name  string
+		clear []string
+		lapse bool
+		want  bool
+	}{
+		{name: "one of two stops refused", clear: []string{commandB}, want: true},
+		{name: "both refused", clear: []string{commandA, commandB}},
+		{name: "lapsed", lapse: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, pool, store, session := newLifecycleAttemptDB(t)
+			updatedAt := func() (at time.Time) {
+				t.Helper()
+				if err := pool.QueryRow(ctx, `SELECT updated_at FROM playback_v3_attempts WHERE session_id = $1`, session).Scan(&at); err != nil {
+					t.Fatal(err)
+				}
+				return at
+			}
+			before := updatedAt()
+			for _, command := range []string{commandA, commandB} {
+				if err := store.MarkAdminStop(ctx, session, command); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, command := range tc.clear {
+				if err := store.ClearAdminStop(ctx, session, command); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := updatedAt(); !got.Equal(before) {
+				t.Fatalf("marking moved updated_at from %v to %v", before, got)
+			}
+			if tc.lapse {
+				if _, err := pool.Exec(ctx, `UPDATE playback_v3_attempts SET admin_stop_commands = jsonb_build_object($2::text, NOW() - $3::interval) WHERE session_id = $1`,
+					session, commandA, (playback.AdminStopPendingFor + time.Second).String()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			receipt, first, err := store.StopAttempt(ctx, session, uuid.NewString(), nil)
+			if err != nil || !first || receipt.AdminStopRequested != tc.want {
+				t.Fatalf("client stop = %+v first=%v err=%v; want administrator stop pending %v", receipt, first, err, tc.want)
+			}
+		})
 	}
 }

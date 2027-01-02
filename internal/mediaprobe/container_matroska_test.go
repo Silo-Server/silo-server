@@ -2,6 +2,7 @@ package mediaprobe
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"math"
@@ -209,7 +210,22 @@ func (r badMiddleReader) ReadAt(p []byte, off int64) (int, error) {
 	return len(p), nil
 }
 
-func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
+// sealEAC3 ends a frame with the checksum of what follows its sync word.
+func sealEAC3(frame []byte) {
+	var crc uint16
+	for _, v := range frame[2 : len(frame)-2] {
+		crc ^= uint16(v) << 8
+		for range 8 {
+			carry := crc&0x8000 != 0
+			if crc <<= 1; carry {
+				crc ^= 0x8005
+			}
+		}
+	}
+	binary.BigEndian.PutUint16(frame[len(frame)-2:], crc)
+}
+
+func TestEAC3SampleTellsAtmosFromPlainDDP(t *testing.T) {
 	// Build a minimal 6-block 48kHz 5.1 (acmod=7, lfe=1) 640kbps E-AC-3 frame (2560 bytes, frmsiz=1279=0x4FF).
 	// Bits after 0x0b77: strmtyp=0(2), substreamid=0(3), frmsiz=1279(11) -> 0x04 0xFF
 	// fscod=0(2), numblkscod=3(2), acmod=7(3), lfeon=1(1) -> 0x3F
@@ -226,11 +242,36 @@ func TestEAC3SampleRejectsAddbsiAtmosAndAcceptsPlainDDP(t *testing.T) {
 	if s.CodecName != "eac3" || s.Channels != 6 || s.ChannelLayout != "5.1(side)" || s.SampleRate != "48000" || s.BitRate != "640000" {
 		t.Fatalf("unexpected plain E-AC-3 stream: %+v", s)
 	}
-	// Flip addbsie=1 (bit 13 of bytes[5:7], i.e. 0x04 in byte[6]): must fall back to FFprobe for Atmos JOC.
-	frame[6] = 0x04
-	if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
-		t.Fatal("E-AC-3 frame with addbsie=1 (Atmos extension) was not deferred to FFprobe")
+	// addbsie (0x04), then six bits of size less one and the additional bytes, the first of which ends in the Atmos flag.
+	for _, tc := range []struct {
+		name, profile string
+		info          [3]byte
+		settled       bool
+	}{
+		{"Atmos", "Dolby Digital Plus + Dolby Atmos", [3]byte{0x04, 0x10, 0x10}, true},
+		{"additional bytes without Atmos", "", [3]byte{0x04, 0x10, 0x00}, false},
+		{"an Atmos flag without its object count", "", [3]byte{0x04, 0x00, 0x10}, false},
+		{"Atmos in a damaged frame", "", [3]byte{0x04, 0x10, 0x10}, false},
+	} {
+		copy(frame[6:], tc.info[:])
+		sealEAC3(frame)
+		if strings.Contains(tc.name, "damaged") {
+			frame[100] ^= 1
+		}
+		s, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))})
+		if ok != tc.settled || s.Profile != tc.profile {
+			t.Errorf("%s: settled=%v as %q, want %v %q", tc.name, ok, s.Profile, tc.settled, tc.profile)
+		}
 	}
+	// Intact frames of 12 bytes that announce 64 additional ones, and 4.
+	for _, short := range []string{"\x0b\x77\x00\x05\x3f\x87\xc7\xf0\x10\xc0\x00\x00", "\x0b\x77\x00\x05\x3f\x87\xc4\x30\x10\xc0\x21\x66"} {
+		frame := []byte(short)
+		sealEAC3(frame)
+		if _, ok := eac3Sample(bytes.NewReader(frame), byteSpan{0, int64(len(frame))}); ok {
+			t.Errorf("Atmos accepted from the frame %x, which has no room for sound", frame)
+		}
+	}
+	frame[7], frame[8] = 0, 0
 	// Info metadata (0x08) names the service in its first three bits. FFmpeg changes the track's flags for commentary (5).
 	for service, want := range map[byte]bool{0: true, 5: false} {
 		frame[6] = 0x08 | service
@@ -246,10 +287,13 @@ func silentAACFrame(start, padding, end string, size int) []byte {
 	return []byte(start + strings.Repeat(padding, size-len(start)-1) + end)
 }
 
-func TestAACStreamLeavesHiddenHEAACToFFprobe(t *testing.T) {
+func TestAACStreamTellsHEAACByItsFirstFrame(t *testing.T) {
 	lc := silentAACFrame("\x21\x11\x45\x00\x14\x50\x01\x46\xf8\xb1\x0a", "\x5a", "\x5e", 163)
 	he24 := silentAACFrame("\x21\x11\x45\x00\x14\x50\x01\x46\xdd\xf2\x41\x5d\x08\x00\x00\x00\x00\x70\x60\x00\xc0\x0d\xfa\x62\x14", "\xb4", "\xbc", 249)
 	he48 := silentAACFrame("\x21\x11\x45\x00\x14\x50\x01\x46\xf0\x2d\xde\x41\x5d\x08\x00\x00\x00\x00\x00\x00\x70\x18\x00\x00\xc0\x0d\xef\x22\x14", "\xb4", "\xbc", 163)
+	// The 24 kHz core has 47 bands, and FFmpeg rejects a frame with more.
+	bands47 := silentAACFrame("\x21\x1b\xc5\x00\x7e\x02\x80\x3f\x01\xb7\x7c\x90\x57\x42\x00\x00\x00\x00\x1c\x18\x00\x30\x03\x80", "\x00", "\x00", 249)
+	bands48 := silentAACFrame("\x21\x1c\x05\x00\x7e\x22\x80\x3f\x11\xb7\x7c\x90\x57\x42\x00\x00\x00\x00\x1c\x18\x00\x30\x03\x80", "\x00", "\x00", 249)
 	for _, tc := range []struct {
 		name   string
 		config string
@@ -257,16 +301,28 @@ func TestAACStreamLeavesHiddenHEAACToFFprobe(t *testing.T) {
 		rate   string // empty when FFprobe has to decide
 	}{
 		{"AAC-LC", "\x13\x10", lc, "24000"},
-		{"HE-AAC over a 24 kHz core", "\x13\x10", he24, ""},
+		{"HE-AAC the header leaves out", "\x13\x10", he24, "48000"},
+		{"HE-AAC in every band", "\x13\x10", bands47, "48000"},
+		{"HE-AAC in more bands than there are", "\x13\x10", bands48, ""},
 		{"HE-AAC over a 48 kHz core", "\x11\x90", he48, ""},
-		{"HE-AAC with a byte after the frame", "\x13\x10", append(he24[:len(he24):len(he24)], 0), ""},
+		{"HE-AAC with a byte after the frame", "\x13\x10", append(he24[:len(he24):len(he24)], 0), "48000"},
 		{"HE-AAC the header denies, which FFmpeg ignores", "\x13\x10\x56\xe5\x00", he24, "24000"},
 		{"a frame with sound", "\x13\x10", []byte("\x21\x11\x45\x00\x14\x50\x81\x46"), ""},
+		{"declared HE-AAC", "\x13\x10\x56\xe5\x98", he24, "48000"},
+		{"HE-AAC declared as its own object", "\x2b\x92\x08\x00", he24, "44100"},
+		{"HE-AAC in the header and AAC-LC in the sound", "\x13\x10\x56\xe5\x98", lc, ""},
+		{"an extension before the sound it extends", "\x13\x10", []byte("\xc3\xbe\x42\x20\x08\xc1\x18\x38"), ""},
+		{"declared HE-AAC that opens with sound", "\x13\x10\x56\xe5\x98", []byte("\x21\x11\x45\x00\x14\x50\x81\x46"), ""},
+		{"mono declared HE-AAC, which can be HE-AACv2", "\x13\x08\x56\xe5\x98", he24, ""},
 		{"5.1 without a marker", "\x11\xb0", lc, ""},
 	} {
 		s, ok := aacStream(bytes.NewReader(tc.frame), byteSpan{end: int64(len(tc.frame))}, []byte(tc.config))
-		if ok != (tc.rate != "") || ok && s.SampleRate != tc.rate {
-			t.Errorf("%s: settled=%v at %q Hz, want %q", tc.name, ok, s.SampleRate, tc.rate)
+		profile := "LC"
+		if len(tc.frame) >= len(he24) && !strings.Contains(tc.name, "denies") {
+			profile = "HE-AAC"
+		}
+		if ok != (tc.rate != "") || ok && (s.SampleRate != tc.rate || s.Profile != profile) {
+			t.Errorf("%s: settled=%v as %s at %q Hz, want %q", tc.name, ok, s.Profile, s.SampleRate, tc.rate)
 		}
 	}
 }

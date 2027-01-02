@@ -2416,6 +2416,20 @@ live source, is `422` at `body.follows.source_id` or
 A collection that keeps one group in sync and holds nothing else also carries
 `follows: {source_id, group, state}`, for clients made before `groups`.
 
+### Collection order
+
+Read `GET /api/v2/admin/tv/collection-order` for the complete ordered
+`collection_ids` array and its ETag. Send the same IDs once each in the new
+order with `PUT` and `If-Match`. The write is atomic. A changed membership
+or order returns 412, a missing validator returns 428, and a list that is
+not a permutation returns 422. The response gives the saved order and tag.
+Changed sort positions advance the affected collections’ revisions. A
+profile is sent `tv.collections_changed` when the order of the collections
+it sees changes. The channels inside each collection keep
+their order. A move leaves every `sort_order` at 0 or lower, so a collection
+then created with the default of 0 goes last. It goes before any collection
+whose `sort_order` was set above 0.
+
 ### Live access
 
 One setting for each access group and account, and the channels added to each
@@ -2481,18 +2495,6 @@ When a change alters a profile's lineup, its connections receive
 `tv.guide_changed`. A live session that loses access ends with `access_changed`
 when a playlist or segment fetch detects the loss. A virtual channel's program
 already playing continues as library playback.
-
-### Collection order
-
-Read `GET /api/v2/admin/tv/collection-order` for the complete ordered
-`collection_ids` array and its ETag. Send the same IDs once each in the new
-order with `PUT` and `If-Match`. The write is atomic. A changed membership
-or order returns 412, a missing validator returns 428, and a list that is
-not a permutation returns 422. The response gives the saved order and tag.
-Changed sort positions advance the affected collections’ revisions. A
-profile is sent `tv.collections_changed` when the order of the collections
-it sees changes. The channels inside each collection keep
-their order. New collections with the default sort order append.
 
 ### Building channels
 
