@@ -2223,6 +2223,9 @@ func (h *AdminHandler) updateAdminSetting(ctx context.Context, tx pgx.Tx, key, v
 		req.Value = strconv.FormatBool(enabled)
 	}
 	change := map[string]string{key: req.Value}
+	if err := h.checkTranscodeDirSave(ctx, change, "value"); err != nil {
+		return AdminSettingUpdateResult{}, nil, err
+	}
 	checkedRedis, err := h.checkRedisSave(ctx, change)
 	if err != nil {
 		return AdminSettingUpdateResult{}, nil, err

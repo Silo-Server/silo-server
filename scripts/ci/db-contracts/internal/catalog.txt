@@ -33,6 +33,10 @@
 # A matching refresh stops scheduling localized artwork or a corrected
 # title gets text from the old match.
 ./internal/catalog TestItemLocalizationRefreshIdentityDB
+# A viewer sees trailers their libraries turned off, or loses ones their libraries allow.
+./internal/catalog TestItemVideosFollowTheViewersLibrariesDB
+# A trailer two providers list shows twice, or a fan upload comes before the official one.
+./internal/catalog TestItemVideosReadOnceInDisplayOrderDB
 # A viewer sees the title of a collection that holds only titles their limits
 # hide, when it is deleted while they list collections.
 ./internal/catalog TestListedCollectionDeletedBeforeCountStaysHiddenDB

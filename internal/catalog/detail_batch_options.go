@@ -106,7 +106,7 @@ type itemSideTables struct {
 // prefetchItemSideTables loads the side tables for every movie and series on
 // the page, one query per table. A skipped table is marked as prefetched with
 // no data so buildMediaItemDetail does not fall back to per-item lookups.
-func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*models.MediaItem, opts ItemDetailBatchOptions) (itemSideTables, error) {
+func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*models.MediaItem, filter AccessFilter, opts ItemDetailBatchOptions) (itemSideTables, error) {
 	tables := itemSideTables{
 		haveVideos:        s.videoRepo != nil,
 		haveRatingSources: s.ratingSourceRepo != nil || opts.SkipRatingSources,
@@ -123,7 +123,7 @@ func (s *DetailService) prefetchItemSideTables(ctx context.Context, items []*mod
 	}
 	var err error
 	if s.videoRepo != nil {
-		if tables.videos, err = s.videoRepo.ListByContentIDs(ctx, ids); err != nil {
+		if tables.videos, err = s.videoRepo.ListByContentIDs(ctx, ids, filter); err != nil {
 			return tables, err
 		}
 	}

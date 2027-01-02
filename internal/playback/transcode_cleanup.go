@@ -2,14 +2,18 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 var orphanCleanupMu sync.Mutex
@@ -38,8 +42,45 @@ func LiveScratchContainer(root, name string) bool {
 	return strings.EqualFold(top, name)
 }
 
+// transcodeDirName matches every directory name Silo has given a transcode, in
+// this and earlier releases: the playback session's UUID, alone or followed by
+//
+//   - -<plan>-<generation>, a native playback plan
+//   - -legacy-<UUID>, native playback before plans
+//   - -abs, an Audiobookshelf stream on a node
+//
+// A node adds -replacement-<number> to the one it starts beside a running
+// transcode, and .stale-<time> to the one it replaced. A new form must be added
+// here, or its leftovers are never cleaned up.
+var transcodeDirName = func() *regexp.Regexp {
+	const id = `[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}`
+	return regexp.MustCompile(`^` + id + `(-[0-9a-f]{12}-[0-9a-f]{8}|-legacy-` + id + `|-abs)?(-replacement-[0-9]+|\.stale-[0-9]+)?$`)
+}()
+
+// directoryDevice returns the device dir is on. Tests replace it, because
+// mounting a filesystem needs root.
+var directoryDevice = func(dir string) (uint64, error) {
+	f, err := os.Open(dir) //nolint:gosec // G304: the transcode directory an administrator set, or a folder in it.
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	_, stamp, ok := fspath.FileRevision(f, info)
+	if !ok {
+		return 0, errors.ErrUnsupported
+	}
+	return stamp.Device, nil
+}
+
 // CleanupOrphanedTranscodeDirs removes per-session transcode directories that
-// are not associated with any currently active session IDs.
+// are not associated with any currently active session IDs. The root can be a
+// disk shared with other software, so only directories named like Silo's own
+// transcodes are candidates, and never a mounted filesystem: Linux desktops
+// mount disks under a folder named after the filesystem's UUID.
 //
 // minAge spares a dir whose most recent modification is younger than the given
 // age even when it is absent from activeSessionIDs. Under token-carried
@@ -58,6 +99,9 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 	if root == "" {
 		return 0, nil
 	}
+	// List and delete under one spelling. The kernel resolves "link/.." through
+	// the link and filepath.Join does not, so they could name two folders.
+	root = filepath.Clean(root)
 
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -66,11 +110,15 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 		}
 		return 0, fmt.Errorf("read transcode dir %q: %w", root, err)
 	}
+	rootDevice, err := directoryDevice(root)
+	if err != nil {
+		return 0, fmt.Errorf("read the device of transcode dir %q: %w", root, err)
+	}
 
 	removed := 0
 	cutoff := time.Now().Add(-minAge)
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || !transcodeDirName.MatchString(entry.Name()) {
 			continue
 		}
 
@@ -78,8 +126,8 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 			continue
 		}
 
-		// Subtitle and live segment caches manage their own eviction.
-		if entry.Name() == subtitleCacheDirName || LiveScratchContainer(root, entry.Name()) {
+		// A custom live scratch root manages its own eviction.
+		if LiveScratchContainer(root, entry.Name()) {
 			continue
 		}
 
@@ -95,6 +143,9 @@ func CleanupOrphanedTranscodeDirs(root string, activeSessionIDs map[string]struc
 				// Recently active: a surviving token could still reconstruct it.
 				continue
 			}
+		}
+		if device, err := directoryDevice(dir); err != nil || device != rootDevice {
+			continue
 		}
 		if err := os.RemoveAll(dir); err != nil {
 			return removed, fmt.Errorf("remove orphaned transcode dir %q: %w", dir, err)
