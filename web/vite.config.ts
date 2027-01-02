@@ -44,6 +44,12 @@ const THREADS_TESTS = [
   // ETags. Keep each TV admin page and write suite in its own context.
   "src/pages/admin-tv/**/*.test.tsx",
   "src/pages/admin-tv/channelSave.test.ts",
+  // These suites each mock the same request client. A shared VM can route
+  // a watchlist write to another suite's mock instead of its pending request.
+  "src/hooks/queries/watchlist.test.tsx",
+  "src/components/MediaItemMenu.profileSwitch.test.tsx",
+  "src/pages/Catalog.watchlist.test.tsx",
+  "src/pages/ItemDetail/components/EpisodeCard.test.tsx",
   "src/api/v2/request.deadline.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",

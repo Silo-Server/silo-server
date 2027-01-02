@@ -1,4 +1,5 @@
 import type { ItemDetail } from "@/api/types";
+import { useToggleWatchlist } from "@/hooks/queries/watchlist";
 import { useT } from "@/i18n";
 import { episodeName } from "@/lib/episodeCardLabels";
 import ActionBar, { type ActionBarProps } from "./ActionBar";
@@ -10,16 +11,22 @@ type WatchedActionProps =
   | "watchedLabel"
   | "onToggleWatched"
   | "isUpdatingWatched"
-  | "onMarkUnwatched";
+  | "onMarkUnwatched"
+  | "onToggleWatchlist"
+  | "inWatchlist";
 
 interface WatchedActionBarProps extends Omit<ActionBarProps, WatchedActionProps> {
   item: ItemDetail;
 }
 
-/** Keeps mutation lifecycle renders inside the episode action bar. */
+/** Keeps mutation lifecycle renders inside the season and episode action bars. */
 export default function WatchedActionBar({ item, ...props }: WatchedActionBarProps) {
   const t = useT();
   const watchedActions = useDetailWatchedActions(item);
+  const { mutate: toggleWatchlist } = useToggleWatchlist(item.content_id);
+  const inWatchlist = item.user_state?.in_watchlist ?? false;
+  // The server refuses seasons on the watchlist.
+  const canToggleWatchlist = item.type === "episode" && item.user_state !== undefined;
 
   const catchUp = useCatchUpAction(item, props);
   return (
@@ -29,6 +36,8 @@ export default function WatchedActionBar({ item, ...props }: WatchedActionBarPro
         {...watchedActions}
         {...catchUp.actions}
         itemTitle={episodeName(t, item.episode_number, item.title)}
+        onToggleWatchlist={canToggleWatchlist ? () => toggleWatchlist(inWatchlist) : undefined}
+        inWatchlist={inWatchlist}
       />
       {catchUp.dialog}
     </>

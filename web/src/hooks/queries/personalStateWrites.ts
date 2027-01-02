@@ -25,8 +25,7 @@ export const personalStateMutationOptions = {
  * How long a toggle waits for the server before failing. Writes get no
  * deadline by default because abandoning one leaves its outcome unknown, but
  * these are idempotent PUT and DELETE calls. A timed-out write can still land
- * late; the open page then keeps the rolled-back state until it is reloaded,
- * so it can say "failed" when the server saved but never "saved" when it did
- * not.
+ * late, even after a read to check whether the server saved it. Roll back
+ * first so an unconfirmed change doesn't appear to have succeeded.
  */
 export const PERSONAL_STATE_WRITE_TIMEOUT_MS = 10_000;

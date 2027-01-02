@@ -7,7 +7,7 @@ import {
   type QueryRule,
 } from "@/api/types";
 import { parseRuleValueParam } from "@/components/collections/collectionBuilderFields";
-import { normalizeQuerySortField } from "@/lib/querySortOptions";
+import { normalizeQuerySortField, normalizeQuerySortForScope } from "@/lib/querySortOptions";
 
 const GROUP_MATCH_PATTERN = /^groups\[(\d+)\]\[match\]$/;
 const GROUP_RULE_PATTERN = /^groups\[(\d+)\]\[rules\]\[(\d+)\]\[(field|op|value)\]$/;
@@ -248,6 +248,25 @@ export function buildCatalogFilterSearchParams(state: CatalogSearchState): URLSe
     params.delete("order");
   }
   return params;
+}
+
+/**
+ * The same browse narrowed to episodes, as picking Episodes in the media type
+ * filter would: every other filter stays, and a sort episodes don't have falls
+ * back to the default.
+ */
+export function catalogEpisodesState(state: CatalogSearchState): CatalogSearchState {
+  const query = state.query_definition;
+  return {
+    ...state,
+    query_definition: {
+      ...query,
+      media_scope: "episode",
+      sort: state.uses_source_order
+        ? query.sort
+        : normalizeQuerySortForScope(query.sort, { relevanceScope: "episode" }),
+    },
+  };
 }
 
 export function buildCatalogQueryUpdateHref(state: CatalogSearchState, q: string): string {
