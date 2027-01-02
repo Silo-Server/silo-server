@@ -957,7 +957,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   values merge with `MergeReplaceUnlocked` through `mergeAndPersist`
   (`localReapply`), so field locks win and lists the NFO supplies replace the
   stored ones; credits keep the provider IDs and photos the stored cast
-  already has. Local artwork applies as on any refresh, so an image replaced
+  already has. A credit the NFO gives an ID takes no photo from a stored credit
+  without one: credits without an ID share one person per name, so that photo
+  may show a namesake. Local artwork applies as on any refresh, so an image replaced
   under the same name gets a new `?v=` source and is cached again; identity,
   videos and refresh bookkeeping are left alone. Seasons and episodes merge their local
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.
