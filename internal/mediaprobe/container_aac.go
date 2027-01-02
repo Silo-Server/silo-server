@@ -1,35 +1,59 @@
 package mediaprobe
 
-import "io"
+import (
+	"io"
+	"strconv"
+)
 
 // aacStream reads the codec header and, when it stops at the AAC-LC core,
 // the first frame. HE-AAC can leave itself out of the header. FFmpeg then
 // finds it in the first frame, doubles the rate and can turn mono into stereo.
 func aacStream(r io.ReaderAt, first byteSpan, config []byte) (Stream, bool) {
 	s, ok := aacConfig(config)
-	if !ok || len(config) > 2 {
-		return s, ok
+	if !ok || len(config) > 2 && s.Profile == aacLCProfile {
+		return s, ok // The header rules HE-AAC out.
 	}
 	// A stereo frame is at most 1,536 bytes.
 	if first.size() <= 0 || first.size() > 2048 {
 		return Stream{}, false
 	}
 	frame := make([]byte, first.size())
-	return s, readAt(r, frame, first.start) && plainAACSilence(frame, s.Channels)
+	if !readAt(r, frame, first.start) {
+		return Stream{}, false
+	}
+	header := codecBits{data: config, pos: 5} // Past the object type, to the core's rate
+	silent, sbr := aacSilence(frame, s.Channels, header.bits(4))
+	if !silent || !sbr && s.Profile == heAACProfile {
+		return Stream{}, false
+	}
+	if sbr && s.Profile != heAACProfile {
+		// The header leaves out that the track is HE-AAC, which doubles the
+		// rate it gives. A mono track can be HE-AACv2 as well.
+		rate, err := strconv.Atoi(s.SampleRate)
+		if err != nil || rate > 24000 || s.Channels != 2 {
+			return Stream{}, false
+		}
+		s.Profile, s.SampleRate = heAACProfile, strconv.Itoa(2*rate)
+	}
+	return s, true
 }
 
-// plainAACSilence reports whether a mono or stereo frame holds AAC-LC silence
-// and no HE-AAC extension. Encoders usually open a stream with silence, which
-// has no coded samples to read past. Only a decoder can find an extension
-// behind sound, so FFprobe gets those frames and anything unusual.
-func plainAACSilence(frame []byte, channels int) bool {
+// aacSilence reports whether a mono or stereo frame holds only AAC-LC silence,
+// and whether the HE-AAC extension follows it. Encoders usually open a stream
+// with silence, which has no coded samples to read past. Only a decoder can
+// find an extension behind sound, so FFprobe gets those frames and anything
+// unusual.
+func aacSilence(frame []byte, channels int, rate uint64) (silent, sbr bool) {
 	b := codecBits{data: frame}
-	seen := false
+	seen, extensible := false, false
 	for !b.bad {
-		switch element := b.bits(3); element {
+		element := b.bits(3)
+		extends := extensible
+		extensible = element < 2
+		switch element {
 		case 0, 1: // Single channel, channel pair
-			if seen || int(element)+1 != channels || !b.silentAACElement(channels) { //nolint:gosec // element is 0 or 1.
-				return false
+			if seen || int(element)+1 != channels || !b.silentAACElement(channels, rate) { //nolint:gosec // element is 0 or 1.
+				return false, false
 			}
 			seen = true
 		case 4: // Data
@@ -51,17 +75,23 @@ func plainAACSilence(frame []byte, channels int) bool {
 			if size == 0 {
 				continue
 			}
-			if b.bits(4) >= 11 { // Dynamic range, which HE-AAC can follow, or HE-AAC
-				return false
+			switch extension := b.bits(4); {
+			case extension == 13 || extension == 14: // HE-AAC, without or with a checksum
+				if !extends { // FFmpeg ignores one that doesn't follow its channels.
+					return false, false
+				}
+				sbr = true
+			case extension >= 11: // Dynamic range, which HE-AAC can follow
+				return false, false
 			}
 			b.skip(8*size - 4)
 		case 7: // End
-			return seen && !b.bad
+			return seen && !b.bad, sbr
 		default:
-			return false
+			return false, false
 		}
 	}
-	return false
+	return false, false
 }
 
 func (b *codecBits) skip(n uint64) {
@@ -73,12 +103,12 @@ func (b *codecBits) skip(n uint64) {
 }
 
 // silentAACElement reads one channel element without coded samples.
-func (b *codecBits) silentAACElement(channels int) bool {
+func (b *codecBits) silentAACElement(channels int, rate uint64) bool {
 	b.bits(4) // Instance tag
 	var w aacWindow
 	shared := channels == 2 && b.bits(1) == 1
 	if shared {
-		if !b.aacWindow(&w) {
+		if !b.aacWindow(&w, rate) {
 			return false
 		}
 		switch b.bits(2) { // Mid/side stereo: none, by band, everywhere
@@ -90,7 +120,7 @@ func (b *codecBits) silentAACElement(channels int) bool {
 	}
 	for range channels {
 		b.bits(8) // Global gain
-		if !shared && !b.aacWindow(&w) {
+		if !shared && !b.aacWindow(&w, rate) {
 			return false
 		}
 		for range w.groups {
@@ -120,17 +150,26 @@ type aacWindow struct {
 	lengthBits    int
 }
 
-func (b *codecBits) aacWindow(w *aacWindow) bool {
+// How many scale factor bands a long and a short window have at each of
+// aacRates. FFmpeg rejects a frame that claims more.
+var (
+	aacLongBands  = [len(aacRates)]uint64{41, 41, 47, 49, 49, 51, 47, 47, 43, 43, 43, 40, 40}
+	aacShortBands = [len(aacRates)]uint64{12, 12, 12, 14, 14, 14, 15, 15, 15, 15, 15, 15, 15}
+)
+
+// aacWindow reads how the bands of a channel are grouped. rate is an index of
+// aacRates.
+func (b *codecBits) aacWindow(w *aacWindow, rate uint64) bool {
 	b.bits(1)
 	short := b.bits(2) == 2
 	b.bits(1)
 	if !short {
 		*w = aacWindow{groups: 1, bands: b.bits(6), lengthBits: 5}
-		return b.bits(1) == 0 // Prediction is not part of AAC-LC.
+		return b.bits(1) == 0 && w.bands <= aacLongBands[rate] // Prediction is not part of AAC-LC.
 	}
 	*w = aacWindow{groups: 1, bands: b.bits(4), lengthBits: 3}
 	for range 7 {
 		w.groups += 1 - b.bits(1)
 	}
-	return true
+	return w.bands <= aacShortBands[rate]
 }

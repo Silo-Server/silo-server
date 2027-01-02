@@ -95811,6 +95811,48 @@
       "value": "ลำดับช่อง"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "เฉพาะโปรไฟล์ที่ได้รับสิทธิ์โดยตรงเท่านั้นที่เห็นตัวกรอง โปรไฟล์อื่นยังคงดูช่องที่ตนมีสิทธิ์เข้าถึงได้"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "การตั้งค่านี้ยังควบคุมแถว “กำลังออกอากาศ” ของคอลเลกชันในหน้าแรกด้วย แต่ไม่เปลี่ยนสิทธิ์เข้าถึงช่อง ซึ่งคุณจัดการได้ในหน้าผู้ใช้และกลุ่มสิทธิ์เข้าถึง"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "ตัวกรองผังรายการเฉพาะโปรไฟล์ที่ได้รับสิทธิ์"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "แสดงโดยค่าเริ่มต้น"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "โปรไฟล์จะเห็นตัวกรองหากดูช่องในคอลเลกชันนี้ได้ โปรไฟล์เด็กต้องได้รับสิทธิ์โดยตรงเสมอ"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "แสดงตัวกรองผังรายการโดยค่าเริ่มต้น"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "ตัวกรองผังรายการ"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -96071,6 +96113,12 @@
       "value": "ตัวอย่าง"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "สิทธิ์เหล่านี้จะแสดงในหน้าผู้ใช้ใต้สิทธิ์ช่องสดของแต่ละโปรไฟล์ด้วย โปรไฟล์เด็กต้องได้รับสิทธิ์โดยตรง ขีดจำกัดเรตอายุและคลังยังคงมีผล"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -96083,6 +96131,38 @@
     {
       "type": 0,
       "value": " โปรไฟล์ โปรดนำบางโปรไฟล์ออกก่อนบันทึก"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "สิทธิ์ของโปรไฟล์"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "จัดลำดับคอลเลกชัน "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " ใหม่"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "รายการคอลเลกชันมีการเปลี่ยนแปลง โปรดตรวจสอบลำดับล่าสุดแล้วลองอีกครั้ง"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "บันทึกลำดับคอลเลกชันไม่ได้"
     }
   ],
   "web.admin.tv.collections.saveDetails": [

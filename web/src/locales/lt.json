@@ -122948,6 +122948,48 @@
       "value": "Kanalų tvarka"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtrą mato tik profiliai, kuriems prieiga suteikta tiesiogiai. Kiti profiliai vis tiek gali žiūrėti kanalus, prie kurių turi prieigą."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Šis nustatymas taip pat valdo kolekcijos eilutę „Dabar rodoma“ ekrane „Pagrindinis“. Jis nekeičia prieigos prie kanalų, kurią tvarkote skiltyse „Naudotojai“ ir „Prieigos grupės“."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "TV programos filtras tik profiliams, kuriems prieiga suteikta tiesiogiai"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Rodyti pagal numatytuosius nustatymus"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiliai mato filtrą, jei gali žiūrėti bent vieną šios kolekcijos kanalą. Vaikų profiliams prieiga visada turi būti suteikta tiesiogiai."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "TV programos filtras rodomas pagal numatytuosius nustatymus"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "TV programos filtras"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -123292,6 +123334,12 @@
       "value": "Peržiūra"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Šie leidimai taip pat rodomi skiltyje „Naudotojai“, prie kiekvieno profilio tiesioginės TV leidimų. Vaikų profiliams prieiga turi būti suteikta tiesiogiai. Amžiaus cenzo ir bibliotekų apribojimai vis tiek taikomi."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -123304,6 +123352,38 @@
     {
       "type": 0,
       "value": " profilių. Prieš išsaugant pašalinkite kai kuriuos profilius."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilių leidimai"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Pertvarkyti kolekciją „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Kolekcijų sąrašas pasikeitė. Peržiūrėkite naujausią tvarką ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti kolekcijų tvarkos."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

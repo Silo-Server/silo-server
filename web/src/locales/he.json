@@ -111688,6 +111688,48 @@
       "value": "סדר הערוצים"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "רק פרופילים עם הרשאה ישירה רואים את המסנן. פרופילים אחרים עדיין יכולים לצפות בערוצים שיש להם גישה אליהם."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "ההגדרה הזו קובעת גם את השורה ”עכשיו בשידור” של האוסף בדף הבית. היא לא משנה את הגישה לערוצים, שאותה אפשר לנהל בדפים ”משתמשים” ו”קבוצות גישה”."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "מסנן במדריך השידורים לפרופילים עם הרשאה ישירה בלבד"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "הצגה כברירת מחדל"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "פרופילים רואים את המסנן אם הם יכולים לצפות בערוץ באוסף. פרופילי ילדים תמיד צריכים הרשאה ישירה."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "מסנן במדריך השידורים מוצג כברירת מחדל"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "מסנן במדריך השידורים"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -111992,6 +112034,12 @@
       "value": "תצוגה מקדימה"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "ההרשאות האלה מופיעות גם בדף ”משתמשים”, בקטע ”הרשאות Live” של כל פרופיל. פרופילי ילדים צריכים הרשאה ישירה. מגבלות סיווג הגיל והספרייה עדיין חלות."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112004,6 +112052,34 @@
     {
       "type": 0,
       "value": ". יש להסיר חלק מהפרופילים לפני השמירה."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "הרשאות פרופיל"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "שינוי הסדר של האוסף "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "רשימת האוספים השתנתה. יש לעיין בסדר העדכני ולנסות שוב."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "לא ניתן היה לשמור את סדר האוספים."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

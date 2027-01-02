@@ -112608,6 +112608,48 @@
       "value": "Ordinea canalelor"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Doar profilurile cu o permisiune directă văd filtrul. Celelalte profiluri pot viziona în continuare canalele la care au acces."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Această setare controlează și rândul Acum la TV al colecției de pe ecranul Acasă. Nu modifică accesul la canale, pe care îl gestionați în Utilizatori și Grupuri de acces."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtrul ghidului doar pentru profilurile cu permisiune directă"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Afișați în mod implicit"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profilurile văd filtrul dacă pot viziona un canal din colecție. Profilurile pentru copii au nevoie întotdeauna de o permisiune directă."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtrul ghidului afișat în mod implicit"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtrul ghidului"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112924,6 +112966,12 @@
       "value": "Previzualizare"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Aceste permisiuni apar și în Utilizatori, la permisiunile Live ale fiecărui profil. Profilurile pentru copii au nevoie de o permisiune directă. Limitele de clasificare de vârstă și restricțiile bibliotecilor se aplică în continuare."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112936,6 +112984,34 @@
     {
       "type": 0,
       "value": ". Eliminați câteva profiluri înainte de a salva."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Permisiunile profilurilor"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Reordonați colecția "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Lista de colecții s-a modificat. Verificați cea mai recentă ordine și încercați din nou."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nu s-a putut salva ordinea colecțiilor."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

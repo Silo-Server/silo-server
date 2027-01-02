@@ -103177,6 +103177,48 @@
       "value": "Kanalordning"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Bara profiler med direkt tilldelning ser filtret. Andra profiler kan fortfarande titta på kanaler som de har åtkomst till."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Den här inställningen styr också samlingens rad Sänds nu på Hem. Den ändrar inte kanalåtkomsten, som du hanterar under Användare och Åtkomstgrupper."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Tablåfilter bara för profiler med direkt tilldelning"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Visa som standard"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiler ser filtret om de kan titta på en kanal i samlingen. Barnprofiler behöver alltid en direkt tilldelning."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Tablåfilter visas som standard"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Tablåfilter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103461,6 +103503,12 @@
       "value": "Förhandsvisning"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "De här tilldelningarna visas också i Användare under varje profils Livebehörigheter. Barnprofiler behöver en direkt tilldelning. Åldersgränser och biblioteksbegränsningar gäller fortfarande."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103473,6 +103521,34 @@
     {
       "type": 0,
       "value": " profiler kan få åtkomst. Ta bort några profiler innan du sparar."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilbehörigheter"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Ändra ordning på "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Samlingslistan har ändrats. Granska den senaste ordningen och försök igen."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara samlingarnas ordning."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
