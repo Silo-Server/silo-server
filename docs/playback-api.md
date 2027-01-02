@@ -1130,14 +1130,22 @@ length. A proxy compresses the subtitles and WebVTT segments it serves the
 same way.
 
 An encoded transcode's playlist can list video segments past the end of the
-media. Once an FFmpeg run of the session has exited 0 without a demux error, or a
-run started past the end and wrote nothing, a request for such a segment answers
-`200` with the segment's media type and a segment that holds no media: an
-MPEG-TS PAT and PMT, or an fMP4 fragment whose tracks have no samples. It does
-not restart FFmpeg. How far a player steps over such segments depends on the
-player; the conditions and the duration correction that follows are in the
+media. Once an FFmpeg run of the session has exited 0 without a demux error,
+or a run started past the end and wrote nothing, a request for such a segment
+answers `200` with the segment's media type and a segment that holds no media
+(an MPEG-TS PAT and PMT, or an fMP4 fragment whose tracks have no samples). It
+does not restart FFmpeg.
+
+When FFmpeg reached the end cleanly and wrote media, the empty segment
+response also includes `X-Silo-Last-Segment` with the zero-based sequence
+number of the last segment with media for that audio track. The server omits
+the header for an empty run that established only an upper bound by seeking
+past the end. The `200` response bytes are unchanged, and native clients may
+ignore the header. The web player uses `X-Silo-Last-Segment` to identify the
+last real media segment so playback finishes when buffered media plays out.
+The conditions, player behavior, and duration correction are in the
 [protocol](architecture/playback-protocol-v3.md). Transcode nodes and the
-Jellyfin-compatible transcode answer it the same way.
+Jellyfin-compatible transcode answer the same way.
 
 These reuse the shared byte-delivery handlers behind the native API listener, as the raw
 playback registry allows. When a plan carries a signed stream reference `st` through the

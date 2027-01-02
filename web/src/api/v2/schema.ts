@@ -189207,6 +189207,8 @@ export interface operations {
           "Content-Length"?: number;
           ETag?: string;
           "Last-Modified"?: string;
+          /** @description Zero-based sequence number of the last segment with media for that audio track, included on empty segment responses when FFmpeg reached the end cleanly and wrote media, and omitted for an empty run that established only an upper bound by seeking past the end. */
+          "X-Silo-Last-Segment"?: number;
           [name: string]: unknown;
         };
         content: {
@@ -189646,6 +189648,8 @@ export interface operations {
           "Content-Length"?: number;
           ETag?: string;
           "Last-Modified"?: string;
+          /** @description Zero-based sequence number of the last segment with media for that audio track, included on empty segment responses when FFmpeg reached the end cleanly and wrote media, and omitted for an empty run that established only an upper bound by seeking past the end. */
+          "X-Silo-Last-Segment"?: number;
           [name: string]: unknown;
         };
         content: {

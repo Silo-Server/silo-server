@@ -32,6 +32,12 @@ const IDLE_CHECK_MS = 1_000;
 const MIN_LIMIT_BYTES = 50 * 2 ** 20;
 /** Segments waiting to be written. Past this a slow disk skips some instead of filling memory. */
 const MAX_PENDING_BYTES = 64 * 2 ** 20;
+/**
+ * Past the end of the media the server answers with a segment that holds none,
+ * a few hundred bytes. Its headers can say where the media ended, and a disk
+ * hit has no headers, so hls.js always loads these itself.
+ */
+const MIN_MEDIA_BYTES = 1024;
 /** The longest a download may take. A segment can wait for the server to produce it. */
 const DOWNLOAD_TIMEOUT_MS = 45_000;
 /**
@@ -103,6 +109,8 @@ export class DiskBuffer {
   private pending = new Map<string, number>();
   /** The size of segments that did not fit or could not wait, which the average size hides. */
   private tooBig = new Map<string, number>();
+  /** Segments the server answered without media. */
+  private empty = new Set<string>();
   private fromDisk = new WeakSet<object>();
   /** Requests hls.js has open with the server. The download yields to them. */
   private foreground = 0;
@@ -140,6 +148,7 @@ export class DiskBuffer {
   attach(transport: DiskBufferTransport): void {
     this.transport = transport;
     this.failures = 0;
+    this.empty.clear();
     void this.opening.then(() => {
       if (!this.store || this.transport !== transport) return;
       const { config } = transport.hls;
@@ -341,7 +350,7 @@ export class DiskBuffer {
   }
 
   private keep(frag: Fragment, data: ArrayBuffer): void {
-    if (!this.canQueue(data.byteLength)) return;
+    if (data.byteLength < MIN_MEDIA_BYTES || !this.canQueue(data.byteLength)) return;
     // hls.js hands the original to its worker, which detaches it.
     void this.write(segmentOf(frag), data.slice(0));
   }
@@ -430,7 +439,7 @@ export class DiskBuffer {
     const playhead = video.currentTime;
     const next = nextSegment(
       fragments.map(segmentOf),
-      { has: (key) => this.stored.has(key) || this.pending.has(key) },
+      { has: (key) => this.stored.has(key) || this.pending.has(key) || this.empty.has(key) },
       playhead,
       transport.maxAheadSeconds,
     );
@@ -448,7 +457,7 @@ export class DiskBuffer {
     const started = performance.now();
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DOWNLOAD_TIMEOUT_MS);
-    const done = this.fetchSegment(fragment, abort.signal, transport);
+    const done = this.fetchSegment(next.key, fragment, abort.signal, transport);
     this.download = { key: next.key, abort, done };
     const data = await done;
     clearTimeout(timeout);
@@ -467,6 +476,7 @@ export class DiskBuffer {
   }
 
   private async fetchSegment(
+    key: string,
     { url, byteRangeStartOffset: from = 0, byteRangeEndOffset: to }: Fragment,
     signal: AbortSignal,
     transport: DiskBufferTransport,
@@ -482,6 +492,10 @@ export class DiskBuffer {
       const data = await response.arrayBuffer();
       transport.onDownload(response, data.byteLength, first, performance.now());
       this.failures = 0;
+      if (data.byteLength < MIN_MEDIA_BYTES) {
+        this.empty.add(key);
+        return null;
+      }
       return data;
     } catch (error) {
       if (!signal.aborted) {
