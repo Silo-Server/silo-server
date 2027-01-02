@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -81,11 +82,57 @@ func TestFetchPackageResourceTimesOutStalledBody(t *testing.T) {
 	})
 	client := newPackageFetchClient(shortPackageFetchTimeouts)
 	_, err := fetchWithDeadline(t, func() ([]byte, error) {
-		return fetchPackageResourceWithIdle(context.Background(), client, server.URL, "the plugin", 100*time.Millisecond, 0)
+		return fetchPackageResourceWithIdle(context.Background(), client, server.URL, "the plugin", 100*time.Millisecond, 1<<20)
 	})
 	requirePackageError(t, err, "download of the plugin was interrupted")
 	requireTransient(t, err, true)
 	if !errors.Is(err, errPackageReadStalled) {
 		t.Fatalf("stalled body error = %v, want errPackageReadStalled", err)
+	}
+}
+
+// A host decides how much it sends, so every download has a cap: one over it
+// is refused whether the response declares its length or not.
+func TestPackageDownloadsAreCapped(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		size     int
+		declared bool
+		want     string
+		fetch    func(ctx context.Context, client *http.Client, url string) error
+	}{
+		{"catalog index", 4<<20 + 1, false, "exceeds the size limit", func(ctx context.Context, client *http.Client, url string) error {
+			_, err := (&CatalogService{httpClient: client}).fetchRepositoryIndex(ctx, url, "the test catalog")
+			return err
+		}},
+		{"checksum file", 1<<20 + 1, false, "exceeds the size limit", func(ctx context.Context, client *http.Client, url string) error {
+			_, err := (&CatalogService{httpClient: client}).fetchChecksumForBinary(ctx, url, url)
+			return err
+		}},
+		{"plugin binary", 256<<20 + 1, true, "exceeds the 256 MiB limit", func(ctx context.Context, client *http.Client, url string) error {
+			_, err := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir(), HTTPClient: client}).
+				InstallBinary(ctx, InstallBinaryRequest{BinaryURL: url, Checksum: sha256Hex(nil)})
+			return err
+		}},
+		{"plugin archive", 256<<20 + 1, true, "exceeds the 256 MiB limit", func(ctx context.Context, client *http.Client, url string) error {
+			_, err := NewInstaller(nil, InstallerOptions{BaseDir: t.TempDir(), HTTPClient: client}).
+				InstallRemote(ctx, InstallArchiveRequest{ArchiveURL: url})
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.declared {
+					// The length alone is enough to refuse it.
+					w.Header().Set("Content-Length", strconv.Itoa(tc.size))
+					return
+				}
+				_, _ = w.Write(make([]byte, tc.size))
+			}))
+			defer server.Close()
+			err := tc.fetch(t.Context(), server.Client(), server.URL)
+			requirePackageError(t, err, tc.want)
+			requireTransient(t, err, false)
+		})
 	}
 }

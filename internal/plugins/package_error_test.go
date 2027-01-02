@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -97,6 +98,9 @@ type testZipEntry struct {
 	dir  bool
 	// lzma stores the entry as LZMA, which archive/zip can't decompress.
 	lzma bool
+	// unpacks, when set, is the unpacked size the entry declares instead of
+	// len(data).
+	unpacks uint64
 }
 
 var testBinaryEntry = testZipEntry{name: "plugin", data: []byte("#!/bin/sh\nexit 0\n")}
@@ -125,6 +129,11 @@ func writeTestPluginZip(t *testing.T, path string, assets []*pluginv1.PackagedAs
 			header.Method = 14
 			header.CompressedSize64 = uint64(len(entry.data))
 			header.UncompressedSize64 = uint64(len(entry.data))
+			create = archive.CreateRaw
+		}
+		if entry.unpacks != 0 {
+			header.CompressedSize64 = uint64(len(entry.data))
+			header.UncompressedSize64 = entry.unpacks
 			create = archive.CreateRaw
 		}
 		writer, err := create(header)
@@ -183,6 +192,15 @@ func TestInstallBinaryRejectsBinaryNotListedByCatalog(t *testing.T) {
 	}
 }
 
+// numberedAssets returns count small entries.
+func numberedAssets(count int) []testZipEntry {
+	entries := make([]testZipEntry, count)
+	for i := range entries {
+		entries[i].name = fmt.Sprintf("assets/%d", i)
+	}
+	return entries
+}
+
 // An uploaded archive the installer would refuse is refused with its reason
 // before an installed copy of the plugin is stopped.
 func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
@@ -195,6 +213,16 @@ func TestServiceInstallLocalRefusesBeforeStoppingInstalledPlugin(t *testing.T) {
 	}{
 		{name: "unsupported API", want: `needs Silo plugin API "v2"`, write: func(t *testing.T, path string) {
 			writePluginArchive(t, path, future)
+		}},
+		// With the manifest and binary, one entry over the limit of 4096.
+		{name: "too many entries", want: "too large when unpacked", write: func(t *testing.T, path string) {
+			writeTestPluginZip(t, path, nil, append(numberedAssets(4095), testBinaryEntry)...)
+		}},
+		{name: "entry unpacks too large", want: "too large when unpacked", write: func(t *testing.T, path string) {
+			writeTestPluginZip(t, path, nil, testBinaryEntry, testZipEntry{name: "a", unpacks: 256<<20 + 1})
+		}},
+		{name: "archive unpacks too large", want: "too large when unpacked", write: func(t *testing.T, path string) {
+			writeTestPluginZip(t, path, nil, testBinaryEntry, testZipEntry{name: "a", unpacks: 256 << 20}, testZipEntry{name: "b", unpacks: 256 << 20})
 		}},
 		// Extraction writes each entry to its cleaned path, so a second entry
 		// for the same file, on a case- or normalization-insensitive

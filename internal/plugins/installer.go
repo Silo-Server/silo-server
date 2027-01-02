@@ -305,14 +305,7 @@ func (i *Installer) downloadBinary(ctx context.Context, req InstallBinaryRequest
 // downloadBinaryChecked is downloadBinary with accept, when set, run on the
 // binary and its signature result before the binary runs.
 func (i *Installer) downloadBinaryChecked(ctx context.Context, req InstallBinaryRequest, accept func(binary io.ReaderAt, signature Signature) error) (_ *downloadedBinary, err error) {
-	var limit int64
-	if req.requireVerified {
-		limit = maxProvisionBinaryBytes
-	}
-	file, checksum, err := fetchPackageFile(ctx, i.httpClient, req.BinaryURL, "the plugin", limit, i.baseDir)
-	if errors.Is(err, errPackageResourceTooLarge) {
-		return nil, packageError(err, "The plugin download exceeds the size limit.")
-	}
+	file, checksum, err := fetchPackageFile(ctx, i.httpClient, req.BinaryURL, "the plugin", i.baseDir)
 	if err != nil {
 		return nil, err
 	}
@@ -956,10 +949,20 @@ func checkCatalogIdentity(manifest *pluginv1.PluginManifest, pluginID, version s
 }
 
 // openInstallArchive opens an archive being installed and refuses one the
-// server can't run or that isn't the plugin its catalog lists. Stored
-// archives of existing installations are opened with openPluginArchive.
+// server can't run, that is over the unpacked size limits, or that isn't the
+// plugin its catalog lists. Stored archives of existing installations are
+// opened with openPluginArchive, which has no size limits, so a plugin
+// installed before the limits existed can still be restored.
 func openInstallArchive(data []byte, req InstallArchiveRequest) (*zip.Reader, []byte, *pluginv1.PluginManifest, error) {
-	reader, manifestBytes, manifest, err := openPluginArchive(data)
+	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, nil, nil, packageError(fmt.Errorf("open plugin archive: %w", err), "The plugin archive couldn't be read.")
+	}
+	if err := checkPluginArchiveLimits(reader.File); err != nil {
+		return nil, nil, nil, packageError(err, "The plugin archive has too many entries or is too large when unpacked. Silo accepts at most %d entries (files and folders), %d MiB per file, and %d MiB in total.",
+			maxPluginArchiveEntries, maxPluginArchiveEntryBytes>>20, maxPluginArchiveTotalBytes>>20)
+	}
+	_, manifestBytes, manifest, err := readPluginArchive(reader)
 	if invalid, ok := errors.AsType[*invalidManifestError](err); ok {
 		return nil, nil, nil, packageError(err, "The plugin's manifest is invalid: %s", invalid.err)
 	}

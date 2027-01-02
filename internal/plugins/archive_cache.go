@@ -594,12 +594,42 @@ func unreadableArchivef(format string, args ...any) error {
 	return &unreadableArchiveError{err: fmt.Errorf(format, args...)}
 }
 
+const (
+	maxPluginArchiveEntries    = 4096
+	maxPluginArchiveEntryBytes = 256 << 20
+	maxPluginArchiveTotalBytes = 512 << 20
+)
+
+// checkPluginArchiveLimits refuses an archive that unpacks to more than a new
+// package may. It reads the sizes the entries declare, which bound what they
+// unpack to: a zip.File reader fails once an entry returns more than that.
+func checkPluginArchiveLimits(files []*zip.File) error {
+	if len(files) > maxPluginArchiveEntries {
+		return fmt.Errorf("plugin archive has more than %d entries", maxPluginArchiveEntries)
+	}
+	var total uint64
+	for _, file := range files {
+		if file.UncompressedSize64 > maxPluginArchiveEntryBytes {
+			return fmt.Errorf("plugin archive entry %q exceeds %d MiB uncompressed", file.Name, maxPluginArchiveEntryBytes>>20)
+		}
+		total += file.UncompressedSize64
+		if total > maxPluginArchiveTotalBytes {
+			return fmt.Errorf("plugin archive exceeds %d MiB uncompressed", maxPluginArchiveTotalBytes>>20)
+		}
+	}
+	return nil
+}
+
 func openPluginArchive(data []byte) (*zip.Reader, []byte, *pluginv1.PluginManifest, error) {
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("open plugin archive: %w", err)
 	}
+	return readPluginArchive(reader)
+}
 
+// readPluginArchive checks reader's layout, manifest and binary checksum.
+func readPluginArchive(reader *zip.Reader) (*zip.Reader, []byte, *pluginv1.PluginManifest, error) {
 	// The checks below read entries by name, but extraction writes each one to
 	// its cleaned path. Refuse any layout extraction would not reproduce
 	// exactly: two entries for the same file, on a case- or
