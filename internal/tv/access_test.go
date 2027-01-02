@@ -326,8 +326,7 @@ func TestLineupRevision(t *testing.T) {
 		"a channel found unplayable": func(_ *viewer, ch []Channel, _ []Collection, _ *[]CollectionChannel) {
 			ch[0].Unsupported = time.Now().Unix()
 		},
-		"a collection's name":  func(_ *viewer, _ []Channel, co []Collection, _ *[]CollectionChannel) { co[0].Name = "Renamed" },
-		"a collection's place": func(_ *viewer, _ []Channel, co []Collection, _ *[]CollectionChannel) { co[0].SortOrder = 9 },
+		"a collection's name": func(_ *viewer, _ []Channel, co []Collection, _ *[]CollectionChannel) { co[0].Name = "Renamed" },
 		"a collection's channel order": func(_ *viewer, _ []Channel, co []Collection, _ *[]CollectionChannel) {
 			co[0].ChannelOrder = ChannelOrderName
 		},
@@ -375,6 +374,9 @@ func TestLineupRevision(t *testing.T) {
 			co[0].Revision = 2
 			*me = append(*me, CollectionChannel{CollectionID: "one", ChannelID: "disabled"})
 		},
+		"a collection's position number when the order it is shown in stays": func(_ *viewer, _ []Channel, co []Collection, _ *[]CollectionChannel) {
+			co[0].SortOrder, co[0].Revision = 9, 2
+		},
 		"a write that changes nothing the profile is shown": func(_ *viewer, ch []Channel, co []Collection, _ *[]CollectionChannel) {
 			ch[0].Revision, co[0].Revision = 2, 2
 		},
@@ -388,6 +390,14 @@ func TestLineupRevision(t *testing.T) {
 	other.profileID = "q"
 	if buildLineup(other, channels, collections, members).revision == base {
 		t.Error("two profiles with the same lineup share a revision")
+	}
+
+	// The store reads collections in their order, so a move swaps them here.
+	both := child
+	both.granted = idSet([]string{"one", "two"})
+	moved := []Collection{collections[1], collections[0]}
+	if buildLineup(both, channels, moved, members).revision == buildLineup(both, channels, collections, members).revision {
+		t.Error("two collections the profile sees changing places left the revision unchanged")
 	}
 
 	// A grant to a profile that is not a child shows it no new channel or

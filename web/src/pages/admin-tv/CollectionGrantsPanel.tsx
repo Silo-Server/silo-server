@@ -192,7 +192,7 @@ export function CollectionGrantsPanel({
           })}
         </h3>
         <p className="text-muted-foreground mt-1 text-[0.8125rem]">
-          {t("web.admin.tv.builder.grants.help")}
+          {t("web.admin.tv.collections.profileHelp")}
         </p>
       </div>
       {failed ? (

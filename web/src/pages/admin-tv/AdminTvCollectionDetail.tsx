@@ -26,7 +26,6 @@ import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioCardItem, RadioGroup } from "@/components/ui/radio-group";
 import {
   Select,
   SelectContent,
@@ -71,6 +70,7 @@ import {
 } from "./tvDrafts";
 import { ReloadNotice, TvFieldError, TvWriteError, type ReloadOutcome } from "./tvPresentation";
 import { focusHeading } from "./tvText";
+import { GuideFilterField } from "./GuideFilterField";
 import { LoadedRecord, type LoadedRecordText } from "./LoadedRecord";
 import { PanelSummary } from "./PanelSummary";
 import { rebase, useGuardedEditor, useSingleFlight } from "./useGuardedEditor";
@@ -87,7 +87,7 @@ const LOAD_TEXT: LoadedRecordText = {
 
 const DETAIL_LABEL: Record<keyof CollectionDetails, MessageKey> = {
   name: "web.admin.tv.collections.field.name",
-  defaultVisible: "web.admin.tv.collections.field.defaultVisible",
+  defaultVisible: "web.admin.tv.collections.filter.title",
   order: "web.admin.tv.collections.field.order",
 };
 
@@ -151,7 +151,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
   // collection's own read stops at its first 200). The admin's edits are in
   // `grants`; until they make one, the page shows what was read.
   const storedGrants = useQuery({
-    queryKey: [...adminTvKeys.all(), "collectionProfiles", collection.id],
+    queryKey: [...adminTvKeys.collections(), "profiles", collection.id],
     queryFn: () => listAdminTvCollectionProfiles(collection.id, editor.profileContext),
     staleTime: 0,
     retry: false,
@@ -447,6 +447,11 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
               <TvFieldError id={orderRefusalId}>{fieldErrors.channel_order}</TvFieldError>
             </div>
           </fieldset>
+          <GuideFilterField
+            defaultVisible={details.defaultVisible}
+            onChange={(defaultVisible) => setDetails({ ...details, defaultVisible })}
+            disabled={busy}
+          />
         </div>
       </DetailCard>
 
@@ -545,15 +550,14 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
         </div>
       </DetailCard>
 
+      <TvWhoCanWatch target={{ collectionId: collection.id }} collapsed />
+
       <details className="surface-panel group rounded-2xl p-4 sm:p-5">
         <PanelSummary
           large
-          title={t("web.admin.tv.collections.who.title")}
+          title={t("web.admin.tv.collections.profilePermissions")}
           facts={[
-            details.defaultVisible
-              ? t("web.admin.tv.collections.create.visibility.everyone")
-              : t("web.admin.tv.collections.who.chosen"),
-            storedGrants.data && !details.defaultVisible
+            storedGrants.data
               ? t("web.admin.tv.collections.granted.profiles", {
                   count: shownGrants.length,
                   count_text: formatCount(shownGrants.length),
@@ -567,25 +571,7 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
               : undefined,
           ]}
         />
-        <div className="mt-4 space-y-5">
-          <RadioGroup
-            value={details.defaultVisible ? "everyone" : "chosen"}
-            onValueChange={(who) => setDetails({ ...details, defaultVisible: who === "everyone" })}
-            disabled={busy}
-            aria-label={t("web.admin.tv.collections.who.title")}
-            className="grid gap-2 sm:grid-cols-2"
-          >
-            <RadioCardItem
-              value="everyone"
-              label={t("web.admin.tv.collections.create.visibility.everyone")}
-              hint={t("web.admin.tv.collections.who.everyoneHelp")}
-            />
-            <RadioCardItem
-              value="chosen"
-              label={t("web.admin.tv.collections.who.chosen")}
-              hint={t("web.admin.tv.collections.who.chosenHelp")}
-            />
-          </RadioGroup>
+        <div className="mt-4">
           <CollectionGrantsPanel
             value={shownGrants}
             onChange={(next) =>
@@ -598,7 +584,6 @@ function CollectionEditor({ initial }: { initial: Guarded<AdminTvCollection> }) 
             disabled={busy}
             headingId={grantsHeadingId}
           />
-          <TvWhoCanWatch target={{ collectionId: collection.id }} collapsed />
         </div>
       </details>
 

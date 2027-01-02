@@ -111988,6 +111988,48 @@
       "value": "Ordre des chaînes"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Seuls les profils disposant d’une autorisation directe voient le filtre. Les autres profils peuvent toujours regarder les chaînes auxquelles ils ont accès."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Ce paramètre contrôle aussi la rangée « En ce moment » de la collection sur l’Accueil. Il ne modifie pas l’accès aux chaînes, que vous gérez dans Utilisateurs et Groupes d’accès."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtre du guide pour les profils autorisés uniquement"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Afficher par défaut"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Les profils voient le filtre s’ils peuvent regarder une chaîne de la collection. Les profils enfants ont toujours besoin d’une autorisation directe."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtre du guide affiché par défaut"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtre du guide"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112300,6 +112342,12 @@
       "value": "Aperçu"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ces autorisations apparaissent aussi dans Utilisateurs, dans les autorisations en direct de chaque profil. Les profils enfants ont besoin d’une autorisation directe. Les limites de classification par âge et de bibliothèque s’appliquent toujours."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112312,6 +112360,34 @@
     {
       "type": 0,
       "value": " profils. Retirez des profils avant d’enregistrer."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Autorisations des profils"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Réorganiser "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "La liste des collections a changé. Vérifiez l’ordre le plus récent et réessayez."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Impossible d’enregistrer l’ordre des collections."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
