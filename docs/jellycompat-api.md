@@ -405,10 +405,12 @@ date, ratings), the page reaching them and the last page do the same.
 
 A browse of movies and series without `Limit`, such as a library's
 `/Items?ParentId={libraryId}&Recursive=true` or an unplayed list, returns every
-match, as in Jellyfin. That supports Seerr's one-request library sync. The
-24-row default without `Limit` applies to searches, requests with a filter Silo
-ignores (such as `HasThemeSong`), collection listings, lists that can return
-episodes, and most resume, played, and favorites lists without another catalog
+match, as in Jellyfin. That supports Seerr's one-request library sync. A played
+list (`/Items?IsPlayed=true`) without `Limit` returns every watched movie and
+episode the viewer can see, for apps that import a watch history in one request.
+The 24-row default without `Limit` applies to searches, requests with a filter
+Silo ignores (such as `HasThemeSong`), collection listings, catalog browses that
+can return episodes, and most resume and favorites lists without another catalog
 filter. In a movie and series browse, `MediaTypes` without `Video` returns
 nothing.
 
@@ -986,9 +988,16 @@ Jellyfin 12's `dvh1`/`dav1` variant, listed before the fallback variant, unless
 the copied audio has no entry. AV1 profile 10.1 and 10.4 get the `dav1`
 variant on the same terms, with their base layer's `VIDEO-RANGE`. Jellyfin
 adds `SUPPLEMENTAL-CODECS` to the `av01` variant for them instead, which Silo
-cannot do because HDR AV1 has no `CODECS` entry. As in Jellyfin, AV1 profile
-10.2, whose base layer is SDR, gets no Dolby Vision variant or
-`SUPPLEMENTAL-CODECS`. MPEG-TS remuxes keep the single variant. Audio and subtitle streams
+cannot do because HDR AV1 has no `CODECS` entry. For a session that gets the
+`dav1` variant, the copied fMP4 init segment keeps the Dolby Vision
+configuration record (`dvvC`) inside the `av01` sample entry for profile 10.1
+and 10.4, so players that ignore the record can still decode the stream as
+ordinary AV1. Profile 10.0 uses the `dav1` sample entry because FFmpeg writes a
+`dvvC` record with compatibility ID 0 only there; Jellyfin uses `dav1` for all
+of them. A file whose stored compatibility ID is unknown uses `av01`, so if it
+is really profile 10.0, its init segment has no `dvvC` record until the file is
+probed again. As in Jellyfin, AV1 profile 10.2, whose base layer is SDR, gets
+no Dolby Vision variant or `SUPPLEMENTAL-CODECS`. MPEG-TS remuxes keep the single variant. Audio and subtitle streams
 carry `LocalizedLanguage`, and audio streams carry `LocalizedOriginal`, in
 English. `LocalizedLanguage` and `DisplayTitle` name a tag with a region or
 script by its CLDR name, such as "Brazilian Portuguese" for `pt-BR` or

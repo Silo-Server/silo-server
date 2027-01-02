@@ -503,7 +503,7 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 }
 
 // markListedEpisodes records inside tx which rows the series' order lists
-// (episodesOfCurrentNumbering). The rows at the targets' numbers are listed.
+// (episodes.unlisted). The rows at the targets' numbers are listed.
 // In each provider season targets has episodes in, the other rows, which
 // the order lacks, are not; a provider season targets has none of keeps its
 // marks, since a refresh that could not load a season says nothing about its
@@ -548,34 +548,6 @@ func markListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID, structureSlug 
 		return 0, fmt.Errorf("marking the listed episodes of %s: %w", seriesID, err)
 	}
 	return tag.RowsAffected(), nil
-}
-
-// episodesOfCurrentNumbering drops the episodes the series' order does not
-// list (episodes.unlisted, markListedEpisodes), which would otherwise shift
-// every later bare episode number.
-func (s *MetadataService) episodesOfCurrentNumbering(ctx context.Context, seriesID string, episodes []*models.Episode) ([]*models.Episode, error) {
-	rows, err := s.dbPool.Query(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND unlisted`, seriesID)
-	if err != nil {
-		return nil, fmt.Errorf("loading the unlisted episodes of %s: %w", seriesID, err)
-	}
-	unlisted, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("loading the unlisted episodes of %s: %w", seriesID, err)
-	}
-	if len(unlisted) == 0 {
-		return episodes, nil
-	}
-	skip := make(map[string]bool, len(unlisted))
-	for _, id := range unlisted {
-		skip[id] = true
-	}
-	kept := make([]*models.Episode, 0, len(episodes))
-	for _, episode := range episodes {
-		if episode != nil && !skip[episode.ContentID] {
-			kept = append(kept, episode)
-		}
-	}
-	return kept, nil
 }
 
 // storeEpisodeFileNumbers is writeEpisodeFileNumbers in a transaction of its

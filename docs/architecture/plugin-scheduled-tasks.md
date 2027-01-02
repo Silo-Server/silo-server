@@ -176,10 +176,12 @@ task manager claims it through `taskmanager.FiringClaims`
 `20261118193342_add_task_firing_claim_due_at` and
 `20261106153043_add_task_firing_claim_expiry`). The server that records the claim
 runs the firing; every other server skips it and rearms its triggers from now,
-as after a skipped preflight. Manual runs (Run now) never claim. Of the core
-tasks, only Sync Watch Providers claims its firings, because every server would
-otherwise sync the same connections. Other core tasks do not claim; those that
-must not run on two servers at once take an advisory lock of their own.
+as after a skipped preflight. Manual runs (Run now) never claim. Some core tasks
+claim their firings too: Sync Watch Providers, because every server would
+otherwise sync the same connections, Queue Media Library Scans, because a server
+that fires later than another would queue every library again, and the TV
+channel tasks. Other core tasks do not claim; those that must not run on two
+servers at once take an advisory lock of their own.
 
 A claim is a row keyed by task and slot, inserted under a transaction-scoped
 advisory lock on the task, unless the task already has a claim at that slot or
@@ -226,7 +228,9 @@ Invariants:
   That claim can come from any of the task's triggers and from any process,
   including the previous process of a single-server install, so restarting a
   one-server install within 10 minutes of the task's last claim skips its
-  startup run. A server restarted later runs it again.
+  startup run. A server restarted later runs it again. Queue Media Library Scans
+  is the exception (`taskmanager.EveryStartupTask`): its startup triggers claim
+  nothing and run on every server that starts.
 - A server that loses a claim reads the task's latest completed run from
   history, so its last execution trails the cluster by at most one firing
   (the winner's run may still be going) rather than staying at what it read

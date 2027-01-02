@@ -18,6 +18,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
 // seedEpisodeRows stores season 1 of series with one episode per TVDB ID, at
@@ -894,5 +895,81 @@ func TestScheduledSeasonRefreshOfReorderedSeriesSettlesDB(t *testing.T) {
 	flush(ctx)
 	if debt, err := debts.GetTarget(ctx, RefreshTargetSeason, season.ContentID); !errors.Is(err, ErrRefreshDebtNotFound) {
 		t.Fatalf("season debt = %+v, %v; want it settled", debt, err)
+	}
+}
+
+// A bare episode number (Show - 01) names an episode the library may not have
+// yet. Reading it through only the episodes that have files never links the
+// first one, and in a show with a chosen order counts to the wrong episode.
+func TestUnseasonedFilesCountMissingEpisodesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	ctx := t.Context()
+	files := scanner.NewFileRepository(pool)
+	f.service.fileRepo = files
+
+	for i, tt := range []struct {
+		name  string
+		order string // chosen layout; empty follows the library
+		want  map[string][2]int
+	}{
+		{"library order", "", map[string][2]int{"01": {1, 1}, "03": {}}},
+		{"chosen order", episodeLayoutSeasons, map[string][2]int{"01": {1, 1}, "03": {2, 1}, "01-02": {}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			series, tvdbID, _ := insertRenumberTestSeries(t, pool, 740_000_000+int64(i)*1_000_000, "Counted show")
+			folder := insertTestFolder(t, pool, "series")
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.Background(), `DELETE FROM media_files WHERE media_folder_id = $1`, folder)
+			})
+			if _, err := pool.Exec(ctx, `
+				INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, metadata_source, tvdb_id)
+				SELECT format('%s-%s-%s', $1::text, s, e), $1, s, e, '', 'provider', format('%s%s%s', $2::text, s, e)
+				FROM generate_series(1, 2) s, generate_series(1, 2) e`, series, tvdbID); err != nil {
+				t.Fatal(err)
+			}
+			if tt.order != "" {
+				if _, err := pool.Exec(ctx, `
+					INSERT INTO series_episode_orders (series_id, provider, layout) VALUES ($1, 'tvdb', $2)`, series, tt.order); err != nil {
+					t.Fatal(err)
+				}
+			}
+			add := func(name string) int {
+				first, last := 0, 0
+				if strings.HasSuffix(name, "01-02 (1080p) [ABCD1234]") {
+					first, last = 1, 2
+				}
+				file, err := files.Upsert(ctx, models.MediaFile{
+					MultiEpisodeStart: first, MultiEpisodeEnd: last,
+					MediaFolderID: folder, ContentID: series, FileSize: 1, BaseTitle: "Counted show", BaseType: "series",
+					FilePath: fmt.Sprintf("/library-%d/Counted show/%s.mkv", folder, name),
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return file.ID
+			}
+			// The library has the last episode only.
+			add("Counted show S02E02")
+			if err := f.service.linkSeriesFilesToEpisodesWithOptions(ctx, series, true); err != nil {
+				t.Fatal(err)
+			}
+			ids := map[string]int{}
+			for number := range tt.want {
+				ids[number] = add("[Group] Counted show - " + number + " (1080p) [ABCD1234]")
+			}
+			if err := f.service.linkSeriesFilesToEpisodesWithOptions(ctx, series, true); err != nil {
+				t.Fatal(err)
+			}
+			for number, want := range tt.want {
+				wantID := ""
+				if want != [2]int{} {
+					wantID = fmt.Sprintf("%s-%d-%d", series, want[0], want[1])
+				}
+				if file, err := files.GetByID(ctx, ids[number]); err != nil || file.EpisodeID != wantID {
+					t.Errorf("number %s links to %q (%v), want %q", number, file.EpisodeID, err, wantID)
+				}
+			}
+		})
 	}
 }

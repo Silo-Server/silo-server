@@ -20,10 +20,11 @@ func TestABSSignInsDB(t *testing.T) {
 	store := &ABSSessionStore{Pool: pool}
 	uid := strconv.Itoa(user.ID)
 	jti := func(kind string) string { return fmt.Sprintf("%s-%d", kind, time.Now().UnixNano()) }
+	login := absLoginSession(t, pool, user.ID)
 	insert := func(token, kind, profile string, created time.Time, expires time.Time) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, profile_id, token_hash, token_type, device_id, created_at, last_seen_at, expires_at)
-			VALUES ($1, $2, $3, $4, $3, $5, $5, $6)`, user.ID, profile, absTokenHash(token), kind, created, expires); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, profile_id, token_hash, token_type, device_id, created_at, last_seen_at, expires_at, auth_session_id)
+			VALUES ($1, $2, $3, $4, $3, $5, $5, $6, $7)`, user.ID, profile, absTokenHash(token), kind, created, expires, login); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -37,12 +38,14 @@ func TestABSSignInsDB(t *testing.T) {
 	}
 	later := time.Now().Add(time.Hour)
 
-	// Sign-in A, refreshed once after upgrade from a pre-family_id pair:
-	// rotating firstA must bind legacyAccessA (same created_at) into A's family.
+	// Sign-in A, refreshed once: the new pair joins the family its first pair has.
 	aAt := time.Now().Add(-2 * time.Hour)
-	legacyAccessA, firstA := jti("legacy-access"), jti("refresh")
-	insert(legacyAccessA, "access", "", aAt, later)
+	firstAccessA, firstA := jti("first-access"), jti("refresh")
+	insert(firstAccessA, "access", "", aAt, later)
 	insert(firstA, "refresh", "", aAt, later)
+	if _, err := pool.Exec(ctx, `UPDATE abs_sessions SET family_id = $1 WHERE token_hash IN ($1, $2)`, absTokenHash(firstA), absTokenHash(firstAccessA)); err != nil {
+		t.Fatal(err)
+	}
 	accessA, refreshA := jti("access"), jti("refresh")
 	if err := store.IssueTokens(ctx, abs.TokenSource{JTI: firstA, Rotate: true},
 		abs.ABSToken{UserID: uid, Type: "access", JTI: accessA, ExpiresAt: later},
@@ -83,12 +86,12 @@ func TestABSSignInsDB(t *testing.T) {
 	if ended, err := store.EndSignIn(ctx, uid, "", rowID(refreshB)); err != nil || ended {
 		t.Fatalf("ending B again = %v, %v; want none", ended, err)
 	}
-	// Ending A via its rotated post-upgrade refresh token must also revoke the
-	// pre-upgrade legacy access token from the same sign-in (S6).
+	// Ending A via its rotated refresh token must also revoke the access token
+	// from before the rotation (S6).
 	if ended, err := store.EndSignIn(ctx, uid, "", rowID(refreshA)); err != nil || !ended {
 		t.Fatalf("ending A = %v, %v", ended, err)
 	}
-	for _, token := range []string{legacyAccessA, accessA, refreshA} {
+	for _, token := range []string{firstAccessA, accessA, refreshA} {
 		if tok, err := store.GetTokenByJTI(ctx, token); err != nil || tok.RevokedAt == nil {
 			t.Errorf("%s after ending A: revoked=%v err=%v; want revoked", token, err == nil && tok.RevokedAt != nil, err)
 		}
@@ -103,8 +106,8 @@ func TestABSLogoutRevokesTokensBeingIssuedDB(t *testing.T) {
 	store := &ABSSessionStore{Pool: pool}
 	uid := strconv.Itoa(user.ID)
 	presented := fmt.Sprintf("presented-%d", time.Now().UnixNano())
-	if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id)
-		VALUES ($1, $2, 'refresh', $2)`, user.ID, absTokenHash(presented)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO abs_sessions (user_id, token_hash, token_type, device_id, family_id, auth_session_id)
+		VALUES ($1, $2, 'refresh', $2, $2, $3)`, user.ID, absTokenHash(presented), absLoginSession(t, pool, user.ID)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -594,7 +594,7 @@ required and are one of:
 | --- | --- | --- |
 | `exact` | Android (`MediaCodecList`) | Full strict validation. The server walks `video_decode[]` and requires a hardware entry matching codec, profile, level, bit depth, and every `max_*` bound. Only this tier can earn a validated audio **passthrough** claim. |
 | `platform_attested` | Apple (platform-backed Aether decoder stack) | Same walk. Profile and level are **skipped for hardware entries** because the platform cannot enumerate them; explicitly opted-in software entries enforce any profiles/levels the pinned stack supplies. All other bounds still apply. |
-| `declared` | Web (`isTypeSupported`) | Flat list match: `codecs_video` / `codecs_video_hardware` membership. A `video_decode[]` entry naming the source codec can only narrow that match (its bounds must admit the source; `hardware` is ignored); it never grants a codec the flat lists lack. The web sends the H.264 bit depths its probes accepted, such as `{"codec":"h264","bit_depths":[8]}` when the browser refuses H.264 High 10. |
+| `declared` | Web (`isTypeSupported`) | Flat list match: `codecs_video` / `codecs_video_hardware` membership. A `video_decode[]` entry naming the source codec can only narrow that match (its bounds must admit the source; `hardware` is ignored); it never grants a codec the flat lists lack. The web sends the H.264 bit depths its probes accepted, such as `{"codec":"h264","bit_depths":[8]}` when the browser refuses H.264 High 10. H.264 `video_decode[]` entries that accept 8-bit video also bound an H.264 encode, with `hardware` ignored. |
 
 Four rules follow from the table and are easy to get wrong:
 
@@ -655,10 +655,18 @@ not 1080p120 or 720p120, and a 1080p30 one takes 720p60 but not 1080p60. The
 codec's overall frame-rate range, which the entry does not carry. On
 `platform_attested` and `declared`, the entry is a tested envelope and its rate
 is an absolute limit. On every tier the sizes always bind, and so does the rate
-without both sizes. Choosing the size of an H.264 playback encode applies the
-macroblock-rate rule, without the 60 fps stop, on both detailed tiers. It also
-applies the frame, macroblock-rate and bitrate limits of the entry's highest
-`levels` value, and prefers entries that list the High profile.
+without both sizes. For an H.264 playback encode, the server applies the
+macroblock-rate rule, without the 60 fps stop, on every tier. It also applies
+the frame, macroblock-rate and bitrate limits of an entry's highest `levels`
+value and prefers entries that list the High profile (both skipped on
+`platform_attested` hardware entries). A `declared` entry limits the encode
+regardless of its `hardware` value. If a client sends no H.264 entry, or no
+size, frame-rate, bitrate, or level limits, no device limit applies. In a
+`declared` entry, the server ignores likely mistakes: a highest level below 3.0
+(level `4` instead of 4.1), a bitrate under 300 kbps (a value in Mbps), or a
+frame rate under 23 fps. It also ignores a frame rate without both width and
+height, because a smaller frame doesn't lower the frame rate. The entry's other
+limits still apply.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
@@ -740,12 +748,16 @@ carries `hdr10_plus`, `false` included, only once that frame has been read. A
 PQ track without the key was probed before this check, or the read failed, or
 playback's probe repair rewrote it; the repair skips the frame read to stay
 within its budget and keeps a recorded status only when the reprobed stream
-is unchanged. A failed read is never recorded as "not HDR10+", so a
-misbehaving ffprobe cannot mark the library that way. The
-`backfill_hdr10_plus` task, at startup and daily, reads the first frame of the
-unchecked files and sets `hdr10_plus`, for an HDR10+ file `video_range_type`,
-and `frame_color_range` (below), writing only while the file and the track
-still match the row it read.
+is unchanged and the file on disk has not changed in size or by two seconds or
+more in modification time. Smaller time differences are ignored for coarser
+mount timestamps, a failed stat check keeps the recorded status, and the
+repair leaves the row's stored size, modification time, and hash untouched so
+the next scan still sees a replaced file as changed. A failed read is never
+recorded as "not HDR10+", so a misbehaving ffprobe cannot mark the library
+that way. The `backfill_hdr10_plus` task, at startup and daily, reads the
+first frame of the unchecked files and sets `hdr10_plus`, for an HDR10+ file
+`video_range_type`, and `frame_color_range` (below), writing only while the
+file and the track still match the row it read.
 
 The same read records the frame's color range as `frame_color_range`
 (`unknown` when the frame carries none). The decoder takes the range from the
@@ -1361,12 +1373,20 @@ lists only the source's own segments and keeps its own rules. The integrated
 server, transcode nodes, and the Jellyfin-compatible transcode serve this the
 same way.
 
-Players differ in how many such segments they step over. hls.js 1.6.15 treats
-a segment with no media as a gap for two segments in a row and for the
-playlist's last; past that it raises a parsing error. A zero-byte body is worse
-there: it fails hls.js's format probe and is requested again without end, which
-is why the answer is a valid segment. To keep later plays off this path, the
-server that answers past the end also lowers the file's stored
+Players differ in how many empty segments they step over. A zero-byte body
+fails the hls.js format probe and is requested again without end, which is why
+the answer is a valid segment. When FFmpeg reached the end cleanly and wrote
+media, those empty segment responses also carry `X-Silo-Last-Segment` with the
+zero-based sequence number of the last segment with media for that audio
+track. The server omits the header for an empty run that established only an
+upper bound by seeking past the end. The `200` response bytes are unchanged,
+and native clients may ignore the header. The web player uses
+`X-Silo-Last-Segment` to identify the last real media segment for hls.js
+1.7.5, which does not consider trailing gaps an end. Playback finishes when
+buffered media plays out.
+
+To keep later plays off this path, the server that answers past the end also
+lowers the file's stored
 `media_files.duration` to where the run found the media ends, rounded up to a
 whole second (`playback.StreamEndRecorder`). It never lengthens a
 duration, applies only while the stored duration is still the one the transcode
@@ -2667,7 +2687,7 @@ buckets for the catalog's resolution label. Cropped and cinema-aspect encodes
 therefore keep their labelled class: a 1918x872 file is 1080p, and a 3840x1540
 UHD source retains its native dimensions on a 4K bitrate step instead of being
 upscaled to 2160 lines. An 8K source sits above every rung, so its 4K rungs
-scale it down to 2160 lines.
+scale it down into the 2160p 16:9 box.
 
 Compound rungs are strict resolution/bitrate selections. A bandwidth cap can
 clamp their bitrate but does not silently demote their resolution. Plain labels
@@ -2675,11 +2695,15 @@ remain accepted for stored/default preferences and size their output like
 `auto` below, except under a cap: a plain label keeps its resolution while
 `bandwidth_cap_kbps` reaches the lowest rung of that resolution and lowers only
 the bitrate to the cap, so `1080p` under a 3000 kbps cap encodes a 1920x1080
-source the same way as `1080p-low`. The plain label still fits a cropped source
-into its class's box as `auto` does (a 3840x1600 source is 1920x800), where the
-compound rung keeps 1080 lines. Below every rung of its resolution it steps down
-to the tallest resolution whose lowest rung the cap reaches, or to 480p at the
-cap when none does.
+source the same way as `1080p-low`. Below every rung of its resolution it steps
+down to the tallest resolution whose lowest rung the cap reaches, or to 480p at
+the cap when none does.
+
+Compound rungs and plain labels both fit a source into the resolution's 16:9
+box without enlarging it, as `auto` does: a 3840x1600 source at `1080p-high`
+or `1080p` is 1920x800, and a 2560x1080 source over a 1080p rung's bitrate is
+1920x810. On a compound rung, a source that fits the rung's class, bitrate,
+and any bandwidth cap keeps its own size, even when its codec must change.
 
 `auto` is best-effort direct play. It sends the source as-is unless the device
 rules it out, through a `max_resolution` below the source or decode

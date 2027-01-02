@@ -1438,10 +1438,7 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 						"folder_id", job.MediaFolderID,
 						"observed_root_path", job.ObservedRootPath)
 				} else {
-					if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
-						return 0, updateErr
-					}
-					return 0, fmt.Errorf("ensuring series episode links for %s: %w", representative.ContentID, err)
+					return 0, w.recordLinkFailure(ctx, job, representative.ContentID, err)
 				}
 			}
 		}
@@ -1579,6 +1576,11 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		finalContentID = skeleton.ContentID
 	}
 	if strings.TrimSpace(finalContentID) != "" {
+		// Claim first: a retry of a failed link finds the files matched and
+		// does not come back here.
+		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID); ok {
+			w.service.claimConfirmedSeriesRootOwnership(ctx, job.MediaFolderID, job.ObservedRootPath, finalContentID, groupFiles)
+		}
 		if err := w.service.ensureSeriesEpisodeLinks(ctx, finalContentID); err != nil {
 			if errors.Is(err, catalog.ErrItemNotFound) {
 				slog.InfoContext(ctx, "metadata: series item gone during episode-link ensure (likely concurrent merge); skipping", "component", "metadata",
@@ -1586,14 +1588,8 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 					"folder_id", job.MediaFolderID,
 					"observed_root_path", job.ObservedRootPath)
 			} else {
-				if updateErr := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(err.Error())); updateErr != nil {
-					return 0, updateErr
-				}
-				return 0, fmt.Errorf("ensuring series episode links for %s: %w", finalContentID, err)
+				return 0, w.recordLinkFailure(ctx, job, finalContentID, err)
 			}
-		}
-		if _, ok := w.service.confirmedOwnershipItem(ctx, finalContentID); ok {
-			w.service.claimConfirmedSeriesRootOwnership(ctx, job.MediaFolderID, job.ObservedRootPath, finalContentID, groupFiles)
 		}
 	}
 
@@ -1608,6 +1604,24 @@ func (w *MatchWorker) processSeriesRoot(ctx context.Context, job models.SeriesRo
 		"file_count", len(groupFiles),
 	)
 	return len(groupFiles), nil
+}
+
+// recordLinkFailure queues a job that left files without an episode for another
+// attempt. It returns only a failure to do so: the link error would cancel
+// sibling jobs. The episodes that did link get their provider refresh scheduled
+// now, because no retry follows when the failed file is in another folder of the
+// show.
+func (w *MatchWorker) recordLinkFailure(ctx context.Context, job models.SeriesRootMatchJob, contentID string, linkErr error) error {
+	if err := w.seriesClaimer.UpdateError(ctx, job.MediaFolderID, job.ObservedRootPath, job.LeaseToken, truncateSeriesQueueError(linkErr.Error())); err != nil {
+		return err
+	}
+	slog.WarnContext(ctx, "metadata: series root episode linking failed", "component", "metadata",
+		"content_id", contentID,
+		"folder_id", job.MediaFolderID,
+		"observed_root_path", job.ObservedRootPath,
+		"error", linkErr)
+	w.service.refreshSeriesEpisodeMetadataState(ctx, contentID, time.Now())
+	return nil
 }
 
 // synthesizePinnedSeriesEpisodes gives a series an admin left unmatched (an

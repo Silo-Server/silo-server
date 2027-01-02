@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
@@ -118,7 +119,7 @@ func (h *PlaybackHandler) startStands(ctx context.Context, sessionID string) boo
 func (h *PlaybackHandler) playRevoked(ctx context.Context, sessionID string) bool {
 	denied, err := h.StreamDeny.Lookup(ctx, sessionID)
 	if err != nil {
-		slog.WarnContext(ctx, "could not read the stream deny marker before a watch provider event", "component", "api",
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "could not read the stream deny marker before a watch provider event", "component", "api",
 			"session", sessionID, "playback_session_id", sessionID, "error", err)
 	}
 	return denied

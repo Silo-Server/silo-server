@@ -447,8 +447,8 @@ type MetadataResult struct {
 	EpisodeLabels string
 	// Videos are remote promotional/supplemental videos (trailers, teasers,
 	// ...) hosted on external sites. Accumulated across providers with
-	// (Provider, ProviderKey) dedup, gated by FieldVideos and the library's
-	// trailer_kinds allow-list at persist time.
+	// (Provider, ProviderKey) dedup, gated by FieldVideos and the
+	// trailer_kinds of the item's libraries at persist time.
 	Videos []RemoteVideo
 }
 
@@ -693,6 +693,8 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// These matches retain the source of each ID through the provider merge.
+	customIDs models.EpisodeProviderIDs
 	// Providers with the same slug share a result list. Keep each answer's
 	// installation until the numbering provider's date has been selected.
 	installationID int

@@ -197,6 +197,49 @@ func TestParseFilename(t *testing.T) {
 	}
 }
 
+// Fansub releases in a series library give an absolute number after a spaced
+// dash and no SxxEyy. A season label before the number sets the season unless a
+// folder gives one. Without a season, the show names keep what else the file
+// and its folder say, which tells a sequel or an extra from the show's own
+// episodes.
+func TestFansubEpisodeNames(t *testing.T) {
+	for _, tt := range []struct {
+		path         string
+		wantSeason   int // -1: unknown
+		wantEpisode  int
+		file, folder string
+	}{
+		{"/tv/Show (2019) {tvdb-1}/[Group] Show (2019) - 05 (1080p) [A1B2C3D4].mkv", -1, 5, "Show", "Show"},
+		{"/tv/Show/[Group] Show - 05v2 [1920x1080 x264 AAC][ABCD1234].mkv", -1, 5, "Show", "Show"},
+		{"/tv/[Group] Show - 05.mkv", -1, 5, "Show", ""},
+		{"/tv/86/[Group] 86 - 05 (1080p) [A1B2C3D4].mkv", -1, 5, "86", "86"},
+		{"/tv/Show (2019) II/05.mkv", -1, 5, "", "Show (2019) II"},
+		{"/tv/Show (2019)/Show (2019) - NCOP 1.mkv", -1, 1, "Show (2019) - NCOP", "Show"},
+		{"/tv/Show/Show (2024) - 05.mkv", -1, 5, "Show (2024)", "Show"},
+		{"/tv/Show/Show - 05.5.mkv", -1, 5, "Show - 05", "Show"},
+		{"/tv/Show/Show - 05 - Episode 5.mkv", -1, 5, "Show", "Show"},
+		{"/tv/Show/[Group] Show S2 - 05 (1080p) [A1B2C3D4].mkv", 2, 5, "", ""},
+		{"/tv/[Group] Show S2 - 05 (1080p).mkv", 2, 5, "", ""},
+		{"/tv/Show/[Group] Show Season 2 - 05 [1080p].mkv", 2, 5, "", ""},
+		{"/tv/Show/[Group] Show 2nd Season - 05 [1080p].mkv", 2, 5, "", ""},
+		{"/tv/Show/[Group] Show S2 - 05 - A Title [1080p].mkv", -1, 5, "Show S2", "Show"},
+		{"/tv/Show/Season 3/[Group] Show S2 - 05 [1080p].mkv", 3, 5, "", ""},
+		{"/tv/Show/Specials/[Group] Show S2 - 05 [1080p].mkv", 0, 5, "", ""},
+		{"/tv/Open Season 2/Open Season 2 - 05.mkv", -1, 5, "Open Season 2", "Open Season 2"},
+		{"/tv/Show/Show U.S. 2 - 05.mkv", -1, 5, "Show U.S. 2", "Show"},
+	} {
+		c := ResolvePathContext(tt.path, "series", "/tv")
+		season := c.SeasonNum
+		if !c.SeasonKnown {
+			season = -1
+		}
+		if season != tt.wantSeason || c.EpisodeNum != tt.wantEpisode || c.EpisodeShowTitle != tt.file || c.ShowFolderTitle != tt.folder {
+			t.Errorf("%s: season %d, episode %d, show names %q and %q; want %d, %d, %q, %q",
+				tt.path, season, c.EpisodeNum, c.EpisodeShowTitle, c.ShowFolderTitle, tt.wantSeason, tt.wantEpisode, tt.file, tt.folder)
+		}
+	}
+}
+
 func TestParseFilename_SeriesReleasePackDirectoryRequiresCoherentParent(t *testing.T) {
 	t.Parallel()
 	flatPath := "/library/Becoming.You.S01.HDR.2160p.WEB-DL-GROUP/Becoming.You.S01E01.mkv"

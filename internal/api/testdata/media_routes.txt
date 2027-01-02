@@ -827,6 +827,7 @@ GET /api/v2/capabilities/ebooks	non-media
 GET /api/v2/capabilities/metadata-ai	non-media
 GET /api/v2/capabilities/not-interested	non-media
 GET /api/v2/capabilities/password-reset	non-media
+GET /api/v2/capabilities/person-missing-titles	non-media
 GET /api/v2/capabilities/personal-lists	non-media
 GET /api/v2/capabilities/profile-export	non-media
 GET /api/v2/capabilities/ratings	non-media
@@ -860,6 +861,7 @@ GET /api/v2/catalog/items/{id}/versions	non-media
 POST /api/v2/catalog/letters	non-media
 GET /api/v2/catalog/people	non-media
 GET /api/v2/catalog/people/{id}	non-media
+GET /api/v2/catalog/people/{id}/missing-titles	non-media
 POST /api/v2/catalog/people/{id}/refresh	non-media
 POST /api/v2/catalog/query	non-media
 GET /api/v2/catalog/search/capabilities	non-media
@@ -2238,6 +2240,7 @@ GET /api/v2/capabilities/ebooks	non-media
 GET /api/v2/capabilities/metadata-ai	non-media
 GET /api/v2/capabilities/not-interested	non-media
 GET /api/v2/capabilities/password-reset	non-media
+GET /api/v2/capabilities/person-missing-titles	non-media
 GET /api/v2/capabilities/personal-lists	non-media
 GET /api/v2/capabilities/profile-export	non-media
 GET /api/v2/capabilities/ratings	non-media
@@ -2271,6 +2274,7 @@ GET /api/v2/catalog/items/{id}/versions	non-media
 POST /api/v2/catalog/letters	non-media
 GET /api/v2/catalog/people	non-media
 GET /api/v2/catalog/people/{id}	non-media
+GET /api/v2/catalog/people/{id}/missing-titles	non-media
 POST /api/v2/catalog/people/{id}/refresh	non-media
 POST /api/v2/catalog/query	non-media
 GET /api/v2/catalog/search/capabilities	non-media

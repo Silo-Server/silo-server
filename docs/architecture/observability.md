@@ -769,6 +769,14 @@ observe them and do not export them), so once Prometheus has scraped the zero, `
 `increase()` count the first observation after a restart. Neither native app consumes
 administrator resource DTOs, so the additive resource response needs no native model migration.
 
+`silo_playback_routing_decisions_total{workload,execution,egress,outcome,reason}` counts every
+non-dry-run route resolution, including retries within a start, move, or theme publication attempt
+even when preparing the chosen transport later fails; dry-run probes (host-class previews,
+bandwidth speed-test redirects, and rehome attempt-limit probes) do not increment it. When
+`outcome` is `selected`, so is `reason`. On failure, `reason` is `route_client_unsupported` when
+every rejected shape failed only because the client does not accept proxy egress, and otherwise
+matches `outcome` (`routing_policy_unsatisfied` or `route_capacity_unavailable`).
+
 `silo_playback_evidence_lost_total{reason}` counts playback evidence the server
 dropped or failed to store, with `reason` one of `queue_full` (the route-event
 queue was full), `event_write_failed` (the raw route-event insert failed),

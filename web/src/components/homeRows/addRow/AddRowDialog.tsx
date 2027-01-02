@@ -37,6 +37,7 @@ import {
 import { searchPickerGroups } from "@/lib/homeRows/search";
 import {
   RowChangedError,
+  RowRefusedError,
   type EditSession,
   type HomeRowsAdapter,
   type RowCollections,
@@ -267,6 +268,8 @@ export function AddRowDialog({
           if (mounted.current) setConflict(true);
           return;
         }
+        // The dialog stays open with the draft, so the user can fix it.
+        if (error instanceof RowRefusedError) return;
         toast.error(
           errorMessage(
             error,
