@@ -1043,7 +1043,8 @@ such as one an earlier version used, is never offered.
   the row stays as other API servers read it. The preview compares the
   backup with the stored value, or with the environment's value for a process
   setting (`RestoreTargets.EnvironmentValue`), marks a difference
-  `managed_by_environment`, and restores the rest of the page. An outside-service connection the environment sets any setting of
+  `managed_by_environment`, and restores the rest of the page. An
+  outside-service connection the environment sets any setting of
   (`outboundBundles`, the units the full restore carries) keeps every
   setting of it as it is (`keepEnvironmentBundles`), so a restore never
   pairs the environment's SMTP transport, address, or password with the
