@@ -275,5 +275,10 @@
 # A channel allowed for limited profiles waits again once its source moves it to
 # another group.
 ./internal/tv TestAMovedChannelWaitsAgainDB
+# A change to live access is stored only as it was reviewed, and what the
+# conversion carried over stays strict until an administrator opens it.
+./internal/tv TestALiveAccessChangeIsSavedAsReviewedDB
+./internal/tv TestACarriedTargetStaysStrictDB
+./internal/tv TestASourceDeleteIsJudgedAsItIsDoneDB
 # A new access group does not hand its members the tuners and playlists.
 ./internal/tv TestANewAccessGroupStartsWithoutLiveSourcesDB

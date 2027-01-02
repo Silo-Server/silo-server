@@ -200,3 +200,5 @@
 # A private recap must exclude removed, restricted and other profiles’ viewing.
 ./internal/api/handlers TestWrappedLateStopDB
 ./internal/api/handlers TestWrappedProfileHistoryDB
+# Writes outside TV that change who has which channels are saved as reviewed.
+./internal/api/handlers TestWritesElsewhereAreReviewedForLiveAccessDB

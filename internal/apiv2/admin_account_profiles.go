@@ -96,6 +96,7 @@ func registerAdminProfiles(reg *Registry) {
 	})
 
 	update := adminAccountOperation(http.MethodPatch, adminProfilePath, "updateAdminUserProfile", false)
+	update.ReviewsLiveAccess = true
 	update.Summary = "Update one profile of an account; omitted members are unchanged."
 	update.Description = "Takes the updateProfile body. Only the account can change a synced PIN. Supplying pin for a synced profile returns 403 permission_denied. For a local profile, \"pin\": null removes the profile's PIN and a new value replaces it; either ends the profile tokens issued for the old PIN and clears its wrong-attempt lockout. A name another profile on the account uses is 409 conflict. Only an update that changes avatar takes the account's avatar lock: while another write on the account's avatars holds it for 30 seconds, the update changes nothing and answers 503 dependency_unavailable with Retry-After: 30; repeat it then. 404 not_found when the profile does not belong to the account. Only the server Owner may change the Owner's or another admin account's profiles (403 permission_denied otherwise): a primary profile's PIN guards that account's admin access."
 	update.Errors = append(update.Errors, http.StatusConflict)

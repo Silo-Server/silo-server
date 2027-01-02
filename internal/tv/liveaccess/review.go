@@ -2,6 +2,10 @@ package liveaccess
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"io"
 	"slices"
 
 	"github.com/Silo-Server/silo-server/internal/access"
@@ -162,33 +166,46 @@ func (x *Index) moved(before []Channel) Set {
 	return moved
 }
 
-// ProfileChange is what a change does to one profile. Every list is of
-// channel ids in lineup order.
+// ChannelList is a list of channels that can be every channel of a server:
+// how many there are, the first ones in lineup order, and a digest that stands
+// for all of them.
+type ChannelList struct {
+	Count  int
+	IDs    []string
+	Digest string
+}
+
+// ListedChannels is how many of its channels a ChannelList names.
+const ListedChannels = 50
+
+// ProfileChange is what a change does to one profile.
 type ProfileChange struct {
 	Profile ProfileKey
 	// Before and After count the channels it can watch now.
 	Before, After int
 	// Added and Removed are seen as soon as the change is saved. LaterAdded
 	// and LaterRemoved are channels nobody can watch now, seen when they are
-	// switched on again.
-	Added, Removed           []string
-	LaterAdded, LaterRemoved []string
+	// switched on again. Switching a channel on or off is none of these.
+	Added, Removed           ChannelList
+	LaterAdded, LaterRemoved ChannelList
 	// Opened are live channels it keeps on which it may now also watch
 	// programs with no rating of their own; Closed are those where it no
 	// longer may. Adding the channel, giving it a rating and changing the
 	// profile's limits all decide that.
-	Opened, Closed []string
+	Opened, Closed ChannelList
 	// Granted are live channels it keeps that are added to it now and were
 	// not before, or only strictly: programs without a rating stay open on
-	// them whatever the channel's rating becomes.
-	Granted []string
+	// them whatever the channel's rating becomes. Ungranted are the reverse.
+	Granted, Ungranted ChannelList
 	// Limits is set when its rating or advisory limit changed while it keeps
 	// channels: other programs play on them.
 	Limits *LimitChange
-	// Stays are channels it keeps although a target that gave them went.
-	Stays []Stay
+	// Stays are the first channels it keeps although a target that gave them
+	// went, and Staying all of them.
+	Stays   []Stay
+	Staying ChannelList
 	// Waiting are channels that start to wait for it.
-	Waiting []string
+	Waiting ChannelList
 }
 
 // LimitChange is a profile's limits before and after a change.
@@ -209,13 +226,14 @@ func programLimits(m access.MaturityLimits) ProgramLimits {
 
 // Empty reports a change that does nothing to the profile.
 func (c ProfileChange) Empty() bool {
-	return !c.ChangesAccess() && len(c.Stays)+len(c.Waiting) == 0
+	return !c.ChangesAccess() && c.Staying.Count+c.Waiting.Count == 0
 }
 
 // ChangesAccess reports a change to what the profile can watch, now or
 // later: one an administrator has to review.
 func (c ProfileChange) ChangesAccess() bool {
-	return len(c.Added)+len(c.Removed)+len(c.LaterAdded)+len(c.LaterRemoved)+len(c.Opened)+len(c.Closed)+len(c.Granted) > 0 || c.Limits != nil
+	return c.Added.Count+c.Removed.Count+c.LaterAdded.Count+c.LaterRemoved.Count+c.Opened.Count+c.Closed.Count+c.Granted.Count+c.Ungranted.Count > 0 ||
+		c.Limits != nil
 }
 
 // Stay is a channel that stays, and through what.
@@ -256,13 +274,46 @@ type side struct {
 	reaches map[int]Set
 	// ratings are rated's answers by ceiling.
 	ratings map[string][2]Set
+	// lists are the lists made of this side's sets, by the set: with one
+	// group for everyone they are all the same one.
+	lists map[string]ChannelList
+	// targets are what account targets reach.
+	targets map[Target]Set
 	// places are this side's places on the other, -1 for a channel it
 	// lacks; nil when both have the same channels in the same order.
 	places []int
 }
 
 func newSide(s *State) *side {
-	return &side{state: s, x: NewIndex(s.Channels, s.Collections), reaches: map[int]Set{}, ratings: map[string][2]Set{}}
+	return &side{state: s, x: NewIndex(s.Channels, s.Collections), reaches: map[int]Set{}, ratings: map[string][2]Set{}, lists: map[string]ChannelList{}, targets: map[Target]Set{}}
+}
+
+// list is the ChannelList of set.
+func (s *side) list(set Set) ChannelList {
+	n := set.Len()
+	if n == 0 {
+		return ChannelList{}
+	}
+	key := make([]byte, 0, 8*len(set))
+	for _, word := range set {
+		key = binary.LittleEndian.AppendUint64(key, word)
+	}
+	if list, ok := s.lists[string(key)]; ok {
+		return list
+	}
+	out := ChannelList{Count: n}
+	h := sha256.New()
+	set.each(func(place int) {
+		id := s.x.channels[place].ID
+		if len(out.IDs) < ListedChannels {
+			out.IDs = append(out.IDs, id)
+		}
+		// A hash's Write never fails. No id holds a line break.
+		_, _ = io.WriteString(h, id+"\n")
+	})
+	out.Digest = hex.EncodeToString(h.Sum(nil)[:16])
+	s.lists[string(key)] = out
+	return out
 }
 
 func (s *side) access(key ProfileKey) Access {
@@ -332,24 +383,24 @@ func diffProfile(a, b *side, key ProfileKey) ProfileChange {
 	hadNow, hasNow := had.Without(a.x.off), has.Without(b.x.off)
 	out := ProfileChange{Profile: key, Before: hadNow.Len(), After: hasNow.Len()}
 
-	added, removed := hasNow.Without(a.on(b, hadNow)), hadNow.Without(b.on(a, hasNow))
-	out.Added, out.Removed = b.x.IDs(added), a.x.IDs(removed)
-	out.LaterAdded = b.x.IDs(has.Without(a.on(b, had)).Without(added))
-	out.LaterRemoved = a.x.IDs(had.Without(b.on(a, has)).Without(removed))
+	added, removed := has.Without(a.on(b, had)), had.Without(b.on(a, has))
+	out.Added, out.LaterAdded = b.list(added.Without(b.x.off)), b.list(added.And(b.x.off))
+	out.Removed, out.LaterRemoved = a.list(removed.Without(a.x.off)), a.list(removed.And(a.x.off))
 
 	kept := has.And(a.on(b, had))
 	opens, opened := b.playsUnrated(key, is), a.on(b, a.playsUnrated(key, was))
-	out.Opened = b.x.IDs(kept.And(opens.Without(opened)))
-	out.Closed = b.x.IDs(kept.And(opened.Without(opens)))
+	out.Opened, out.Closed = b.list(kept.And(opens.Without(opened))), b.list(kept.And(opened.Without(opens)))
 
-	out.Granted = b.x.IDs(kept.And(is.Granted).Without(a.on(b, was.Granted)).Without(b.x.virtual))
+	live, granted := kept.Without(b.x.virtual), a.on(b, was.Granted)
+	out.Granted = b.list(live.And(is.Granted.With(b.x.none()).Without(granted)))
+	out.Ungranted = b.list(live.And(granted.Without(is.Granted)))
 	limits := LimitChange{programLimits(a.state.Profiles[key].Limits), programLimits(b.state.Profiles[key].Limits)}
 	if kept.Len() > 0 && limits.Before != limits.After {
 		out.Limits = &limits
 	}
 
-	out.Waiting = b.x.IDs(is.Waiting.Without(b.x.off).Without(a.on(b, was.Waiting)))
-	out.Stays = stays(a, b, key, is, a.on(b, hadNow).And(hasNow))
+	out.Waiting = b.list(is.Waiting.Without(b.x.off).Without(a.on(b, was.Waiting)))
+	out.Stays, out.Staying = stays(a, b, key, is, a.on(b, hadNow).And(hasNow))
 	return out
 }
 
@@ -391,7 +442,12 @@ func (s *side) gives(key ProfileKey) map[Target]Set {
 	}
 	if setting := s.state.AccountSetting(key.UserID); ok && setting.Mode == ModeChosen {
 		for _, t := range setting.Targets {
-			out[t] = s.x.target(t)
+			reach, ok := s.targets[t]
+			if !ok {
+				reach = s.x.target(t)
+				s.targets[t] = reach
+			}
+			out[t] = reach
 		}
 	}
 	return out
@@ -399,7 +455,7 @@ func (s *side) gives(key ProfileKey) map[Target]Set {
 
 // stays are the channels of kept, those the profile could and still can
 // watch, that a target gave it before and no longer does.
-func stays(a, b *side, key ProfileKey, is Access, kept Set) []Stay {
+func stays(a, b *side, key ProfileKey, is Access, kept Set) ([]Stay, ChannelList) {
 	before, after := a.gives(key), b.gives(key)
 	gone := b.x.none()
 	for t, gave := range before {
@@ -407,7 +463,7 @@ func stays(a, b *side, key ProfileKey, is Access, kept Set) []Stay {
 	}
 	still := gone.And(kept)
 	if p := b.state.Profiles[key]; !p.Limited && b.state.AccountSetting(key.UserID).Mode == ModeAll {
-		return nil // it has everything now: nothing to explain
+		return nil, ChannelList{} // it has everything now: nothing to explain
 	}
 	targets := make([]Target, 0, len(after))
 	for t := range after {
@@ -416,6 +472,9 @@ func stays(a, b *side, key ProfileKey, is Access, kept Set) []Stay {
 	slices.SortFunc(targets, CompareTargets)
 	var out []Stay
 	still.each(func(place int) {
+		if len(out) == ListedChannels {
+			return
+		}
 		stay := Stay{ChannelID: b.x.channels[place].ID, Automatic: is.Automatic.Has(place)}
 		for _, t := range targets {
 			if after[t].Has(place) {
@@ -424,7 +483,7 @@ func stays(a, b *side, key ProfileKey, is Access, kept Set) []Stay {
 		}
 		out = append(out, stay)
 	})
-	return out
+	return out, b.list(still)
 }
 
 // CompareTargets orders targets: virtual channels, sources, playlist groups,

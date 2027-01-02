@@ -284,6 +284,7 @@ func registerAdminAccessGroups(reg *Registry) {
 		return &AdminAccessGroupOutput{ETag: groupTag(ctx, g).String(), Body: adminAccessGroupOf(g)}, nil
 	})
 	remove := op(http.MethodDelete, "/admin/access-groups/{id}", "deleteAdminAccessGroup", true)
+	remove.ReviewsLiveAccess = true
 	// The default group, or one a sign-in mapping or pending invitation uses.
 	remove.Errors = []int{http.StatusConflict}
 	Register(reg, remove, func(ctx context.Context, in *AdminAccessGroupIDInput) (*struct{}, error) {

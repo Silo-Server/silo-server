@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/profileedits"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
@@ -157,6 +158,9 @@ func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, delet
 		return fmt.Errorf("beginning profile set transaction: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // after Commit, Rollback is a no-op
+	if err := review.Lock(ctx, tx); err != nil {
+		return err
+	}
 	if err := LockAccountForImport(ctx, tx, s.userID); err != nil {
 		return err
 	}
@@ -202,7 +206,7 @@ func (s *PostgresUserStore) WithProfileSetTransaction(ctx context.Context, delet
 		return fmt.Errorf("locking the household: %w", err)
 	}
 	writer := &profileSetTx{preferenceSettingsTx: preferenceSettingsTx{exec: tx, userID: s.userID, defaults: s.adminDefaults}, tx: tx, removable: removable}
-	if err := fn(writer); err != nil {
+	if err := review.Run(ctx, tx, func() error { return fn(writer) }); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

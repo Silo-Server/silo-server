@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -55,6 +56,9 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 		return AdminUserSnapshot{}, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err = review.Lock(ctx, tx); err != nil {
+		return AdminUserSnapshot{}, err
+	}
 	if _, err = tx.Exec(ctx, `LOCK TABLE access_groups IN SHARE MODE`); err != nil {
 		return AdminUserSnapshot{}, err
 	}
@@ -121,7 +125,7 @@ func (r *UserRepository) MutateAdminAccountIn(ctx context.Context, session pgloc
 			err = profileedits.DeleteAccount(ctx, tx, id)
 		}
 	} else {
-		err = updateUser(ctx, tx, id, *input, passwordHash)
+		err = review.Run(ctx, tx, func() error { return updateUser(ctx, tx, id, *input, passwordHash) })
 		if err == nil {
 			current, err = adminUserSnapshot(tx.QueryRow(ctx, `SELECT `+allColumns+`, admin_revision FROM users WHERE id=$1`, id))
 		}

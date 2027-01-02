@@ -176,7 +176,7 @@ func TestWaiting(t *testing.T) {
 		after.edit("kids", func(c *Collection) { c.Allowed = append(slices.Clone(c.Allowed), "midnight") })
 	})
 	for _, change := range Diff(before, s) {
-		want(t, "allowing it, "+change.Profile.ProfileID, fmt.Sprint(change.Added, change.Opened), "[midnight] []")
+		want(t, "allowing it, "+change.Profile.ProfileID, fmt.Sprint(change.Added.IDs, change.Opened.IDs), "[midnight] []")
 	}
 
 	// Following another group allows its channels, not the one that waits.
@@ -244,14 +244,14 @@ func TestDiff(t *testing.T) {
 		after.Groups[groupFriends] = chosen(Target{Kind: TargetVirtual}, Target{Kind: TargetSourceGroup, SourceID: "list", Group: "Sports"})
 	})
 	want(t, "who changes", fmt.Sprint(len(got)), "1")
-	want(t, "added", fmt.Sprint(got["guest"].Added, got["guest"].Removed), "[fight] []")
+	want(t, "added", fmt.Sprint(got["guest"].Added.IDs, got["guest"].Removed.IDs), "[fight] []")
 	if stays := got["guest"].Stays; len(stays) != 2 || stays[0].ChannelID != "one" || stays[0].Via[0].Kind != TargetSourceGroup {
 		t.Errorf("stays: %+v", stays)
 	}
 
 	// A channel that is off is seen later.
 	got = change(func(after *State) { after.Accounts[userGuest] = Account{Own: &Setting{Mode: ModeAll}} })
-	want(t, "all channels", fmt.Sprint(got["guest"].Added, got["guest"].LaterAdded, got["guest"].Stays), "[news fight toons teen] [weather] []")
+	want(t, "all channels", fmt.Sprint(got["guest"].Added.IDs, got["guest"].LaterAdded.IDs, got["guest"].Stays), "[news fight toons teen] [weather] []")
 
 	// The same channel by a target that is not strict opens programs, though
 	// the list of channels stays the same.
@@ -261,7 +261,7 @@ func TestDiff(t *testing.T) {
 		after.Profiles[teen] = p
 		after.edit("game", func(c *Collection) { c.Allowed = []string{"one"} })
 	})
-	want(t, "opened", fmt.Sprint(got["teen"].Added, got["teen"].Opened, got["teen"].ChangesAccess()), "[] [one] true")
+	want(t, "opened", fmt.Sprint(got["teen"].Added.IDs, got["teen"].Opened.IDs, got["teen"].ChangesAccess()), "[] [one] true")
 
 	// So does a rating on the channel, which its unrated programs take, and a
 	// looser limit opens rated ones.
@@ -269,7 +269,7 @@ func TestDiff(t *testing.T) {
 		after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "one" })].Rating = "TV-PG"
 	}
 	got = change(rate)
-	want(t, "opened by a rating", fmt.Sprint(got["teen"].Opened, got["teen"].ChangesAccess(), len(got["guest"].Opened)), "[one] true 0")
+	want(t, "opened by a rating", fmt.Sprint(got["teen"].Opened.IDs, got["teen"].ChangesAccess(), len(got["guest"].Opened.IDs)), "[one] true 0")
 	got = change(func(after *State) {
 		p := after.Profiles[teen]
 		p.Limits.MaxContentRating = "R"
@@ -291,8 +291,19 @@ func TestDiff(t *testing.T) {
 		s.Profiles[teen] = Profile{Limited: true, Limits: access.MaturityLimits{MaxContentRating: "PG-13"},
 			Targets: []ProfileTarget{{Target: channel("one"), Strict: s == before}}}
 	}
-	if changes := Diff(before, after); len(changes) != 1 || !changes[0].ChangesAccess() || len(changes[0].Opened) != 0 {
+	if changes := Diff(before, after); len(changes) != 1 || !changes[0].ChangesAccess() || changes[0].Opened.Count != 0 {
 		t.Errorf("a strict target that is opened: %+v", changes)
+	}
+
+	// The reverse is reported too, and switching a channel off is no change of
+	// anybody's access.
+	if changes := Diff(after, before); len(changes) != 1 || changes[0].Ungranted.Count != 1 {
+		t.Errorf("a grant that becomes strict: %+v", changes)
+	}
+	after = server()
+	after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "one" })].Off = true
+	if changes := Diff(server(), after); len(changes) != 0 {
+		t.Errorf("a channel switched off: %+v", changes)
 	}
 
 	// A channel the profile could not watch before is added, and only that.
@@ -302,14 +313,68 @@ func TestDiff(t *testing.T) {
 		after.Profiles[teen] = p
 		after.Channels[slices.IndexFunc(after.Channels, func(c Channel) bool { return c.ID == "fight" })].Rating = "TV-PG"
 	})
-	want(t, "added", fmt.Sprint(got["teen"].Added, got["teen"].Stays), "[fight] []")
+	want(t, "added", fmt.Sprint(got["teen"].Added.IDs, got["teen"].Stays), "[fight] []")
 
 	// A deleted source takes its channels from everyone who had them.
 	got = change(func(after *State) {
 		after.Channels = slices.DeleteFunc(after.Channels, func(c Channel) bool { return c.SourceID == "list" })
 	})
-	want(t, "a deleted source", fmt.Sprint(got["guest"].Removed, got["teen"].Removed), "[one two] [one]")
-	want(t, "a deleted profile", fmt.Sprint(change(func(after *State) { delete(after.Profiles, kid) })["kid"].Removed), "[cartoons slow]")
+	want(t, "a deleted source", fmt.Sprint(got["guest"].Removed.IDs, got["teen"].Removed.IDs), "[one two] [one]")
+	want(t, "a deleted profile", fmt.Sprint(change(func(after *State) { delete(after.Profiles, kid) })["kid"].Removed.IDs), "[cartoons slow]")
+}
+
+// TestPeopleAndChannels has who has a channel and what a profile has, through
+// what and why not.
+func TestPeopleAndChannels(t *testing.T) {
+	s := server()
+	s.Profiles[kid] = limited(true, "", collection("kids"))
+	describe := func(target Target) string {
+		page, more := s.People(target, nil, 2)
+		rest, _ := s.People(target, &page.People[1].Profile, 2)
+		if !more || len(rest.People) != 1 {
+			t.Fatalf("%+v: pages of %d and %d", target, len(page.People), len(rest.People))
+		}
+		var out []string
+		for _, p := range append(page.People, rest.People...) {
+			out = append(out, fmt.Sprintf("%s %d/%d%s via %d all %t automatic %t waiting %d group %d", p.Profile.ProfileID, p.Channels, page.Channels, p.Reason, len(p.Via), p.All, p.Automatic, p.Waiting, p.GroupID))
+		}
+		return strings.Join(out, "; ")
+	}
+	want(t, "the Sports group's source", describe(Target{Kind: TargetSource, SourceID: "list"}),
+		"kid 0/5waiting via 0 all true automatic false waiting 1 group 1; teen 0/5not_added via 0 all true automatic false waiting 0 group 1; guest 2/5 via 1 all false automatic false waiting 0 group 2")
+	want(t, "a cartoon", describe(channel("cartoons")),
+		"kid 1/1 via 1 all true automatic true waiting 0 group 1; teen 1/1 via 0 all true automatic true waiting 0 group 1; guest 1/1 via 1 all false automatic false waiting 0 group 2")
+	want(t, "a channel that is off", describe(channel("weather")),
+		"kid 0/0off via 0 all true automatic false waiting 0 group 1; teen 0/0off via 0 all true automatic false waiting 0 group 1; guest 0/0off via 0 all false automatic false waiting 0 group 2")
+
+	first, more := s.ProfileChannels(kid, 0, 7, nil)
+	second, last := s.ProfileChannels(kid, 7, 7, nil)
+	var got []string
+	for _, c := range append(first.Channels, second.Channels...) {
+		got = append(got, c.ID+":"+string(c.Reason))
+	}
+	want(t, "a child's channels", strings.Join(got, " "),
+		"movies:rating cartoons: slow: home:not_added odd:rating news:not_added weather:not_added one:not_added two:not_added fight:rating toons:waiting teen:rating")
+	if !more || last || first.Total != 2 {
+		t.Errorf("pages: more %t then %t, %d channels in all", more, last, first.Total)
+	}
+}
+
+// TestDraft has the numbers an editor shows before anything is saved.
+func TestDraft(t *testing.T) {
+	s := server()
+	tuner, list := Target{Kind: TargetSource, SourceID: "tuner"}, Target{Kind: TargetSource, SourceID: "list"}
+	got := s.DraftSetting(chosen(tuner, list), collection("game"))
+	want(t, "a setting", fmt.Sprintf("%d %v %+v", got.Channels, got.Single, got.Collections[1]),
+		"6 [one two] {CollectionID:game Channels:2 Off:0 Ready:2 NotInAccount:0 AboveLimit:0 Waiting:0 Adds:2 CoveredBy:list}")
+	draft := s.DraftProfile(kid, []Target{collection("kids")}, collection("kids"))
+	want(t, "the first child with a collection", fmt.Sprintf("%d %v %+v %v", draft.Channels, draft.Automatic, draft.Collections[0], draft.Single),
+		"3 [cartoons slow] {CollectionID:kids Channels:3 Off:0 Ready:2 NotInAccount:0 AboveLimit:1 Waiting:0 Adds:1 CoveredBy:} [toons]")
+	// Another has it, and the playlist channel waits for both.
+	s.Profiles[teen] = limited(false, "PG-13", collection("kids"))
+	draft = s.DraftProfile(kid, []Target{collection("kids")}, collection("kids"))
+	want(t, "the second", fmt.Sprintf("%d %+v %v", draft.Channels, draft.Collections[0], draft.Single),
+		"2 {CollectionID:kids Channels:3 Off:0 Ready:1 NotInAccount:0 AboveLimit:1 Waiting:1 Adds:0 CoveredBy:} []")
 }
 
 func TestConvertKeepsMoreThanASettingHolds(t *testing.T) {

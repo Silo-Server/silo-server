@@ -588,6 +588,7 @@ func registerAll(reg *Registry) {
 	registerAdminTVSchedule(reg)
 	registerAdminTVCollections(reg)
 	registerAdminTVAccess(reg)
+	registerAdminTVLiveAccess(reg)
 	registerAdminTVSchedulePreview(reg)
 	registerAdminTVBuilder(reg)
 	registerAdminTVLive(reg)

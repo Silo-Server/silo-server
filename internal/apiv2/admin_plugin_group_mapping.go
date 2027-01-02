@@ -413,7 +413,9 @@ func registerAdminUserAccessGroupManagement(reg *Registry) {
 		}
 		return &AdminAccountGroupManagementOutput{Body: adminAccountGroupManagementOf(m)}, nil
 	})
-	Register(reg, accountOp(http.MethodPut, "updateAdminUserAccessGroupManagement", "Pin an account's access group, or hand it to its linked sign-in provider's group rules."), func(ctx context.Context, in *AdminAccountGroupManagementUpdateInput) (*AdminAccountGroupManagementOutput, error) {
+	manage := accountOp(http.MethodPut, "updateAdminUserAccessGroupManagement", "Pin an account's access group, or hand it to its linked sign-in provider's group rules.")
+	manage.ReviewsLiveAccess = true
+	Register(reg, manage, func(ctx context.Context, in *AdminAccountGroupManagementUpdateInput) (*AdminAccountGroupManagementOutput, error) {
 		s, p := svc()
 		if p != nil {
 			return nil, p

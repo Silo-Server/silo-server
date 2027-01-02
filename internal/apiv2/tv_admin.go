@@ -140,7 +140,7 @@ func (reg *Registry) adminTV() (AdminTVService, *Problem) {
 // while TV channels are turned off and turns them on after.
 func adminTVOperation(method, path, id, summary string) Operation {
 	op := Operation{Operation: humaOp(method, Prefix+"/admin/tv"+path, id, "tv", summary),
-		Class: ClassActingAdmin, DemoRestricted: isMutatingMethod(method), ServiceBacked: true}
+		Class: ClassActingAdmin, DemoRestricted: isMutatingMethod(method), ServiceBacked: true, ReviewsLiveAccess: liveAccessReviewed[id]}
 	switch method {
 	case http.MethodGet:
 	case http.MethodPost:
