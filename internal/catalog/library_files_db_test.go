@@ -85,7 +85,7 @@ func TestFramePosterSkipsPartlySharedMovieDB(t *testing.T) {
 	pool := newTestPool(t)
 	prefix := fmt.Sprintf("frame-shared-%d", time.Now().UnixNano())
 	libraries, _ := seedLibrariesWithOneItemEach(t, pool, prefix)
-	owner, sharing := libraries[0], libraries[1]
+	owner, sharing, third := libraries[0], libraries[1], 1<<30
 	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres, poster_path, poster_source_path) VALUES ($1, 'movie', $1, 'matched', '{}', '', '')`, prefix)
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, prefix)
@@ -109,9 +109,11 @@ func TestFramePosterSkipsPartlySharedMovieDB(t *testing.T) {
 	if listed, saved := takesFrame(); listed || saved {
 		t.Fatalf("one copy is private: listed for a frame = %v, frame saved = %v, want neither", listed, saved)
 	}
-	batchEquivExec(t, pool, `UPDATE media_files SET shared_library_ids = ARRAY[$2::int] WHERE content_id = $1`, prefix, sharing)
+	// The same three libraries scanned both copies, in another order.
+	batchEquivExec(t, pool, `UPDATE media_files SET shared_library_ids = ARRAY[$2::int, $3::int] WHERE content_id = $1`, prefix, sharing, third)
+	batchEquivExec(t, pool, `UPDATE media_files SET media_folder_id = $2, shared_library_ids = ARRAY[$3::int, $4::int] WHERE file_path = $1 || '/shared.mkv'`, prefix, sharing, third, owner)
 	if listed, saved := takesFrame(); !listed || !saved {
-		t.Fatalf("both libraries hold both copies: listed for a frame = %v, frame saved = %v, want both", listed, saved)
+		t.Fatalf("the same libraries hold both copies: listed for a frame = %v, frame saved = %v, want both", listed, saved)
 	}
 }
 

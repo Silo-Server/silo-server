@@ -35,8 +35,7 @@ type PendingFramePoster struct {
 // The empty poster_path is an equality probe on idx_media_items_poster_path_gc,
 // so the scan reads only the items with no poster. For each item, a single
 // LATERAL pass over its live main files checks that all of them belong to the
-// same libraries (MIN = MAX over the owner and the sharing libraries, which are
-// NOT NULL) and picks the
+// same libraries (MIN = MAX over fileLibrarySetSQL) and picks the
 // lowest-id eligible, unblocked file, avoiding a self-join on media_files and
 // letting ORDER BY mi.content_id LIMIT stop once the batch is filled.
 func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures mediaartifact.Key, limit int) ([]PendingFramePoster, error) {
@@ -47,10 +46,8 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 			SELECT mf.id, mf.duration, mf.file_size, mf.file_modified_at
 			FROM (
 				SELECT mf.id, mf.duration, mf.file_hash, mf.file_size, mf.file_modified_at, mf.media_folder_id,
-					MIN(mf.media_folder_id) OVER () AS min_folder_id,
-					MAX(mf.media_folder_id) OVER () AS max_folder_id,
-					MIN(mf.shared_library_ids) OVER () AS min_shared_ids,
-					MAX(mf.shared_library_ids) OVER () AS max_shared_ids
+					MIN(`+fileLibrarySetSQL+`) OVER () AS min_libraries,
+					MAX(`+fileLibrarySetSQL+`) OVER () AS max_libraries
 				FROM media_files mf
 				WHERE mf.content_id = mi.content_id
 					AND mf.episode_id IS NULL AND mf.extra_id IS NULL AND mf.missing_since IS NULL
@@ -61,7 +58,7 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 				AND art.algorithm_version = $2
 				AND art.config_hash = $3
 				AND art.kind = $4
-			WHERE mf.min_folder_id = mf.max_folder_id AND mf.min_shared_ids = mf.max_shared_ids
+			WHERE mf.min_libraries = mf.max_libraries
 				AND mf.duration > 0 AND mf.file_size IS NOT NULL
 				AND NOT COALESCE(
 					art.file_hash = COALESCE(mf.file_hash, '')
@@ -170,13 +167,17 @@ const frameFileGoneSQL = `NOT EXISTS (
 // use the index. Change the three together.
 const frameSourcePatternSQL = `'frame:%'`
 
+// fileLibrarySetSQL is every library the media_files row mf belongs to, in ID
+// order: who owns the file and how the others are listed depend on scan order.
+const fileLibrarySetSQL = `ARRAY(SELECT lib FROM unnest(mf.media_folder_id || mf.shared_library_ids) lib ORDER BY lib)`
+
 // spansLibrariesSQL holds when the item whose content_id is contentID has
 // live main files that are not all in the same libraries, enabled or not,
 // whatever state the files are in. It probes idx_media_files_active_content_folder once per
 // item (avoiding a correlated self-join that can plan quadratically before
 // ANALYZE).
 func spansLibrariesSQL(contentID string) string {
-	return `(SELECT COUNT(DISTINCT (mf.media_folder_id, mf.shared_library_ids)) > 1
+	return `(SELECT COUNT(DISTINCT ` + fileLibrarySetSQL + `) > 1
 				FROM media_files mf
 				WHERE mf.content_id = ` + contentID + `
 					AND mf.missing_since IS NULL AND mf.episode_id IS NULL AND mf.extra_id IS NULL)`
