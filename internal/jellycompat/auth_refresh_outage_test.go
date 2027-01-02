@@ -117,6 +117,10 @@ func (r *outageSessionRepo) Upsert(context.Context, Session) error { return nil 
 
 func (r *outageSessionRepo) UpdateByToken(context.Context, Session) error { return nil }
 
+func (r *outageSessionRepo) RenewExpiry(context.Context, string, time.Duration) (time.Time, error) {
+	return time.Time{}, ErrSessionNotFound
+}
+
 func (r *outageSessionRepo) GetByToken(_ context.Context, token string, _ time.Time) (*Session, error) {
 	r.lookups = append(r.lookups, token)
 	if token == "outage-tok" {

@@ -40,6 +40,13 @@ func (r *failingSessionRepo) UpdateByToken(_ context.Context, session Session) e
 	return nil
 }
 
+func (r *failingSessionRepo) RenewExpiry(_ context.Context, token string, _ time.Duration) (time.Time, error) {
+	if r.failUpdate {
+		return time.Time{}, r.storeErr("renew", token)
+	}
+	return r.session.ExpiresAt, nil
+}
+
 func (r *failingSessionRepo) GetByToken(_ context.Context, token string, _ time.Time) (*Session, error) {
 	if r.failGet {
 		return nil, r.storeErr("load", token)
