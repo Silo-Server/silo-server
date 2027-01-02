@@ -10361,9 +10361,11 @@ func (s *MetadataService) createOrFindSkeleton(ctx context.Context, file *models
 			res.ItemStatus = "pending"
 		}
 	}
-	if effectiveExternalIDs == nil && !splitPinned && !s.movieRootHasTaggedFile(ctx, folderID, observedRootPath, res.Type) {
-		// Record for admin diagnostics only — no longer bail out.
-		s.recordSkippedRoot(ctx, folderID, observedRootPath, skippedReasonMissingFolderIDs, file.FilePath)
+	if effectiveExternalIDs == nil && !splitPinned && !s.movieRootHasTaggedFile(ctx, folderID, contentRootPath, res.Type) {
+		// Record for admin diagnostics only — no longer bail out. The content root
+		// is the row a scan writes; the observed root of movies that share a
+		// folder is that folder, with every other movie's files in it.
+		s.recordSkippedRoot(ctx, folderID, contentRootPath, skippedReasonMissingFolderIDs, file.FilePath)
 	}
 
 	unlockDedup := s.lockDedupKey(dedupKeyForSkeleton(
@@ -10688,16 +10690,17 @@ func (s *MetadataService) folderTypeForSkeleton(ctx context.Context, folderID in
 
 // movieRootHasTaggedFile reports whether another file of a movie root carries a
 // provider tag in its own name. A scan counts such a root as tagged, so an
-// untagged sibling version must not flag it again.
-func (s *MetadataService) movieRootHasTaggedFile(ctx context.Context, folderID int, observedRootPath, contentType string) bool {
+// untagged sibling version must not flag it again. Files match by observed root,
+// so a movie in a shared folder, whose own root no file observes, finds none.
+func (s *MetadataService) movieRootHasTaggedFile(ctx context.Context, folderID int, rootPath, contentType string) bool {
 	if s == nil || s.fileRepo == nil || contentType != matchContentTypeMovie {
 		return false
 	}
-	files, err := s.fileRepo.ListByObservedRootPath(ctx, folderID, observedRootPath)
+	files, err := s.fileRepo.ListByObservedRootPath(ctx, folderID, rootPath)
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: failed to list root files for skipped-root check", "component", "metadata",
 			"folder_id", folderID,
-			"root_path", observedRootPath,
+			"root_path", rootPath,
 			"error", err)
 		return false
 	}

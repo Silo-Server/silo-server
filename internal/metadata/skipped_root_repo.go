@@ -89,9 +89,11 @@ func (r *SkippedRootRepository) Upsert(ctx context.Context, root models.SkippedM
 
 // UpsertObservedFile records a skipped media root observed through a single
 // file, deriving file_count from the media_files currently present beneath the
-// root. Unlike Upsert, repeated per-file calls stay accurate and idempotent: a
-// 34-episode pack converges on file_count=34 instead of overwriting it with
-// each caller's partial count.
+// root or assigned to it. The root of a movie in a shared folder is the file's
+// path without its extension, so nothing lies beneath it. Unlike Upsert,
+// repeated per-file calls stay accurate and idempotent: a 34-episode pack
+// converges on file_count=34 instead of overwriting it with each caller's
+// partial count.
 func (r *SkippedRootRepository) UpsertObservedFile(ctx context.Context, folderID int, rootPath, reason, sampleFilePath string) error {
 	cleanRoot := filepath.Clean(rootPath)
 	lower, upper := pathscope.DescendantRange(cleanRoot)
@@ -105,8 +107,8 @@ func (r *SkippedRootRepository) UpsertObservedFile(ctx context.Context, folderID
 				FROM media_files mf
 				WHERE mf.media_folder_id = $1
 				  AND mf.missing_since IS NULL
-				  AND mf.file_path ~>=~ $5
-				  AND mf.file_path ~<~ $6
+				  AND (mf.canonical_root_path = $2
+				    OR (mf.file_path ~>=~ $5 AND mf.file_path ~<~ $6))
 			)),
 			NOW(), NOW())
 		ON CONFLICT (media_folder_id, root_path) DO UPDATE

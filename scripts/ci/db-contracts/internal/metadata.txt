@@ -66,6 +66,9 @@
 # library lacks, or plays as a later season's in a show with a chosen order.
 ./internal/metadata TestUnseasonedFilesCountMissingEpisodesDB
 
+# Two files of one movie in a shared folder count as one on the troubleshooting list.
+./internal/metadata TestSkippedRootCountsFilesInSharedFolderDB
+
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
 # A series root job that stops or fails after it gives a file its series still
