@@ -6,8 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/scantrigger"
 )
@@ -77,11 +76,7 @@ func (h *AdminHandler) libraryPaths(ctx context.Context) ([]string, error) {
 	if h.pool == nil {
 		return nil, nil
 	}
-	rows, err := h.pool.Query(ctx, `SELECT path FROM media_folder_paths ORDER BY path`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[string])
+	return catalog.NewFolderRepository(h.pool).DistinctLibraryPaths(ctx)
 }
 
 // overlappingPath returns the first of paths that is dir, holds it or sits

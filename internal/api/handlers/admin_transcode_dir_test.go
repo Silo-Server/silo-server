@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
 // The transcode directory is written to and swept, so a save must not aim it
@@ -49,6 +52,20 @@ func TestTranscodeDirSaveRefusesFoldersThatHoldOtherData(t *testing.T) {
 				t.Fatalf("batch = %v, single = %v, want refused = %t", batchErr, singleErr, tc.refused)
 			}
 		})
+	}
+}
+
+// The clean-up deletes only folder names it knows, so a plan's folder that
+// stopped matching would stay on disk after a crash, with nothing to show it.
+func TestOrphanCleanupKnowsPlanTranscodeFolders(t *testing.T) {
+	root := t.TempDir()
+	planID := playback.DeterministicPlanIDV3("attempt", 1, 1, playback.PlanV3{})
+	dir := filepath.Join(root, transportGenerationV3(uuid.NewString(), planID))
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := playback.CleanupOrphanedTranscodeDirs(root, nil, 0); err != nil || removed != 1 {
+		t.Fatalf("removed = %d, %v; want the folder %s gone", removed, err, filepath.Base(dir))
 	}
 }
 
