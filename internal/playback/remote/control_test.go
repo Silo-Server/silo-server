@@ -172,7 +172,7 @@ func TestGroupLeaderChangeAndSavedMembership(t *testing.T) {
 	}
 	for _, d := range r.Devices {
 		d.GroupID = "watching"
-		d.SessionID = d.ID
+		d.SessionID, d.ContentID = d.ID, "episode"
 	}
 	r.Devices["office"].Leader = true
 	r.Devices["office"].Until = 101

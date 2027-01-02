@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/api/handlers"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -153,6 +154,8 @@ func remotePlaybackFixtureCases() []fixtureCase {
 		cases = append(cases, fixtureCase{name: name, operationID: id, method: method, path: Prefix + "/playback" + path, body: body, schema: "#/components/schemas/" + schema, scenario: scenario, status: status, headers: headers, assertHeaders: []string{"Content-Type", "Cache-Control"}})
 	}
 	add("remote_sync", "syncRemotePlayback", http.MethodPost, "/remote/sync", `{"name":"Office","platform":"tvos"}`, "RemoteSnapshot", "An idle TV registers for this profile. Every collection is present.", 200, viewerHeaders())
+	add("remote_sync_channel", "syncRemotePlayback", http.MethodPost, "/remote/sync", `{"name":"Office","platform":"tvos","features":["channels"],"session_id":"44444444-4444-4444-8444-444444444444","channel_id":"ch-5"}`, "RemoteSnapshot", "A TV that plays a channel. session_id is the viewing ID, and the server adds the channel's name and number.", 200, viewerHeaders())
+	cases[len(cases)-1].deps = func(_ *testing.T, deps *Dependencies) { wireRemoteChannel(deps) }
 	add("remote_operation", "requestRemotePlayback", http.MethodPost, "/remote/operations", `{"id":"22222222-2222-4222-8222-222222222222","action":"move","source_id":"33333333-3333-4333-8333-333333333333","session_id":"44444444-4444-4444-8444-444444444444","target_ids":["11111111-1111-4111-8111-111111111111"]}`, "RemoteSnapshot", "A move remains pending until the destination presents the requested file.", 200, viewerHeaders())
 	cases = append(cases, fixtureCase{name: "remote_response_expired", operationID: "respondRemotePlayback", method: http.MethodPost, path: Prefix + "/playback/remote/responses", body: `{"command_id":"22222222-2222-4222-8222-222222222222","result":"ready"}`, schema: "#/components/schemas/Problem", scenario: "A command that has expired cannot be claimed.", status: 404, headers: viewerHeaders(), assertHeaders: []string{"Content-Type"}})
 	return cases

@@ -21,6 +21,7 @@ import (
 
 type simPlay struct { // one attempt and its player
 	id, session, login, content, file string
+	channel                           string // instead of content and file
 	saved, stopped, shown, paused     bool
 	chosen                            bool // by its viewer, not by autoplay
 	pos                               float64
@@ -29,7 +30,7 @@ type simPlay struct { // one attempt and its player
 }
 
 func (p *simPlay) now(now int64) float64 {
-	if p.paused || now <= p.at {
+	if p.channel != "" || p.paused || now <= p.at {
 		return p.pos
 	}
 	return p.pos + float64(now-p.at)/1000
@@ -106,7 +107,7 @@ func (tx simTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 
 type simScreen struct {
 	name, platform, id, applied string // id in the roster, last control carried out
-	direct                      bool
+	direct, channels            bool
 	p                           *simPlay
 	snap                        Snapshot
 	seen                        []RemoteCommand
@@ -132,19 +133,27 @@ type sim struct {
 type simBreach struct{ kind, text string }
 
 var (
-	simTitles = []string{"e1", "e2", "e3", "film"}
+	simTitles = []string{"e1", "e2", "e3", "film", "c1", "c2"} // c for channel
 	simTicks  = []int64{40, 100, 300, 500, 700, 1000, 2000, 3000, 5000, 8000, 14900, 15000, 20000, 30000, 45000, 90000}
 	simStages = []string{commandOffer, commandStart, commandRestore}
 )
 
 func simFile(content string) string { return strconv.Itoa(1 + slices.Index(simTitles, content)) }
 
+func (c *simScreen) title(n int) string { // An older app knows no channels.
+	if c.channels {
+		return simTitles[n%6]
+	}
+	return simTitles[n%4]
+}
+func (p *simPlay) plays(title string) bool { return p.content+p.channel == title }
+
 func breachf(kind, format string, args ...any) { panic(simBreach{kind, fmt.Sprintf(format, args...)}) }
 
 func newSim(saved bool, log func(string, ...any)) *sim {
 	s := &sim{room: &room{Devices: map[string]*device{}}, now: 1e6, plays: map[string]*simPlay{}, slots: map[string]*simSlot{}, moves: map[string]string{}, from: map[string]string{}, log: log}
 	for name, platform := range map[string]string{"phone": "ios", "attic": platformTVOS, "bed": platformAndroidTV, "den": platformRoku, "wall": platformTVOS} {
-		s.screens = append(s.screens, &simScreen{name: name, platform: platform, direct: name == "attic" || name == "den"})
+		s.screens = append(s.screens, &simScreen{name: name, platform: platform, direct: name == "attic" || name == "den", channels: name != "wall"})
 	}
 	slices.SortFunc(s.screens, func(a, b *simScreen) int { return strings.Compare(a.name, b.name) })
 	s.open(s.screens[3], "e1", 60)
@@ -186,6 +195,10 @@ func (s *sim) change(c *simScreen, register bool, mutate func(pgx.Tx, *room, str
 		held := map[string]bool{}
 		for _, op := range r.Operations {
 			for id, cmd := range op.Commands {
+				if cmd.ChannelID != "" {
+					s.from[cmd.PlaybackAttemptID] = op.State.ID
+					continue
+				}
 				if held[cmd.PlaybackAttemptID] = true; cmd.PlaybackAttemptID != "" && s.slots[cmd.PlaybackAttemptID] == nil {
 					s.slots[cmd.PlaybackAttemptID] = &simSlot{login: r.Devices[id].Login, expires: cmd.ExpiresAtMS}
 					s.from[cmd.PlaybackAttemptID] = op.State.ID
@@ -237,8 +250,8 @@ func (s *sim) logLeaders(r *room) {
 		return
 	}
 	for id, d := range r.Devices {
-		if old := s.room.Devices[id]; d.Leader && (old == nil || !old.Leader || old.ContentID != d.ContentID) {
-			s.logf("t=%-6d %s leads on %s at %.0f", s.now-1e6, id, d.ContentID, d.at(s.now).Position)
+		if old := s.room.Devices[id]; d.Leader && (old == nil || !old.Leader || old.title() != d.title()) {
+			s.logf("t=%-6d %s leads on %v at %.0f", s.now-1e6, id, d.title(), d.at(s.now).Position)
 		}
 	}
 }
@@ -250,8 +263,12 @@ func (s *sim) logf(format string, args ...any) {
 }
 
 func (s *sim) check() {
-	size, leaders := map[string]int{}, map[string]int{}
+	size, leaders, channel := map[string]int{}, map[string]int{}, map[string]string{}
 	for id, d := range s.room.Devices {
+		if on, known := channel[d.GroupID]; d.GroupID != "" && known && on != d.ChannelID {
+			breachf("two channels in a group", "%q and %q", on, d.ChannelID)
+		}
+		channel[d.GroupID] = d.ChannelID
 		if d.GroupID != "" {
 			size[d.GroupID]++
 		}
@@ -274,7 +291,7 @@ func (s *sim) check() {
 				breachf("two commands", "%s has %s and %s", id, held[id], cmd.Action)
 			}
 			held[id] = cmd.Action
-			if d := s.room.Devices[id]; d != nil && transport(cmd.Action) && (d.SessionID != cmd.SessionID || d.ContentID != cmd.ContentID) {
+			if d := s.room.Devices[id]; d != nil && transport(cmd.Action) && (d.SessionID != cmd.SessionID || d.title() != cmd.title()) {
 				breachf("control for another player", "%s plays %s, told %s %s at %.0f, same session %v", id, d.ContentID, cmd.Action, cmd.ContentID, cmd.Position, d.SessionID == cmd.SessionID)
 			}
 		}
@@ -295,6 +312,9 @@ func (s *sim) check() {
 func (s *sim) open(c *simScreen, content string, pos float64) {
 	s.stop(c)
 	c.p = &simPlay{id: uuid.NewString(), session: uuid.NewString(), login: c.name, content: content, file: simFile(content), saved: true, shown: true, pos: pos, at: s.now}
+	if content[0] == 'c' {
+		c.p.content, c.p.file, c.p.channel, c.p.pos = "", "", content, 0
+	}
 	s.plays[c.p.session] = c.p
 }
 func (s *sim) stop(c *simScreen) {
@@ -308,13 +328,14 @@ func (s *sim) stop(c *simScreen) {
 }
 
 func (s *sim) sync(c *simScreen) {
-	req := SyncRequest{Name: c.name, Platform: c.platform}
+	req := SyncRequest{Name: c.name, Platform: c.platform, Revision: c.snap.Revision}
 	if p := c.p; p != nil && p.shown {
 		req.SessionID, req.ContentID, req.Position, req.Paused = p.session, p.content, p.now(s.now), p.paused
+		req.ChannelID = p.channel
 	}
 	if err := s.change(c, true, func(tx pgx.Tx, r *room, self string) error {
 		d := r.Devices[self]
-		d.Platform, d.Name, d.Direct = req.Platform, req.Name, c.direct
+		d.Platform, d.Name, d.Direct, d.Channels = req.Platform, req.Name, c.direct, c.channels
 		return r.report(context.Background(), tx, Actor{1, "viewer", c.name}, d, req, s.now)
 	}); err != nil {
 		breachf("sync refused", "%s: %v", c.name, err)
@@ -335,6 +356,9 @@ func (s *sim) respond(c *simScreen, req ResponseRequest) error {
 			}
 			if req.Result == resultReady && cmd.Action == commandOffer {
 				return r.acceptOffer(ctx, tx, a, op, self, req, s.now, allowance{})
+			}
+			if cmd.ChannelID != "" {
+				continue
 			}
 			if (req.Result == statusFailed || req.Result == resultDeclined) && cmd.PlaybackAttemptID != "" {
 				if err := canAbandon(ctx, tx, a, cmd); err != nil {
@@ -379,8 +403,9 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	}
 	s.logf("t=%-6d %s gets %s for %s", s.now-1e6, c.name, cmd.Action, cmd.OperationAction)
 	slot := s.slots[cmd.PlaybackAttemptID]
+	opens := slot != nil || cmd.ChannelID != "" && cmd.PlaybackAttemptID != ""
 	switch {
-	case slot != nil && p != nil && p.id == cmd.PlaybackAttemptID:
+	case opens && p != nil && p.id == cmd.PlaybackAttemptID:
 		if p.shown {
 			s.reply(c, cmd, resultStarted) // The first answer was lost.
 		}
@@ -392,13 +417,13 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 		}
 	case cmd.Action == commandOffer:
 		s.reply(c, cmd, resultReady)
-	case slot != nil:
+	case opens:
 		s.load(c, cmd, slot, mode)
 	case cmd.Action == commandYield || cmd.Action == commandStop:
 		if p != nil && p.session != cmd.SessionID {
 			return
 		}
-		if s.stop(c); s.plays[cmd.SessionID] == nil {
+		if s.stop(c); cmd.ChannelID == "" && s.plays[cmd.SessionID] == nil {
 			s.reply(c, cmd, statusFailed)
 		} else {
 			s.reply(c, cmd, resultEnded)
@@ -413,6 +438,12 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 
 // load opens the player for a start. It shows its first frame later.
 func (s *sim) load(c *simScreen, cmd RemoteCommand, slot *simSlot, mode int) {
+	if cmd.ChannelID != "" {
+		id := cmd.PlaybackAttemptID
+		c.p = &simPlay{id: id, session: id, login: c.name, channel: cmd.ChannelID, saved: true, at: s.now, cmd: cmd}
+		s.plays[id] = c.p
+		return
+	}
 	if slot.login != c.name || slot.expires <= s.now || slot.session != "" {
 		s.reply(c, cmd, statusFailed)
 		return
@@ -458,11 +489,12 @@ func (s *sim) operate(c *simScreen, req OperationRequest) {
 		if req.Action == actionLaunch {
 			return nil
 		}
-		if p := s.plays[req.SessionID]; p == nil || p.stopped {
+		// Nothing but the screen itself knows whether it still plays a channel.
+		if p := s.plays[req.SessionID]; r.Devices[req.SourceID].ChannelID == "" && (p == nil || p.stopped) {
 			return ErrConflict
 		}
 		op := r.Operations[len(r.Operations)-1]
-		named.title = r.Devices[req.SourceID].ContentID
+		named.title = r.Devices[req.SourceID].ContentID + r.Devices[req.SourceID].ChannelID
 		for _, id := range slices.Concat(op.Members, req.TargetIDs) {
 			if transport(req.Action) || r.outstanding(id) == commandStop {
 				named.who[id] = r.Devices[id].SessionID
@@ -501,6 +533,10 @@ func (s *sim) run(e simEvent) {
 		if e.d%4 > 0 {
 			n = 9
 		}
+		if e.d%12 == 0 {
+			s.wait()
+			return
+		}
 		s.now += simTicks[e.b%n]
 	case k < 40:
 		s.sync(c)
@@ -525,12 +561,12 @@ func (s *sim) run(e simEvent) {
 		case n == 0:
 			s.stop(c)
 		case n == 4:
-			s.open(c, simTitles[e.b%4], float64(e.d%3000))
+			s.open(c, c.title(e.b), float64(e.d%3000))
 			c.p.chosen = true
 		case p != nil && p.shown && n == 1:
-			s.open(c, p.content, p.now(s.now))
+			s.open(c, p.content+p.channel, p.now(s.now))
 			c.p.chosen = true
-		case p != nil && p.shown && p.content < "e3":
+		case p != nil && p.shown && p.content != "" && p.content < "e3":
 			s.open(c, simTitles[slices.Index(simTitles, p.content)+1], 0)
 		}
 	case k < 90:
@@ -539,6 +575,18 @@ func (s *sim) run(e simEvent) {
 		s.everybody(e.b % 7)
 	default:
 		s.show(c, e.c)
+	}
+}
+
+// wait lets a start run out while the screens that are awake go on reporting.
+func (s *sim) wait() {
+	for range startupMS / commandMS {
+		s.now += commandMS
+		for _, c := range s.screens {
+			if c.silent <= s.now {
+				s.sync(c)
+			}
+		}
 	}
 }
 
@@ -561,7 +609,7 @@ func (s *sim) everybody(but int) {
 func (s *sim) request(c *simScreen, e simEvent) {
 	var playing, idle, known []string
 	for _, id := range slices.Sorted(maps.Keys(s.room.Devices)) {
-		if s.room.Devices[id].SessionID != "" {
+		if d := s.room.Devices[id]; d.SessionID != "" && (c.channels || d.ChannelID == "") {
 			playing = append(playing, id)
 		} else {
 			idle = append(idle, id)
@@ -571,8 +619,12 @@ func (s *sim) request(c *simScreen, e simEvent) {
 		}
 	}
 	if len(idle) > 0 && e.d%9 == 8 {
-		title := simTitles[e.b%4]
-		s.operate(c, OperationRequest{ID: uuid.NewString(), Action: actionLaunch, TargetIDs: []string{idle[e.d%len(idle)]}, ContentID: title, FileID: simFile(title), Position: new(float64(e.d % 3000))})
+		title := c.title(e.b)
+		req := OperationRequest{ID: uuid.NewString(), Action: actionLaunch, TargetIDs: []string{idle[e.d%len(idle)]}, ContentID: title, FileID: simFile(title), Position: new(float64(e.d % 3000))}
+		if title[0] == 'c' {
+			req.ContentID, req.FileID, req.Position, req.ChannelID = "", "", nil, title
+		}
+		s.operate(c, req)
 		return
 	}
 	if len(playing) == 0 {
@@ -621,7 +673,7 @@ func (s *sim) quiet() {
 	}
 	for range 2 { // Followers correct themselves and report.
 		for _, c := range s.screens {
-			if l := lead[s.room.Devices[c.id].GroupID]; l != nil && c.p != nil && c.p.content == l.p.content {
+			if l := lead[s.room.Devices[c.id].GroupID]; l != nil && c.p != nil && c.p.channel == "" && c.p.content == l.p.content {
 				c.p.pos, c.p.at, c.p.paused = l.p.now(s.now), s.now, l.p.paused
 			}
 		}
@@ -630,7 +682,7 @@ func (s *sim) quiet() {
 	}
 	for _, d := range s.room.Devices {
 		for _, tv := range s.room.Devices {
-			if d.Leader && !d.isTV() && tv.isTV() && tv.GroupID == d.GroupID && tv.ContentID == d.ContentID {
+			if d.Leader && !d.isTV() && tv.isTV() && tv.GroupID == d.GroupID && d.ChannelID == "" && tv.ContentID == d.ContentID {
 				breachf("phone leads a TV in step", "%s", tv.ID)
 			}
 		}
@@ -652,6 +704,11 @@ func (s *sim) checkSettled() {
 		}
 	}
 	excused := map[string]bool{}
+	for _, op := range s.room.Operations { // The server's own stop for a start it gave up on.
+		if op.Owner == "" && failed[op.State.ID] {
+			excused[op.Request.SessionID] = true
+		}
+	}
 	for _, stop := range s.stops {
 		for _, session := range stop.who {
 			excused[session] = excused[session] || failed[stop.op]
@@ -676,11 +733,11 @@ func (s *sim) checkAgreement(group string, l *simScreen) {
 			last = n
 		}
 	}
-	if last < 0 || l.p.chosen || l.p.content != s.controls[last].title {
+	if last < 0 || l.p.chosen || !l.p.plays(s.controls[last].title) {
 		return
 	}
 	for _, c := range s.screens {
-		if !in(c.id) || c.applied != s.controls[last].op || c.p.content != l.p.content {
+		if !in(c.id) || c.applied != s.controls[last].op || c.p.content != l.p.content || c.p.channel != l.p.channel {
 			continue
 		}
 		if c.p.paused != l.p.paused || math.Abs(c.p.now(s.now)-l.p.now(s.now)) > 2.5 {

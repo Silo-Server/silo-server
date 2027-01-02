@@ -13,6 +13,9 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 	var outputs []remotehistory.Output
 	var starts []remotehistory.Start
 	for _, d := range r.Devices {
+		if d.ChannelID != "" {
+			continue // Live TV keeps its own history.
+		}
 		out := remotehistory.Output{SessionID: d.SessionID, Writer: d.GroupID == "" || d.Leader}
 		if d.Unconfirmed {
 			// It never showed a frame. The others finish the viewing.
@@ -36,7 +39,7 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 			case commandStop:
 				out.Finishing = asked && op.Request.Action == actionStopAll && out.Writer
 			case commandStart, commandRestore:
-				if op.Request.Action == actionLaunch {
+				if op.Request.Action == actionLaunch || cmd.ChannelID != "" {
 					break // A viewing of its own, like any other start.
 				}
 				starts = append(starts, remotehistory.Start{AttemptID: cmd.PlaybackAttemptID, SourceSessionID: op.Request.SessionID})
@@ -51,7 +54,7 @@ func (r *room) history(ctx context.Context, tx pgx.Tx, a Actor) error {
 
 func (r *room) followed(d *device) string {
 	for _, lead := range r.Devices {
-		if lead.Leader && lead.GroupID == d.GroupID && lead.ContentID == d.ContentID {
+		if lead.Leader && lead.GroupID == d.GroupID && lead.title().is(d.title()) {
 			return lead.SessionID
 		}
 	}

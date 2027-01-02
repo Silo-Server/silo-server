@@ -90,8 +90,8 @@ Each device uses its own ordinary login, bearer credential and profile
 headers. API keys, impersonation, temporary playback sessions, sessions
 opened by another app, and demo visitors cannot participate. A controller
 does not consume a stream. Only native online movie and episode attempts
-with a server resume timeline can move. Keep Watch Party, offline playback,
-and multipart timelines out of this directory.
+with a server resume timeline, and [TV channels](#tv-channels), can move. Keep
+Watch Party, offline playback, and multipart timelines out of this directory.
 
 ### Presence and delivery
 
@@ -274,6 +274,83 @@ A screen stays in its group when a quality change plays another version of
 the same title. Compare `file_id` before correcting drift, because versions
 can have different timelines. A screen whose player restarts on the same
 title within 20 seconds returns as a follower.
+
+### TV channels
+
+`remote_channels_v1` adds scheduled and live channels to the directory. The
+server lists it with `remote_devices_v1` when TV is on and the profile can see
+at least one channel. Send none of the fields or values below to a server
+without it. Where this section differs from the ones above, these rules apply.
+
+A device that can play channels from commands lists `channels` in `features`
+with every sync. In the snapshot, it has `channels: true`. A device that does
+not list `channels` is never a target for a channel, and sees a screen on a
+channel as idle, without `group_id` or `leader`. Its requests to that screen
+end the way a busy TV ends them.
+
+**Viewing ID.** A viewing ID is a lowercase UUID for one channel on one screen,
+kept across the programs of a scheduled channel and new after every channel
+change. The app makes it when the viewer tunes on the device. When a command
+starts the channel, the command's `playback_attempt_id` is the viewing ID. It
+is the `session_id` in syncs, requests, commands and replies. It is not the ID
+of the library or live session behind the picture.
+
+**Sync.** While a channel plays, send `session_id`, `channel_id` and `paused`,
+and list `channels` in `features`. Leave out `content_id`, `position`,
+`sampled_at_ms` and the tracks. With `channel_id`, a non-empty or non-zero
+value in any of them gets a 422, and so does omitting `channels`. Report a
+viewing once its picture shows, until the server has answered the stop of its
+session. Report none after that, or when the app goes to the background. In the
+snapshot, such a device has `session_id`, `channel_id`, `channel_name`,
+`paused` and, if the channel has one, `channel_number`, with `position` 0 and
+no `content_id` or `file_id`.
+
+**Requests.** `launch` takes `channel_id` instead of `content_id` and
+`file_id`, without a position or tracks. `move`, `add`, `remove`, `only`,
+`stop_all`, `play` and `pause` work as they do for a title. `seek` gets a 422.
+A sync or a request gets a 404 if the profile cannot see the `channel_id` it
+carries. Other requests do not check channel visibility again; a receiving
+screen tunes the channel itself and is refused there. A request gets a 409 if
+a target does not list `channels`.
+
+**Commands.** Each carries `channel_id`. Answer them as for a title, except:
+
+- Answer `start` and `restore` with `started` once the picture shows, using the
+  viewing ID as `session_id`. A channel always opens playing. A `pause` follows
+  if its group is paused.
+- `yield` and `stop` can name a viewing that is still opening. Cancel it and
+  release its session. Report `ended` once the server has answered the stop, or
+  once the opening is canceled and its session released.
+- On `play`, a screen in a group goes live. A screen alone resumes.
+- `failed` can carry `reason` set to `stream_limit_reached` or
+  `channel_unavailable`, which the operation then reports.
+- Every `stop` expires after 15 seconds, even for a viewing still opening.
+
+**Lost replies.** Replies drive every step. Once a command has expired, the
+server uses the screen's latest sync. After a `yield` or `stop`, no viewing
+counts as `ended`, but only if the sync's `revision` is from a snapshot that
+carried the command, so send the last `revision` with every sync. After a
+`start` or `restore`, the viewing ID and `channel_id` from the command count
+as `started`. A screen that reports no viewing after its `start` gets a `stop`
+for that viewing ID. Once that screen lets go, the source of a `move` is
+restored. If that screen left the list or says nothing more, the source stays
+off, because the channel may be playing out of reach.
+
+Syncs can overtake each other. The one with the highest `revision` counts.
+After the server accepts a reply for a channel, a sync with an earlier
+`revision` that names another viewing, or none, is ignored.
+
+**Streams.** The server checks for a free stream before a `launch` or an `add`,
+as an early warning. A `move` skips the check because its source stops first.
+The start on the receiving screen enforces the limit. Nothing holds the stream
+in between, so another viewer on a full account can take it.
+
+**Groups.** Two screens play the same thing when they have the same
+`channel_id`. Each plays at its own live point, without a shared position,
+drift correction or episode change. Ignore `leader` for a channel. While
+`group_id` is set, offer no rewind or skip; a playing screen goes live on its
+own when it falls behind live. A viewer who changes channel on the screen
+itself leaves the group.
 
 ## Bandwidth probe
 
