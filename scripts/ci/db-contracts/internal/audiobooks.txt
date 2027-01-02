@@ -1,3 +1,5 @@
+# Audiobookshelf apps list a playable book under Issues in one of two overlapping libraries.
+./internal/audiobooks TestABSIssuesInOverlappingLibrariesDB
 # Renaming an author through the Audiobookshelf API moves books onto a different
 # person who shares the name.
 ./internal/audiobooks TestABSAuthorRenameMergesOnlyCompatiblePeopleDB

@@ -2636,7 +2636,7 @@ func (h *PlaybackHandler) startPlaybackApplicationV3(r *http.Request, body []byt
 		go func() {
 			defer wave2.Done()
 			defer timeReadV3(&prefAudioTook)()
-			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile)
+			prefAudioIndex, prefSaved, prefAudioErr = h.preferredAudioTrackIndexV3(r.Context(), userID, profileID, deviceID, requestedFile, catalog.ViewerFileLibrary(requestedFile, requestAccessFilter(r)))
 		}()
 	}
 	if needSaved {
@@ -4715,7 +4715,7 @@ func (h *PlaybackHandler) identityStreamURLV3(s *playback.Session, file *models.
 //
 // The client sends a track identity only when the viewer picked one. Defaulting
 // to ordinal zero instead would silently play the first track on the reel.
-func (h *PlaybackHandler) preferredAudioTrackIndexV3(ctx context.Context, userID int, profileID, deviceID string, file *models.MediaFile) (index int, saved bool, err error) {
+func (h *PlaybackHandler) preferredAudioTrackIndexV3(ctx context.Context, userID int, profileID, deviceID string, file *models.MediaFile, libraryID int) (index int, saved bool, err error) {
 	if file == nil || len(file.AudioTracks) == 0 || h.StoreProvider == nil {
 		return 0, false, nil
 	}
@@ -4739,7 +4739,7 @@ func (h *PlaybackHandler) preferredAudioTrackIndexV3(ctx context.Context, userID
 	rc := settingsresolve.Context{
 		ProfileID:  profileID,
 		DeviceID:   deviceID,
-		LibraryIDs: []int{file.MediaFolderID},
+		LibraryIDs: []int{libraryID},
 	}
 	if seriesID != "" {
 		rc.SeriesIDs = []string{seriesID}

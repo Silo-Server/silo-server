@@ -13,6 +13,8 @@
 ./internal/catalog TestDropExcludedSharedFilesNeedsProofDB
 # A movie's poster shows a frame of a file some of its viewers may not open.
 ./internal/catalog TestFramePosterSkipsPartlySharedMovieDB
+# A show in two overlapping libraries loses its episode counts, badges or Recently Added entry in one of them.
+./internal/catalog TestSharedFilesCountForTheSharingLibraryDB
 # Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.
 ./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
 ./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres

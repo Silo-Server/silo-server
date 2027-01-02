@@ -502,9 +502,10 @@ func fileLibraryIn(file *models.MediaFile, libraries []int) int {
 	return 0
 }
 
-// viewerFileLibrary is the library to name for file to this viewer: its owner,
-// or a sharing library when the viewer cannot open the owner.
-func viewerFileLibrary(file *models.MediaFile, filter AccessFilter) int {
+// ViewerFileLibrary is the library that file belongs to for this viewer, whose
+// name and settings apply: its owner, or a sharing library when the viewer
+// cannot open the owner.
+func ViewerFileLibrary(file *models.MediaFile, filter AccessFilter) int {
 	if id := fileLibraryIn(file, filter.AllowedLibraryIDs); id != 0 {
 		return id
 	}

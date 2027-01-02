@@ -114,3 +114,57 @@ func TestFramePosterSkipsPartlySharedMovieDB(t *testing.T) {
 		t.Fatalf("both libraries hold both copies: listed for a frame = %v, frame saved = %v, want both", listed, saved)
 	}
 }
+
+// Someone who can open only the library that shares a show's files, and not the
+// one that owns them, sees its episodes counted, badged and recently added.
+func TestSharedFilesCountForTheSharingLibraryDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("shared-readers-%d", time.Now().UnixNano())
+	var owner, sharing int
+	for name, id := range map[string]*int{"-owner": &owner, "-sharing": &sharing} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (name, type, enabled) VALUES ($1, 'series', true) RETURNING id`, prefix+name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = pool.Exec(ctx, `DELETE FROM media_files WHERE media_folder_id = $1`, owner)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, prefix)
+		_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{owner, sharing})
+	})
+	libraries := []int{owner, sharing}
+	episode := prefix + "-e1"
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres) VALUES ($1, 'series', $1, 'matched', '{}')`, prefix)
+	batchEquivExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT $1, unnest($2::int[])`, prefix, libraries)
+	batchEquivExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, title, air_date) VALUES ($1, $2, 1, 1, 'One', '2020-01-01')`, episode, prefix)
+	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, shared_library_ids, content_id, episode_id, season_number, episode_number, file_path, resolution)
+		VALUES ($1, ARRAY[$2::int], $3, $4, 1, 1, '/' || $4 || '.mkv', '1080p')`, owner, sharing, prefix, episode)
+	batchEquivExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT $1, unnest($2::int[])`, episode, libraries)
+
+	viewer := AccessFilter{AllowedLibraryIDs: []int{sharing}}
+	repo := NewItemRepository(pool)
+	inSharing := viewer
+	inSharing.PresentationLibraryID, inSharing.ScopeFilesToLibrary = &sharing, true
+	// A library that is switched off neither hides the other's episodes nor
+	// keeps its own counted because the other is on.
+	for _, off := range []int{0, owner, sharing} {
+		batchEquivExec(t, pool, `UPDATE media_folders SET enabled = id <> $1 WHERE id = ANY($2)`, off, libraries)
+		want := 1
+		if off == sharing {
+			want = 0
+		}
+		for _, filter := range []AccessFilter{viewer, inSharing} {
+			if seasons, err := repo.SeriesSeasonAvailability(ctx, []string{prefix}, filter); err != nil || seasons[prefix][1].Have != want {
+				t.Errorf("library %d off: season availability = %+v, %v, want %d episodes", off, seasons[prefix], err, want)
+			}
+		}
+	}
+	batchEquivExec(t, pool, `UPDATE media_folders SET enabled = true WHERE id = ANY($1)`, libraries)
+	if badges, err := repo.ListOverlaySummaries(ctx, []string{prefix, episode}, viewer); err != nil || len(badges) != 2 {
+		t.Errorf("badges = %+v, %v, want the show and its episode", badges, err)
+	}
+	if recent, _, _, err := NewRecentTVRepository(pool).List(ctx, RecentTVQuery{LibraryIDs: []int{sharing}, Access: viewer, Limit: 10}); err != nil || len(recent) != 1 || recent[0].ContentID != episode {
+		t.Errorf("recently added = %+v, %v, want the episode", recent, err)
+	}
+}
