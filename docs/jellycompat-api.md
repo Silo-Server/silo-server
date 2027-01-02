@@ -405,10 +405,12 @@ date, ratings), the page reaching them and the last page do the same.
 
 A browse of movies and series without `Limit`, such as a library's
 `/Items?ParentId={libraryId}&Recursive=true` or an unplayed list, returns every
-match, as in Jellyfin. That supports Seerr's one-request library sync. The
-24-row default without `Limit` applies to searches, requests with a filter Silo
-ignores (such as `HasThemeSong`), collection listings, lists that can return
-episodes, and most resume, played, and favorites lists without another catalog
+match, as in Jellyfin. That supports Seerr's one-request library sync. A played
+list (`/Items?IsPlayed=true`) without `Limit` returns every watched movie and
+episode the viewer can see, for apps that import a watch history in one request.
+The 24-row default without `Limit` applies to searches, requests with a filter
+Silo ignores (such as `HasThemeSong`), collection listings, catalog browses that
+can return episodes, and most resume and favorites lists without another catalog
 filter. In a movie and series browse, `MediaTypes` without `Video` returns
 nothing.
 
