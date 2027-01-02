@@ -5,6 +5,8 @@ import { toast } from "sonner";
 
 import {
   captureProfileRequestContextAs,
+  captureSessionIdentity,
+  isSessionIdentityCurrent,
   StaleApiRequestContextError,
   type ProfileRequestContextSnapshot,
 } from "@/api/client";
@@ -184,14 +186,17 @@ export default function Profiles() {
       return;
     }
 
+    const session = captureSessionIdentity();
     try {
       const response = await verifyProfilePin(profile.id, context.pin);
+      if (!isSessionIdentityCurrent(session)) return;
       if (response.valid && response.profile_token) {
         selectProfile(profile, response.profile_token);
         enterApp(profile);
         return;
       }
     } catch (err) {
+      if (!isSessionIdentityCurrent(session)) return;
       const lockout = pinLockoutMessage(err);
       if (lockout) {
         toast.error(t("web.profiles.picker.createdLockout", { lockout }));

@@ -14,6 +14,7 @@ import { catalogKeys, requestKeys, watchlistKeys } from "./keys";
 import { scheduleMediaSurfaceInvalidation } from "./mediaSurfaceRefresh";
 import {
   invalidateRequestSurfaces,
+  useRequestsPerson,
   REQUEST_DOWNLOAD_REFETCH_INTERVAL,
   REQUESTS_STALE_TIME,
 } from "./useRequests";
@@ -198,6 +199,7 @@ function isWatchlistCatalogQuery(queryKey: readonly unknown[]): boolean {
  */
 export function useToggleWatchlistTitle() {
   const queryClient = useQueryClient();
+  const person = useRequestsPerson();
   return useMutation({
     retry: false,
     mutationFn: async (input: ToggleWatchlistTitleInput): Promise<WatchlistTitleEntry | null> => {
@@ -223,7 +225,7 @@ export function useToggleWatchlistTitle() {
         return;
       }
       const status = queryClient.getQueryData<{ watchlist_requests?: boolean }>(
-        requestKeys.status(),
+        requestKeys.statusFor(person),
       );
       const message = watchlistAddToast(entry, input, status?.watchlist_requests);
       toast.success(

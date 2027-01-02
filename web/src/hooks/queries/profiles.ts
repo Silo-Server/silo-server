@@ -1,9 +1,25 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ProfileRequestContextSnapshot } from "@/api/client";
+import {
+  replaceEqualDeep,
+  useQuery,
+  useMutation,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import {
+  captureSessionIdentity,
+  isSessionIdentityCurrent,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import type { AdminSession, Profile } from "@/api/types";
 import type { components } from "@/api/v2/schema";
 import { v2, v2ErrorText, type V2Body, type V2Result } from "@/api/v2/request";
 import { profileKeys } from "./keys";
+import {
+  cancelHouseholdProfileRead,
+  invalidateRequestPolicy,
+  nextRequestPolicyOrder,
+  type RequestPolicyRead,
+} from "./requestPolicyRefresh";
 import { toast } from "sonner";
 import { t, useAppLanguage } from "@/i18n";
 import { avatarCategories, legacyAvatarCategories } from "@/lib/profile-avatars";
@@ -53,6 +69,13 @@ export type ProfileVerification = V2Result<"POST /api/v2/profiles/{id}/verify-pi
 /** The profile list as the app models it: the profiles plus the server's profile capabilities. */
 export interface ProfileList {
   profiles: Profile[];
+  /** Read and observation orders for the active block, plus the latest allowed record. */
+  requestPolicy?: Record<
+    string,
+    { blockOrder?: number; blockRead?: RequestPolicyRead; allowedRead?: RequestPolicyRead }
+  >;
+  /** The order of the accepted local save for a profile's server timestamp. */
+  profileSaveOrders?: Record<string, { updatedAt: number; order: number }>;
   avatar_upload_enabled: boolean;
   /**
    * Whether the server accepts and enforces `max_advisory_age`. The profile
@@ -141,8 +164,8 @@ export function sessionFromV2(session: components["schemas"]["PlaybackSession"])
   };
 }
 
-export async function listProfiles(): Promise<ProfileList> {
-  const list = await v2("GET /api/v2/profiles");
+export async function listProfiles(signal?: AbortSignal): Promise<ProfileList> {
+  const list = await v2("GET /api/v2/profiles", { signal });
   return {
     profiles: list.items.map(profileFromV2),
     avatar_upload_enabled: list.avatar_upload_enabled,
@@ -157,6 +180,99 @@ export async function listProfiles(): Promise<ProfileList> {
     // Absent on a server that predates reporting the profile limit.
     max_profiles: list.max_profiles ?? null,
   };
+}
+
+function rememberRequestPolicy(
+  list: ProfileList,
+  previous: ProfileList | undefined,
+  read: RequestPolicyRead,
+  confirmedBlockId?: string,
+): ProfileList {
+  const requestPolicy: NonNullable<ProfileList["requestPolicy"]> = {};
+  const previousProfiles = new Map(previous?.profiles.map((profile) => [profile.id, profile]));
+  const profiles = list.profiles.map((incoming) => {
+    const existing = previousProfiles.get(incoming.id);
+    // Discard a strictly older record, and reuse identical records even when
+    // they come from another response. Distinct edits can share a timestamp.
+    const profile =
+      existing && Date.parse(existing.updated_at) > Date.parse(incoming.updated_at)
+        ? existing
+        : replaceEqualDeep(existing, incoming);
+    const prior = previous?.requestPolicy?.[profile.id];
+    const changed = profile !== existing;
+    if (profile.requests_allowed === false) {
+      // The list can miss an intervening unblock that status saw. A changed
+      // blocked record still counts as fresh evidence in that case.
+      requestPolicy[profile.id] =
+        !changed && profile.id !== confirmedBlockId && prior?.blockOrder !== undefined
+          ? prior
+          : { blockOrder: read.started, blockRead: read };
+    } else {
+      // Conversely, status may have seen a block that the list missed.
+      requestPolicy[profile.id] = {
+        blockOrder: prior?.blockOrder,
+        allowedRead: changed ? read : prior?.allowedRead,
+      };
+    }
+    return profile;
+  });
+  return { ...list, profiles, requestPolicy };
+}
+
+async function readHouseholdProfiles(
+  client: QueryClient,
+  signal: AbortSignal,
+): Promise<ProfileList> {
+  const started = nextRequestPolicyOrder(client);
+  const list = await listProfiles(signal);
+  const previous = client.getQueryData<ProfileList>(profileKeys.list());
+  return rememberRequestPolicy(
+    { ...list, profileSaveOrders: previous?.profileSaveOrders },
+    previous,
+    { started, completed: nextRequestPolicyOrder(client) },
+  );
+}
+
+export function cacheHouseholdProfile(
+  client: QueryClient,
+  updated: Profile,
+  saveOrder: number,
+  confirmedBlock = false,
+): void {
+  const current = client.getQueryData<ProfileList>(profileKeys.list());
+  const existing = current?.profiles.find((profile) => profile.id === updated.id);
+  const previousSave = current?.profileSaveOrders?.[updated.id];
+  const cachedTime = Date.parse(existing?.updated_at ?? "");
+  const savedTime = Date.parse(updated.updated_at);
+  // The server timestamp takes precedence. Save order only breaks ties
+  // between responses at the same server revision.
+  const earlierSave = previousSave?.updatedAt === savedTime && saveOrder < previousSave.order;
+  if (cachedTime > savedTime || (cachedTime === savedTime && earlierSave)) return;
+
+  cancelHouseholdProfileRead(client);
+  const order = nextRequestPolicyOrder(client);
+  client.setQueryData<ProfileList>(
+    profileKeys.list(),
+    rememberRequestPolicy(
+      {
+        profiles: replaceProfileInList(current?.profiles, updated),
+        profileSaveOrders: {
+          ...current?.profileSaveOrders,
+          [updated.id]: { updatedAt: savedTime, order: saveOrder },
+        },
+        avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
+        max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
+        require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
+        farm_avatars_supported: current?.farm_avatars_supported ?? false,
+        requests_allowed_supported: current?.requests_allowed_supported ?? false,
+        excluded_tags_supported: current?.excluded_tags_supported ?? false,
+        max_profiles: current?.max_profiles ?? null,
+      },
+      current,
+      { started: order, completed: order },
+      confirmedBlock ? updated.id : undefined,
+    ),
+  );
 }
 
 /**
@@ -205,9 +321,10 @@ export function useHouseholdSessions(enabled = true) {
 }
 
 export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?: boolean }) {
+  const client = useQueryClient();
   const query = useQuery({
     queryKey: profileKeys.list(),
-    queryFn: listProfiles,
+    queryFn: ({ signal }) => readHouseholdProfiles(client, signal),
     enabled: options?.enabled ?? true,
     refetchOnWindowFocus: options?.refetchOnWindowFocus ?? false,
   });
@@ -215,6 +332,7 @@ export function useProfiles(options?: { enabled?: boolean; refetchOnWindowFocus?
   return {
     ...query,
     data: query.data?.profiles ?? [],
+    requestPolicy: query.data?.requestPolicy,
     avatarUploadEnabled: query.data?.avatar_upload_enabled ?? false,
     maxAdvisoryAgeSupported: query.data?.max_advisory_age_supported ?? false,
     requireAdvisoryAgeSupported: query.data?.require_advisory_age_supported ?? false,
@@ -235,8 +353,10 @@ const PROFILE_EDIT_NETWORK_MODE = "always";
 export function useCreateProfile(profileContext?: ProfileRequestContextSnapshot) {
   const queryClient = useQueryClient();
   return useMutation({
+    onMutate: captureSessionIdentity,
     mutationFn: (body: ProfileCreate) => createProfile(body, profileContext),
-    onSuccess: () => {
+    onSuccess: (_profile, _body, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.success(t("web.common.toast.profiles.created"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },
@@ -250,24 +370,27 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
+    onMutate: () => ({
+      session: captureSessionIdentity(),
+      order: nextRequestPolicyOrder(queryClient),
+    }),
     mutationFn: ({ id, body }: { id: string; body: ProfileUpdate }) =>
       v2("PATCH /api/v2/profiles/{id}", { path: { id }, body }).then(profileFromV2),
-    onSuccess: (updatedProfile) => {
-      queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) => {
-        const profiles = replaceProfileInList(current?.profiles, updatedProfile);
-        return {
-          profiles,
-          avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
-          max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
-          require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
-          farm_avatars_supported: current?.farm_avatars_supported ?? false,
-          requests_allowed_supported: current?.requests_allowed_supported ?? false,
-          excluded_tags_supported: current?.excluded_tags_supported ?? false,
-          max_profiles: current?.max_profiles ?? null,
-        };
-      });
+    onSuccess: (updatedProfile, { body }, save) => {
+      if (!save || !isSessionIdentityCurrent(save.session)) return;
+      cacheHouseholdProfile(
+        queryClient,
+        updatedProfile,
+        save.order,
+        body.requests_allowed === false,
+      );
       toast.success(t("web.common.toast.profiles.updated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
+      // The edited profile may be the active one, whose request status and
+      // own requests follow its block.
+      if (body.requests_allowed !== undefined) {
+        void invalidateRequestPolicy(queryClient);
+      }
     },
     onError: (err) => {
       toast.error(v2ErrorText(err, t("web.common.toast.profiles.saveFailed")));
@@ -279,19 +402,15 @@ export function useUploadProfileAvatar(profileContext?: ProfileRequestContextSna
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
+    onMutate: () => ({
+      session: captureSessionIdentity(),
+      order: nextRequestPolicyOrder(queryClient),
+    }),
     mutationFn: ({ id, file }: { id: string; file: File }) =>
       uploadProfileAvatar(id, file, profileContext),
-    onSuccess: (updatedProfile) => {
-      queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) => ({
-        profiles: replaceProfileInList(current?.profiles, updatedProfile),
-        avatar_upload_enabled: current?.avatar_upload_enabled ?? false,
-        max_advisory_age_supported: current?.max_advisory_age_supported ?? false,
-        require_advisory_age_supported: current?.require_advisory_age_supported ?? false,
-        farm_avatars_supported: current?.farm_avatars_supported ?? false,
-        requests_allowed_supported: current?.requests_allowed_supported ?? false,
-        excluded_tags_supported: current?.excluded_tags_supported ?? false,
-        max_profiles: current?.max_profiles ?? null,
-      }));
+    onSuccess: (updatedProfile, _variables, save) => {
+      if (!save || !isSessionIdentityCurrent(save.session)) return;
+      cacheHouseholdProfile(queryClient, updatedProfile, save.order);
       toast.success(t("web.common.toast.profiles.avatarUpdated"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },
@@ -305,36 +424,42 @@ export function useDeleteProfileAvatar() {
   const queryClient = useQueryClient();
   return useMutation({
     networkMode: PROFILE_EDIT_NETWORK_MODE,
+    onMutate: captureSessionIdentity,
     // deleteProfileAvatar answers 204 and the editor wants the profile back.
-    // The DELETE is the mutation result: once it succeeds the avatar is gone,
-    // so a failed follow-up read must not report the mutation as failed. The
-    // caller passes the profile it is clearing; the list is re-read when
-    // possible and the cached copy is patched locally otherwise.
+    // Cache the removal before starting the follow-up read so cancellation
+    // can only revert to a profile with the avatar already cleared.
     mutationFn: async (profile: Profile): Promise<Profile> => {
+      const session = captureSessionIdentity();
       await v2("DELETE /api/v2/profiles/{id}/avatar", { path: { id: profile.id } });
-      const cleared: Profile = {
-        ...profile,
-        avatar: "",
-        avatar_url: undefined,
-        avatar_source: "none",
-      };
+      const avatar = { avatar: "", avatar_url: undefined, avatar_source: "none" } as const;
+      const cleared = { ...profile, ...avatar };
+      if (!isSessionIdentityCurrent(session)) return cleared;
+      const key = profileKeys.list();
+      cancelHouseholdProfileRead(queryClient);
+      const cached = queryClient.setQueryData<ProfileList>(key, (current) => {
+        if (!current) return;
+        return {
+          ...current,
+          profiles: current.profiles.map((p) => (p.id === profile.id ? { ...p, ...avatar } : p)),
+        };
+      });
+      const fallback = cached?.profiles.find((candidate) => candidate.id === profile.id) ?? cleared;
       try {
-        const list = await listProfiles();
-        queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), list);
-        return list.profiles.find((candidate) => candidate.id === profile.id) ?? cleared;
+        const list = await queryClient.fetchQuery({
+          queryKey: key,
+          queryFn: ({ signal }) => readHouseholdProfiles(queryClient, signal),
+          // Attempt the reread immediately so the editor can settle offline.
+          networkMode: PROFILE_EDIT_NETWORK_MODE,
+          staleTime: 0,
+          retry: false,
+        });
+        return list.profiles.find((candidate) => candidate.id === profile.id) ?? fallback;
       } catch {
-        queryClient.setQueryData<ProfileList | undefined>(profileKeys.list(), (current) =>
-          current
-            ? {
-                ...current,
-                profiles: current.profiles.map((p) => (p.id === profile.id ? cleared : p)),
-              }
-            : current,
-        );
-        return cleared;
+        return fallback;
       }
     },
-    onSuccess: () => {
+    onSuccess: (_profile, _variables, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.success(t("web.common.toast.profiles.avatarRemoved"));
       queryClient.invalidateQueries({ queryKey: profileKeys.list() });
     },

@@ -1,7 +1,11 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Check } from "lucide-react";
 
-import type { ProfileRequestContextSnapshot } from "@/api/client";
+import {
+  captureSessionIdentity,
+  isSessionIdentityCurrent,
+  type ProfileRequestContextSnapshot,
+} from "@/api/client";
 import type { Profile, UserLibrary } from "@/api/types";
 import { ImageUploadField } from "@/components/ImageUploadField";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -336,6 +340,7 @@ function ProfileEditorForm({
       return;
     }
 
+    const session = captureSessionIdentity();
     const pin = canEditPin ? draft.pin.trim() : "";
     // With save, the update removes the upload itself (avatar: null); the
     // household's own editor deletes it through the avatar operation.
@@ -374,6 +379,7 @@ function ProfileEditorForm({
       return;
     }
 
+    if (!isSessionIdentityCurrent(session)) return;
     let finalProfile = savedProfile;
     if (avatarFile) {
       try {
@@ -392,6 +398,7 @@ function ProfileEditorForm({
       }
     }
 
+    if (!isSessionIdentityCurrent(session)) return;
     onSaveSuccess?.(finalProfile, { mode, pin });
     onOpenChange(false);
   }

@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type Query,
 } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
@@ -28,7 +28,9 @@ import {
   listMyMediaRequestsV2,
   searchRequestMediaV2,
 } from "@/api/v2/requests";
+import { useOptionalAuth } from "@/hooks/useAuth";
 import { useCurrentProfile } from "@/hooks/useCurrentProfile";
+import { personId } from "@/lib/pageOwner";
 import type {
   CreateMediaRequestInput,
   DiscoverBrowseKind,
@@ -43,6 +45,7 @@ import type {
 import { tmdbPageCount } from "@/lib/mediaRequests";
 import { useUnavailableEpisodesAvailable } from "./catalogRead";
 import { adminKeys, requestKeys, watchlistKeys } from "./keys";
+import { nextRequestPolicyOrder, type RequestPolicyRead } from "./requestPolicyRefresh";
 
 export const REQUESTS_STALE_TIME = 30_000;
 const DISCOVER_BRAND_STALE_TIME = 24 * 60 * 60 * 1000;
@@ -105,16 +108,59 @@ export function useRequestDiscovery() {
   });
 }
 
+/**
+ * Who the request status and own requests are cached for, so nobody is shown
+ * the last person's answers while their own load.
+ */
+export function useRequestsPerson(): string | null {
+  const auth = useOptionalAuth();
+  return personId(auth?.user ?? null, auth?.profile ?? null);
+}
+
+const statusReads = new WeakMap<Query, RequestPolicyRead>();
+
 export function useRequestFeatureStatus(
-  options: { enabled?: boolean; refetchOnMount?: boolean } = {},
+  options: { enabled?: boolean; refetchOnMount?: boolean; refetchOnWindowFocus?: boolean } = {},
 ) {
+  const person = useRequestsPerson();
+  const client = useQueryClient();
+  const { enabled = true, ...refresh } = options;
   return useQuery({
-    queryKey: requestKeys.status(),
-    queryFn: () => v2("GET /api/v2/requests/status"),
+    queryKey: requestKeys.statusFor(person),
+    queryFn: async ({ queryKey, signal }) => {
+      const readOrder = nextRequestPolicyOrder(client);
+      const query = client.getQueryCache().find({ queryKey });
+      try {
+        return { ...(await v2("GET /api/v2/requests/status", { signal })), readOrder };
+      } finally {
+        if (query && !signal.aborted) {
+          statusReads.set(query, { started: readOrder, completed: nextRequestPolicyOrder(client) });
+        }
+      }
+    },
     staleTime: REQUESTS_STALE_TIME,
-    enabled: options.enabled ?? true,
-    ...(options.refetchOnMount !== undefined && { refetchOnMount: options.refetchOnMount }),
+    enabled,
+    ...refresh,
   });
+}
+
+export function useConfirmRequestsPolicy(
+  { fetchStatus, refetch }: ReturnType<typeof useRequestFeatureStatus>,
+  observation: RequestPolicyRead | undefined,
+) {
+  const person = useRequestsPerson();
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!observation || fetchStatus !== "idle") return;
+    const query = client.getQueryCache().find({ queryKey: requestKeys.statusFor(person) });
+    if (!query) return;
+    const check = statusReads.get(query);
+    // Paired reads can share a check, but a status read that started before
+    // this household read may still describe the previous policy.
+    if (!check || check.started < observation.started || check.completed < observation.completed) {
+      void refetch({ cancelRefetch: false });
+    }
+  }, [client, fetchStatus, observation, person, refetch]);
 }
 
 /**
@@ -394,17 +440,36 @@ export function useMediaRequest(id: string | undefined, options: { enabled?: boo
   });
 }
 
+/** What the Requests hub lists. The sidebar reads the same list, so the two agree. */
+export const HUB_REQUESTS: RequestListParams = { limit: 100 };
+
 export function useMyMediaRequests(
   params: RequestListParams = {},
-  options: { enabled?: boolean; pollDownloads?: boolean } = {},
+  options: {
+    blockedProfile?: boolean;
+    enabled?: boolean;
+    pollDownloads?: boolean;
+    refetchOnWindowFocus?: boolean;
+  } = {},
 ) {
+  const auth = useOptionalAuth();
+  const profile = auth?.profile ?? null;
+  const person = personId(auth?.user ?? null, profile);
   const key = listParamsKey(params);
-  const pollDownloads = options.pollDownloads ?? true;
+  const { blockedProfile = false, enabled = true, pollDownloads = true, ...refetch } = options;
   return useQuery({
-    queryKey: requestKeys.mine(key),
-    queryFn: () => listMyMediaRequestsV2(params),
-    enabled: options.enabled ?? true,
+    // The blocked hub and sidebar share a list scoped to the current block.
+    // Once both stop reading it, a future block must confirm the list again.
+    queryKey: requestKeys.mine(person, blockedProfile ? { ...key, blockedProfile } : key),
+    ...(blockedProfile && { gcTime: 0 }),
+    queryFn: async (query) => {
+      if (!blockedProfile) return listMyMediaRequestsV2(params);
+      if (!profile?.id) return [];
+      return listMyMediaRequestsV2(params, { signal: query.signal, profileId: profile.id });
+    },
+    enabled,
     staleTime: REQUESTS_STALE_TIME,
+    ...refetch,
     refetchInterval: (query) =>
       pollDownloads ? requestDownloadRefetchInterval(query.state.data) : false,
   });

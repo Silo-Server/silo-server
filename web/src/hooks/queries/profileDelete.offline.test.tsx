@@ -34,7 +34,7 @@ it.each([
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(QueryClientProvider, { client }, children);
-  const { result } = renderHook(useHook, { wrapper });
+  const { result } = renderHook(() => useHook(), { wrapper });
   act(() => result.current.mutate("profile-guest"));
   await waitFor(() => expect(result.current.isError).toBe(true));
   expect(fetchMock).toHaveBeenCalled();

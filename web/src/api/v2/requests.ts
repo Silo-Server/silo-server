@@ -88,10 +88,21 @@ export function unfollowRequestMediaV2(
   });
 }
 
+export class IncompleteProfileRequestListError extends Error {
+  /** A verified match can reveal the entry while the list still needs a retry. */
+  readonly hasOwnRequests: boolean;
+
+  constructor(hasOwnRequests: boolean, cause?: unknown) {
+    super("Could not load the complete profile request list", { cause });
+    this.hasOwnRequests = hasOwnRequests;
+  }
+}
+
 // v2 pages by cursor with a page size of at most 50; callers that asked for a
 // larger window (the Requests page shows up to 100) walk the pages.
 export async function listMyMediaRequestsV2(
   params: RequestListParams = {},
+  { signal, profileId }: { signal?: AbortSignal; profileId?: string } = {},
 ): Promise<MediaRequest[]> {
   const wanted =
     params.limit != null && Number.isFinite(params.limit) && params.limit > 0
@@ -101,13 +112,37 @@ export async function listMyMediaRequestsV2(
   const outcome = params.outcome && params.outcome !== "all" ? params.outcome : undefined;
   const out: MediaRequest[] = [];
   let cursor: string | undefined;
-  while (out.length < wanted) {
-    const page = await v2("GET /api/v2/requests/mine", {
-      query: { status, outcome, limit: Math.min(50, wanted - out.length), cursor },
-    });
-    out.push(...page.items.map(mediaRequestFromV2));
-    if (!page.page?.has_more || !page.page.next_cursor) break;
-    cursor = page.page.next_cursor;
+  // A temporarily account-wide list may put several pages ahead of this
+  // profile's rows. Bound the additional reads and keep other rows out of the cache.
+  const maxPages = profileId ? 4 : Infinity;
+  try {
+    for (let pages = 0; pages < maxPages && out.length < wanted; pages++) {
+      const page = await v2("GET /api/v2/requests/mine", {
+        query: {
+          status,
+          outcome,
+          limit: profileId ? 50 : Math.min(50, wanted - out.length),
+          cursor,
+        },
+        signal,
+      });
+      const items = profileId
+        ? page.items.filter((row) => row.requested_by_profile_id === profileId)
+        : page.items;
+      out.push(...items.slice(0, wanted - out.length).map(mediaRequestFromV2));
+      if (!page.page?.has_more) return out;
+      if (!page.page.next_cursor) break;
+      cursor = page.page.next_cursor;
+    }
+  } catch (error) {
+    const aborted = signal?.aborted || (error instanceof Error && error.name === "AbortError");
+    if (profileId && out.length > 0 && !aborted) {
+      throw new IncompleteProfileRequestListError(true, error);
+    }
+    throw error;
+  }
+  if (profileId && out.length < wanted) {
+    throw new IncompleteProfileRequestListError(out.length > 0);
   }
   return out;
 }

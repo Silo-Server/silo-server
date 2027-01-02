@@ -6,6 +6,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+import { captureSessionIdentity, isSessionIdentityCurrent } from "@/api/client";
 import { problemFieldDetail, V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
 import {
@@ -45,7 +46,8 @@ import type {
   MediaRequest,
   RequestIntegration,
 } from "@/api/types";
-import { adminKeys, requestKeys, sectionKeys } from "../keys";
+import { adminKeys, sectionKeys } from "../keys";
+import { cancelPendingRequestStatus } from "../requestPolicyRefresh";
 
 import {
   REQUESTS_STALE_TIME,
@@ -368,20 +370,23 @@ export function useUpdateRequestSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     retry: false,
+    onMutate: captureSessionIdentity,
     mutationFn: putAdminRequestSettingsV2,
-    onSuccess: (saved) => {
+    onSuccess: (saved, _settings, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.success(t("web.admin.requests.toast.settingsSaved"));
       // The editor adopts the saved record; the cache has to hold it first,
       // or a clean editor would follow the query back to the replaced one.
       queryClient.setQueryData(adminKeys.requestSettings(), saved);
-      queryClient.invalidateQueries({ queryKey: requestKeys.status() });
+      cancelPendingRequestStatus(queryClient);
       // The Add row gallery offers the request rows only while requests are
       // on, and Home's request rows empty or fill with the setting.
       queryClient.invalidateQueries({ queryKey: ["recipe-catalog"] });
       queryClient.invalidateQueries({ queryKey: sectionKeys.all });
       invalidateRequestSurfaces(queryClient);
     },
-    onError: (err) => {
+    onError: (err, _settings, session) => {
+      if (!session || !isSessionIdentityCurrent(session)) return;
       toast.error(
         err instanceof Error ? err.message : t("web.admin.requests.toast.settingsSaveFailed"),
       );

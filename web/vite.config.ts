@@ -44,6 +44,7 @@ const THREADS_TESTS = [
   // ETags. Keep each TV admin page and write suite in its own context.
   "src/pages/admin-tv/**/*.test.tsx",
   "src/pages/admin-tv/channelSave.test.ts",
+  "src/App.requireRequests.test.tsx",
   "src/api/v2/request.deadline.test.ts",
   "src/player/client-context-v3.test.ts",
   "src/player/player-auth-refresh.test.ts",

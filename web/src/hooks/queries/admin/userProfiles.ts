@@ -2,7 +2,11 @@ import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { t, type MessageKey } from "@/i18n";
 
-import { captureProfileRequestContext } from "@/api/client";
+import {
+  captureProfileRequestContext,
+  captureSessionIdentity,
+  isSessionIdentityCurrent,
+} from "@/api/client";
 import type { Profile } from "@/api/types";
 import {
   adminUserScope,
@@ -12,7 +16,19 @@ import {
 import type { components } from "@/api/v2/schema";
 import { V2ProblemError, v2, v2ErrorText } from "@/api/v2/request";
 import { adminKeys, profileKeys } from "@/hooks/queries/keys";
-import { profileFromV2, type ProfileCreate, type ProfileUpdate } from "@/hooks/queries/profiles";
+import {
+  cacheHouseholdProfile,
+  profileFromV2,
+  type ProfileCreate,
+  type ProfileList,
+  type ProfileUpdate,
+} from "@/hooks/queries/profiles";
+import {
+  invalidateHouseholdProfiles,
+  invalidateRequestPolicy,
+  nextRequestPolicyOrder,
+} from "@/hooks/queries/requestPolicyRefresh";
+import { useOptionalAuth } from "@/hooks/useAuth";
 
 import { adminUsersKey } from "./users";
 
@@ -47,25 +63,36 @@ export function useAdminUserProfile(userId: number, profileId: string | null) {
   });
 }
 
+function captureProfileMutationScope(context: ReturnType<typeof captureProfileRequestContext>) {
+  const { authContextVersion, serverOrigin } = context ?? captureSessionIdentity();
+  return {
+    session: { authContextVersion, serverOrigin },
+    scope: adminUserScope(context),
+    profileId: context?.profileId,
+  };
+}
+
 // Every view of the account's profiles refetches after a write: the profile
 // lists on the account page, the edited profile, and the admin's own household
-// list, since the account may be the admin's own.
+// list and requests, since the account may be the admin's own.
 function invalidateAccountProfiles(
   client: QueryClient,
   userId: number,
-  context: ReturnType<typeof captureProfileRequestContext>,
+  original: ReturnType<typeof captureProfileMutationScope> | undefined,
 ) {
-  const base = adminUsersKey(adminUserScope(context));
+  if (!original || !isSessionIdentityCurrent(original.session)) return;
+  const base = adminUsersKey(original.scope);
   return Promise.all([
     client.invalidateQueries({ queryKey: [...base, "profile-activity", userId] }),
     client.invalidateQueries({ queryKey: [...base, "profile", userId] }),
     // An edit or delete of a profile from the person's app adds or ends a
     // record the "Changed on this server" card lists.
     client.invalidateQueries({
-      queryKey: adminProfileSetEditsKey(userId, adminUserScope(context)),
+      queryKey: adminProfileSetEditsKey(userId, original.scope),
     }),
     client.invalidateQueries({ queryKey: adminKeys.userProfiles(userId) }),
-    client.invalidateQueries({ queryKey: profileKeys.list() }),
+    invalidateHouseholdProfiles(client),
+    invalidateRequestPolicy(client),
   ]);
 }
 
@@ -80,6 +107,7 @@ export function useCreateAdminUserProfile(userId: number) {
   const context = captureProfileRequestContext();
   return useMutation({
     retry: false,
+    onMutate: () => captureProfileMutationScope(context),
     mutationFn: async (body: ProfileCreate): Promise<Profile> => {
       const authority = context ?? captureAdminUserAuthority();
       requireAdminUserAuthority(authority);
@@ -92,13 +120,15 @@ export function useCreateAdminUserProfile(userId: number) {
     },
     onSuccess: () => toast.success(t("web.admin.common.userProfiles.created")),
     onError: failed("web.admin.common.userProfiles.createFailed"),
-    onSettled: () => invalidateAccountProfiles(client, userId, context),
+    onSettled: (_profile, _error, _body, original) =>
+      invalidateAccountProfiles(client, userId, original),
   });
 }
 
 export function useUpdateAdminUserProfile(userId: number) {
   const client = useQueryClient();
   const context = captureProfileRequestContext();
+  const editsOwnHousehold = useOptionalAuth()?.user?.id === userId;
   return useMutation({
     // Sent even offline, so it fails at once. The body carries every field in
     // the editor and the PATCH has no revision check, so an edit held until
@@ -107,6 +137,11 @@ export function useUpdateAdminUserProfile(userId: number) {
     // and server are unchanged.
     networkMode: "always",
     retry: false,
+    onMutate: () => ({
+      ...captureProfileMutationScope(context),
+      editsOwnHousehold,
+      saveOrder: nextRequestPolicyOrder(client),
+    }),
     mutationFn: async ({ id, body }: { id: string; body: ProfileUpdate }): Promise<Profile> => {
       const authority = context ?? captureAdminUserAuthority();
       requireAdminUserAuthority(authority);
@@ -117,8 +152,19 @@ export function useUpdateAdminUserProfile(userId: number) {
       });
       return profileFromV2(profile);
     },
+    onSuccess: (saved, { body }, original) => {
+      if (!original?.editsOwnHousehold || !isSessionIdentityCurrent(original.session)) return;
+      const household = client.getQueryData<ProfileList>(profileKeys.list());
+      if (
+        saved.id === original.profileId ||
+        household?.profiles.some((profile) => profile.id === saved.id)
+      ) {
+        cacheHouseholdProfile(client, saved, original.saveOrder, body.requests_allowed === false);
+      }
+    },
     onError: failed("web.admin.common.userProfiles.saveFailed"),
-    onSettled: () => invalidateAccountProfiles(client, userId, context),
+    onSettled: (_profile, _error, _variables, original) =>
+      invalidateAccountProfiles(client, userId, original),
   });
 }
 
@@ -131,6 +177,7 @@ export function useDeleteAdminUserProfile(userId: number) {
     // watch history later, with nothing on screen saying one is pending.
     networkMode: "always",
     retry: false,
+    onMutate: () => captureProfileMutationScope(context),
     mutationFn: async (profileId: string) => {
       const authority = context ?? captureAdminUserAuthority();
       requireAdminUserAuthority(authority);
@@ -141,7 +188,8 @@ export function useDeleteAdminUserProfile(userId: number) {
     },
     onSuccess: () => toast.success(t("web.admin.common.userProfiles.deleted")),
     onError: failed("web.admin.common.userProfiles.deleteFailed"),
-    onSettled: () => invalidateAccountProfiles(client, userId, context),
+    onSettled: (_result, _error, _profileId, original) =>
+      invalidateAccountProfiles(client, userId, original),
   });
 }
 
@@ -228,6 +276,7 @@ export function useClearAdminUserProfileSetEdit(userId: number) {
     // with nothing on screen saying one is pending.
     networkMode: "always",
     retry: false,
+    onMutate: () => captureProfileMutationScope(context),
     mutationFn: async (target: ProfileSetClearTarget): Promise<AdminProfileSetCleared> => {
       // An override clear names the etag of the record the owner was shown.
       // Without one, or with "*", it would take whatever the person's set
@@ -253,7 +302,8 @@ export function useClearAdminUserProfileSetEdit(userId: number) {
       });
     },
     onError: failedUnlessExplained("web.admin.users.detail.profiles.setEdits.clearFailed"),
-    onSettled: () => invalidateAccountProfiles(client, userId, context),
+    onSettled: (_result, _error, _target, original) =>
+      invalidateAccountProfiles(client, userId, original),
   });
 }
 

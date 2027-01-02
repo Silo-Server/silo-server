@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setAccessToken } from "@/api/client";
 import type { Profile } from "@/api/types";
+import type { ProfileEditorDialogProps } from "@/components/profiles/ProfileEditorDialog.model";
 
 const mocks = vi.hoisted(() => ({
   useProfiles: vi.fn(),
@@ -36,7 +38,19 @@ vi.mock("@/hooks/useAuth", () => ({
   useAuth: (...args: unknown[]) => mocks.useAuth(...args),
 }));
 
-vi.mock("@/components/profiles/ProfileEditorDialog", () => ({ ProfileEditorDialog: () => null }));
+vi.mock("@/components/profiles/ProfileEditorDialog", () => ({
+  ProfileEditorDialog: ({ open, onSaveSuccess }: ProfileEditorDialogProps) =>
+    open ? (
+      <button
+        type="button"
+        onClick={() =>
+          onSaveSuccess?.(makeProfile({ has_pin: true }), { mode: "create", pin: "1234" })
+        }
+      >
+        complete-profile
+      </button>
+    ) : null,
+}));
 
 vi.mock("@/components/profiles/ProfilePinDialog", () => ({
   ProfilePinDialog: ({
@@ -110,6 +124,7 @@ describe("Profiles", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    setAccessToken("synthetic-session");
 
     selectProfile = vi.fn();
     verifyProfilePin = vi.fn().mockResolvedValue({
@@ -140,6 +155,7 @@ describe("Profiles", () => {
       root.unmount();
     });
     container.remove();
+    setAccessToken(null);
   });
 
   async function render(ui: ReactNode) {
@@ -183,6 +199,36 @@ describe("Profiles", () => {
       expect(container.querySelector("output")).toHaveTextContent("ready");
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["the same session", false],
+    ["a replacement session", true],
+  ])("scopes selection after verifying a new profile to %s", async (_, replaced) => {
+    let finishVerification!: (result: { valid: boolean; profile_token: string }) => void;
+    verifyProfilePin.mockReturnValue(
+      new Promise((resolve) => {
+        finishVerification = resolve;
+      }),
+    );
+    mocks.useProfiles.mockReturnValue({ data: [], isLoading: false, dataUpdatedAt: 1 });
+    await render(<Profiles />);
+    await click(findButton(container, "Create profile"));
+    await click(findButton(container, "complete-profile"));
+    expect(verifyProfilePin).toHaveBeenCalledWith("profile-1", "1234");
+
+    if (replaced) setAccessToken("synthetic-next-session");
+    await act(async () => finishVerification({ valid: true, profile_token: "verified-token" }));
+    if (replaced) {
+      expect(selectProfile).not.toHaveBeenCalled();
+      expect(mocks.navigate).not.toHaveBeenCalled();
+    } else {
+      expect(selectProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "profile-1" }),
+        "verified-token",
+      );
+      expect(mocks.navigate).toHaveBeenCalled();
     }
   });
 
