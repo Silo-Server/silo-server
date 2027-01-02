@@ -187,6 +187,106 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 	assertEpisodeMemberships(t, ctx, pool, folderID, nil)
 }
 
+// Replacing a span must keep each episode's own arrival, even if a later
+// episode returns first or a scan stops after linking the replacement file.
+func TestMultiEpisodeReplacementKeepsAddedDatesDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	repo := NewFileRepository(pool)
+	for _, tc := range []struct {
+		name  string
+		files [][2]int
+	}{
+		{"combined", [][2]int{{1, 4}}},
+		{"split", [][2]int{{3, 3}, {2, 2}, {1, 1}}},
+		{"mixed", [][2]int{{2, 3}, {1, 1}}},
+		{"repair after interruption", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			series := fmt.Sprintf("span-%d", time.Now().UnixNano())
+			folder := seedDeadRootTestFolder(t, pool, "series", series)
+			other := seedDeadRootTestFolder(t, pool, "series", series+"-other")
+			exec := func(sql string, args ...any) {
+				t.Helper()
+				if _, err := pool.Exec(ctx, sql, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Span')`, series)
+			t.Cleanup(func() {
+				_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_items WHERE content_id = $1`, series)
+			})
+			// Shown as season two, numbered by season one on disk.
+			exec(`INSERT INTO episodes (content_id, series_id, season_number, episode_number, file_season_number, file_episode_number)
+				SELECT $1::text || '-' || n, $1, 2, 21 - n, 1, n FROM generate_series(1, 5) n`, series)
+			exec(`INSERT INTO scan_runs (id, media_folder_id, mode, status)
+				SELECT $1::text || '-' || n, $2, 'library', 'completed' FROM generate_series(1, 4) n`, series, folder)
+			add := func(label string, library, start, end int) {
+				t.Helper()
+				exec(`INSERT INTO media_files (content_id, media_folder_id, file_path, season_number, episode_number,
+						multi_episode_start, multi_episode_end, created_at)
+					VALUES ($1, $2, $3, 1, $4, CASE WHEN $5::int > $4 THEN $4 END, CASE WHEN $5 > $4 THEN $5 END, '2026-12-18 00:00Z')`,
+					series, library, fmt.Sprintf("/%s/%s-%d.mkv", series, label, start), start, end)
+			}
+			link := func() {
+				t.Helper()
+				if _, err := repo.BulkLinkEpisodesBySeries(ctx, series); err != nil {
+					t.Fatal(err)
+				}
+			}
+			add("old", folder, 1, 4)
+			add("independent", folder, 4, 4)
+			link()
+			exec(`UPDATE episode_libraries el SET first_seen_at = '2026-10-01 00:00Z'::timestamptz + e.file_episode_number * interval '1 day',
+					first_seen_scan_run_id = e.content_id
+				FROM episodes e WHERE e.content_id = el.episode_id AND el.media_folder_id = $1`, folder)
+			exec(`UPDATE media_files SET missing_since = now() WHERE media_folder_id = $1 AND multi_episode_end = 4`, folder)
+			memberships := catalog.NewEpisodeLibraryRepository(pool)
+			if n, err := memberships.RemoveStaleEpisodeMemberships(ctx, folder, []string{series + "-1"}); err != nil || n != 3 {
+				t.Fatalf("removed %d, want 3 (E4 still has a file): %v", n, err)
+			}
+
+			// A new copy in another library must neither inherit nor spend E2's date.
+			add("other", other, 2, 2)
+			link()
+			check := func(library, number int, want time.Time, run string) {
+				t.Helper()
+				var at, catalogAt time.Time
+				var gotRun string
+				if err := pool.QueryRow(ctx, `SELECT el.first_seen_at, c.added_at, COALESCE(el.first_seen_scan_run_id, '')
+					FROM episode_libraries el JOIN episode_catalog_entries c USING (episode_id, media_folder_id)
+					WHERE el.media_folder_id = $1 AND el.episode_id = $2`, library, fmt.Sprintf("%s-%d", series, number)).
+					Scan(&at, &catalogAt, &gotRun); err != nil {
+					t.Fatal(err)
+				}
+				if !at.Equal(want) || !catalogAt.Equal(want) || gotRun != run {
+					t.Errorf("E%d: membership %v, catalog %v, scan %q, want %v and %q", number, at, catalogAt, gotRun, want, run)
+				}
+			}
+			replaced := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
+			check(other, 2, replaced, "")
+			if tc.files == nil {
+				// The original file came back, but the scan stopped before
+				// restoring memberships. The next pass sees a present file.
+				exec(`UPDATE media_files SET missing_since = NULL WHERE media_folder_id = $1`, folder)
+				if err := NewScanner(repo, "", nil, 1, false, time.Hour).syncPresentLibraryState(ctx, folder); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, file := range tc.files {
+				add("new", folder, file[0], file[1])
+				link()
+			}
+			for n := 1; n <= 4; n++ {
+				check(folder, n, time.Date(2026, 10, 1+n, 0, 0, 0, 0, time.UTC), fmt.Sprintf("%s-%d", series, n))
+			}
+			add("extended", folder, 4, 5)
+			link()
+			check(folder, 5, replaced, "")
+		})
+	}
+}
+
 // assertSpannedEpisodeReaders checks that the card play target, the poster
 // badges, and the catalog entry that technical filters read see a
 // multi-episode file under a later episode of its range.

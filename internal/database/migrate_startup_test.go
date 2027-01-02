@@ -327,8 +327,15 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = p.Close() }()
-	if _, err := p.UpTo(ctx, 20261227083827); err != nil {
+	// Leave only the two deferrable migrations pending. Later required
+	// migrations can need the same writer lock and cannot be deferred.
+	if _, err := p.Up(ctx); err != nil {
 		t.Fatal(err)
+	}
+	for _, version := range []int64{episodeSortIndexesVersion, episodeSortKeysVersion} {
+		if _, err := p.ApplyVersion(ctx, version, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Setenv(migrationTimeoutEnv, "5s")
 	boot := func(lock string, want int64, opts StartupOptions) {
@@ -362,4 +369,41 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 	}
 	boot("LOCK episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE", 1, StartupOptions{})
 	boot("", 2, StartupOptions{})
+}
+
+// Use a separate database so Goose can roll back the real migration between
+// the scan that removes a membership and the one that restores it.
+func TestSpannedEpisodeRollbackDB(t *testing.T) {
+	const version = 20261229213040
+	ctx := t.Context()
+	pool := startupTestDatabase(t)
+	p, err := newMigrationProvider(pool, migrations.FS, "sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if _, err := p.UpTo(ctx, version); err != nil {
+		t.Fatal(err)
+	}
+	execSQL(t, pool, `
+		INSERT INTO media_folders (id, type, name) VALUES (1, 'series', 'Shows');
+		INSERT INTO media_items (content_id, type, title) VALUES ('show', 'series', 'Show');
+		INSERT INTO episodes (content_id, series_id, season_number, episode_number)
+			VALUES ('first', 'show', 1, 1), ('second', 'show', 1, 2);
+		INSERT INTO media_files (content_id, media_folder_id, file_path, episode_id, multi_episode_start, multi_episode_end, missing_since)
+			VALUES ('show', 1, '/show/S01E01-E02.mkv', 'first', 1, 2, now());
+		INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at) VALUES ('second', 1, '2026-10-03 00:00Z');
+		DELETE FROM episode_libraries WHERE episode_id = 'second';`)
+	if _, err := p.ApplyVersion(ctx, version, false); err == nil {
+		t.Fatal("rollback discarded a pending episode date")
+	}
+	var restored bool
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at) VALUES ('second', 1, '2026-12-18 00:00Z')
+		RETURNING first_seen_at = '2026-10-03 00:00Z'`).Scan(&restored); err != nil || !restored {
+		t.Fatalf("episode date restored after refused rollback = %v, err = %v", restored, err)
+	}
+	if _, err := p.ApplyVersion(ctx, version, false); err != nil {
+		t.Fatalf("rollback after restoring the last date: %v", err)
+	}
 }
