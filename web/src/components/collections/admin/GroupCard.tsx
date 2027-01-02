@@ -197,7 +197,7 @@ export function GroupCard({
         <h3 className="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.9375rem] font-semibold tracking-[-0.01em]">
           <span className="min-w-0 break-words">{shelf.name}</span>
           {mine ? (
-            <span className="bg-info/15 text-info ring-info/30 inline-flex min-h-[22px] items-center gap-1 rounded-full px-2 text-[0.71875rem] font-semibold ring-1 ring-inset">
+            <span className="bg-info/15 text-info-label ring-info/30 inline-flex min-h-[22px] items-center gap-1 rounded-full px-2 text-[0.71875rem] font-semibold ring-1 ring-inset">
               <Users aria-hidden className="size-3" />
               {myCollectionsTag()}
             </span>

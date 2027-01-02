@@ -101,7 +101,7 @@ export function LibraryStatusBadges({
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.6875rem] font-medium tabular-nums transition-colors",
               runningScanCount > 0
-                ? "border-success/35 bg-success/10 text-success hover:bg-success/20"
+                ? "border-success/35 bg-success/10 text-success-label hover:bg-success/20"
                 : "border-border bg-secondary text-secondary-foreground hover:bg-accent",
             )}
             title={t("web.admin.libraries.list.viewScansFor", { name: library.name })}

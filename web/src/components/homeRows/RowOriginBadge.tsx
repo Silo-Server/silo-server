@@ -14,7 +14,7 @@ export function RowOriginBadge({ origin, className }: { origin: RowOrigin; class
     return (
       <span
         className={cn(
-          "bg-info/15 text-info ring-info/30 inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-xs font-semibold ring-1 ring-inset",
+          "bg-info/15 text-info-label ring-info/30 inline-flex h-[22px] shrink-0 items-center rounded-full px-2 text-xs font-semibold ring-1 ring-inset",
           className,
         )}
       >
