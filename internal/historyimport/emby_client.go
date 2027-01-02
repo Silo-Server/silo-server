@@ -112,6 +112,14 @@ func (item embyItem) retainedSize() int64 {
 	return size
 }
 
+// keptSeries reduces a looked-up series to what its episodes' records and the
+// Continue Watching pass read, at a bounded size.
+func (item embyItem) keptSeries() embyItem {
+	kept := embyItem{ID: item.ID, Name: keptText(item.Name, maxKeptTitleBytes), ProductionYear: item.ProductionYear, ProviderIDs: keptProviderIDs(item.ProviderIDs)}
+	kept.UserData.UnplayedItemCount = item.UserData.UnplayedItemCount
+	return kept
+}
+
 type embyLocalAuth struct {
 	BaseURL     string
 	UserID      string
@@ -301,7 +309,7 @@ func (c *EmbyClient) forEachItemsPageWithClient(ctx context.Context, client *htt
 		if err != nil {
 			return fmt.Errorf("fetching Emby %s with filter %q: %w", endpoint, filter, err)
 		}
-		if err := visit(payload.Items, startIndex); err != nil {
+		if err := visitParts(payload.Items, embyPageSize, startIndex, visit); err != nil {
 			return err
 		}
 		startIndex += len(payload.Items)
@@ -320,6 +328,7 @@ func (c *EmbyClient) forEachItemsPageWithClient(ctx context.Context, client *htt
 	}
 }
 
+// FetchItemsByIDs looks up series by id, keeping only what keptSeries does.
 func (c *EmbyClient) FetchItemsByIDs(ctx context.Context, auth embyLocalAuth, ids []string, includeItemTypes string) ([]embyItem, error) {
 	var items []embyItem
 	for chunk := range slices.Chunk(ids, embyIDChunkSize) {
@@ -337,7 +346,9 @@ func (c *EmbyClient) FetchItemsByIDs(ctx context.Context, auth embyLocalAuth, id
 		if err != nil {
 			return nil, fmt.Errorf("fetching Emby items by ids: %w", err)
 		}
-		items = append(items, keepRequested(payload.Items, chunk, func(item embyItem) string { return item.ID })...)
+		for _, series := range keepRequested(payload.Items, chunk, func(item embyItem) string { return item.ID }) {
+			items = append(items, series.keptSeries())
+		}
 	}
 	return items, nil
 }

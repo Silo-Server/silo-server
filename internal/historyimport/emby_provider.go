@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -118,11 +119,20 @@ func (p *EmbyProvider) Stream(ctx context.Context, from *StreamPosition, sink Re
 	defer releaseItems(ctx, listed)
 
 	series := &embySeriesLookup{provider: p, cache: newLookupCache[embyItem](seriesLookupCacheEntries), unfinished: map[string]bool{}}
-	listedSeries, lookupWarnings, err := series.resolve(ctx, listed)
-	if err != nil {
-		return err
+	// The row's series are held until the stream ends, like the list itself, so
+	// they count against the run's budget too.
+	listedSeries := make(map[string]embyItem)
+	for page := range slices.Chunk(listed, embyPageSize) {
+		found, lookupWarnings, err := series.resolve(ctx, page)
+		if err != nil {
+			return err
+		}
+		warnings = append(warnings, lookupWarnings...)
+		if err := retainItems(ctx, slices.Collect(maps.Values(found))); err != nil {
+			return err
+		}
+		maps.Copy(listedSeries, found)
 	}
-	warnings = append(warnings, lookupWarnings...)
 	if len(warnings) > 0 {
 		if err := sink(RecordBatch{Warnings: warnings}); err != nil {
 			return err
@@ -263,12 +273,13 @@ func embyWatchedRecords(item embyItem, series embyItem) []Record {
 // episodeRangeRecords expands a played episode record whose file covers
 // episodes first to last into one record per episode, splitting its runtime
 // evenly; the later ones carry itemID#E<n> and match by series identity and
-// number. Any other record comes back alone. Emby and Jellyfin both report a
-// multi-episode file as one item with IndexNumberEnd.
+// number. Any other record comes back alone, as does one whose id is too long to
+// repeat. Emby and Jellyfin both report a multi-episode file as one item with
+// IndexNumberEnd.
 func episodeRangeRecords(record Record, itemID string, first, last int) []Record {
 	// The remote server supplies these numbers: bound them before subtracting,
 	// and loop over an offset so an end of math.MaxInt cannot wrap the counter.
-	if record.Kind != KindEpisode || !record.Played || first < 0 || last <= first || last-first >= maxEpisodeRange {
+	if record.Kind != KindEpisode || !record.Played || first < 0 || last <= first || last-first >= maxEpisodeRange || len(itemID) > maxSourceIDBytes {
 		return []Record{record}
 	}
 	count := last - first + 1
@@ -492,7 +503,7 @@ func mergeRecords(a, b Record) Record {
 func providerID(ids map[string]string, key string) string {
 	for k, v := range ids {
 		if strings.EqualFold(k, key) {
-			return strings.TrimSpace(v)
+			return usableProviderID(v)
 		}
 	}
 	return ""
