@@ -417,19 +417,19 @@ func (h *LibraryHandler) UpdateLibrary(ctx context.Context, id, userID int, req 
 		}
 	}
 
+	// A scan stops by itself when its library is turned off, but its run stays
+	// active until its workers return, and would take a scan queued meanwhile
+	// down with it. Cancel what is left of it before queuing the new scan.
+	if enabledChanged && folder.Enabled && h.ScanQueue != nil {
+		if _, err := h.ScanQueue.CancelByLibrary(ctx, folder.ID); err != nil {
+			slog.WarnContext(ctx, "cancel old scans of enabled library failed", "component", "api", "library_id", folder.ID, "error", err)
+		}
+	}
+
 	// Rescan when paths have changed (folders added or removed), and when the
 	// library was turned on: scans skipped it while it was off, so its files or
 	// folders may have changed. Failures are logged; the update still succeeds.
 	switch {
-	case enabledChanged && !folder.Enabled:
-		// A running scan stops by itself, but its run stays active until its
-		// workers return, and would take a scan queued meanwhile down with it.
-		// Cancel it now, so turning the library on again queues a new one.
-		if h.ScanQueue != nil {
-			if _, err := h.ScanQueue.CancelByLibrary(ctx, folder.ID); err != nil {
-				slog.WarnContext(ctx, "cancel scans of disabled library failed", "component", "api", "library_id", folder.ID, "error", err)
-			}
-		}
 	case req.Paths != nil && !slices.Equal(oldFolder.Paths, *req.Paths):
 		_ = h.queueLibraryScan(ctx, folder, "library_paths_changed")
 	case enabledChanged:
