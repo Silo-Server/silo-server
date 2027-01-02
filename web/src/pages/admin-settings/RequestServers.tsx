@@ -559,6 +559,13 @@ export function RequestServerEditor({
     hasInstallation ? installationID : undefined,
     form.capability_id,
   );
+  // A server whose plugin was uninstalled has no type until the admin picks
+  // one, so the type shows even when there is only one to choose.
+  const lostType =
+    installations.length > 0 &&
+    Boolean(source?.installation_id) &&
+    !serverInstallation(installations, source?.installation_id, source?.capability_id);
+  const showType = installations.length > 1 || lostType;
   const { descriptor, jsonSchema } = serverConfigSchema(selected);
   const needsBaseURL = serverNeedsBaseURL(selected);
   const needsAPIKey = serverNeedsAPIKey(selected);
@@ -730,7 +737,7 @@ export function RequestServerEditor({
     form.name.trim().length > 0 &&
     (form.base_url.trim().length > 0 || !needsBaseURL) &&
     (hasKey || !needsAPIKey) &&
-    hasInstallation &&
+    selected !== undefined &&
     (!descriptor || schemaValid);
 
   function save() {
@@ -786,7 +793,7 @@ export function RequestServerEditor({
     "name",
     "base_url",
     "api_key_ref",
-    ...(installations.length > 1 ? ["installation_id", "capability_id"] : []),
+    ...(showType ? ["installation_id", "capability_id"] : []),
     ...(descriptor?.fields ?? [])
       .map((field) => field.key)
       .filter((key) => !ROUTING_OWNED_CONFIG_KEYS.includes(key) || key === FOUR_K_KEY),
@@ -821,7 +828,7 @@ export function RequestServerEditor({
       ) : null}
 
       <div className="settings-field-list">
-        {installations.length > 1 ? (
+        {showType ? (
           <SettingFieldRow
             label={t("web.admin.settings.requests.serverEditor.type")}
             htmlFor={typeId}
@@ -979,7 +986,7 @@ export function RequestServerEditor({
             </p>
           ) : null}
         </div>
-      ) : hasInstallation ? (
+      ) : selected ? (
         <p className="text-muted-foreground text-sm">
           {t("web.admin.settings.requests.serverEditor.noPluginSettings")}
         </p>
