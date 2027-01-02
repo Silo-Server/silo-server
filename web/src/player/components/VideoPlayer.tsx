@@ -824,6 +824,10 @@ export function VideoPlayer({
   const backendDurationRef = useRef(propDuration ?? 0);
   const autoEnterPictureInPictureAttemptedRef = useRef(false);
   const autoSkippedRecapKeyRef = useRef<string | null>(null);
+  /** Recaps the automatic skip left playing, held for an asked line or refused: they keep their pill. */
+  const [unskippedRecapKeys, setUnskippedRecapKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const lastInputWasKeyboardRef = useRef(false);
   // A seek from the end holds the original finish until the stream changes.
   // Only that seek can restore the finish if the server refuses it.
@@ -3110,13 +3114,6 @@ export function VideoPlayer({
   const activeSkipMarker = [activeRecap, activeCredits, activePreview].find(
     (region) => region !== null && currentTime >= region.start && currentTime < region.end,
   );
-  const skipMarker = useCallback(() => {
-    if (activeSkipMarker)
-      handleViewerSeek(
-        activeSkipMarker.end,
-        activeSkipMarker.kind === "recap" ? "skip_recap" : undefined,
-      );
-  }, [activeSkipMarker, handleViewerSeek]);
 
   const introPromptCanSeek =
     !roomPlaybackActive ||
@@ -3154,6 +3151,42 @@ export function VideoPlayer({
     onAutoSkip: (seconds) => handlePlayerSeek(seconds, "skip_intro"),
   });
 
+  // Recap, credits and preview pills follow the intro's `ask` rules whatever
+  // the intro mode is. The intro pill and the Next Up screen cover this pill
+  // and hold its timer without ending its range.
+  const segmentCovered = displayMode === "postroll" || activeIntroPrompt !== null;
+  const segmentKey = activeSkipMarker
+    ? `${sessionId}:${activeFileId ?? selectedVersion?.file_id ?? "unknown"}:${activeSkipMarker.kind}:${activeSkipMarker.start}:${activeSkipMarker.end}`
+    : null;
+  // The automatic skip answers for a recap it takes. Rooms never skip one.
+  const recapSkipsItself =
+    autoSkipRecap &&
+    !roomPlaybackActive &&
+    activeSkipMarker?.kind === "recap" &&
+    !unskippedRecapKeys.has(segmentKey ?? "");
+  const {
+    prompt: activeSegmentPrompt,
+    select: selectActiveSegmentPrompt,
+    dismiss: dismissActiveSegmentPrompt,
+  } = useIntroSkipPrompt({
+    mode: "ask",
+    intro: activeSkipMarker ?? null,
+    introKey: segmentKey,
+    currentTime,
+    playing: playing && !segmentCovered,
+    covered: segmentCovered,
+    controlsVisible,
+    enabled:
+      (displayMode === "foreground" || displayMode === "postroll") &&
+      isPlayerReady &&
+      !awaitingFirstFrame &&
+      introPromptCanSeek &&
+      !recapSkipsItself,
+    onSeek: (seconds) =>
+      handleViewerSeek(seconds, activeSkipMarker?.kind === "recap" ? "skip_recap" : undefined),
+    skipLabel: activeSkipMarker ? skipMarkerLabel(t, activeSkipMarker.kind) : undefined,
+  });
+
   useEffect(() => {
     if (!autoSkipRecap || !activeRecap || !isPlayerReady || awaitingFirstFrame) {
       return;
@@ -3163,17 +3196,26 @@ export function VideoPlayer({
     }
     if (roomPlaybackActive) return;
 
-    const recapKey = `${sessionId}:${activeFileId ?? "unknown"}:${activeRecap.start}:${activeRecap.end}`;
-    if (autoSkippedRecapKeyRef.current === recapKey) {
+    // Inside a recap, the segment is that recap.
+    if (segmentKey === null || autoSkippedRecapKeyRef.current === segmentKey) {
       return;
     }
-    autoSkippedRecapKeyRef.current = recapKey;
+    autoSkippedRecapKeyRef.current = segmentKey;
     // The recap that holds an asked line stays: the key is spent, as a skip
     // would spend it, so it is not skipped later either.
-    if (recapHeld) return;
-    handlePlayerSeek(activeRecap.end);
+    const settle = (skipped: boolean) =>
+      setUnskippedRecapKeys((keys) => {
+        const next = new Set(keys);
+        if (skipped) next.delete(segmentKey);
+        else next.add(segmentKey);
+        return next;
+      });
+    if (recapHeld) {
+      settle(false);
+      return;
+    }
+    void Promise.resolve(handlePlayerSeek(activeRecap.end)).then(settle, () => settle(false));
   }, [
-    activeFileId,
     autoSkipRecap,
     awaitingFirstFrame,
     currentTime,
@@ -3182,7 +3224,7 @@ export function VideoPlayer({
     activeRecap,
     recapHeld,
     roomPlaybackActive,
-    sessionId,
+    segmentKey,
   ]);
 
   // Only the bitrate matters for buffer sizing, and the plan states what is
@@ -4382,27 +4424,29 @@ export function VideoPlayer({
     }, 0);
   }, [resetControlsTimer]);
 
-  const selectIntroPrompt = useCallback(() => {
-    if (!selectActiveIntroPrompt()) return false;
+  // The intro prompt answers first: it covers a segment prompt under it.
+  const selectSkipPrompt = useCallback(() => {
+    if (!selectActiveIntroPrompt() && !selectActiveSegmentPrompt()) return false;
     focusTransport();
     return true;
-  }, [focusTransport, selectActiveIntroPrompt]);
+  }, [focusTransport, selectActiveIntroPrompt, selectActiveSegmentPrompt]);
 
-  const dismissIntroPrompt = useCallback(() => {
-    if (!dismissActiveIntroPrompt()) return false;
+  const dismissSkipPrompt = useCallback(() => {
+    if (!dismissActiveIntroPrompt() && !dismissActiveSegmentPrompt()) return false;
     focusTransport();
     return true;
-  }, [dismissActiveIntroPrompt, focusTransport]);
+  }, [dismissActiveIntroPrompt, dismissActiveSegmentPrompt, focusTransport]);
 
-  const introPromptVisible = activeIntroPrompt !== null;
+  const visibleSkipPrompt = activeIntroPrompt ?? activeSegmentPrompt;
+  const skipPromptVisible = visibleSkipPrompt !== null;
   // Only a timed prompt takes focus and claims Enter/Space/Escape from the rest
   // of the player. The untimed offer that returns with the controls answers
   // Enter/Space only while it has focus, or Space with nothing focused would
-  // skip the intro instead of resuming.
-  const introPromptTimed = activeIntroPrompt?.timer != null;
+  // skip the range instead of resuming.
+  const skipPromptTimed = visibleSkipPrompt?.timer != null;
 
   useEffect(() => {
-    if (!introPromptVisible || displayMode !== "foreground") return;
+    if (!skipPromptVisible || displayMode !== "foreground") return;
 
     const promptSelector = '[data-intro-skip-prompt="true"]';
 
@@ -4410,12 +4454,12 @@ export function VideoPlayer({
       if (event.defaultPrevented) return;
       const key = pillKey(event, promptSelector, containerRef.current);
       if (!key) return;
-      if (!introPromptTimed) {
+      if (!skipPromptTimed) {
         const target = event.target instanceof HTMLElement ? event.target : null;
         if (key !== "select" || target?.closest(promptSelector) == null) return;
       }
 
-      const handled = key === "select" ? selectIntroPrompt() : dismissIntroPrompt();
+      const handled = key === "select" ? selectSkipPrompt() : dismissSkipPrompt();
       if (!handled) return;
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -4423,7 +4467,7 @@ export function VideoPlayer({
 
     document.addEventListener("keydown", handlePromptKeyDown, true);
     return () => document.removeEventListener("keydown", handlePromptKeyDown, true);
-  }, [dismissIntroPrompt, displayMode, introPromptTimed, introPromptVisible, selectIntroPrompt]);
+  }, [dismissSkipPrompt, displayMode, selectSkipPrompt, skipPromptTimed, skipPromptVisible]);
 
   // A pill takes focus only after keyboard input, and never from a scrub, an
   // open menu or a text field.
@@ -4438,7 +4482,7 @@ export function VideoPlayer({
         null;
     return !interactionInProgress;
   };
-  const focusIntroPromptOnMount = introPromptTimed && pillMayTakeFocus();
+  const focusSkipPromptOnMount = skipPromptTimed && pillMayTakeFocus();
 
   // -- Marker editing --
   const currentMarkers = useMemo<MarkerDraft>(
@@ -5655,10 +5699,10 @@ export function VideoPlayer({
     }),
     [plan, activeQualityId],
   );
-  // Intro skip and the other segment skips take priority; a
-  // buffering pill waits behind them with its timer frozen. A minimized
+  // A skip pill on screen, timed or back with the controls, takes priority; a
+  // buffering pill waits behind it with its timer frozen. A minimized
   // player shows no pill either, so the pill waits for it to come back.
-  const higherPriorityPillActive = activeIntroPrompt !== null || activeSkipMarker !== undefined;
+  const higherPriorityPillActive = visibleSkipPrompt !== null;
   const bufferingQuality = useAutoQualityDownshift({
     videoRef,
     planRevision,
@@ -6731,25 +6775,30 @@ export function VideoPlayer({
       {/* Intro skip / undo prompt */}
       {!isDetached && activeIntroPrompt && (
         <IntroSkipButton
-          onSkip={selectIntroPrompt}
+          key={introKey}
+          onSkip={selectSkipPrompt}
           label={activeIntroPrompt.label}
           caption={activeIntroPrompt.caption}
           timer={activeIntroPrompt.timer ?? undefined}
           introPrompt
           controlsVisible={controlsVisible}
           dockHeight={dockClearance}
-          focusOnMount={focusIntroPromptOnMount}
+          focusOnMount={focusSkipPromptOnMount}
           provenance={activeIntro}
           showConfidence={showMarkerConfidence}
           showSource={showMarkerSource}
         />
       )}
-      {!isDetached && introPromptCanSeek && !activeIntroPrompt && activeSkipMarker && (
+      {!isDetached && !activeIntroPrompt && activeSegmentPrompt && (
         <IntroSkipButton
-          onSkip={skipMarker}
-          label={skipMarkerLabel(t, activeSkipMarker.kind)}
+          key={segmentKey}
+          onSkip={selectSkipPrompt}
+          label={activeSegmentPrompt.label}
+          timer={activeSegmentPrompt.timer ?? undefined}
+          introPrompt
           controlsVisible={controlsVisible}
           dockHeight={dockClearance}
+          focusOnMount={focusSkipPromptOnMount}
           provenance={activeSkipMarker}
           showConfidence={showMarkerConfidence}
           showSource={showMarkerSource}
