@@ -13,7 +13,7 @@ import (
 
 // With loopback left out of the trusted proxies, a network access provider's
 // ingress token still makes its forwarded address and scheme count, but not an
-// X-Forwarded-Host, which only the viewer can have sent. Another process on
+// X-Forwarded-Host, which the viewer may have sent. Another process on
 // loopback gets no such trust, token header or not.
 func TestProviderForwardingSurvivesNarrowedTrustedProxies(t *testing.T) {
 	broker := netaccess.NewBroker()

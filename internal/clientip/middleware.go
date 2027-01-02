@@ -67,8 +67,8 @@ func FromContext(ctx context.Context) string {
 // client the resolver could not identify, so FromContext holds a forwarder's
 // own address. That happens when a peer that is neither a trusted proxy
 // nor a network access provider sends forwarding headers, when a trusted proxy
-// names an untrusted hop that itself forwarded for someone, and when a trusted
-// proxy's headers name no usable address. False when Middleware did not run.
+// or provider names an untrusted hop that itself forwarded for someone, and when
+// the headers of either name no usable address. False when Middleware did not run.
 func ForwardedClientUnknown(ctx context.Context) bool {
 	unknown, _ := ctx.Value(forwardedClientUnknownKey).(bool)
 	return unknown
