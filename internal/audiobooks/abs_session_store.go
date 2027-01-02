@@ -1,6 +1,7 @@
 package audiobooks
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -41,8 +42,9 @@ type ABSSessionStore struct {
 // absLoginIDSQL is the login session of the abs_sessions row aliased alias.
 // During a rolling upgrade a server older than the link stores a rotated
 // token without it but in its sign-in's family, whose other rows name the
-// session; only such a row costs the second lookup. NULL when a sign-in was
-// made on such a server, so nothing recorded its session.
+// session, and the migration linked only tokens still in use; only such a row
+// costs the second lookup. NULL when a sign-in was made on such a server, so
+// nothing recorded its session.
 func absLoginIDSQL(alias string) string {
 	return `COALESCE(` + alias + `.auth_session_id, (SELECT f.auth_session_id FROM abs_sessions f
 		WHERE f.user_id = ` + alias + `.user_id AND f.profile_id = ` + alias + `.profile_id
@@ -103,11 +105,7 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 			return abs.ErrNotFound
 		}
 		successor := rotatedTo(tokens)
-		fallbackFamily := successor
-		if fallbackFamily == "" {
-			fallbackFamily = tokens[0].JTI
-		}
-		familyID, loginSessionID, live, err := tokenSourceLive(ctx, tx, uid, from, successor, fallbackFamily)
+		familyID, loginSessionID, live, err := tokenSourceLive(ctx, tx, uid, from, successor)
 		if err != nil {
 			return err
 		}
@@ -120,9 +118,8 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 		if !live {
 			return abs.ErrNotFound
 		}
-		if familyID == "" {
-			familyID = fallbackFamily
-		}
+		// A new sign-in starts a family, named after its first refresh token.
+		familyID = cmp.Or(familyID, successor, tokens[0].JTI)
 		for _, tok := range tokens {
 			tokFamily := tok.FamilyID
 			if tokFamily == "" {
@@ -188,26 +185,19 @@ func rotatedTo(tokens []abs.ABSToken) string {
 // login session it came from, whose own state the caller checks), revoking
 // from.JTI when from.Rotate is set and recording successor as the refresh
 // token that replaced it. Row-level locking on from.JTI serializes rotations
-// and grace reissues against EndSignIn. When a pre-upgrade row has no
-// family_id yet, fallbackFamily is stamped onto it and onto its legacy
-// sibling tokens issued in the same transaction (matching created_at) so
-// ending the rotated sign-in revokes the pre-upgrade access token as well.
+// and grace reissues against EndSignIn.
 //
 // A token with no known login session (absLoginIDSQL) is not renewed: its
 // sign-in must be repeated.
-func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor, fallbackFamily string) (familyID, loginSessionID string, live bool, err error) {
+func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor string) (familyID, loginSessionID string, live bool, err error) {
 	switch {
 	case from.JTI != "":
-		var (
-			profileID string
-			createdAt time.Time
-		)
 		hash := absTokenHash(from.JTI)
 		err = tx.QueryRow(ctx, `
-			SELECT a.profile_id, a.created_at, COALESCE(a.family_id, ''), COALESCE(`+absLoginIDSQL("a")+`, '')
+			SELECT COALESCE(a.family_id, ''), COALESCE(`+absLoginIDSQL("a")+`, '')
 			FROM abs_sessions a
 			WHERE a.token_hash = $1 AND a.user_id = $2 AND a.revoked_at IS NULL
-			FOR UPDATE OF a`, hash, uid).Scan(&profileID, &createdAt, &familyID, &loginSessionID)
+			FOR UPDATE OF a`, hash, uid).Scan(&familyID, &loginSessionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", "", false, nil
 		}
@@ -216,15 +206,6 @@ func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSour
 		}
 		if loginSessionID == "" {
 			return "", "", false, nil
-		}
-		if familyID == "" && fallbackFamily != "" {
-			familyID = fallbackFamily
-			if _, err = tx.Exec(ctx, `
-				UPDATE abs_sessions SET family_id = $4
-				WHERE user_id = $1 AND profile_id = $2 AND created_at = $3 AND family_id IS NULL`,
-				uid, profileID, createdAt, familyID); err != nil {
-				return "", "", false, fmt.Errorf("abs_session_store: backfill legacy token family: %w", err)
-			}
 		}
 		if from.Rotate {
 			if _, err = tx.Exec(ctx, `

@@ -16,8 +16,9 @@ import (
 )
 
 // An Audiobookshelf sign-in made before tokens recorded their login session
-// stays signed in, under a listed login session of its own that covers all
-// its tokens, and has a family, which ties playback to it; the old session, which ended nothing, goes. A sign-in that is
+// stays signed in, under a listed login session of its own that covers the
+// tokens still in use and lasts as long as one an older server may renew, and
+// has a family, which ties playback to it; the old session, which ended nothing, goes. A sign-in that is
 // already over gets none, and other apps' sessions stay as they were, also
 // one that reports the same device name. Running the migration again, as goose
 // does when recording it failed, changes nothing. It takes several seconds
@@ -70,7 +71,7 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 		INSERT INTO abs_sessions (user_id, token_hash, device_id, token_type, family_id, created_at, expires_at, revoked_at) VALUES
 			(1, 'family-first', 'd', 'refresh', 'fam', now() - interval '9 days', now() + interval '21 days', now()),
 			(1, 'family-access', 'd', 'access', 'fam', now() - interval '1 day', now() + interval '1 hour', NULL),
-			(1, 'family-refresh', 'd', 'refresh', 'fam', now() - interval '1 day', now() + interval '29 days', NULL),
+			(1, 'family-refresh', 'd', 'refresh', 'fam', now() - interval '27 days', now() + interval '3 days', NULL),
 			(1, 'legacy-access', 'd', 'access', NULL, now() - interval '2 days', now() + interval '1 hour', NULL),
 			(1, 'legacy-refresh', 'd', 'refresh', NULL, now() - interval '2 days', now() + interval '28 days', NULL),
 			(1, 'ended', 'd', 'refresh', 'gone', now() - interval '3 days', now() + interval '27 days', now()),
@@ -98,7 +99,7 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 	if family == "" || legacy == "" || family == legacy {
 		t.Fatalf("live sign-ins' sessions = %q and %q, want one each", family, legacy)
 	}
-	for token, want := range map[string]string{"family-first": family, "family-access": family, "legacy-access": legacy, "ended": "", "expired": ""} {
+	for token, want := range map[string]string{"family-first": "", "family-access": family, "legacy-access": legacy, "ended": "", "expired": ""} {
 		if link[token] != want {
 			t.Errorf("%s: session %q, want %q", token, link[token], want)
 		}
@@ -108,11 +109,11 @@ func TestABSSessionsAuthSessionMigrationDB(t *testing.T) {
 		WHERE auth_session_id IS NOT NULL`).Scan(&families); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"fam", "fam", "fam", legacy, legacy}; !slices.Equal(families, want) {
+	if want := []string{"fam", "fam", legacy, legacy}; !slices.Equal(families, want) {
 		t.Errorf("families of the live sign-ins' tokens = %q, want %q", families, want)
 	}
 	rows, err := pool.Query(ctx, `SELECT s.id FROM auth_sessions s WHERE s.revoked_at IS NULL AND s.user_id = 1
-		AND s.expires_at >= COALESCE((SELECT MAX(a.expires_at) FROM abs_sessions a WHERE a.auth_session_id = s.id), s.expires_at)`)
+		AND (s.expires_at > now() + interval '29 days' OR NOT EXISTS (SELECT 1 FROM abs_sessions a WHERE a.auth_session_id = s.id))`)
 	if err != nil {
 		t.Fatal(err)
 	}
