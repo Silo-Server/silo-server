@@ -243,6 +243,24 @@ func ProgressiveRangeRefusalV3(request StartRequestV3) bool {
 	return deliverySupportsFeatureV3(request, DeliveryClassProgressiveV3, FeatureProgressiveRangeRefusalV3)
 }
 
+// FeatureHLSClientCacheV3 is an hls delivery feature: the client keeps the HLS
+// segments it downloads, so any part of the title it has fetched seeks without
+// the server. Two things follow. A copy remux lists the whole title from its
+// first keyframe wherever playback starts (configurePlannedCopyTimelineV3 in
+// the API handlers), because a playlist that starts at a resume position
+// cannot name what comes before it. And an HLS copy is chosen over an original
+// or a progressive remux, whose bytes the client cannot keep, when it converts
+// nothing that route would not. A copy of a title
+// without a usable keyframe index resumes as it does without the feature.
+// /api/v2 advertises it in the capabilities features list.
+const FeatureHLSClientCacheV3 = "hls_client_cache_v1"
+
+// HLSClientCacheV3 reports whether the request's hls delivery listed
+// hls_client_cache_v1.
+func HLSClientCacheV3(request StartRequestV3) bool {
+	return deliverySupportsFeatureV3(request, DeliveryClassHLSV3, FeatureHLSClientCacheV3)
+}
+
 // FeaturePausedTimeoutV3 is the client's statement that it handles the
 // playback_session_paused_timeout problem: a session the server ended after
 // it stayed paused past the administrator's timeout answers progress, replan
@@ -424,7 +442,7 @@ func ServerFeaturesV3() []string {
 // advertises and honors only on /api/v2. They postdate the /api/v1 freeze, so
 // the frozen surface neither advertises nor negotiates them.
 func NativeServerFeaturesV3() []string {
-	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3, FeatureMultipartItemTimelineV3)
+	return append(ServerFeaturesV3(), FeatureBufferingQualityV1, FeaturePlaybackPlanSummaryV1, FeatureSubripSidecarV3, FeatureMarkerThumbnailsV3, FeatureHLSSubtitleRenditionsV3, FeaturePlanActiveQualityV3, FeatureHLSRemuxSubtitleRenditionsV3, FeatureHLSCopyMPEGTSV3, FeatureHLSVariableSubstitutionV3, FeatureCodecChannelCeilingsV3, FeatureNativeEmbeddedLimitationsV3, FeatureHLSSubtitleRenditionsAllV3, FeatureProgressiveRangeRefusalV3, FeatureSurroundBitstreamConversionV3, FeatureParallelRangeOriginV1, FeaturePausedTimeoutV3, FeatureHLSTransportMarkerV3, FeatureDV8BaseLayerCompatibilityIDsV3, FeatureConnectionRecoveryV1, FeatureExplicitCodecListsV3, FeatureCodecManagedRangeV3, FeatureH2648BitOnlyV3, FeatureMultipartItemTimelineV3, FeatureHLSClientCacheV3)
 }
 
 // HLSVariableSubstitutionV3 reports whether the request's hls delivery
@@ -720,7 +738,8 @@ type VideoDecodeCapabilityV3 struct {
 //     of failing conservative. Software entries require an explicit feature.
 //   - declared: boolean support statements (web MediaSource.isTypeSupported).
 //     Copy routes are granted on codec+container+range match from the flat
-//     codec lists; no strict direct claims are made.
+//     codec lists; no strict direct claims are made. Decode entries can only
+//     narrow: their bounds limit copies and H.264 encodes alike.
 type CapabilityEvidenceV3 string
 
 const (

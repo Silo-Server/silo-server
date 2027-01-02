@@ -126,6 +126,12 @@ type ResolveRequest struct {
 	// names the transcode node's job kind (see jobKind), which the planner
 	// balances across nodes kind by kind.
 	TranscodesAudio bool
+	// DryRun resolves the route without recording decision metrics or emitting
+	// decision logs. DryRun does not isolate reservations: the planner still
+	// receives SessionID and may replace or release that session's reservation.
+	// Callers probing independently pass a separate probe ID, and callers
+	// release any provisional reservation they do not use.
+	DryRun bool
 }
 
 // jobKind is the kind of job a transcode node runs for this request: a video
@@ -166,7 +172,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 		return Decision{}, err
 	}
 	if len(compiled.Candidates) == 0 {
-		return decided(request.Workload, Decision{Outcome: OutcomePolicyUnsatisfied, Rejected: compiled.Rejected})
+		return decided(request, Decision{Outcome: OutcomePolicyUnsatisfied, Rejected: compiled.Rejected})
 	}
 
 	plannerAttempted := false
@@ -183,7 +189,7 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 					releaser.ReleaseSession(request.SessionID)
 				}
 			}
-			return decided(request.Workload, Decision{Shape: shape, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
+			return decided(request, Decision{Shape: shape, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
 		}
 		if planner == nil {
 			continue
@@ -208,17 +214,19 @@ func Resolve(planner nodepool.RoutePlanner, request ResolveRequest) (Decision, e
 			shape.NeedsProxyNode() != (plan.ProxyNode != nil) {
 			continue
 		}
-		return decided(request.Workload, Decision{Shape: shape, Plan: plan, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
+		return decided(request, Decision{Shape: shape, Plan: plan, Outcome: OutcomeSelected, Rejected: compiled.Rejected})
 	}
 
-	return decided(request.Workload, Decision{Outcome: OutcomeCapacityUnavailable, Rejected: compiled.Rejected})
+	return decided(request, Decision{Outcome: OutcomeCapacityUnavailable, Rejected: compiled.Rejected})
 }
 
 // decided observes and returns a finished routing decision. Every exit from
 // Resolve goes through it so the metric and the log can never disagree about
-// what was chosen.
-func decided(workload Workload, decision Decision) (Decision, error) {
-	logDecision(workload, decision)
+// what was chosen. Dry-run probes skip both.
+func decided(request ResolveRequest, decision Decision) (Decision, error) {
+	if !request.DryRun {
+		logDecision(request.Workload, decision)
+	}
 	return decision, nil
 }
 

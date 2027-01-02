@@ -1,3 +1,6 @@
+# A paused session its app left behind ends once the device plays something else, and a session still in use stays.
+./internal/api/handlers TestLeftBehindSweepEndsPausedSessionsDB
+
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 
@@ -70,8 +73,10 @@
 ./internal/api/handlers TestTVAdminCollectionAndGrantWritesAreAuditedDB
 ./internal/api/handlers TestTVAdminCollectionChannelsDB
 ./internal/api/handlers TestTVAdminCollectionDeleteCascadesDB
+./internal/api/handlers TestTVAdminCollectionOrderDB
 ./internal/api/handlers TestTVAdminGrantShowsAChildExactlyThatCollectionDB
 ./internal/api/handlers TestTVAdminLineupLimitsDB
+./internal/api/handlers TestTVAdminReplaceOnAirDB
 ./internal/api/handlers TestTVAdminRuleEditKeepsTheSlotOnAirDB
 ./internal/api/handlers TestTVAdminRuleRefusesWhatTheCatalogLacksDB
 ./internal/api/handlers TestTVAdminTurningAChannelOnBuildsItsTimelineDB

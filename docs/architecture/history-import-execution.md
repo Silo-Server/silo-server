@@ -161,13 +161,17 @@ and like endpoints answer success and store nothing, and item listings never ret
 
 ## Streaming and resume
 
-Providers stream: each page is matched and written before the next is requested, so a
-slow database slows the source instead of growing memory, and memory does not grow with
-history size. Only short lists are held across pages: the in-progress (resume) lists, merged
-into the watched pages as they pass, and the Plex watchlist. Series lookups use a
-fixed-size cache, and every per-run aggregate (Continue Watching shows and the source
-series that name them, the Plex admin seen-set) has a fixed entry cap. A failed run is
-partial: pages applied before the failure stay applied.
+Providers stream: each page is matched and written before the next is requested, so a slow
+database slows the source instead of growing memory, and memory does not grow with history
+size. If a source returns a larger page of a streamed listing than was asked for, it is applied
+in parts of the requested size, each with the page's own resume position so a restart reads the
+whole page again. Only the in-progress (resume) lists, which merge into the watched pages as
+they pass; the shows in Emby's Continue Watching row; and the Plex watchlist are held across
+pages. Series lookups use a cache with a fixed number of entries; each entry has a fixed size
+and keeps only the fields an import reads, because the source decides how large each show is.
+Every per-run aggregate (Continue Watching shows and the source series that name them, the Plex
+admin seen-set) has a fixed entry cap. A failed run is partial: pages applied before the
+failure stay applied.
 
 Each applied page saves a checkpoint on the run: the position of that page and the totals
 from before it. A resumed run reads that page again, because offsets shift when the source
@@ -198,9 +202,13 @@ Each paged listing stops at 200,000 pages, 5,000,000 items, or 32 GiB in total, 
 budget covers the whole run, across every listing, Plex section, ID lookup, and metadata
 sweep: 64 GiB read. These stop a runaway source that keeps reporting more rows than it
 delivers; they do not protect memory. What a run holds across pages is capped at an
-estimated 64 MiB. Lookups by ID keep only the items they asked for, one per ID.
-Going over a limit fails the run with its own message, and the failure log names the
-limit. That includes lists whose other failures only add a warning (resume positions,
+estimated 64 MiB. The Plex library list is kept for the whole run outside that cap and is
+limited only by the per-response limits. Lookups by ID keep only the items they asked
+for, one per ID. TMDB, IMDb, and TVDB IDs longer than 64 bytes are ignored, and a series
+whose source ID is longer than 256 bytes is not looked up. A multi-episode file whose item
+ID is that long imports as its first episode only, because each episode gets its own copy
+of the ID. Going over a limit fails the run with its own message, and the failure log names
+the limit. That includes lists whose other failures only add a warning (resume positions,
 favorites, the watchlist, Plex sections, and metadata lookups), so an import never
 completes without a list the source sent. Plex metadata lookups stop for the rest of the
 run after three consecutive failed batches, so a broken metadata endpoint does not cost a

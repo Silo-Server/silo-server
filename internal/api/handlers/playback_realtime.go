@@ -45,7 +45,7 @@ func (h *PlaybackHandler) stopPlaybackSessionWithResult(ctx context.Context, ses
 	}
 	if receipt != nil && receipt.Accepted != nil {
 		current.Position, current.IsPaused = receipt.Accepted.Position, receipt.Accepted.IsPaused
-		observeEndSample(current, time.Now())
+		observeEndSample(current, current.Position, current.IsPaused, time.Now())
 	}
 	return h.finalizeSessionStopWithResult(ctx, current, true, "stop", reason), nil
 }
@@ -229,7 +229,7 @@ func (h *PlaybackHandler) realtimeStopHistory(parent context.Context, session *p
 		session.Position = receipt.Accepted.Position
 		session.IsPaused = receipt.Accepted.IsPaused
 	}
-	reason := endReasonForStop(session.ID, receipt.StopID)
+	reason := receiptEndReason(session.ID, receipt)
 	if committed != nil {
 		// Use the exact position and completion that reached history, even
 		// if the catalog changes or is unavailable after the write.
@@ -320,6 +320,42 @@ func (h *PlaybackHandler) abortPlaybackSessionByID(ctx context.Context, sessionI
 		return err
 	}
 	return h.abortPlaybackSession(ctx, session)
+}
+
+// adminStopMarker records an administrator's stop while the player carries
+// it out. The player confirms over its control socket and may send its own
+// HTTP stop as it leaves; that stop can win the attempt before the server
+// stops it under the administrator's stop id. The stop that wins copies the
+// mark into its receipt, so either end records the administrator's
+// (receiptEndReason). Neither write counts as progress.
+type adminStopMarker interface {
+	// MarkAdminStop records that commandID was issued to the player.
+	MarkAdminStop(ctx context.Context, sessionID, commandID string) error
+	// ClearAdminStop withdraws commandID's mark, and no other command's.
+	ClearAdminStop(ctx context.Context, sessionID, commandID string) error
+}
+
+// markAdminStop sets the attempt's administrator stop mark for commandID, or
+// withdraws commandID's mark when requested is false; overlapping stops keep
+// one mark each. The write is bounded like the other store calls on the
+// command and socket paths; a failure only leaves the player's own stop
+// recorded as its own, as before the mark existed.
+func (h *PlaybackHandler) markAdminStop(sessionID, commandID string, requested bool) {
+	marker, ok := h.PlanStoreV3.(adminStopMarker)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), realtimeReceiptReadBudget)
+	defer cancel()
+	var err error
+	if requested {
+		err = marker.MarkAdminStop(ctx, sessionID, commandID)
+	} else {
+		err = marker.ClearAdminStop(ctx, sessionID, commandID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "failed to record an administrator's pending stop", "session", sessionID, "playback_session_id", sessionID, "command", commandID, "requested", requested, "error", err)
+	}
 }
 
 func (h *PlaybackHandler) rememberRealtimeCommand(commandID, sessionID string, name playback.CommandName) {

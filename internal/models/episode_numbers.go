@@ -1,6 +1,18 @@
 package models
 
-import "time"
+import (
+	"strconv"
+	"strings"
+	"time"
+)
+
+// EpisodeProviderIDs keeps the IDs supplied by each episode source apart.
+// Builtin providers have no plugin instance and use installation zero.
+type EpisodeProviderIDs map[string]map[string]string
+
+func EpisodeProviderKey(installation int, capability string) string {
+	return strconv.Itoa(installation) + ":" + capability
+}
 
 // Episode represents a row in the episodes table.
 type Episode struct {
@@ -47,6 +59,16 @@ type Episode struct {
 	// Unlisted is true for an episode row the series' structure provider no
 	// longer lists in its order.
 	Unlisted bool `json:"-"`
+
+	CustomProviderIDs EpisodeProviderIDs `json:"-"`
+	// CustomMatch reports that one of those IDs is a match in a library holding
+	// the episode. Only metadata.LoadEpisodeMatches sets it.
+	CustomMatch bool `json:"-"`
+}
+
+// HasCatalogID reports whether the episode carries a TMDB, TVDB or IMDb ID.
+func (e *Episode) HasCatalogID() bool {
+	return strings.TrimSpace(e.TmdbID) != "" || strings.TrimSpace(e.TvdbID) != "" || strings.TrimSpace(e.ImdbID) != ""
 }
 
 // ProviderNumbers are the episode's season and episode numbers in its

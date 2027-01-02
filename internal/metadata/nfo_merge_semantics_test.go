@@ -2,7 +2,48 @@ package metadata
 
 import (
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
+
+// Remote credits enrich the NFO's by distinct person: a writer's two jobs are
+// one person and a translated role does not matter, while two namesakes leave a
+// name-only NFO credit without either one's IDs.
+func TestFold_EnrichesNFOCreditsByDistinctPerson(t *testing.T) {
+	t.Parallel()
+
+	remoteCredit := func(name, tmdbID, photo string, kind models.PersonKind, character string) models.ItemPerson {
+		return models.ItemPerson{Person: models.Person{Name: name, TmdbID: tmdbID, PhotoPath: photo}, Kind: kind, Character: character}
+	}
+	local := &MetadataResult{HasMetadata: true, People: []models.ItemPerson{
+		crewMember("Jane Doe", models.PersonKindWriter),
+		actor("Anna Schmidt", "Erzählerin"),
+		actor("Chris Evans", ""),
+	}}
+	remote := &MetadataResult{HasMetadata: true, People: []models.ItemPerson{
+		remoteCredit("Jane Doe", "55", "", models.PersonKindWriter, ""),
+		remoteCredit("Jane Doe", "55", "", models.PersonKindWriter, ""),
+		remoteCredit("Anna Schmidt", "7", "anna", models.PersonKindActor, "Narrator"),
+		remoteCredit("Chris Evans", "16828", "first", models.PersonKindActor, ""),
+		remoteCredit("Chris Evans", "123456", "second", models.PersonKindActor, ""),
+	}}
+	accumulator := &MetadataResult{}
+	foldProviderResult(accumulator, local, "en", "nfo", true, nil)
+	foldProviderResult(accumulator, remote, "en", "tmdb", false, nil)
+
+	if len(accumulator.People) != 3 {
+		t.Fatalf("people = %+v, want the three NFO credits", accumulator.People)
+	}
+	if writer := accumulator.People[0]; writer.TmdbID != "55" {
+		t.Errorf("writer with two jobs = %+v, want TMDB ID 55", writer)
+	}
+	if narrator := accumulator.People[1]; narrator.TmdbID != "7" || narrator.PhotoPath != "anna" || narrator.Character != "Erzählerin" {
+		t.Errorf("translated role = %+v, want the remote ID and photo and the NFO's role", narrator)
+	}
+	if namesake := accumulator.People[2]; namesake.TmdbID != "" || namesake.PhotoPath != "" {
+		t.Errorf("name-only credit of two namesakes = %+v, want no ID or photo", namesake)
+	}
+}
 
 // FieldReleaseDates locks Year and the release/air dates against refreshes.
 func TestMerge_ReleaseDatesLockBlocksReplace(t *testing.T) {

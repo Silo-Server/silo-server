@@ -1,0 +1,2 @@
+# Deleting a report returns where its bundle is stored, without the manifest.
+./internal/diagnostics TestDeleteByIDReturnsBlobLocationDB

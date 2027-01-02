@@ -288,20 +288,50 @@ func (v *videoConfig) matchesParameterSet(r io.ReaderAt, at, n int64) bool {
 var aacRates = [...]int{96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350}
 var aacLayouts = [...]string{"", "mono", "stereo", "3.0", "4.0", "5.0", "5.1", "7.1"}
 
+// FFprobe's names for the AAC profiles.
+const (
+	aacLCProfile = "LC"
+	heAACProfile = "HE-AAC"
+)
+
+// aacConfig reads an AAC header. HE-AAC is settled only for a stereo track that
+// says so: a mono one can hide the parametric stereo of HE-AACv2. The header
+// gives the rate. Whether the sound is HE-AAC depends on its frames (aacStream).
 func aacConfig(data []byte) (Stream, bool) {
 	b := codecBits{data: data}
 	object, freq, config := b.bits(5), b.bits(4), b.bits(4)
+	if freq >= uint64(len(aacRates)) || config == 0 || config > 6 {
+		return Stream{}, false
+	}
+	rate, profile := aacRates[freq], aacLCProfile
+	readDoubledRate := func() bool {
+		freq := b.bits(4)
+		if config != 2 || freq >= uint64(len(aacRates)) || aacRates[freq] != 2*rate {
+			return false
+		}
+		rate, profile = aacRates[freq], heAACProfile
+		return true
+	}
+	if object == 5 { // HE-AAC, with the AAC-LC object it extends after the rate
+		if !readDoubledRate() {
+			return Stream{}, false
+		}
+		object = b.bits(5)
+	}
 	// AAC-LC with a standard layout and no frame-length/dependency override.
-	if object != 2 || freq >= uint64(len(aacRates)) || config == 0 || config > 6 || b.bits(3) != 0 {
+	if object != 2 || b.bits(3) != 0 || len(data) > 6 {
 		return Stream{}, false
 	}
 	if len(data) > 2 {
-		// The usual explicit "SBR absent" sync extension, plus zero padding.
-		if b.bits(11) != 0x2b7 || b.bits(5) != 5 || b.bits(1) != 0 || len(data) > 6 ||
-			b.bits(len(data)*8-b.pos) != 0 {
+		// An extension that says whether the track is HE-AAC.
+		if profile == aacLCProfile && (b.bits(11) != 0x2b7 || b.bits(5) != 5 || b.bits(1) != 0 && !readDoubledRate()) {
+			return Stream{}, false
+		}
+		// Only zero padding may follow.
+		if b.bits(len(data)*8-b.pos) != 0 {
 			return Stream{}, false
 		}
 	}
-	return Stream{CodecType: streamAudio, CodecName: "aac", CodecLongName: "AAC (Advanced Audio Coding)", Profile: "LC",
-		Channels: int(config), ChannelLayout: aacLayouts[config], SampleRate: strconv.Itoa(aacRates[freq])}, !b.bad
+	return Stream{CodecType: streamAudio, CodecName: "aac", CodecLongName: "AAC (Advanced Audio Coding)", Profile: profile,
+		Channels: int(config), ChannelLayout: aacLayouts[config], SampleRate: strconv.Itoa(rate)}, !b.bad
 }

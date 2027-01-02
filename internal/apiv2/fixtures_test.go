@@ -1844,8 +1844,10 @@ func fixtureCases() []fixtureCase {
 		status:  http.StatusForbidden, assertHeaders: []string{"Content-Type"}, schema: "#/components/schemas/Problem"})
 	cases = append(cases, remotePlaybackFixtureCases()...)
 	cases = append(cases, adminDeviceAccountFixtureCases()...)
+	cases = append(cases, personMissingTitlesFixtureCases()...)
 	cases = append(cases, tvClientReadFixtureCases(viewer)...)
 	cases = append(cases, unlinkedEpisodeFileFixtureCases()...)
+	cases = append(cases, folderCheckFixtureCases()...)
 	cases = append(cases,
 		fixtureCase{name: "get_wrapped_ok", operationID: "getWrapped",
 			scenario: "A profile's year of streaming and its lifetime milestones.",
@@ -1868,6 +1870,8 @@ func fixtureCases() []fixtureCase {
 			method:   http.MethodPost, path: "/api/v2/admin/insights/wrapped/invitation", headers: actingRequestAdmin, body: `{"year":2026,"tz":"UTC","action":"dismiss"}`,
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
 	)
+	cases = append(cases, adminPersonConflictFixtureCases()...)
+	cases = append(cases, adminTVCollectionOrderFixtureCases()...)
 	return cases
 }
 

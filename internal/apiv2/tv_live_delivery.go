@@ -31,6 +31,11 @@ func registerTVLiveDelivery(reg *Registry) {
 	epoch := &huma.Param{Name: "epoch", In: paramInPath, Required: true, Description: "The packaging epoch, from the master playlist.", Schema: &huma.Schema{Type: huma.TypeString, Pattern: "^[0-9]{1,19}$"}}
 	segment := &huma.Param{Name: "segment", In: paramInPath, Required: true, Description: "A segment name from the media playlist.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}}
 	behind := &huma.Param{Name: livetv.HoldBackParam, In: playbackParamQuery, Description: "The hold-back in seconds that this address keeps to. The master playlist writes it: use the address as it is given.", Schema: &huma.Schema{Type: huma.TypeInteger, Minimum: new(1.0)}}
+	awaited := func(name, what string) *huma.Param {
+		return &huma.Param{Name: name, In: playbackParamQuery, Description: what, Schema: &huma.Schema{Type: huma.TypeInteger, Minimum: new(0.0)}}
+	}
+	segmentAwaited := awaited(livetv.AwaitSegmentParam, "Hold the response until the playlist includes this media sequence number, for at most a few seconds. Used with playlists that declare CAN-BLOCK-RELOAD (RFC 8216bis, 6.2.5.2).")
+	partAwaited := awaited(livetv.AwaitPartParam, "Used with _HLS_msn: hold the response until the playlist includes this part of that segment, numbered from 0.")
 	problem := reg.api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[Problem](), true, "")
 	for _, route := range []struct {
 		path, id, media, summary string
@@ -39,7 +44,7 @@ func registerTVLiveDelivery(reg *Registry) {
 		{base + "/" + livetv.MasterName, "TVLiveMasterPlaylist", livetv.ContentTypeHLS,
 			"The master playlist of a live session: one variant, the current epoch's media playlist. 503 with Retry-After while the channel is still starting; 410 tv_session_ended once the session has ended.", []*huma.Param{token}},
 		{base + "/e/{epoch}/" + livetv.MediaName, "TVLiveMediaPlaylist", livetv.ContentTypeHLS,
-			"The rolling media playlist of one epoch of a live session. 410 tv_epoch_retired for an epoch the server has left: load the master playlist again.", []*huma.Param{token, epoch, behind}},
+			"The rolling media playlist of one epoch of a live session. 410 tv_epoch_retired for an epoch the server has left: load the master playlist again.", []*huma.Param{token, epoch, behind, segmentAwaited, partAwaited}},
 		{base + "/e/{epoch}/{segment}", "TVLiveSegment", livetv.ContentTypeTS,
 			"One segment of a live session, by the name its playlist gives. For a channel passed on as HEVC also its init files, and sound.m3u8, the playlist of its sound, whose address keeps to a hold-back as index.m3u8 does. 410 tv_epoch_retired for a segment of an epoch the server has left.", []*huma.Param{token, epoch, segment, behind}},
 		{base + "/" + livetv.StreamName, "TVLiveStream", livetv.ContentTypeTS,
@@ -71,7 +76,7 @@ func registerTVLiveDelivery(reg *Registry) {
 			} {
 				op.Responses[strconv.Itoa(status)] = &huma.Response{Description: description, Content: map[string]*huma.MediaType{problemContentType: {Schema: problem}}}
 			}
-			RegisterRaw(reg, RawOperation{Operation: Operation{Operation: op, Class: ClassPublic, ServiceBacked: true, Untimed: route.media == livetv.ContentTypeTS}, Protocol: protocolHLS,
+			RegisterRaw(reg, RawOperation{Operation: Operation{Operation: op, Class: ClassPublic, ServiceBacked: true, Untimed: true}, Protocol: protocolHLS,
 				Reason: "Grant-authorized playlists and transport stream segments are streamed as packaged, without JSON buffering."},
 				http.HandlerFunc(reg.serveTVLiveDelivery))
 		}

@@ -3007,6 +3007,18 @@
       "value": "Svetlost je shranjena samo v tej napravi. Druge naprave uporabljajo nastavitve profila."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izberite prednostni jezik podnapisov. Brez njega so lahko prikazani samo prisilni podnapisi."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izberite jezik podnapisov"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Svetlost podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Uporablja se, kadar naslov nima podnapisov v vašem prednostnem jeziku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Nadomestni jezik podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Brez"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -59491,7 +59521,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Iščite in odprite skrbniške razdelke."
+      "value": "Vnesite ime ali vprašanje, da odprete nastavitev ali stran."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59551,25 +59581,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Ni ustreznih skrbniških razdelkov"
+      "value": "Ni ustreznih nastavitev ali strani"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavitve"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Skrbniški razdelki"
+      "value": "Nastavitve in skrbniške strani"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov"
+      "value": "Iskanje nastavitev in skrbniških strani"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov …"
+      "value": "Iščite po nastavitvah ali vnesite vprašanje …"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59629,7 +59665,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Iskanje skrbniških razdelkov"
+      "value": "Iskanje nastavitev in skrbniških strani"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108349,13 +108385,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Išči po skrbniških razdelkih"
+      "value": "Išči po nastavitvah in skrbniških straneh"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Išči po skrbniških razdelkih ("
+      "value": "Išči po nastavitvah in skrbniških straneh ("
     },
     {
       "type": 1,
@@ -115119,7 +115155,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Kar se predvaja zdaj, se po spremembi še vedno predvaja do konca."
+      "value": "Oddaja, ki se predvaja zdaj, se predvaja do konca, razen če jo ob shranjevanju zamenjate."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115630,6 +115666,126 @@
       "value": "Nov kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Pusti, da se konča"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tega kanala trenutno nihče ne gleda."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Oddaja „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ se predvaja do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Pustite, da se konča, preden se začne nov urnik, ali jo zamenjajte zdaj."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Zamenjaj zdaj"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Želite zamenjati oddajo, ki se predvaja zdaj?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutnega gledalca. Gledalec lahko kanal znova odpre."
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutna gledalca. Gledalca lahko kanal znova odpreta."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za vse "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutne gledalce. Gledalci lahko kanal znova odprejo."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Če jo zamenjate zdaj, se bo predvajanje ustavilo za vseh "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutnih gledalcev. Gledalci lahko kanal znova odprejo."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115756,6 +115912,12 @@
       "value": "Izberite vire, jih filtrirajte s pravili in izberite vrstni red predvajanja. Predogled se sproti posodablja."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Knjižnice, iz katerih ta kanal predvaja, so bile izbrisane. Izberite, iz katerih knjižnic naj predvaja zdaj."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115766,6 +115928,12 @@
     {
       "type": 0,
       "value": "Pravila"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Ena od knjižnic, iz katerih je ta kanal predvajal, je bila izbrisana. Kanal še naprej predvaja iz preostalih."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116664,6 +116832,12 @@
     {
       "type": 0,
       "value": "Vnesite veljavno najkrajše trajanje v programskem vodniku."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Shranjevanje še ni mogoče: izberite knjižnico."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -121529,6 +121703,48 @@
       "value": "Vrstni red kanalov"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filter vidijo samo profili z neposrednim dovoljenjem. Drugi profili lahko še vedno gledajo kanale, do katerih imajo dostop."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Ta nastavitev določa tudi vrstico „Zdaj na sporedu“ te zbirke na zaslonu Domov. Ne spremeni dostopa do kanalov, ki ga upravljate v razdelkih Uporabniki in Skupine za dostop."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filter vodnika samo za profile z dovoljenjem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Privzeto prikaži"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profili vidijo filter, če lahko gledajo kateri koli kanal v zbirki. Otroški profili vedno potrebujejo neposredno dovoljenje."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filter vodnika je privzeto prikazan"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filter vodnika"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -121873,6 +122089,12 @@
       "value": "Predogled"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ta dovoljenja so prikazana tudi v razdelku Uporabniki med dovoljenji Live posameznega profila. Otroški profili potrebujejo neposredno dovoljenje. Starostne omejitve in omejitve knjižnic še vedno veljajo."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -121885,6 +122107,34 @@
     {
       "type": 0,
       "value": ". Pred shranjevanjem odstranite nekaj profilov."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Dovoljenja profilov"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Prerazvrsti zbirko "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Seznam zbirk se je spremenil. Preglejte najnovejši vrstni red in poskusite znova."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Vrstnega reda zbirk ni bilo mogoče shraniti."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -130968,6 +131218,12 @@
     {
       "type": 0,
       "value": "Ustavil bi se prvi"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Oddaja, ki se predvaja zdaj, ni bila zamenjana. Predvaja se do konca."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193099,6 +193355,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopna knjižnica"
+            }
+          ]
+        },
+        "two": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopni knjižnici"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopne knjižnice"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostopnih knjižnic"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izbrisano ali skrito"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -202466,7 +202786,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Poskusite z imenom kategorije, funkcije ali nastavitve."
+      "value": "Poskusite z imenom nastavitve ali opišite, kaj želite spremeniti."
     }
   ],
   "web.settings.interface.addLink": [
@@ -203039,6 +203359,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Nadomestni podnapisi: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -211953,6 +212283,44 @@
       "value": "Funkcije UI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Izvaja se ob 04:00 po časovnem pasu strežnika, hrani 7 kopij in pred nadgradnjami ustvari varnostno kopijo."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varnostno kopira zbirko podatkov ter naložene slike, avatarje in podnapise, ne pa vaših datotek z vsebino. Urnik lahko pozneje spremenite v razdelku Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Ni bilo mogoče naložiti nastavitev varnostnih kopij strežnika."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Uporablja se vedro "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Poskrbite za varnostne kopije strežnika"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212005,6 +212373,12 @@
       "value": "Ni bilo mogoče naložiti nastavitev strežnika."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Vnesite celoten naslov brez poti, na primer http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -212032,7 +212406,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Da obvestila dosežejo aplikaciji za iOS in Android, Silo pošlje zahtevo prek posredniške storitve za potisna obvestila projekta Silo, nato pa prek Appla ali Googla. Posredniška storitev nikoli ne prejme naslovov, besedila sporočil ali imen. Aplikacija vsebino pridobi z vašega lastnega strežnika."
+      "value": "Uporablja storitev Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212044,7 +212418,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Želite dovoliti obvestila na telefonu in tabličnem računalniku?"
+      "value": "Potisna obvestila"
     }
   ],
   "web.setup.choices.reload": [
@@ -212495,10 +212869,40 @@
       "value": "Vaše knjižnice"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Naslovi in slike"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Katere ponudnike Silo vpraša, v kakšnem vrstnem redu in ali naj bere datoteke, shranjene poleg vaše vsebine."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nova knjižnica"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Spremljanje sprememb ni mogoče"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Predogledi in zaznavanje delov za preskok"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Sličice poglavij, predogledi pri previjanju in zaznavanje delov za preskok. Ta opravila se izvajajo v ozadju s procesorjem."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -212589,6 +212993,12 @@
     {
       "type": 0,
       "value": "Dodajte svojo predstavnost"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Spremembe se spremljajo"
     }
   ],
   "web.setup.media.addFailed": [
@@ -212699,6 +213109,18 @@
     {
       "type": 0,
       "value": "Ni mape z vsebino"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Drugi jeziki"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Nadomestni jezik, kadar naslov manjka, in dodatni jeziki, ki se shranijo med prvim pregledom."
     }
   ],
   "web.setup.media.overlaps": [
@@ -213249,6 +213671,12 @@
       "value": "UI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varnostne kopije"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -213441,6 +213869,24 @@
     {
       "type": 0,
       "value": "Iskanje vaših naslovov …"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nastavite Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Naj Sonarr, Radarr in druge aplikacije obvestijo Silo, ko prispejo nove datoteke"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potrdite ključ za varnostne kopije"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -214285,6 +214731,176 @@
     {
       "type": 0,
       "value": "Pustite prazno, če želite ohraniti shranjeno uporabniško ime."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Preverjanje, ali lahko Silo spremlja te mape …"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo v nekaj sekundah posodobi to knjižnico, ko so datoteke dodane, preimenovane ali odstranjene."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ne more spremljati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Nočni pregled bo nove datoteke še vedno našel. Če jih želite zaznati prej, po koncu začetne nastavitve nastavite Autoscan, da bodo Sonarr, Radarr in druge aplikacije obveščale Silo, ko prispejo datoteke."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ta strežnik je dosegel omejitev spremljanih map, zato Silo ne more spremljati mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na omrežnem pogonu ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), ki o spremembah ne obvešča Silo, zato je Silo ne more spremljati."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minila je minuta, Silo pa v mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ni zaznal nobene spremembe."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nove datoteke bodo našli samo nočni pregled, Autoscan ali „Preglej zdaj“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ta strežnik omogoča, da Silo spremlja te mape. Za gotovost preizkusite, ali so spremembe zaznane."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Spremljanje sprememb"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Preizkusi spremljanje"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Preizkusi znova"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Šteje vsaka sprememba neposredno v tej mapi. Silo bo počakal eno minuto in tukaj prikazal rezultat, takoj ko jo zazna."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo ni mogel izvesti preizkusa."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Ustvarite novo mapo znotraj mape "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Mapa "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na združenem ali skupnem pogonu ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Sprememb, narejenih zunaj te priklopne točke, Silo morda ne bo zaznal, zato za gotovost preizkusite spremljanje."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo je zaznal spremembo v mapi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", zato spremljanje deluje. Če ste ustvarili preizkusno mapo, jo lahko zdaj izbrišete."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

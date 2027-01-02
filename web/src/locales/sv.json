@@ -2919,6 +2919,18 @@
       "value": "Ljusstyrkan sparas bara på den här enheten. Andra enheter använder profilens inställningar."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Välj ett önskat undertextspråk. Utan det kan bara tvingade undertexter visas."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Välj ett undertextspråk"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Ljusstyrka för undertexter"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Används när en titel saknar undertexter på ditt önskade språk."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Reservspråk för undertexter"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Inget"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -48584,7 +48614,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Sök efter och öppna adminsektioner."
+      "value": "Skriv ett namn eller en fråga för att öppna en inställning eller sida."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48622,25 +48652,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Inga matchande adminsektioner"
+      "value": "Inga matchande inställningar eller sidor"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Dina inställningar"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Adminsektioner"
+      "value": "Inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner…"
+      "value": "Sök i inställningar eller ställ en fråga…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48678,7 +48714,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92187,13 +92223,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner"
+      "value": "Sök i inställningar och adminsidor"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Sök i adminsektioner ("
+      "value": "Sök i inställningar och adminsidor ("
     },
     {
       "type": 1,
@@ -97829,7 +97865,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Det som visas nu spelas till slut även efter en ändring."
+      "value": "Det som sänds nu spelas upp till slutet, om du inte ersätter det när du sparar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98308,6 +98344,94 @@
       "value": "Ny kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Låt det spelas klart"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ingen tittar på den här kanalen just nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "”"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” sänds till "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Låt programmet spelas klart innan det nya schemat börjar, eller ersätt det nu."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Ersätt det nu"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vill du ersätta programmet som sänds nu?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om du ersätter det nu stoppas uppspelningen för "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuvarande tittare. Tittaren kan öppna kanalen igen."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Om du ersätter det nu stoppas uppspelningen för alla "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nuvarande tittare. De kan öppna kanalen igen."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98434,6 +98558,12 @@
       "value": "Välj källor, filtrera med regler och välj en uppspelningsordning. Förhandsvisningen uppdateras direkt."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Biblioteken som den här kanalen spelar upp från har raderats. Välj vilka bibliotek kanalen ska spela upp från nu."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98444,6 +98574,12 @@
     {
       "type": 0,
       "value": "Regler"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Ett bibliotek som den här kanalen spelade upp från har raderats. Kanalen fortsätter att spela upp från de andra."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99142,6 +99278,12 @@
     {
       "type": 0,
       "value": "Ange en giltig minsta tablålängd."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Det går inte att spara än: välj ett bibliotek."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -103035,6 +103177,48 @@
       "value": "Kanalordning"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Bara profiler med direkt tilldelning ser filtret. Andra profiler kan fortfarande titta på kanaler som de har åtkomst till."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Den här inställningen styr också samlingens rad Sänds nu på Hem. Den ändrar inte kanalåtkomsten, som du hanterar under Användare och Åtkomstgrupper."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Tablåfilter bara för profiler med direkt tilldelning"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Visa som standard"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiler ser filtret om de kan titta på en kanal i samlingen. Barnprofiler behöver alltid en direkt tilldelning."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Tablåfilter visas som standard"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Tablåfilter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103319,6 +103503,12 @@
       "value": "Förhandsvisning"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "De här tilldelningarna visas också i Användare under varje profils Livebehörigheter. Barnprofiler behöver en direkt tilldelning. Åldersgränser och biblioteksbegränsningar gäller fortfarande."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103331,6 +103521,34 @@
     {
       "type": 0,
       "value": " profiler kan få åtkomst. Ta bort några profiler innan du sparar."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilbehörigheter"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Ändra ordning på "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Samlingslistan har ändrats. Granska den senaste ordningen och försök igen."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att spara samlingarnas ordning."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -110470,6 +110688,12 @@
     {
       "type": 0,
       "value": "Stoppas först"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Programmet som sänds nu ersattes inte. Det spelas upp till slutet."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -163794,6 +164018,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " otillgängligt bibliotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " otillgängliga bibliotek"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Raderade eller dolda"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172191,7 +172455,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova en kategori, en funktion eller namnet på en inställning."
+      "value": "Prova namnet på en inställning eller beskriv vad du vill ändra."
     }
   ],
   "web.settings.interface.addLink": [
@@ -172756,6 +173020,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Reservspråk för undertexter: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -181012,6 +181286,44 @@
       "value": "AI-funktioner"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Körs kl. 04:00 i serverns tidszon, sparar 7 kopior och säkerhetskopierar före uppgraderingar."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo säkerhetskopierar databasen och uppladdade bilder, avatarer och undertexter, men inte dina mediefiler. Ändra schemat senare under Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Det gick inte att läsa in serverns inställningar för säkerhetskopiering."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Använder bucketen "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Håll din server säkerhetskopierad"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181064,6 +181376,12 @@
       "value": "Det gick inte att läsa in serverns inställningar."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Ange en fullständig adress, till exempel http://192.168.1.20:8080, utan sökväg."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181091,7 +181409,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "För att nå iOS- och Android-apparna skickar Silo en förfrågan via Silo-projektets push-relä och sedan via Apple eller Google. Reläet tar aldrig emot titlar, meddelandetext eller namn. Appen hämtar innehållet från din egen server."
+      "value": "Använder tjänsten Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181103,7 +181421,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Vill du tillåta aviseringar på telefon och surfplatta?"
+      "value": "Aktivera pushaviseringar"
     }
   ],
   "web.setup.choices.reload": [
@@ -181554,10 +181872,40 @@
       "value": "Dina bibliotek"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Titlar och bilder"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Vilka leverantörer Silo frågar, i vilken ordning och om filer som sparats bredvid dina media ska läsas."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nytt bibliotek"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Kan inte bevaka ändringar"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Förhandsvisningar och identifiering av delar att hoppa över"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Kapitelminiatyrer, förhandsvisningar vid spolning och identifiering av delar att hoppa över. Detta körs på processorn i bakgrunden."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -181624,6 +181972,12 @@
     {
       "type": 0,
       "value": "Lägg till dina medier"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Bevakar ändringar"
     }
   ],
   "web.setup.media.addFailed": [
@@ -181730,6 +182084,18 @@
     {
       "type": 0,
       "value": "Ingen mediemapp hittades"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Andra språk"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Reservspråk när en titel saknas och extra språk att spara vid den första genomsökningen."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182284,6 +182650,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Säkerhetskopior"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -182476,6 +182848,24 @@
     {
       "type": 0,
       "value": "Letar efter dina titlar…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Konfigurera Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Låt Sonarr, Radarr och andra appar meddela Silo när nya filer kommer in"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Bekräfta din nyckel för säkerhetskopiering"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183296,6 +183686,168 @@
     {
       "type": 0,
       "value": "Lämna tomt för att behålla det sparade användarnamnet."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Kontrollerar om Silo kan bevaka de här mapparna…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo uppdaterar biblioteket inom några sekunder när filer läggs till, döps om eller tas bort."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo kan inte bevaka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Den nattliga genomsökningen hittar ändå nya filer. Om du vill att de ska hittas snabbare kan du konfigurera Autoscan efter installationen, så att Sonarr, Radarr och andra appar meddelar Silo när filer kommer in."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Servern har nått sin gräns för bevakade mappar, så Silo kan inte bevaka "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en nätverksenhet ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") som inte meddelar Silo om ändringar, så Silo kan inte bevaka den."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Det har gått en minut och Silo har inte sett någon ändring i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Bara den nattliga genomsökningen, Autoscan eller ”Genomsök nu” hittar nya filer."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Den här servern låter Silo bevaka de här mapparna. Testa för att vara säker på att ändringarna kommer fram."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Bevaka ändringar"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testa bevakning"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testa igen"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Alla ändringar direkt i den mappen räknas. Silo väntar i en minut och uppdaterar här så snart en ändring syns."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo kunde inte köra testet."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Skapa en ny mapp i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ligger på en poolad eller delad enhet ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Ändringar som görs utanför den här monteringen kanske inte når Silo, så testa för att vara säker."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo såg ändringen i "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", så bevakningen fungerar. Om du skapade en testmapp kan du radera den nu."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

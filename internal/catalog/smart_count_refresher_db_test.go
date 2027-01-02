@@ -94,10 +94,6 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	added := prefix + "-added"
 	exec(`INSERT INTO media_items(content_id,type,title,status,genres) VALUES($1,'movie',$1,'released','{}')`, added)
 	exec(`INSERT INTO media_item_libraries(content_id,media_folder_id) VALUES($1,$2)`, added, scanned)
-	refresher.RefreshLibraries(ctx, []int{scanned})
-	if got := counts(); got["scanned"] != 1 || got["every"] < 1 || got["other"] != -1 {
-		t.Fatalf("after adding a title, counts are %v; want scanned 1, every at least 1, other untouched (-1)", got)
-	}
 	smartMemberCount := func(collectionID string) int {
 		t.Helper()
 		var n int
@@ -108,6 +104,15 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		return n
+	}
+	// While counting rests, a scan still updates what restricted profiles may see.
+	refresher.RefreshLibraries(ctx, []int{scanned}, false)
+	if n, got := smartMemberCount(ids["scanned"]), counts(); n != 1 || got["scanned"] != -1 {
+		t.Fatalf("refresh without counts: %d members and a count of %d, want 1 member and no count (-1)", n, got["scanned"])
+	}
+	refresher.RefreshLibraries(ctx, []int{scanned}, true)
+	if got := counts(); got["scanned"] != 1 || got["every"] < 1 || got["other"] != -1 {
+		t.Fatalf("after adding a title, counts are %v; want scanned 1, every at least 1, other untouched (-1)", got)
 	}
 	if smartMemberCount(ids["scanned"]) != 1 || smartMemberCount(ids["every"]) != 0 || smartMemberCount(ids["other"]) != 0 {
 		t.Fatalf("smart member counts = scanned:%d every:%d other:%d, want 1/0/0",
@@ -155,7 +160,11 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 	}
 
 	exec(`DELETE FROM media_item_libraries WHERE content_id=$1`, added)
-	refresher.RefreshLibraries(ctx, []int{scanned})
+	refresher.RefreshLibraries(ctx, []int{scanned}, false)
+	if n, got := smartMemberCount(ids["scanned"]), counts(); n != 0 || got["scanned"] != 1 {
+		t.Fatalf("refresh without counts after a removal: %d members and a count of %d, want no member and the old count of 1", n, got["scanned"])
+	}
+	refresher.RefreshLibraries(ctx, []int{scanned}, true)
 	if got := counts(); got["scanned"] != 0 || got["other"] != -1 {
 		t.Fatalf("after removing the title, counts are %v; want scanned 0, other untouched (-1)", got)
 	}
@@ -174,7 +183,7 @@ func TestSmartCountRefreshFollowsScannedLibraryDB(t *testing.T) {
 		return v
 	}
 	before := revision()
-	refresher.RefreshLibraries(ctx, []int{scanned})
+	refresher.RefreshLibraries(ctx, []int{scanned}, true)
 	if after := revision(); after != before {
 		t.Fatalf("a recount with no change moved the collection revision from %d to %d", before, after)
 	}
