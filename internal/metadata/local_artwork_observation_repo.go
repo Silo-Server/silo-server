@@ -335,22 +335,21 @@ type reconcileTarget struct {
 }
 
 // ReconcileMayFindTargets reports whether ReconcileTargets can find anything
-// for the library: a title it holds has a stored observation (its own, or a
+// for the scanned titles: a title the library holds has a stored observation (its own, or a
 // departed library's, or one of its seasons' or episodes'), or another library
 // holds a title it holds. A shared season or episode needs no check of its
-// own, since both libraries then hold its series. A library that shares
-// nothing and has no observation (every library of a server with one, as a
-// write of a title one library holds stores none) has no target, and its scan
-// checks skip the three target queries.
-func (r *LocalSidecarRepository) ReconcileMayFindTargets(ctx context.Context, folderID int) (bool, error) {
+// own, since both libraries then hold its series. If the scanned titles share
+// no libraries and have no observations, skip the three target queries.
+func (r *LocalSidecarRepository) ReconcileMayFindTargets(ctx context.Context, folderID int, contentIDs []string) (bool, error) {
 	var may bool
+	args := database.PlanPerRunArgs(r.pool, []any{folderID, contentIDs})
 	err := r.pool.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM media_item_libraries a
 		        JOIN local_artwork_observations o ON o.item_id = a.content_id
-		        WHERE a.media_folder_id = $1)
+		        WHERE a.media_folder_id = $1 AND a.content_id = ANY($2::text[]))
 		    OR EXISTS (SELECT 1 FROM media_item_libraries a
 		        JOIN media_item_libraries b ON b.content_id = a.content_id AND b.media_folder_id <> a.media_folder_id
-		        WHERE a.media_folder_id = $1)`, folderID).Scan(&may)
+		        WHERE a.media_folder_id = $1 AND a.content_id = ANY($2::text[]))`, args...).Scan(&may)
 	if err != nil {
 		return false, fmt.Errorf("checking for artwork to reconcile in library %d: %w", folderID, err)
 	}

@@ -1230,6 +1230,7 @@
 # unreadable library's art kept, a busy fence stores nothing, and the extras
 # follow the winner.
 ./internal/metadata TestLocalArtworkSelectionItemDB
+./internal/metadata TestReconcileMayFindTargetsOnlyChecksScannedTitlesDB
 
 # The same title read through the service's own entry points: a scan check's
 # re-apply under the lock it holds and a refresh each keep the poster another

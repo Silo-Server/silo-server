@@ -282,7 +282,7 @@ func (s *MetadataService) CheckLocalSidecars(ctx context.Context, folderID int, 
 	}
 	// Targets whose stored observations are out of date, for a library that
 	// mounts them (a title another library joined or left).
-	if err := s.reconcileLocalArtwork(ctx, folderID, scopePath, contents); err != nil {
+	if err := s.reconcileLocalArtwork(ctx, folderID, scopePath, contents, contentIDs); err != nil {
 		slog.WarnContext(ctx, "metadata: local artwork reconcile failed", "component", "metadata",
 			"folder_id", folderID, "scope", scopePath, "error", err)
 	}

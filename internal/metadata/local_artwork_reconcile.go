@@ -40,11 +40,11 @@ type reconcileCandidate struct {
 // not hold the first places. A target whose files cannot be reached, as on a
 // node without the library's mount, is skipped and stays out of date. One
 // target's failure is logged and does not stop the others.
-func (s *MetadataService) reconcileLocalArtwork(ctx context.Context, folderID int, scopePath string, contents []localSidecarContent) error {
+func (s *MetadataService) reconcileLocalArtwork(ctx context.Context, folderID int, scopePath string, contents []localSidecarContent, contentIDs []string) error {
 	if s == nil || s.localSidecars == nil || !s.localArtworkUsable() || len(contents) == 0 {
 		return nil
 	}
-	if may, err := s.localSidecars.ReconcileMayFindTargets(ctx, folderID); err != nil || !may {
+	if may, err := s.localSidecars.ReconcileMayFindTargets(ctx, folderID, contentIDs); err != nil || !may {
 		return err
 	}
 	reachable := make(map[string]localSidecarContent, len(contents))
