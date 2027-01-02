@@ -17,6 +17,7 @@
 #include "libavutil/channel_layout.h"
 #include "libavutil/log.h"
 #include "libavutil/mem.h"
+#include "libavutil/opt.h"
 #include "libavutil/samplefmt.h"
 
 enum {
@@ -98,6 +99,15 @@ SadDecoder *sad_open(int codec, int sample_rate, int channels, const uint8_t *ex
     }
     memcpy(d->codec->extradata, extradata, extradata_size);
     d->codec->extradata_size = extradata_size;
+  }
+
+  // AC-3 and E-AC-3 carry optional gain codes for quiet listening, which cut
+  // loud sounds by up to 24 dB. FFmpeg applies them in full by default. Play
+  // the mix as encoded, like every other codec here.
+  if ((codec == SAD_CODEC_AC3 || codec == SAD_CODEC_EAC3) &&
+      av_opt_set(d->codec->priv_data, "drc_scale", "0", 0) < 0) {
+    sad_free(d);
+    return NULL;
   }
 
   if (avcodec_open2(d->codec, decoder, NULL) < 0) {

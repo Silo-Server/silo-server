@@ -19,6 +19,9 @@ function rms(samples: Float32Array): number {
 // Each fixture is 0.25 s of a 1 kHz tone (amplitude 1/8, RMS 0.088) on the
 // center channel of a 5.1(side) layout with silence elsewhere; MLP carries a
 // stereo downmix of the same signal, so the tone sits equally on both sides.
+// ac3.mka and eac3.mka also carry dynamic range codes, -24 dB in the first half
+// and +6 dB in the second. Each half is checked alone, because a cut and a boost
+// applied in part can cancel out over the whole file.
 // dts-laced-stripped.mka holds the dts.mka frames the way mkvmerge often
 // writes DTS: fixed-size lacing, with each frame's sync word removed by
 // Matroska header stripping, which the demuxer restores per frame.
@@ -76,8 +79,17 @@ describe("FFmpegAudioDecoder", () => {
         return out;
       };
       if (channels === 6) {
-        const tone = rms(joined(SPEAKER.FC));
-        expect(tone).toBeGreaterThan(0.08);
+        const center = joined(SPEAKER.FC);
+        const middle = Math.floor(total / 2);
+        const halves = {
+          first: rms(center.subarray(0, middle)),
+          second: rms(center.subarray(middle)),
+        };
+        for (const [half, level] of Object.entries(halves)) {
+          expect.soft(level, `${half} half`).toBeGreaterThan(0.08);
+          expect.soft(level, `${half} half`).toBeLessThan(0.095);
+        }
+        const tone = rms(center);
         // The tone stays on its own speaker; lossy codecs leak only noise.
         expect(rms(joined(SPEAKER.FL))).toBeLessThan(tone / 20);
         expect(rms(joined(SPEAKER.SR))).toBeLessThan(tone / 20);
