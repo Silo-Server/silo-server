@@ -98,10 +98,9 @@ var settingRulesByPage = []struct {
 		"branding.login_subtitle":  SettingPortable,
 	}},
 	{pageAppearance, map[string]SettingClass{
-		"branding.accent_color":  SettingPortable,
-		"branding.default_theme": SettingPortable,
-		"overlays.":              SettingPortable,
-		"defaults.":              SettingPortable,
+		"branding.accent_color": SettingPortable,
+		"overlays.":             SettingPortable,
+		"defaults.":             SettingPortable,
 	}},
 	{"storage", map[string]SettingClass{
 		"storage.":              SettingServerSpecific,

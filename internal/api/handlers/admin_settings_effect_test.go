@@ -29,7 +29,7 @@ func TestSettingsWritesRefuseWhatNothingReads(t *testing.T) {
 		{name: "listen address", key: "server.listen", value: ":9000", refusal: "PORT"},
 		{name: "mode", key: "server.mode", value: "api", refusal: "MODE"},
 		{name: "Jellyfin listen address", key: "jellyfin_compat.listen", value: ":9001", refusal: "JF_PORT"},
-		{name: "database", key: "database.url", value: "postgres://elsewhere", refusal: "DATABASE_URL"},
+		{name: "database", key: "database.url", value: "postgres://elsewhere", refusal: "DATABASE_URL_FILE"},
 		{name: "SQLite on PostgreSQL", running: "postgres", key: backend, value: sqlite, refusal: "sqlite"},
 		{
 			name: "SQLite on PostgreSQL with a row", stored: map[string]string{backend: "postgres"},

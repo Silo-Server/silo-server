@@ -2,16 +2,20 @@ package backup
 
 import (
 	"bytes"
+	"context"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/mail"
+	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
@@ -48,6 +52,38 @@ func settingRegistry() []string {
 	return slices.Compact(keys)
 }
 
+// settingsTheServerTouches are the settings seeded by the packages that keep
+// their own defaults and the ones branding loads, so a key added there is
+// checked without being listed here.
+func settingsTheServerTouches() []string {
+	ctx, store := context.Background(), touchedSettings{}
+	for _, seed := range []func() error{
+		func() error { return activitylog.SeedDefaults(ctx, store) },
+		func() error { return diagnostics.SeedDefaults(ctx, store) },
+		func() error { return opslog.SeedDefaults(ctx, store) },
+	} {
+		if err := seed(); err != nil {
+			panic(err)
+		}
+	}
+	branding.NewService(store, nil).Load(ctx)
+	return slices.Collect(maps.Keys(store))
+}
+
+// touchedSettings is an empty settings store that records every key read or
+// written.
+type touchedSettings map[string]bool
+
+func (s touchedSettings) Get(_ context.Context, key string) (string, error) {
+	s[key] = true
+	return "", nil
+}
+
+func (s touchedSettings) Set(_ context.Context, key, _ string) error {
+	s[key] = true
+	return nil
+}
+
 // TestEverySettingIsClassified: every registered setting has a kind, and
 // every listed key or prefix names a setting, so the classification can
 // neither miss one nor keep one that is gone.
@@ -67,6 +103,11 @@ func TestEverySettingIsClassified(t *testing.T) {
 			dead = true
 		}
 		if !own && !dead && !config.KnownAdminSetting(key) {
+			t.Errorf("setting %s is unknown: add it to settingsWithoutDefault", key)
+		}
+	}
+	for _, key := range settingsTheServerTouches() {
+		if !config.KnownAdminSetting(key) {
 			t.Errorf("setting %s is unknown: add it to settingsWithoutDefault", key)
 		}
 	}

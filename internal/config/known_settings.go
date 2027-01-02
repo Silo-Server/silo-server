@@ -9,6 +9,8 @@ import (
 // settingsWithoutDefault are the settings the server reads or writes that
 // have no entry in adminSettingDefaults or envSettingVars. A new setting
 // belongs in one of the three, or the settings API refuses it as unknown.
+// TestEverySettingIsClassified (internal/backup) catches a missing one only
+// for the packages and registries it reads.
 var settingsWithoutDefault = func() map[string]bool {
 	out := map[string]bool{}
 	for _, key := range strings.Fields(`
@@ -25,7 +27,7 @@ var settingsWithoutDefault = func() map[string]bool {
 		catalog.search.meilisearch.index_types
 		defaults.card_overlays defaults.card_quick_actions defaults.card_quick_actions_enabled
 		ui.dashboard.hidden_attention
-		branding.accent_color branding.default_theme
+		branding.accent_color
 		branding.wordmark_ref branding.wordmark_light_ref branding.mark_ref branding.mark_light_ref
 		branding.favicon_ref branding.login_bg_ref
 		diagnostics.uploads_enabled diagnostics.max_bundle_bytes diagnostics.max_uncompressed_bytes
@@ -61,14 +63,15 @@ var settingsWithoutDefault = func() map[string]bool {
 	return out
 }()
 
-// startupSettingVars are the settings only the environment decides: a
+// startupSettingVars are the settings only the environment decides, with the
+// variables that set them: a
 // process replaces whatever server_settings holds with the value it started
 // with, on every start and every reload.
 var startupSettingVars = map[string]string{
 	"server.listen":          "PORT",
 	"server.mode":            "MODE",
 	"jellyfin_compat.listen": "JF_PORT",
-	"database.url":           "DATABASE_URL",
+	"database.url":           "DATABASE_URL or DATABASE_URL_FILE",
 }
 
 const (
@@ -76,8 +79,10 @@ const (
 	userStoreBackendSQLite     = "sqlite"
 )
 
-// KnownAdminSetting reports whether anything reads key, so that saving or
-// restoring it can have an effect.
+// KnownAdminSetting reports whether key is a setting an administrator's save
+// or a restore can change to some effect. Settings with a write path of their
+// own (ratelimit.*, tv.*) and the markers watchsync keeps for itself
+// (watchsync.plugin_*) are not.
 func KnownAdminSetting(key string) bool {
 	// Settings of the removed S3 replication of the SQLite user store.
 	if strings.HasPrefix(key, "s3.user_db_") {
@@ -96,13 +101,17 @@ func KnownAdminSetting(key string) bool {
 // from older versions, so sending back the stored value is allowed, and so
 // is clearing it.
 //
+// SQLite is refused because the switch copies no data: every profile would
+// be missing after the restart. That holds for a server that has left SQLite
+// too, so going back to its old files takes a direct database edit.
+//
 // runningUserStore is the user store backend this process started with.
 func CheckSettingTakesEffect(stored map[string]string, key, value, runningUserStore string) error {
 	if current, exists := stored[key]; exists && (value == current || value == "") {
 		return nil
 	}
-	if envVar, ok := startupSettingVars[key]; ok {
-		return fmt.Errorf("%s can't be saved; set the %s environment variable and restart Silo", key, envVar)
+	if envVars, ok := startupSettingVars[key]; ok {
+		return fmt.Errorf("%s can't be saved; set the %s environment variable and restart Silo", key, envVars)
 	}
 	if !KnownAdminSetting(key) {
 		return fmt.Errorf("%s is not a setting this server uses", key)
