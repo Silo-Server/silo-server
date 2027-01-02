@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -29,6 +30,9 @@ type tsStream struct {
 	// idle closes the idle connections of the client the stream was read
 	// with, when the stream closes; nil for none.
 	idle func()
+	// watch ends a stream that becomes scrambled, after what it was read from
+	// was passed on.
+	watch scrambleWatch
 }
 
 var _ livetv.Stream = (*tsStream)(nil)
@@ -66,6 +70,9 @@ func (s *tsStream) Read(p []byte) (int, error) {
 	if len(p) < tsBytes {
 		return 0, io.ErrShortBuffer
 	}
+	if s.watch.ended {
+		return 0, errScrambled
+	}
 	for {
 		held := s.buf[s.at:]
 		if len(held) >= tsBytes && held[0] != tsSync {
@@ -84,9 +91,13 @@ func (s *tsStream) Read(p []byte) (int, error) {
 			}
 			copy(p, held[:n])
 			s.at += n
+			s.watch.read(p[:n])
 			return n, nil
 		}
 		if s.err != nil {
+			if _, status := asStatusError(s.err); !status && s.watch.mostly() {
+				return 0, errScrambled
+			}
 			return 0, s.err
 		}
 		n, err := s.body.Read(s.scratch)
@@ -170,8 +181,13 @@ func openStream(ctx context.Context, client *http.Client, req func(context.Conte
 		_ = body.Close()
 		if expired && !isPermanent(err) {
 			// Out of time before the stream was valid: the feeder waits
-			// slowDownMin at least before it tries again.
-			err = errOpenBudget
+			// slowDownMin at least before it tries again. One that sent
+			// nothing but scrambled video for as long is not tried again.
+			if errors.Is(err, errScrambled) {
+				err = fmt.Errorf("%w: %w", errOpenBudget, errScrambled)
+			} else {
+				err = errOpenBudget
+			}
 		}
 		return fail(err)
 	}

@@ -589,7 +589,7 @@ future change have no effect. FFmpeg selects the same packet identifiers
 | Progressive HEVC, 8 or 10 bit 4:2:0, at most 4096 by 2304 | Copy video for players that declare it. Encode H.264 for the others, tone mapped to SDR when it is HDR10 or HLG |
 | Supported audio, including AAC, AC-3, E-AC-3, Opus and MP2 | Encode AAC-LC stereo at 192 kbit/s, so that a hole in the source's sound stops no player. HEVC that is copied keeps its AAC-LC with one or two channels |
 | No audio track | Video only |
-| No video, AC-4 or an encrypted broadcast | Refuse playback |
+| No video, AC-4 or scrambled video | Refuse playback |
 
 An ATSC 1.0 station carrying interlaced MPEG-2 and AC-3 costs one video
 transcode regardless of its viewer count. Audio conversion alone costs no
@@ -611,8 +611,10 @@ packaging a stream applies to the locator the server actually opened and lasts
 up to 24 hours. A change to the channel's address or declared codecs clears a
 previous playback verdict, and so does an administrator's refresh of the source.
 An answer that may pass, such as a finished clip in the channel's place, is no
-verdict. During an upgrade, an older server that still holds live TV can give an
-HEVC channel a verdict again; a refresh clears that too. The channel stays
+verdict. Neither is scrambled video that ends before the probe is through, or
+that comes after the channel has played. During an upgrade, an older server that
+still holds live TV can give an HEVC channel, or one whose program map names a
+conditional access system, a verdict again; a refresh clears that too. The channel stays
 visible and an unsupported start answers `422 tv_unsupported_source`. So does
 the start of a 4K HEVC channel for a player that needs it converted, on a server too
 small to do that. The channel gets no verdict then: other players may watch it. A

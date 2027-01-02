@@ -24,14 +24,13 @@ type Track struct {
 type Program struct {
 	Number, PCRPID uint16
 	Video, Audio   Track
-	Encrypted      bool
 	// Others reports that the PAT names more programs than this one.
 	Others bool
 }
 
 // SameStreams ignores the clock and tracks the player does not receive.
 func (p Program) SameStreams(q Program) bool {
-	return p.Number == q.Number && p.Video == q.Video && p.Audio == q.Audio && p.Encrypted == q.Encrypted
+	return p.Number == q.Number && p.Video == q.Video && p.Audio == q.Audio
 }
 
 // Update carries forward header facts only for tracks still in the map.
@@ -127,7 +126,7 @@ func (t *Tables) readPMT(sec, packets []byte) {
 	if i > end {
 		return
 	}
-	p := Program{Number: t.number, Others: t.others, PCRPID: binary.BigEndian.Uint16(sec[8:]) & 0x1fff, Encrypted: conditionalAccess(sec[12:i])}
+	p := Program{Number: t.number, Others: t.others, PCRPID: binary.BigEndian.Uint16(sec[8:]) & 0x1fff}
 	for i < end {
 		if i+5 > end {
 			return
@@ -137,7 +136,6 @@ func (t *Tables) readPMT(sec, packets []byte) {
 			return
 		}
 		descs := sec[i+5 : next]
-		p.Encrypted = p.Encrypted || conditionalAccess(descs)
 		kind, codec := classify(sec[i], descs)
 		track := Track{PID: binary.BigEndian.Uint16(sec[i+1:]) & 0x1fff, Type: sec[i], Codec: codec}
 		switch {
@@ -152,16 +150,6 @@ func (t *Tables) readPMT(sec, packets []byte) {
 	if t.pmt.keep(packets) {
 		t.head = nil
 	}
-}
-
-func conditionalAccess(descs []byte) bool {
-	for len(descs) >= 2 && 2+int(descs[1]) <= len(descs) {
-		if descs[0] == 0x09 {
-			return true
-		}
-		descs = descs[2+int(descs[1]):]
-	}
-	return false
 }
 
 // section bounds both a section and the packets carrying it. A large

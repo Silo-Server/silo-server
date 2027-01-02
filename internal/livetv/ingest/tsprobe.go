@@ -68,11 +68,17 @@ var errOpenBudget = fmt.Errorf("%w: the open ran out of time", livetv.ErrUpstrea
 // UnsupportedStreamError is a channel the server cannot package, with the codecs
 // validation found: livetv.ErrUnsupportedSource, which errors.Is matches.
 // The codecs, empty when unknown, are what the channel is marked with so
-// that no later start spends a connection on it. It carries nothing else.
-type UnsupportedStreamError struct{ Video, Audio string }
+// that no later start spends a connection on it. One refused for its scrambled
+// video is errScrambled as well.
+type UnsupportedStreamError struct {
+	Video, Audio string
+	scrambled    bool
+}
 
-func (e *UnsupportedStreamError) Error() string        { return livetv.ErrUnsupportedSource.Error() }
-func (e *UnsupportedStreamError) Is(target error) bool { return target == livetv.ErrUnsupportedSource }
+func (e *UnsupportedStreamError) Error() string { return livetv.ErrUnsupportedSource.Error() }
+func (e *UnsupportedStreamError) Is(target error) bool {
+	return target == livetv.ErrUnsupportedSource || e.scrambled && target == errScrambled
+}
 
 // probe is what validating a stream found, and the bytes read from its first
 // sync byte on, which the stream gives back before reading more.
@@ -83,13 +89,15 @@ type probe struct {
 
 // probeStream reads r until it knows the stream is a transport stream the
 // server can use: sync, a program association table, a program map with a
-// video stream, no encryption. It then reads on, a bounded amount, for the
+// video stream. It then reads on, a bounded amount, for the
 // video's sequence header.
 //
 // Only what the stream says of its channel is livetv.ErrUnsupportedSource,
 // for which the channel is marked: video or audio the server cannot take
-// (AC-4), a map that names a conditional access system, or video that
-// is scrambled for as long as the probe reads. A body that is a page or a
+// (AC-4), or video that is scrambled for as long as the probe reads. A map that
+// names a conditional access system says nothing: a tuner can leave that in
+// when it has descrambled the packets. Video that was all scrambled when the
+// stream ended early is errScrambled. A body that is a page or a
 // message (an HTML or XML page, a JSON answer, text) is errDocument. One
 // that is not a transport stream otherwise (a playlist, another format's
 // manifest, a media file), has no program map, or has one without video, is
@@ -194,7 +202,7 @@ func (p *prober) run() (probe, error) {
 				return probe{}, livetv.ErrStreamUnreadable
 			}
 			if p.scrambled && !p.clear {
-				return probe{}, p.unsupported()
+				return probe{}, &UnsupportedStreamError{Video: p.info.VideoCodec, Audio: p.info.AudioCodec, scrambled: true}
 			}
 			break
 		}
@@ -218,6 +226,9 @@ func (p *prober) run() (probe, error) {
 			continue
 		}
 		if p.ctx.Err() != nil {
+			if p.scrambled && !p.clear {
+				return probe{}, errScrambled
+			}
 			return probe{}, errOpenBudget
 		}
 		if err := p.packet(pkt); err != nil {
@@ -227,7 +238,7 @@ func (p *prober) run() (probe, error) {
 	}
 	if p.scrambled && !p.clear {
 		// The stream ended or lost sync before the probe was through.
-		return probe{}, livetv.ErrUpstreamUnavailable
+		return probe{}, errScrambled
 	}
 	return probe{info: p.info, buffered: p.buf[p.start:]}, nil
 }
@@ -430,7 +441,7 @@ func (p *prober) packet(pkt []byte) error {
 		}
 		p.info = program.Update(p.info)
 		switch {
-		case program.Encrypted, p.info.AudioCodec == codecAC4:
+		case p.info.AudioCodec == codecAC4:
 			return p.unsupported()
 		case p.info.VideoCodec == "":
 			return livetv.ErrStreamUnreadable

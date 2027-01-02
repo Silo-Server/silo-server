@@ -808,10 +808,10 @@ func (r *rendition) programChange(prog mpegts.Program) error {
 	info.OtherPrograms = r.req.Info.OtherPrograms // only a direct viewer minds them
 	plan := r.req.Plan
 	switch {
-	case info.VideoCodec == "" && !prog.Encrypted:
+	case info.VideoCodec == "":
 		// The picture may come back: it says nothing lasting of the channel.
 		return fmt.Errorf("%w: its input has no video", livetv.ErrPackagerFailed)
-	case prog.Encrypted || !transcodableVideo[info.VideoCodec] || (info.AudioCodec != "" && !decodableAudio[info.AudioCodec]):
+	case !transcodableVideo[info.VideoCodec] || (info.AudioCodec != "" && !decodableAudio[info.AudioCodec]):
 		return &livetv.StreamChangeError{Info: info, Cause: livetv.ErrUnsupportedSource}
 	case r.req.Info.ProgramNumber != 0 && info != r.req.Info:
 		// An explicit stream selection is part of FFmpeg's input. A new

@@ -75,7 +75,7 @@ func (h *Hub) SessionReader(ctx context.Context, sessionID string, delay livetv.
 		// waits over a redial goes by what that one found.
 		accepts := func(p mpegts.Program, picture pictureFormat) bool {
 			latest := in.found.Load()
-			fits := p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && !p.Encrypted && picture.is(*latest)
+			fits := p.Video.Codec == latest.VideoCodec && p.Audio.Codec == latest.AudioCodec && !p.Others && picture.is(*latest)
 			if fits {
 				v.given.Store(latest)
 			}
