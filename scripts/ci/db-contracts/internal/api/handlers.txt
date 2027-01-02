@@ -1,3 +1,6 @@
+# A season's play history leaves out its plays or shows another season's.
+./internal/api/handlers TestAdminPlaybackHistorySeasonFilterDB
+
 # A paused session its app left behind ends once the device plays something else, and a session still in use stays.
 ./internal/api/handlers TestLeftBehindSweepEndsPausedSessionsDB
 

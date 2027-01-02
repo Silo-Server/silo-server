@@ -27,7 +27,7 @@ import { formatLocale } from "@/lib/appLocale";
 import { formatCodecLabel } from "@/lib/mediaFormat";
 import { cn } from "@/lib/utils";
 
-import { historyRowLabel } from "./admin-history/historyFormat";
+import { historyRowLabel, historySeasonLabel } from "./admin-history/historyFormat";
 import { HistoryTableRow } from "./admin-history/HistoryTableRow";
 import { SessionDetailSheet } from "./admin-history/SessionDetailSheet";
 import { InsightKpiCard } from "./admin-insights/insightsShared";
@@ -63,6 +63,7 @@ export default function AdminPlaybackHistory() {
   const selectedSiloDirect = searchParams.get("media_transport") === "direct";
   const selectedBurnIn = searchParams.get("subtitle_burn_in") === "true";
   const selectedMediaItemId = searchParams.get("media_item_id")?.trim() ?? "";
+  const selectedSeasonId = searchParams.get("season_id")?.trim() ?? "";
   const selectedSeriesId = searchParams.get("series_id")?.trim() ?? "";
   const selectedClientName = searchParams.get("client_name")?.trim() ?? "";
   const selectedPlatform = searchParams.get("device_platform")?.trim() ?? "";
@@ -86,6 +87,7 @@ export default function AdminPlaybackHistory() {
     selectedSiloDirect,
     selectedBurnIn,
     selectedMediaItemId,
+    selectedSeasonId,
     selectedSeriesId,
     selectedClientName,
     selectedPlatform,
@@ -136,6 +138,7 @@ export default function AdminPlaybackHistory() {
     profileId: selectedProfile !== ALL_VALUE ? selectedProfile : undefined,
     libraryId: selectedLibraryId,
     mediaItemId: selectedMediaItemId || undefined,
+    seasonId: selectedSeasonId || undefined,
     seriesId: selectedSeriesId || undefined,
     playMethod: selectedMethod !== ALL_VALUE ? selectedMethod : undefined,
     completed:
@@ -330,13 +333,15 @@ export default function AdminPlaybackHistory() {
     t,
   ]);
 
-  // A title filter: one item (movie or episode) or every episode of a series.
-  const selectedTitleId = selectedMediaItemId || selectedSeriesId;
+  // A title filter: one item (movie or episode), one season, or every episode of a series.
+  const selectedTitleId = selectedMediaItemId || selectedSeasonId || selectedSeriesId;
   const activeMediaItemLabel = selectedMediaItemId
     ? rows[0]
       ? historyRowLabel(rows[0], t)
       : selectedMediaItemId
-    : rows[0]?.series_title || selectedSeriesId;
+    : selectedSeasonId
+      ? historySeasonLabel(rows[0]) || selectedSeasonId
+      : rows[0]?.series_title || selectedSeriesId;
 
   return (
     <div className="space-y-6 pb-4 sm:pb-6">
@@ -530,7 +535,7 @@ export default function AdminPlaybackHistory() {
                 </Link>
                 <button
                   type="button"
-                  onClick={() => removeFilterKeys(["media_item_id", "series_id"])}
+                  onClick={() => removeFilterKeys(["media_item_id", "season_id", "series_id"])}
                   aria-label={t("web.admin.history.filter.removeChip", {
                     label: activeMediaItemLabel,
                   })}
