@@ -96,9 +96,12 @@ func overlappingPath(dir string, paths []string) string {
 
 // resolveExisting resolves the symbolic links in the part of path that exists.
 // The all-in-one image links /var/lib/silo to /config/silo, and a new
-// transcode directory often does not exist yet.
+// transcode directory often does not exist yet. A library path can be relative,
+// and only absolute paths compare.
 func resolveExisting(path string) string {
-	path = filepath.Clean(path)
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
 	missing := ""
 	for dir := path; ; dir = filepath.Dir(dir) {
 		if resolved, err := fspath.EvalSymlinks(dir); err == nil {

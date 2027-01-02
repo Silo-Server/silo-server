@@ -89,17 +89,20 @@ func TestTranscodeDirSaveRefusesLibraryFoldersDB(t *testing.T) {
 		// t.Context is already canceled here.
 		_, _ = pool.Exec(context.Background(), `DELETE FROM media_folders WHERE id = $1`, id)
 	})
-	if _, err := pool.Exec(t.Context(), `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2)`, id, library); err != nil {
+	// A library path can be relative to the server's working directory.
+	t.Chdir(root)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO media_folder_paths (media_folder_id, path) VALUES ($1, $2), ($1, 'shows')`, id, library); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
 		dir     string
 		refused bool
 	}{
-		"equal":      {library, true},
-		"containing": {filepath.Join(root, "media"), true},
-		"inside":     {filepath.Join(library, "transcode"), true},
-		"sibling":    {library + "-transcode", false},
+		"equal":           {library, true},
+		"containing":      {filepath.Join(root, "media"), true},
+		"inside":          {filepath.Join(library, "transcode"), true},
+		"inside relative": {filepath.Join(root, "shows", "transcode"), true},
+		"sibling":         {library + "-transcode", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := &AdminHandler{pool: pool, SettingsRepo: &fakeServerSettingsStore{}}
