@@ -44,12 +44,13 @@ func (x PGIndex) Stored(ctx context.Context, kind, store string, digests []strin
 	return out, rows.Err()
 }
 
-func (x PGIndex) Record(ctx context.Context, kind, store, digest, key, tone string, at time.Time) error {
+func (x PGIndex) Record(ctx context.Context, kind, store, digest, key, tone string, at time.Time, size int64) error {
 	_, err := x.DB.Exec(ctx, `
-		INSERT INTO tv_image_objects (kind, digest, store, original_key, tone, tone_judged, fetched_at, named_at)
-		VALUES ($1, $2, $3, $4, $6, true, $5, $5)
+		INSERT INTO tv_image_objects (kind, digest, store, original_key, tone, tone_judged, fetched_at, named_at, bytes)
+		VALUES ($1, $2, $3, $4, $6, true, $5, $5, $7)
 		ON CONFLICT (kind, digest) DO UPDATE SET store = excluded.store, original_key = excluded.original_key,
-			tone = excluded.tone, tone_judged = true, fetched_at = excluded.fetched_at, named_at = excluded.named_at`, kind, digest, store, key, at, tone)
+			tone = excluded.tone, tone_judged = true, fetched_at = excluded.fetched_at, named_at = excluded.named_at,
+			bytes = excluded.bytes`, kind, digest, store, key, at, tone, size)
 	return err
 }
 
@@ -108,6 +109,30 @@ func (x PGIndex) Forget(ctx context.Context, kind, store string, unnamedSince, n
 	}
 	_, err := x.deleteBatched(ctx, "tv_image_failures", `kind = $1 AND retry_at <= $2`, kind, now)
 	return total, err
+}
+
+func (x PGIndex) Trim(ctx context.Context, kind, store string, maxBytes int64) (int, error) {
+	tag, err := x.DB.Exec(ctx, `
+		WITH objects AS (
+			SELECT original_key, max(bytes) AS bytes, max(named_at) AS named_at FROM tv_image_objects
+			WHERE kind = $1 AND store = $2 AND original_key <> '' GROUP BY original_key),
+		kept AS (
+			SELECT original_key, sum(bytes) OVER (ORDER BY named_at DESC, original_key) AS upto, sum(bytes) OVER () AS total FROM objects)
+		DELETE FROM tv_image_objects o USING kept k
+		WHERE o.kind = $1 AND o.original_key = k.original_key AND k.total > $3::bigint AND k.upto > $3::bigint / 10 * 9`, kind, store, maxBytes)
+	return int(tag.RowsAffected()), err
+}
+
+func (x PGIndex) Clear(ctx context.Context, kind string, before time.Time) (int, error) {
+	return x.deleteBatched(ctx, "tv_image_objects", `kind = $1 AND fetched_at < $2`, kind, before)
+}
+
+func (x PGIndex) Usage(ctx context.Context, kind, store string) (images int, bytes int64, err error) {
+	err = x.DB.QueryRow(ctx, `
+		SELECT count(*), COALESCE(sum(bytes), 0)::bigint FROM (
+			SELECT max(bytes) AS bytes FROM tv_image_objects
+			WHERE kind = $1 AND store = $2 AND original_key <> '' GROUP BY original_key) o`, kind, store).Scan(&images, &bytes)
+	return images, bytes, err
 }
 
 // deleteBatched deletes the rows of table matching where, forgetBatch at a

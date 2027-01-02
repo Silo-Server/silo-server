@@ -16,6 +16,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/livetv/hls"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/secret"
+	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
 // Program images need the server's cipher, to read the addresses the
@@ -389,6 +390,7 @@ func TestLiveTVImagesFallBackWhenTranscodeParentIsUnwritable(t *testing.T) {
 		cfg := &config.Config{}
 		cfg.Auth.JWTSecret = "secret"
 		cfg.Playback.TranscodeDir = transcodeDir
+		useProgramImageDir(t, filepath.Join(filepath.Dir(filepath.Clean(transcodeDir)), programImageDirName))
 		return Dependencies{DB: pool, SecretCipher: cipher, Config: cfg}
 	}
 
@@ -1092,5 +1094,87 @@ func TestLiveTVImageFallbackPreservesConfiguredPlaybackPath(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// useProgramImageDir has the test's default program image folder be dir.
+func useProgramImageDir(t *testing.T, dir string) {
+	t.Helper()
+	before := defaultProgramImageDir
+	defaultProgramImageDir = dir
+	t.Cleanup(func() { defaultProgramImageDir = before })
+}
+
+// The folder is the environment's, else the setting's, else the default in
+// Silo's data directory, and the status says which, what is in use and what
+// waits for a restart. What a server left beside its transcode directory
+// before the setting goes at the next start; a folder an administrator left is
+// not touched.
+func TestProgramImagesUseTheFolderTheSettingsName(t *testing.T) {
+	root := t.TempDir()
+	data, chosen, named := filepath.Join(root, "data", "images"), filepath.Join(root, "chosen"), filepath.Join(root, "named")
+	useProgramImageDir(t, data)
+	t.Setenv(ChannelLogoDirEnv, "")
+	pool, err := pgxpool.New(t.Context(), "postgres://nobody@127.0.0.1:1/none")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cipher, err := secret.New(bytes.Repeat([]byte{1}, secret.MinMasterKeyLen))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{}
+	cfg.Auth.JWTSecret = "secret"
+	cfg.Playback.TranscodeDir = filepath.Join(root, "scratch", "transcode")
+	former := filepath.Join(root, "scratch", programImageDirName)
+	picture := filepath.Join(former, "ab", "ab"+strings.Repeat("0", 30)+".320.webp")
+	for name, c := range map[string]struct {
+		setting, env string
+		dir          string
+		source       tv.ProgramImageDirSource
+	}{
+		"default":     {dir: data, source: tv.ProgramImageDirDefault},
+		"setting":     {setting: chosen, dir: chosen, source: tv.ProgramImageDirSetting},
+		"environment": {setting: chosen, env: named, dir: named, source: tv.ProgramImageDirEnvironment},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(ProgramImageDirEnv, c.env)
+			if err := os.MkdirAll(filepath.Dir(picture), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(picture, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			settings := tv.DefaultSettings()
+			settings.ProgramImageDir = c.setting
+			core := &liveTV{Settings: func(context.Context) (tv.Settings, error) { return settings, nil }}
+			if err := buildLiveTVProgramImages(Dependencies{DB: pool, SecretCipher: cipher, Config: cfg}, core); err != nil {
+				t.Fatal(err)
+			}
+			if err := startLiveTVProgramImages(t.Context(), core); err != nil || core.programImages == nil {
+				t.Fatalf("start: %v", err)
+			}
+			t.Cleanup(func() { _ = closeLiveTVProgramImages(context.Background(), core) })
+			status, err := core.programImagesPart.ProgramImageStatus(t.Context(), settings)
+			if err != nil || !status.Running || status.Dir != c.dir || status.DirSource != c.source || status.RestartRequired ||
+				status.DirLocked != (c.env != "") || status.Storage != tv.ProgramImagesOnServer {
+				t.Errorf("status %+v, %v; want %s from %s", status, err, c.dir, c.source)
+			}
+			if _, err := os.Stat(former); os.IsNotExist(err) != (c.env == "") {
+				t.Errorf("the former folder: %v", err)
+			}
+			changed := settings
+			changed.ProgramImageDir = filepath.Join(root, "another")
+			if status, err := core.programImagesPart.ProgramImageStatus(t.Context(), changed); err != nil || status.RestartRequired != (c.env == "") {
+				t.Errorf("with another folder set: restart required %v, %v", status.RestartRequired, err)
+			}
+			// A bucket that is not there is the server.
+			changed = settings
+			changed.ProgramImageStorage = tv.ProgramImagesInBucket
+			if status, err := core.programImagesPart.ProgramImageStatus(t.Context(), changed); err != nil || status.RestartRequired || status.BucketAvailable {
+				t.Errorf("with a bucket set and none there: %+v, %v", status, err)
+			}
+		})
 	}
 }

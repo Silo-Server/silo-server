@@ -307,7 +307,7 @@ func TestASharedObjectIsLiveWhileAnyAddressNamesItDB(t *testing.T) {
 	cleanUpImages(t, pool, a, b)
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM blob_gc_queue WHERE prefix = $1`, key) })
 	for _, digest := range []string{a, b} {
-		if err := index.Record(ctx, ProgramImageKind.Domain, "s3|test-bucket", digest, key, "", time.Now()); err != nil {
+		if err := index.Record(ctx, ProgramImageKind.Domain, "s3|test-bucket", digest, key, "", time.Now(), 1); err != nil {
 			t.Fatal(err)
 		}
 	}

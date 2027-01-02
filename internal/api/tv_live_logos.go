@@ -70,14 +70,20 @@ func liveTVImagesPossible(deps Dependencies) bool {
 // Start when that sibling cannot be opened). Turning live channels off stops
 // its images on this server at once.
 func newLiveTVImages(deps Dependencies, core *liveTV, dirEnv, name string, cfg channellogo.Config) *channellogo.Service {
+	cfg.Dir, cfg.FallbackParent = liveTVImageConfig(dirEnv, name, deps.CurrentConfig().Playback.TranscodeDir)
+	cfg.Shared, cfg.Former = liveTVSharedImages(deps), liveTVFormerImages(deps)
+	return newLiveTVImageService(deps, core, cfg)
+}
+
+// newLiveTVImageService is newLiveTVImages of a configuration that says where
+// its images are kept.
+func newLiveTVImageService(deps Dependencies, core *liveTV, cfg channellogo.Config) *channellogo.Service {
 	server := deps.CurrentConfig()
-	cfg.Dir, cfg.FallbackParent = liveTVImageConfig(dirEnv, name, server.Playback.TranscodeDir)
 	cfg.Secret = server.Auth.JWTSecret
 	cfg.Requests = channellogo.SourceRequests{
 		Sources: func() livetv.SourceStore { return core.Sources },
 		Guides:  func() livetv.GuideStore { return core.GuideStore },
 	}.Request
-	cfg.Shared, cfg.Former = liveTVSharedImages(deps), liveTVFormerImages(deps)
 	cfg.LiveEnabled, cfg.Log = core.LiveEnabled, slog.Default()
 	service := channellogo.New(cfg)
 	core.OnSettingsWritten(service.SettingsWritten)

@@ -57,6 +57,9 @@ type cacheEntry struct {
 	files   *cacheFiles
 	fetched time.Time
 	used    time.Time
+	// named is when a subject was last found to name the image, or the cache
+	// was opened.
+	named time.Time
 	// tone is the logo's plate (toneOfImage), once judged: when it is
 	// stored, or on the first read of it after the cache was loaded.
 	tone      string
@@ -99,6 +102,12 @@ func variantName(digest string, size int) string {
 func (c *diskCache) load() {
 	found := map[string][]fs.FileInfo{}
 	var stray []string
+	// Only what this cache could have written is ever removed. The folder can
+	// be one an administrator chose, with files of their own in it.
+	ours := func(name string) bool {
+		dir, file := path.Split(name)
+		return len(file) > digestHexLen && validDigest(file[:digestHexLen]) && dir == file[:2]+"/"
+	}
 	_ = fs.WalkDir(c.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || name == "." {
 			// An entry that cannot be read is passed over, and the walk goes
@@ -107,7 +116,6 @@ func (c *diskCache) load() {
 		}
 		if d.IsDir() {
 			if len(name) != 2 {
-				stray = append(stray, name)
 				return fs.SkipDir
 			}
 			return nil
@@ -115,7 +123,9 @@ func (c *diskCache) load() {
 		digest, size, ok := parseVariantName(name)
 		info, infoErr := d.Info()
 		if !ok || infoErr != nil || !d.Type().IsRegular() || !slices.Contains(c.sizes, size) {
-			stray = append(stray, name)
+			if ours(name) {
+				stray = append(stray, name)
+			}
 			return nil //nolint:nilerr // a file that cannot be read is removed as a stray
 		}
 		found[digest] = append(found[digest], info)
@@ -147,7 +157,7 @@ func (c *diskCache) load() {
 				entry.fetched = info.ModTime()
 			}
 		}
-		entry.used = entry.fetched
+		entry.used, entry.named = entry.fetched, c.now()
 		entry.files.largest = largest.Size()
 		key := linkKey{largest.Size(), largest.ModTime().UnixNano()}
 		if i := slices.IndexFunc(links[key], func(l linked) bool { return os.SameFile(l.info, largest) }); i >= 0 {
@@ -452,7 +462,7 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 	if fetched.IsZero() {
 		fetched = now
 	}
-	entry := &cacheEntry{files: files, fetched: fetched, used: now}
+	entry := &cacheEntry{files: files, fetched: fetched, used: now, named: now}
 	if tone != nil {
 		entry.tone, entry.toneKnown = *tone, true
 	}
@@ -505,6 +515,92 @@ func (c *diskCache) removeFilesLocked(digest string) {
 	for _, size := range c.sizes {
 		_ = c.root.Remove(variantName(digest, size))
 	}
+}
+
+// setMax changes the cache's bound, and evicts down to it.
+func (c *diskCache) setMax(maxBytes int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if maxBytes > 0 && maxBytes != c.max {
+		c.max = maxBytes
+		c.evictLocked()
+	}
+}
+
+// drop removes the images gone answers true for, and says how many.
+func (c *diskCache) drop(gone func(*cacheEntry) bool) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	for digest, entry := range c.entries {
+		if gone(entry) {
+			c.dropLocked(digest)
+			n++
+		}
+	}
+	return n
+}
+
+// name says that a list read or warming found the images of digests named.
+func (c *diskCache) name(digests []string, at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, digest := range digests {
+		if entry, ok := c.entries[digest]; ok {
+			entry.named = at
+		}
+	}
+}
+
+// RemoveCache removes the images a cache of kind kept in dir, and dir when
+// nothing else is in it: one the server no longer uses.
+func RemoveCache(dir string, kind Kind) error {
+	if _, err := os.Lstat(dir); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	c, err := openDiskCacheFor(dir, 1, time.Now, kind.orLogo().Sizes)
+	if err != nil {
+		return err
+	}
+	c.drop(func(*cacheEntry) bool { return true })
+	_ = fs.WalkDir(c.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && name != "." {
+			if len(name) == 2 {
+				_ = c.root.Remove(name) // only when empty
+			}
+			return fs.SkipDir
+		}
+		return nil
+	})
+	_ = c.close()
+	_ = os.Remove(dir) // only when empty
+	return nil
+}
+
+// CheckDir reports whether images can be kept in dir: it is made when
+// missing, as the cache makes it, and a file is written to it and removed. A
+// folder made for the check goes again.
+func CheckDir(dir string) error {
+	_, missing := os.Lstat(dir)
+	root, err := privatedir.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	suffix := make([]byte, 8)
+	_, _ = rand.Read(suffix)
+	probe := ".silo-write-test-" + hex.EncodeToString(suffix)
+	err = root.WriteFile(probe, []byte("ok"), 0o600)
+	if removeErr := root.Remove(probe); err == nil {
+		err = removeErr
+	}
+	_ = root.Close()
+	if errors.Is(missing, fs.ErrNotExist) {
+		_ = os.Remove(dir)
+	}
+	return err
 }
 
 // stats answers how many logos and bytes are stored.

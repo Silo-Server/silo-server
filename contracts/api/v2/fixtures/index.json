@@ -5725,7 +5725,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"0589cd81e7bbdf051dbaf018.9i8f9n5eireb~1c23bbdec9836460\""
+        "ETag": "\"130f9c2f35ad13393b94b72d.w3fnnw9wswmf~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5748,7 +5748,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"024208085f126cd53c6f458d.mlacahn7k9vs~1c23bbdec9836460\""
+        "ETag": "\"c13a0378c2559412ca1e447e.13k06hma3knpe~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",
@@ -5771,7 +5771,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"780b998f789c63d4e79a6b33.kj439tjcc8mp~1c23bbdec9836460\""
+        "ETag": "\"d5641d0311f30830650b5a0c.19n1z0bkptqt~1c23bbdec9836460\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVSettings",

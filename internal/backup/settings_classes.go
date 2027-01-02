@@ -55,7 +55,7 @@ var serverSpecificSettings = append(strings.Fields(`
 	recommendations.embedding_provider_id recommendations.embedding_lock recommendations.policy_marked_generation
 	media_images. chapter_thumbnails. ui.dashboard.hidden_attention
 	direct_connections.
-`), plugins.ProvisionRestoreHoldKey)
+`), plugins.ProvisionRestoreHoldKey, tv.SettingProgramImageStorage, tv.SettingProgramImageDir, tv.SettingProgramImagesClearedAt)
 
 // restoredSettings are the keys and prefixes restored as the backup has
 // them.
@@ -69,7 +69,8 @@ var restoredSettings = append(strings.Fields(`
 	ai. subtitle_ai. metadata_ai. email. discord. notifications.
 	jellyfin_compat. audiobookshelf_compat. recommendations.
 	watchsync. taskmanager. autoscan.
-`), tv.SettingTimeshiftWindowSeconds, tv.SettingScratchMaxBytes, tv.SettingLineupCacheMiB, tv.SettingShowSourceGroups, tv.SettingLiveTieBreak)
+`), tv.SettingTimeshiftWindowSeconds, tv.SettingScratchMaxBytes, tv.SettingLineupCacheMiB, tv.SettingShowSourceGroups, tv.SettingLiveTieBreak,
+	tv.SettingProgramImageSaving, tv.SettingProgramImageMaxBytes)
 
 // Reasons a switch setting is restored as the backup has it.
 const (

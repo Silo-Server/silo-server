@@ -36615,6 +36615,81 @@
         ],
         "type": "object"
       },
+      "AdminTVProgramImages": {
+        "additionalProperties": false,
+        "properties": {
+          "bucket_available": {
+            "description": "Whether artwork is kept in a bucket, so that program_image_storage can be bucket",
+            "type": "boolean"
+          },
+          "default_dir": {
+            "description": "The folder an empty program_image_dir means",
+            "examples": [
+              "/var/lib/silo/cache/tv-program-images"
+            ],
+            "type": "string"
+          },
+          "dir": {
+            "description": "The folder in use on this server. With storage bucket it holds copies of what this server served. Absent when running is false",
+            "examples": [
+              "/var/lib/silo/cache/tv-program-images"
+            ],
+            "type": "string"
+          },
+          "dir_locked": {
+            "description": "Whether the server's environment sets the folder, so that a write of program_image_dir is refused",
+            "type": "boolean"
+          },
+          "dir_source": {
+            "description": "Where dir comes from. environment: SILO_TV_PROGRAM_IMAGE_CACHE_DIR, and program_image_dir cannot be changed. temporary: the folder that should be used could not be opened, and pictures are lost when the server stops. Absent when running is false; treat a value the client does not know as setting",
+            "enum": [
+              "default",
+              "setting",
+              "environment",
+              "temporary"
+            ],
+            "type": "string"
+          },
+          "image_count": {
+            "description": "Saved pictures: on this server, or in the bucket",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "restart_required": {
+            "description": "Whether the settings name another storage or folder than the one in use, which applies when the server restarts",
+            "type": "boolean"
+          },
+          "running": {
+            "description": "Whether this server saves pictures. False when it has no live channels, or could open no folder",
+            "type": "boolean"
+          },
+          "storage": {
+            "description": "Where they are saved now. It differs from program_image_storage until the server restarts, or when artwork is no longer in a bucket",
+            "enum": [
+              "server",
+              "bucket"
+            ],
+            "type": "string"
+          },
+          "used_bytes": {
+            "description": "The space they take. A picture put in a bucket by an older server counts from its next weekly check",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "running",
+          "storage",
+          "bucket_available",
+          "dir_locked",
+          "restart_required",
+          "image_count",
+          "used_bytes"
+        ],
+        "type": "object"
+      },
       "AdminTVPublishOutcome": {
         "additionalProperties": false,
         "properties": {
@@ -37660,6 +37735,37 @@
             ],
             "type": "string"
           },
+          "program_image_dir": {
+            "description": "The folder pictures are saved in on each server, as a full path; empty for the default, which getAdminTVProgramImages names. It applies when a server restarts. A write refuses a folder that holds or is inside a library or Silo's other data, or that the answering server cannot write to. Always present in this server's answers",
+            "examples": [
+              "/var/lib/silo/cache/tv-program-images"
+            ],
+            "type": "string"
+          },
+          "program_image_max_bytes": {
+            "description": "How much the saved pictures may take, in bytes, on each server or in the bucket: 512 MiB by default, from 64 MiB to 1 TiB. The least recently used go first. Always present in this server's answers",
+            "examples": [
+              536870912
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "program_image_saving": {
+            "description": "When a picture is saved. viewed (the default): when someone first sees it. ahead: also those of programs in the next 24 hours, behind viewers' requests and up to three quarters of the limit; only with program_image_storage server. Always present in this server's answers",
+            "enum": [
+              "viewed",
+              "ahead"
+            ],
+            "type": "string"
+          },
+          "program_image_storage": {
+            "description": "Where the pictures guides name for programs are saved. server (the default): a folder on each server. bucket: the bucket artwork is kept in, one copy for all servers; offered only while getAdminTVProgramImages says bucket_available. It applies when a server restarts. Saved pictures are not moved: bucket copies are removed, and files in a folder an administrator chose are left. Always present in this server's answers",
+            "enum": [
+              "server",
+              "bucket"
+            ],
+            "type": "string"
+          },
           "restricted_access": {
             "$ref": "#/components/schemas/AdminTVRestrictedAccess",
             "description": "Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers"
@@ -37717,6 +37823,28 @@
             "enum": [
               "fewest_viewers",
               "oldest"
+            ],
+            "type": "string"
+          },
+          "program_image_dir": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "program_image_max_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "program_image_saving": {
+            "enum": [
+              "viewed",
+              "ahead"
+            ],
+            "type": "string"
+          },
+          "program_image_storage": {
+            "enum": [
+              "server",
+              "bucket"
             ],
             "type": "string"
           },
@@ -190673,6 +190801,292 @@
           "tv"
         ],
         "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/program-images": {
+      "get": {
+        "operationId": "getAdminTVProgramImages",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVProgramImages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Read how the server that answers saves the pictures guides name for programs: where, in which folder, and how much space they take. The program_image_* members of the TV settings change it.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-service-backed": true
+      }
+    },
+    "/api/v2/admin/tv/program-images/clear": {
+      "post": {
+        "operationId": "clearAdminTVProgramImages",
+        "parameters": [
+          {
+            "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
+            "in": "header",
+            "name": "X-Profile-Id",
+            "schema": {
+              "examples": [
+                "1"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked",
+            "in": "header",
+            "name": "X-Profile-Token",
+            "schema": {
+              "examples": [
+                "pvt_5f3a9c1e7b2d4e8fa0c6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTVProgramImages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "406": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Acceptable"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Remove every saved program picture: on the server that answers at once, on the others within half a minute, and in the bucket, whose objects go within a few days. Pictures are saved again as they are seen. Library artwork and channel logos are not touched.",
+        "tags": [
+          "tv"
+        ],
+        "x-silo-class": "acting_admin",
+        "x-silo-demo-restricted": true,
+        "x-silo-retry-safety": "natural_idempotent",
         "x-silo-service-backed": true
       }
     },

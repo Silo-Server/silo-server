@@ -7503,6 +7503,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v2/admin/tv/program-images": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read how the server that answers saves the pictures guides name for programs: where, in which folder, and how much space they take. The program_image_* members of the TV settings change it. */
+    get: operations["getAdminTVProgramImages"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v2/admin/tv/program-images/clear": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Remove every saved program picture: on the server that answers at once, on the others within half a minute, and in the bucket, whose objects go within a few days. Pictures are saved again as they are seen. Library artwork and channel logos are not touched. */
+    post: operations["clearAdminTVProgramImages"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v2/admin/tv/schedule-rule-preview": {
     parameters: {
       query?: never;
@@ -34170,6 +34204,46 @@ export interface components {
        */
       user_id: string;
     };
+    AdminTVProgramImages: {
+      /** @description Whether artwork is kept in a bucket, so that program_image_storage can be bucket */
+      bucket_available: boolean;
+      /**
+       * @description The folder an empty program_image_dir means
+       * @example /var/lib/silo/cache/tv-program-images
+       */
+      default_dir?: string;
+      /**
+       * @description The folder in use on this server. With storage bucket it holds copies of what this server served. Absent when running is false
+       * @example /var/lib/silo/cache/tv-program-images
+       */
+      dir?: string;
+      /** @description Whether the server's environment sets the folder, so that a write of program_image_dir is refused */
+      dir_locked: boolean;
+      /**
+       * @description Where dir comes from. environment: SILO_TV_PROGRAM_IMAGE_CACHE_DIR, and program_image_dir cannot be changed. temporary: the folder that should be used could not be opened, and pictures are lost when the server stops. Absent when running is false; treat a value the client does not know as setting
+       * @enum {string}
+       */
+      dir_source?: "default" | "setting" | "environment" | "temporary";
+      /**
+       * Format: int64
+       * @description Saved pictures: on this server, or in the bucket
+       */
+      image_count: number;
+      /** @description Whether the settings name another storage or folder than the one in use, which applies when the server restarts */
+      restart_required: boolean;
+      /** @description Whether this server saves pictures. False when it has no live channels, or could open no folder */
+      running: boolean;
+      /**
+       * @description Where they are saved now. It differs from program_image_storage until the server restarts, or when artwork is no longer in a bucket
+       * @enum {string}
+       */
+      storage: "server" | "bucket";
+      /**
+       * Format: int64
+       * @description The space they take. A picture put in a bucket by an older server counts from its next weekly check
+       */
+      used_bytes: number;
+    };
     AdminTVPublishOutcome: {
       /**
        * Format: int64
@@ -34677,6 +34751,27 @@ export interface components {
        * @enum {string}
        */
       live_tie_break?: "fewest_viewers" | "oldest";
+      /**
+       * @description The folder pictures are saved in on each server, as a full path; empty for the default, which getAdminTVProgramImages names. It applies when a server restarts. A write refuses a folder that holds or is inside a library or Silo's other data, or that the answering server cannot write to. Always present in this server's answers
+       * @example /var/lib/silo/cache/tv-program-images
+       */
+      program_image_dir?: string;
+      /**
+       * Format: int64
+       * @description How much the saved pictures may take, in bytes, on each server or in the bucket: 512 MiB by default, from 64 MiB to 1 TiB. The least recently used go first. Always present in this server's answers
+       * @example 536870912
+       */
+      program_image_max_bytes?: number;
+      /**
+       * @description When a picture is saved. viewed (the default): when someone first sees it. ahead: also those of programs in the next 24 hours, behind viewers' requests and up to three quarters of the limit; only with program_image_storage server. Always present in this server's answers
+       * @enum {string}
+       */
+      program_image_saving?: "viewed" | "ahead";
+      /**
+       * @description Where the pictures guides name for programs are saved. server (the default): a folder on each server. bucket: the bucket artwork is kept in, one copy for all servers; offered only while getAdminTVProgramImages says bucket_available. It applies when a server restarts. Saved pictures are not moved: bucket copies are removed, and files in a folder an administrator chose are left. Always present in this server's answers
+       * @enum {string}
+       */
+      program_image_storage?: "server" | "bucket";
       /** @description Counts of enabled administrators and accounts with configured allowances before channel and profile rules. Always present in this server's answers */
       restricted_access?: components["schemas"]["AdminTVRestrictedAccess"];
       /**
@@ -34706,6 +34801,13 @@ export interface components {
       live_enabled?: boolean;
       /** @enum {string} */
       live_tie_break?: "fewest_viewers" | "oldest";
+      program_image_dir?: string;
+      /** Format: int64 */
+      program_image_max_bytes?: number;
+      /** @enum {string} */
+      program_image_saving?: "viewed" | "ahead";
+      /** @enum {string} */
+      program_image_storage?: "server" | "bucket";
       /** Format: int64 */
       scratch_max_bytes?: number;
       show_source_groups?: boolean;
@@ -125334,6 +125436,218 @@ export interface operations {
       };
       /** @description Not Implemented */
       501: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getAdminTVProgramImages: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVProgramImages"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  clearAdminTVProgramImages: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
+        "X-Profile-Id"?: string;
+        /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
+        "X-Profile-Token"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminTVProgramImages"];
+        };
+      };
+      /** @description Bad Request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Not Acceptable */
+      406: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Internal Server Error */
+      500: {
         headers: {
           [name: string]: unknown;
         };

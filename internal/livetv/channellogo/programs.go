@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
@@ -136,4 +138,61 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 		}
 	}
 	return out, rows.Err()
+}
+
+// Programs are warmed for programsAhead, and again every programsAgain, as
+// later ones come within it.
+const (
+	programsAhead = 24 * time.Hour
+	programsAgain = 6 * time.Hour
+)
+
+// ProgramWarmer has a service save the wide pictures of the next day's programs
+// before anyone asks (WarmReader), while Ahead says so. Posters, which only an
+// opened program shows, are saved when they are seen.
+type ProgramWarmer struct {
+	*ProgramStore
+	Ahead func(context.Context) (bool, error)
+}
+
+// WarmStamps answers a stamp for each guide source that is turned on, which
+// changes with its settings, each refresh, and every programsAgain.
+func (w ProgramWarmer) WarmStamps(ctx context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	if ahead, err := w.Ahead(ctx); err != nil || !ahead {
+		return out, err
+	}
+	rows, err := w.db.Query(ctx, `
+		SELECT id, config_generation || '/' || COALESCE(last_refresh_at::text, '') FROM tv_epg_sources WHERE enabled`)
+	if err != nil {
+		return nil, err
+	}
+	turn := strconv.FormatInt(time.Now().Unix()/int64(programsAgain/time.Second), 10)
+	var id, stamp string
+	_, err = pgx.ForEachRow(rows, []any{&id, &stamp}, func() error {
+		out[warmGuidePrefix+id] = stamp + "/" + turn
+		return nil
+	})
+	return out, err
+}
+
+// WarmChannels answers the programs of a guide source, those on a channel a
+// viewer can see, that are on now or start within programsAhead, soonest first.
+func (w ProgramWarmer) WarmChannels(ctx context.Context, key string) ([]string, error) {
+	guideID, ok := strings.CutPrefix(key, warmGuidePrefix)
+	if !ok {
+		return nil, nil
+	}
+	now := time.Now()
+	rows, err := w.db.Query(ctx, `
+		SELECT p.id FROM tv_channels c
+		JOIN tv_sources src ON src.id = c.source_id AND src.enabled
+		JOIN tv_epg_programs p ON p.channel_id = c.id AND p.end_at > $2 AND p.start_at < $3
+		WHERE c.guide_source_id = $1 AND c.enabled AND c.present AND p.epg_source_id = $1 AND p.origin = 'xmltv'
+		  AND (p.icon_ciphertext <> '' OR p.has_wide_image)
+		ORDER BY p.start_at, p.id`, guideID, now, now.Add(programsAhead))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

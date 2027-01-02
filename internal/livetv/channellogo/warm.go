@@ -365,6 +365,13 @@ func (w *warmer) warmChannel(cache *diskCache, v channelView, storedAt func(stri
 	for i, c := range v.candidates {
 		digest := v.digests[i]
 		fetched, stored := storedAt(digest)
+		if !c.MovedAt.IsZero() {
+			// An address the image has left: nothing is fetched for it.
+			if stored && c.keeps(fetched, now) {
+				return nil, true
+			}
+			continue
+		}
 		failed := w.s.fetcher.failedNow(digest, c)
 		switch {
 		case failed && !stored:

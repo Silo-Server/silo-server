@@ -112,6 +112,10 @@ type Config struct {
 	// logo is served; after, a read that fails keeps the last answer. Nil is
 	// always on.
 	LiveEnabled func(context.Context) (bool, error)
+	// Tune, when set, answers what an administrator can change while the
+	// service runs. It is read when LiveEnabled is; a read that fails keeps
+	// the last answer.
+	Tune func(context.Context) (Tuning, error)
 	// Budget bounds each client address's costly requests; DefaultBudget
 	// when zero.
 	Budget Budget
@@ -138,6 +142,14 @@ type Config struct {
 	// sharedEvery is how often the shared failures are read and the shared
 	// store is kept (sharedCheck, keepEvery) when zero. Tests shorten it.
 	sharedEvery time.Duration
+}
+
+// Tuning is what can change while a service runs.
+type Tuning struct {
+	// MaxBytes bounds the cache, or the shared store's images.
+	MaxBytes int64
+	// ClearedAt, when set, lets go of every image fetched before it.
+	ClearedAt time.Time
 }
 
 // Service signs logo URLs for viewer reads and serves the route.
@@ -171,6 +183,8 @@ type Service struct {
 	storedReads singleflight.Group
 
 	storageWarned atomic.Int64
+	// tuned is the last Tuning read.
+	tuned atomic.Pointer[Tuning]
 }
 
 // channelView is what a channel named when it was last read: each logo
@@ -304,6 +318,7 @@ func (s *Service) Start(ctx context.Context) error {
 	s.cancel, s.stopped, s.running = cancel, make(chan struct{}), runCtx
 	s.readLive(ctx)
 	s.cache.Store(cache)
+	s.tune(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { s.fetcher.run(runCtx) })
 	if s.warmer != nil {
@@ -317,6 +332,8 @@ func (s *Service) Start(ctx context.Context) error {
 	wg.Go(func() {
 		ticker := time.NewTicker(liveCheckAge)
 		defer ticker.Stop()
+		unused := time.NewTicker(keepEvery)
+		defer unused.Stop()
 		for {
 			select {
 			case <-runCtx.Done():
@@ -325,6 +342,9 @@ func (s *Service) Start(ctx context.Context) error {
 				// Under the service's own context: Close ends a read that
 				// hangs.
 				s.readLiveUnder(runCtx)
+				s.tune(runCtx)
+			case <-unused.C:
+				s.forgetUnused()
 			}
 		}
 	})
@@ -376,6 +396,7 @@ func (s *Service) SettingsWritten(ctx context.Context) {
 		return
 	}
 	s.readLive(ctx)
+	s.tune(context.WithoutCancel(ctx))
 	if s.warmer != nil {
 		s.warmer.nudge()
 	}
@@ -404,6 +425,65 @@ func (s *Service) readLiveUnder(ctx context.Context) {
 	s.liveKnown.Store(true)
 }
 
+// tune reads Tuning and applies what changed: the cache's bound at once, and
+// a clearing on every server that reads it, this one's disk and the shared
+// store alike.
+func (s *Service) tune(ctx context.Context) {
+	cache := s.cache.Load()
+	if s.cfg.Tune == nil || cache == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, liveReadTimeout)
+	defer cancel()
+	tuning, err := s.cfg.Tune(ctx)
+	if err != nil {
+		return
+	}
+	cache.setMax(tuning.MaxBytes)
+	before := s.tuned.Load()
+	if !tuning.ClearedAt.IsZero() && (before == nil || tuning.ClearedAt.After(before.ClearedAt)) {
+		cache.drop(func(e *cacheEntry) bool { return e.fetched.Before(tuning.ClearedAt) })
+		if s.shared != nil {
+			if _, err := s.shared.Index.Clear(ctx, s.shared.kind, tuning.ClearedAt); err != nil {
+				return // tried again at the next read
+			}
+		}
+	}
+	s.tuned.Store(&tuning)
+}
+
+// forgetUnused removes from this server's disk the program images nothing
+// has named or asked for since forgetAfter. Logos are few, and bounded.
+func (s *Service) forgetUnused() {
+	cache := s.cache.Load()
+	if cache == nil || s.cfg.Kind.Domain != ProgramImageKind.Domain {
+		return
+	}
+	since := s.cfg.Now().Add(-forgetAfter)
+	cache.drop(func(e *cacheEntry) bool { return e.used.Before(since) && e.named.Before(since) })
+}
+
+// Usage answers how many images are saved and the bytes they take: in the
+// shared store, or on this server's disk.
+func (s *Service) Usage(ctx context.Context) (images int, bytes int64, err error) {
+	if s.shared != nil {
+		return s.shared.Index.Usage(ctx, s.shared.kind, s.shared.identity)
+	}
+	if cache := s.cache.Load(); cache != nil {
+		images, bytes = cache.stats()
+	}
+	return images, bytes, nil
+}
+
+// Dir answers the folder this server's images are in, and whether it is a
+// temporary one that goes when the service closes.
+func (s *Service) Dir() (dir string, temporary bool) {
+	if cache := s.cache.Load(); cache != nil && cache.ephemeralDir != "" {
+		return cache.ephemeralDir, true
+	}
+	return s.cfg.Dir, false
+}
+
 // live reports whether live channels are on, from memory.
 func (s *Service) live() bool {
 	if s.cfg.LiveEnabled == nil {
@@ -417,6 +497,9 @@ func (s *Service) remember(channelID string, list []Candidate, at time.Time) cha
 	v := channelView{at: at, candidates: list, digests: make([]string, len(list))}
 	for i, c := range list {
 		v.digests[i] = s.signer.digest(c.identity())
+	}
+	if cache := s.cache.Load(); cache != nil && len(v.digests) > 0 {
+		cache.name(v.digests, at)
 	}
 	s.viewMu.Lock()
 	defer s.viewMu.Unlock()

@@ -61,8 +61,8 @@ type SharedIndex interface {
 	// Stored answers which of digests are stored in store.
 	Stored(ctx context.Context, kind, store string, digests []string) (map[string]StoredImage, error)
 	// Record says the image of digest is stored under key, fetched at,
-	// with its plate (tone, "" for none).
-	Record(ctx context.Context, kind, store, digest, key, tone string, at time.Time) error
+	// with its plate (tone, "" for none) and its size in bytes.
+	Record(ctx context.Context, kind, store, digest, key, tone string, at time.Time, size int64) error
 	// Named says digests were named at, for those last said to be named
 	// before at less namedEvery.
 	Named(ctx context.Context, kind string, digests []string, at time.Time) error
@@ -81,6 +81,14 @@ type SharedIndex interface {
 	// unnamedSince, and failures past their horizon; it answers how many
 	// images went. A database trigger queues their objects for deletion.
 	Forget(ctx context.Context, kind, store string, unnamedSince, now time.Time) (int, error)
+	// Trim removes the images of store named longest ago until the rest take
+	// at most nine tenths of maxBytes, when they take more than maxBytes.
+	Trim(ctx context.Context, kind, store string, maxBytes int64) (int, error)
+	// Clear removes the images fetched before.
+	Clear(ctx context.Context, kind string, before time.Time) (int, error)
+	// Usage answers how many images store holds and their size: one several
+	// addresses name counts once.
+	Usage(ctx context.Context, kind, store string) (images int, bytes int64, err error)
 }
 
 // Lease runs work on one server of a deployment at a time (PGLease).
@@ -306,7 +314,7 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 			if tone != nil {
 				plate = *tone
 			}
-			err = sh.Index.Record(ctx, sh.kind, sh.identity, digest, key, plate, s.cfg.Now())
+			err = sh.Index.Record(ctx, sh.kind, sh.identity, digest, key, plate, s.cfg.Now(), int64(len(data)))
 		}
 		// Said unless the service is stopping, a timeout included.
 		if err != nil && s.running.Err() == nil {
@@ -544,6 +552,11 @@ func (s *Service) forget(ctx context.Context) {
 	defer func() { _ = held.Release(context.WithoutCancel(ctx)) }()
 	now := s.cfg.Now()
 	n, err := sh.Index.Forget(ctx, sh.kind, sh.identity, now.Add(-forgetAfter), now)
+	if tuned := s.tuned.Load(); err == nil && tuned != nil && tuned.MaxBytes > 0 {
+		var over int
+		over, err = sh.Index.Trim(ctx, sh.kind, sh.identity, tuned.MaxBytes)
+		n += over
+	}
 	if err == nil && n > 0 {
 		s.cfg.Log.InfoContext(ctx, "TV images nothing names any more were let go", "component", "tv", "kind", s.cfg.Kind.Name, "images", n)
 	}
