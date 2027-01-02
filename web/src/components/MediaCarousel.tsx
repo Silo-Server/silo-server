@@ -277,12 +277,15 @@ export default function MediaCarousel({
   }`;
   const hasExploreAll = Boolean(viewAllHref || onViewAll);
   const headerGap = compact ? "mb-2" : "mb-5";
+  // A loading row whose heading isn't known yet has nothing to read or focus.
+  const untitled = Boolean(track.loading) && !title;
   return (
     // `.media-carousel`'s content-visibility clips paint and hit testing at
     // the section's edge, and the header sits on its top edge. The padding,
     // cancelled by the negative margin, keeps the top of header focus rings
     // and hit areas inside the clip.
     <section
+      inert={untitled}
       className="section-row media-carousel group/carousel relative isolate -mt-2 pt-2"
       style={
         {
@@ -301,7 +304,9 @@ export default function MediaCarousel({
             The column fills the row but never gets narrower than an action, so
             "Explore all" moves to its own line before it would crowd the pin. */}
         <div className={`min-w-10 grow basis-0 ${titleSize}`}>
-          {titleHref ? (
+          {untitled ? (
+            <Skeleton className="h-lh w-48 max-w-full" />
+          ) : titleHref ? (
             <Link
               to={titleHref}
               // Stopping on the title would put a stop between every two rows.

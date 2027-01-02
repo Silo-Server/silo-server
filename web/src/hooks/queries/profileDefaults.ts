@@ -3,10 +3,12 @@ import {
   isSettingValueMissing,
   useClearSettingValue,
   useSetSettingValue,
+  useSetSettingValues,
+  useStoredSettingValues,
   type EffectiveSettingsMap,
   type SettingIdentity,
 } from "@/hooks/queries/settingValues";
-import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 
 /**
  * Writing a profile default when a device override may be shadowing it.
@@ -88,4 +90,52 @@ export function useProfileDefaultWriter(effective: EffectiveSettingsMap | undefi
     reset,
     isSaving: setValue.isPending || clearValue.isPending,
   };
+}
+
+const SUBTITLE_LANGUAGE_KEYS = [SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE] as const;
+
+/**
+ * The subtitle language behind a save that reaches the profile's other devices,
+ * given values resolved on this one. A language set only on this device doesn't
+ * answer for them, so the profile's own is read instead. Pass no values after a
+ * failed read: an older language may have been cleared since.
+ */
+export function useSubtitleLanguageBeyondDevice(effective: EffectiveSettingsMap | undefined) {
+  const applied = effective?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE];
+  const onlyHere = applied?.source === "profile_device" && Boolean(applied.value);
+  const profile = useStoredSettingValues({
+    keys: SUBTITLE_LANGUAGE_KEYS,
+    identity: PROFILE_SCOPE,
+    enabled: onlyHere,
+  });
+  return {
+    /** Null when no language applies there, or it couldn't be read. */
+    language:
+      (onlyHere
+        ? !profile.isError && profile.data?.[SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE]
+        : applied?.value) || null,
+    isLoading: profile.isLoading,
+  };
+}
+
+/**
+ * Like useProfileDefaultWriter's save, for defaults that only make sense
+ * together: one write stores them all and clears this device's overrides of
+ * them, or changes nothing.
+ */
+export function useProfileDefaultsWriter(effective: EffectiveSettingsMap | undefined) {
+  const { mutateAsync, isPending } = useSetSettingValues();
+  const save = useCallback(
+    (values: Partial<Record<SettingKey, unknown>>) =>
+      mutateAsync(
+        (Object.keys(values) as SettingKey[]).flatMap((key) => [
+          { key, value: values[key], identity: PROFILE_SCOPE },
+          ...(effective?.[key]?.source === "profile_device"
+            ? [{ key, clear: true as const, identity: DEVICE_SCOPE }]
+            : []),
+        ]),
+      ),
+    [effective, mutateAsync],
+  );
+  return { save, isSaving: isPending };
 }

@@ -22,15 +22,23 @@ const (
 	// defaultPoolMaxConnIdleTime closes burst connections promptly once load
 	// subsides. pgxpool's default is 30 minutes, which leaves every backend
 	// opened during startup or a scan holding private memory while idle, 15 to
-	// 25 MB each.
-	defaultPoolMaxConnIdleTime = time.Minute
+	// 35 MB each.
+	defaultPoolMaxConnIdleTime = 30 * time.Second
 	// defaultPoolHealthCheckPeriod is how often idle connections are checked
 	// against defaultPoolMaxConnIdleTime, and must not be shorter than it.
 	// The pool hands out the newest idle connection first, but each check puts
 	// them back in reverse, so the oldest is used next. With checks more often
 	// than the limit, a steady load keeps using two sets of connections in
 	// turn and neither reaches the limit.
-	defaultPoolHealthCheckPeriod = time.Minute
+	defaultPoolHealthCheckPeriod = 30 * time.Second
+	// defaultPoolMaxConnLifetime rotates long-lived backends so relcache,
+	// catcache, PL/pgSQL trigger plan caches, and glibc arena growth from
+	// scans or browsing are reclaimed within ~15 minutes instead of staying
+	// pinned for pgxpool's 1-hour default.
+	defaultPoolMaxConnLifetime = 15 * time.Minute
+	// defaultPoolMaxConnLifetimeJitter spreads lifetime closures so connections
+	// opened together do not recycle simultaneously.
+	defaultPoolMaxConnLifetimeJitter = 2 * time.Minute
 	// defaultPoolStatementCacheCapacity bounds per-connection server-side
 	// prepared statements. pgx's default is 512 per connection, which accumulates
 	// 15-35 MiB of cached plans per PostgreSQL backend across Silo's schema.
@@ -55,7 +63,9 @@ func NewPoolForRole(ctx context.Context, cfg config.DatabaseConfig, role string)
 	}
 	poolCfg.AfterConnect = prepareConnection
 
-	poolCfg.ConnConfig.Tracer = postgresTracer{role: role, attribute: queryattr.Initialize()}
+	poolCfg.ConnConfig.Tracer = postgresTracer{
+		role: role, attribute: queryattr.Initialize(), background: newBackgroundShare(poolCfg.MaxConns),
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, fmt.Errorf("creating connection pool: %w", err)
@@ -91,7 +101,13 @@ func parsePoolConfig(cfg config.DatabaseConfig) (*pgxpool.Config, error) {
 		poolCfg.MaxConnIdleTime = defaultPoolMaxConnIdleTime
 	}
 	if _, ok := rawCfg.RuntimeParams["pool_health_check_period"]; !ok {
-		poolCfg.HealthCheckPeriod = defaultPoolHealthCheckPeriod
+		poolCfg.HealthCheckPeriod = max(defaultPoolHealthCheckPeriod, poolCfg.MaxConnIdleTime)
+	}
+	if _, ok := rawCfg.RuntimeParams["pool_max_conn_lifetime"]; !ok {
+		poolCfg.MaxConnLifetime = defaultPoolMaxConnLifetime
+	}
+	if _, ok := rawCfg.RuntimeParams["pool_max_conn_lifetime_jitter"]; !ok {
+		poolCfg.MaxConnLifetimeJitter = defaultPoolMaxConnLifetimeJitter
 	}
 	if _, ok := rawCfg.RuntimeParams["statement_cache_capacity"]; !ok {
 		poolCfg.ConnConfig.StatementCacheCapacity = defaultPoolStatementCacheCapacity

@@ -225,10 +225,12 @@ func TestItemsWithoutLimitWaitsForASlot(t *testing.T) {
 	source := &stubBrowseSource{items: []*models.MediaItem{{ContentID: "movie-1", Type: "movie"}}, total: 1}
 	h := newCollectionsTestHandler(&fakeCollectionSource{}, nil, nil)
 	h.content = &directContentService{catalogUserState: true, browseRepo: source}
-	serve := func(ctx context.Context) *slotCheckWriter {
+	h.userData = &resumeFilteringUserData{}
+	const library, played = "/Items?IncludeItemTypes=Movie&Recursive=true", "/Items?IsPlayed=true&Recursive=true"
+	serve := func(ctx context.Context, path string) *slotCheckWriter {
 		w := &slotCheckWriter{ResponseRecorder: httptest.NewRecorder()}
 		ctx = context.WithValue(ctx, compatSessionKey, collectionsTestSession())
-		h.HandleItems(w, httptest.NewRequestWithContext(ctx, "GET", "/Items?IncludeItemTypes=Movie&Recursive=true", nil))
+		h.HandleItems(w, httptest.NewRequestWithContext(ctx, "GET", path, nil))
 		return w
 	}
 
@@ -241,14 +243,17 @@ func TestItemsWithoutLimitWaitsForASlot(t *testing.T) {
 	})
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	serve(gone)
+	serve(gone, library)
+	if w := serve(gone, played); w.Code == 200 {
+		t.Fatal("a played list was built with both slots held")
+	}
 	if len(source.calls) != 0 || len(wholeListSlots) != 2 {
 		t.Fatalf("canceled wait: catalog reads = %d slots held = %d, want 0 and 2", len(source.calls), len(wholeListSlots))
 	}
 
 	// The second slot stays held, so the reply can only use the freed one.
 	served := make(chan *slotCheckWriter)
-	go func() { served <- serve(t.Context()) }()
+	go func() { served <- serve(t.Context(), library) }()
 	select {
 	case w := <-served:
 		t.Fatalf("status = %d with both slots held, want the request to wait", w.Code)
@@ -257,5 +262,8 @@ func TestItemsWithoutLimitWaitsForASlot(t *testing.T) {
 	<-wholeListSlots
 	if w := <-served; w.Code != 200 || len(source.calls) != 1 || w.held != 1 {
 		t.Fatalf("status = %d catalog reads = %d slots held while writing = %d, want 200, 1, and 1", w.Code, len(source.calls), w.held)
+	}
+	if w := serve(t.Context(), played); w.Code != 200 || w.held != 1 {
+		t.Fatalf("played list: status = %d slots held while writing = %d, want 200 and 1", w.Code, w.held)
 	}
 }

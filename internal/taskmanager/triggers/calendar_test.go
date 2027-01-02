@@ -59,3 +59,20 @@ func TestNextRunKeepsWallClockAcrossDaylightSaving(t *testing.T) {
 		})
 	}
 }
+
+// Two daily triggers whose times lie around the skipped hour fire at different
+// moments, so neither may lose its firing to the other's claim.
+func TestSkippedTimeClaimsItsOwnSlot(t *testing.T) {
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	night := time.Date(2026, time.March, 8, 0, 30, 0, 0, loc)
+	for _, timeOfDay := range []string{"01:00", "02:00", "02:30"} {
+		cfg := taskmanager.TriggerConfig{Type: taskmanager.TriggerTypeDaily, TimeOfDay: timeOfDay}
+		fires := NewDailyTrigger(cfg).calcNextRun(night)
+		if slot, _, ok := taskmanager.FiringSlot(cfg, fires); !ok || !slot.Equal(fires) {
+			t.Errorf("daily %s fires at %s and claims %s; want the same moment", timeOfDay, fires, slot)
+		}
+	}
+}

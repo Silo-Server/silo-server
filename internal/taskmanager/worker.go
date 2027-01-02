@@ -383,6 +383,10 @@ func (w *taskWorker) rearmTriggersLocked(lastResult *ExecutionResult) {
 		return
 	}
 	for _, tr := range w.triggers {
+		// Nothing ran, so a startup run that still waits for its delay stays due.
+		if lastResult == nil && tr.Config().Type == TriggerTypeStartup {
+			continue
+		}
 		tr.Stop()
 		tr.Start(lastResult)
 	}

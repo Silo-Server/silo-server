@@ -2963,6 +2963,18 @@
       "value": "Svjetlina se sprema samo na ovom uređaju. Drugi uređaji upotrebljavaju postavke profila."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Odaberite željeni jezik titlova. Bez njega se mogu prikazati samo prisilni titlovi."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Odaberite jezik titlova"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Svjetlina titlova"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Koristi se kada naslov nema titlova na vašem željenom jeziku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Rezervni jezik titlova"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nijedan"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -54144,7 +54174,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Pretražite i otvorite odjeljke administracije."
+      "value": "Upišite naziv ili pitanje da biste otvorili postavku ili stranicu."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54193,25 +54223,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nema odgovarajućih odjeljaka administracije"
+      "value": "Nema odgovarajućih postavki ni stranica"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše postavke"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Odjeljci administracije"
+      "value": "Postavke i administratorske stranice"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Pretraži odjeljke administracije"
+      "value": "Pretraži postavke i administratorske stranice"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Pretraži odjeljke administracije…"
+      "value": "Pretražite postavke ili upišite pitanje…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54260,7 +54296,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Pretraži odjeljke administracije"
+      "value": "Pretraži postavke i administratorske stranice"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100355,13 +100391,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Pretraži administratorske odjeljke"
+      "value": "Pretraži postavke i administratorske stranice"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Pretraži administratorske odjeljke ("
+      "value": "Pretraži postavke i administratorske stranice ("
     },
     {
       "type": 1,
@@ -106583,7 +106619,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Ono što se trenutačno prikazuje reproducira se do kraja i nakon promjene."
+      "value": "Ono što se trenutačno prikazuje reproducira se do kraja, osim ako to ne zamijenite pri spremanju."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107082,6 +107118,110 @@
       "value": "Novi kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Pusti do kraja"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Trenutačno nitko ne gleda ovaj kanal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "„"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ traje do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Pustite da završi prije početka novog rasporeda ili ga odmah zamijenite."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Zamijeni odmah"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Zamijeniti program koji se trenutačno prikazuje?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ako ga sada zamijenite, reprodukcija će se zaustaviti za "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutačnog gledatelja. Kanal se može ponovno otvoriti."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ako ga sada zamijenite, reprodukcija će se zaustaviti za sva "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutačna gledatelja. Kanal se može ponovno otvoriti."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ako ga sada zamijenite, reprodukcija će se zaustaviti za svih "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " trenutačnih gledatelja. Kanal se može ponovno otvoriti."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107208,6 +107348,12 @@
       "value": "Odaberite izvore, filtrirajte ih pravilima i odaberite redoslijed reprodukcije. Pregled se odmah ažurira."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Medijateke iz kojih ovaj kanal reproducira sadržaj izbrisane su. Odaberite iz kojih medijateka kanal sada treba reproducirati sadržaj."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107218,6 +107364,12 @@
     {
       "type": 0,
       "value": "Pravila"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Izbrisana je medijateka iz koje je ovaj kanal reproducirao sadržaj. Kanal nastavlja reproducirati sadržaj iz ostalih."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -108016,6 +108168,12 @@
     {
       "type": 0,
       "value": "Unesite valjano najmanje trajanje u vodiču."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Još nije moguće spremiti: odaberite medijateku."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -112484,6 +112642,48 @@
       "value": "Redoslijed kanala"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtar vide samo profili s izravnim dopuštenjem. Ostali profili i dalje mogu gledati kanale kojima imaju pristup."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Ova postavka upravlja i retkom „Sada na programu“ ove kolekcije na Početnoj. Ne mijenja pristup kanalima, kojim upravljate u odjeljcima Korisnici i Grupe za pristup."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtar vodiča samo za profile s dopuštenjem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Prikaži prema zadanim postavkama"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profili vide filtar ako mogu gledati neki kanal u kolekciji. Dječji profili uvijek trebaju izravno dopuštenje."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtar vodiča prikazan prema zadanim postavkama"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtar vodiča"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112800,6 +113000,12 @@
       "value": "Pregled"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ova se dopuštenja prikazuju i u odjeljku Korisnici, pod dopuštenjima uživo svakog profila. Dječji profili trebaju izravno dopuštenje. Ograničenja dobne oznake i medijateke i dalje vrijede."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112812,6 +113018,34 @@
     {
       "type": 0,
       "value": ". Prije spremanja uklonite neke profile."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Dopuštenja profila"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Promijeni redoslijed: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Popis kolekcija se promijenio. Pregledajte najnoviji redoslijed i pokušajte ponovno."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće spremiti redoslijed kolekcija."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -120984,6 +121218,12 @@
     {
       "type": 0,
       "value": "Prvi bi se zaustavio"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Program koji se trenutačno prikazuje nije zamijenjen. Reproducira se do kraja."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -178765,6 +179005,58 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupna medijateka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupne medijateke"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupnih medijateka"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Izbrisano ili skriveno"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -187658,7 +187950,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Pokušajte s nazivom kategorije, značajke ili postavke."
+      "value": "Pokušajte s nazivom postavke ili opišite što želite promijeniti."
     }
   ],
   "web.settings.interface.addLink": [
@@ -188231,6 +188523,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Rezervni titlovi: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -66,9 +66,12 @@ func TestH264TranscodeFitsDecoderLevel(t *testing.T) {
 		level, width, height, kbps            int
 	}{
 		{QualityAutoV3, 1080, 1920, 8000, 40, 1080, 1920, 8000},
-		{QualityRung1080pHighV3, 3840, 1608, 30000, 41, 1920, 804, 10000},
-		{QualityRung1080pHighV3, 2048, 858, 30000, 40, 2048, 858, 10000},
-		{QualityRung360pV3, 3840, 1608, 30000, 22, 702, 294, 300},
+		{QualityRung2160pHighV3, 3840, 1608, 30000, 41, 1920, 804, 6000},
+		// A rung fits its 16:9 box even when the decoder takes a larger frame.
+		{QualityRung1080pHighV3, 3840, 1600, 30000, 51, 1920, 800, 10000},
+		{QualityRung1080pHighV3, 2048, 858, 30000, 51, 1920, 804, 10000},
+		{QualityRung720pHighV3, 1280, 960, 30000, 51, 960, 720, 4000},
+		{QualityRung360pV3, 3840, 1608, 30000, 22, 640, 268, 300},
 		{QualityRung360pV3, 3840, 1608, 30000, 11, 268, 112, 240},
 	} {
 		in := hevcTranscodePlannerInputV3(false, false, false)
@@ -92,5 +95,42 @@ func TestH264TranscodeFitsDecoderLevel(t *testing.T) {
 		if optionalValueV3(recipe.Width) != tc.width || optionalValueV3(recipe.Height) != tc.height || result.TargetBitrateKbps != tc.kbps {
 			t.Errorf("level %d received %dx%d at %d kbps, want %dx%d at %d", tc.level, optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetBitrateKbps, tc.width, tc.height, tc.kbps)
 		}
+	}
+}
+
+// A declared client's entries bound an encode as they bound a copy, whatever
+// their hardware flag says. An entry without limits leaves the frame alone.
+func TestDeclaredLimitsBoundH264Transcode(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		decoder             VideoDecodeCapabilityV3
+		width, height, kbps int
+	}{
+		{"level only", VideoDecodeCapabilityV3{Levels: []int{41, 42}, Hardware: true}, 1920, 810, 6000},
+		{"software size and bitrate", VideoDecodeCapabilityV3{MaxWidth: 1920, MaxHeight: 1080, MaxFrameRate: 30, MaxBitrateKbps: 5500}, 1920, 810, 5500},
+		{"no limits", VideoDecodeCapabilityV3{BitDepths: []int{8}}, 2560, 1080, 8000},
+		// Only the limit that can't be right is ignored.
+		{"level 4 for 4.1", VideoDecodeCapabilityV3{Levels: []int{4}, MaxWidth: 1920, MaxHeight: 1080}, 1920, 810, 6000},
+		{"bitrate in Mbps", VideoDecodeCapabilityV3{MaxBitrateKbps: 20}, 2560, 1080, 8000},
+		{"rate without a size", VideoDecodeCapabilityV3{MaxFrameRate: 23.5}, 2560, 1080, 8000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := hevcTranscodePlannerInputV3(false, false, false)
+			track := &in.EffectiveFile.VideoTracks[0]
+			track.Width, track.Height = 2560, 1080
+			tc.decoder.Codec = "h264"
+			in.Request.QualityPreference = QualityAutoV3
+			in.Request.Capabilities.VideoEvidence = EvidenceDeclaredV3
+			in.Request.Capabilities.CodecsVideo = []string{"h264"}
+			in.Request.Capabilities.VideoDecode = []VideoDecodeCapabilityV3{tc.decoder}
+			result := PlanPlaybackV3(in)
+			if result.Plan == nil || result.PlayMethod != PlayTranscode {
+				t.Fatal(ExplainPlannerResultV3(result))
+			}
+			recipe := result.Plan.EffectiveRecipe
+			if optionalValueV3(recipe.Width) != tc.width || optionalValueV3(recipe.Height) != tc.height || result.TargetBitrateKbps != tc.kbps {
+				t.Errorf("planned %dx%d at %d kbps, want %dx%d at %d", optionalValueV3(recipe.Width), optionalValueV3(recipe.Height), result.TargetBitrateKbps, tc.width, tc.height, tc.kbps)
+			}
+		})
 	}
 }

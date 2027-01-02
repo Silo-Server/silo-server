@@ -488,7 +488,7 @@ it("adds several channels to a collection at once and grants it to several profi
   expect(await screen.findByRole("heading", { name: "Added by you 3" })).toBeVisible();
 
   // The child profile already holds it; open the account and grant the rest.
-  fireEvent.click(await screen.findByText("Who can see it"));
+  fireEvent.click(await screen.findByText("Profile permissions"));
   const panel = within(screen.getByRole("region", { name: /Granted to/ }));
   expect(await panel.findByText("Child")).toBeVisible();
   fireEvent.click(await panel.findByRole("button", { name: /^user-5/ }));
@@ -540,7 +540,7 @@ it("keeps a grant made elsewhere while the collection page was open, and revokes
     },
   });
   open("/admin/live/collections/3");
-  fireEvent.click(await screen.findByText("Who can see it"));
+  fireEvent.click(await screen.findByText("Profile permissions"));
   const panel = within(await screen.findByRole("region", { name: /Granted to/ }));
   await panel.findByText("Child");
   fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
@@ -579,7 +579,7 @@ it("checks the merged profile count before writing collection details", async ()
   });
   open("/admin/live/collections/3");
   fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "New name" } });
-  fireEvent.click(await screen.findByText("Who can see it"));
+  fireEvent.click(await screen.findByText("Profile permissions"));
   const panel = within(await screen.findByRole("region", { name: /Granted to/ }));
   await panel.findByText("Child");
   fireEvent.click(panel.getByRole("button", { name: /^user-5/ }));

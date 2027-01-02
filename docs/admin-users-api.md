@@ -571,6 +571,13 @@ make that save fail. The settings read applies no library-access
 filter: it lists every section the layout orders, including ones the account cannot
 currently see, so the editor can list them and a save keeps their positions.
 
+`PUT` refuses a profile-built row whose config is a query definition (such as a
+smart row's rules) if that definition does not parse. It returns 422
+`validation_failed` with code `invalid` at `body.overrides` and saves nothing. A row
+already saved with the same recipe and config is accepted again, so an older row
+that no longer parses does not block later saves of its page. The profile's own `PUT
+/api/v2/profile/sections` does the same.
+
 A write or reset for a profile other than the caller's acting profile logs the
 same structured audit record as an administrator's setting write (`settings changed
 for another profile`, identity only), with `setting_key` `profile_sections`, `scope`

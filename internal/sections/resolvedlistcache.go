@@ -163,9 +163,10 @@ func resolvedListServesStale(key string, ttl time.Duration, items []*models.Medi
 // viewer with filter may be when served. The filter is part of the cache key,
 // so every reader of the entry has the same bound. A viewer with maturity
 // limits gets 0, the hard expiry: a library metadata refresh can raise a
-// title's rating without evicting the rows that show it, and only a rebuild
-// applies the new rating, so such a viewer must not see a list older than the
-// TTL. Such an entry is also swept from memory at its hard expiry.
+// title's rating long before it ends and evicts the rows that show it, and
+// only a rebuild applies the new rating, so such a viewer must not see a list
+// older than the TTL. Such an entry is also swept from memory at its hard
+// expiry.
 func resolvedListStaleBound(sectionType SectionType, filter catalog.AccessFilter) time.Duration {
 	// A smart collection's library rules live in its stored query, outside
 	// the row config. Let the collection loader evaluate them at expiry.
@@ -314,12 +315,17 @@ func ObserveCatalogPublishes(bus *cache.ObservedEventBus) {
 		if channel != cache.ChannelCatalog {
 			return
 		}
-		if localOnly && event.Type == cache.EventScanComplete {
-			InvalidateResolvedListCache()
-			return
-		}
-		if event.Type == cache.EventScanComplete || event.Type == cache.EventMetadataUpdated {
-			NoteResolvedListCatalogChange()
+		switch event.Type {
+		case cache.EventScanComplete:
+			if localOnly {
+				InvalidateResolvedListCache()
+			} else {
+				NoteResolvedListCatalogChange()
+			}
+		case cache.EventMetadataUpdated:
+			// Evict before the publisher goes on to tell clients, who
+			// reload Home on that notice.
+			EvictResolvedLists()
 		}
 	})
 }
@@ -591,14 +597,19 @@ func scheduleResolvedListRefresh(key string, builtAt, now time.Time, emptyTTL, m
 		// rebuild would cache it. Expiry is checked at completion too: a
 		// refresh that started just before it may finish after it.
 		if len(items) == 0 {
+			// Read first, so an eviction after the lookup voids the write.
+			lookupEpoch := resolvedListEvictionEpoch.Load()
 			entry, ok := resolvedListGet(key)
-			if ok && now.Before(entry.expiresAt) && resolvedListNow().Before(entry.expiresAt) {
+			// A missing entry was evicted during the load. What evicted it, such
+			// as a library refresh, can also have given the row titles, so the
+			// next read rebuilds it.
+			if !ok || now.Before(entry.expiresAt) && resolvedListNow().Before(entry.expiresAt) {
 				return
 			}
 			// An empty list holds no item an eviction could have changed, so
-			// an eviction during the load doesn't void it; the build-order
+			// one that left this entry alone doesn't void it; the build-order
 			// check still applies.
-			resolvedListSet(key, items, total, now, emptyTTL, maxStale, resolvedListEvictionEpoch.Load(), revision)
+			resolvedListSet(key, items, total, now, emptyTTL, maxStale, lookupEpoch, revision)
 			return
 		}
 		resolvedListSet(key, items, total, now, resolvedListTTL, maxStale, epoch, revision)
@@ -703,6 +714,18 @@ func EvictResolvedListItems(contentIDs ...string) {
 			}
 		}
 	}
+}
+
+// EvictResolvedLists drops every cached list when a library metadata refresh
+// ends (metadata_updated), since any title in the library can have changed.
+// The next read of each rail rebuilds it. Evicting each item as it finishes
+// would instead advance the eviction epoch for as long as the refresh runs, and
+// no rebuild slower than the gap between two items would be cached.
+func EvictResolvedLists() {
+	resolvedListCacheMu.Lock()
+	defer resolvedListCacheMu.Unlock()
+	resolvedListEvictionEpoch.Add(1)
+	clear(resolvedListCache)
 }
 
 // resolvedListItemChanged reports whether a cached card shows one of ids. An

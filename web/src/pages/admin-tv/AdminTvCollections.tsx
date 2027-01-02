@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
-import { ChevronRight, Layers, Link2, ListVideo, Plus } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { ListVideo, Plus } from "lucide-react";
+import { useNavigate } from "react-router";
 
 import { adminTvScope, type AdminTvCollection } from "@/api/v2/adminTv";
 import { PageHeader } from "@/components/page/PageHeader";
@@ -19,15 +19,13 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 import { cn } from "@/lib/utils";
-import { formatCount } from "@/lib/numberFormat";
 
 import { CollectionChoices, SetupDialog } from "./SetupChoices";
 import { SourcePicker, SourceGroupPicker } from "./access/accessPickers";
 import type { PickerOption } from "./access/pickerPage";
 import { GroupCollectionDialog } from "./live/GroupCollectionDialog";
 import { NewCollectionFields } from "./NewCollectionFields";
-import { COLLECTION_ORDER_LABEL } from "./tvDrafts";
-import { LinkedFact } from "./tvPresentation";
+import { CollectionList } from "./CollectionList";
 import { useSingleFlight } from "./useGuardedEditor";
 import { useNewCollection } from "./useNewCollection";
 
@@ -93,13 +91,7 @@ function CollectionsPage() {
           </p>
         </div>
       ) : (
-        <ul className="surface-panel divide-border/60 divide-y overflow-hidden rounded-2xl">
-          {(collections.data ?? []).map((collection) => (
-            <li key={collection.id}>
-              <CollectionRow collection={collection} />
-            </li>
-          ))}
-        </ul>
+        <CollectionList collections={collections.data ?? []} />
       )}
 
       {creating === "choose" && (
@@ -113,63 +105,6 @@ function CollectionsPage() {
       {creating === "manual" && <CreateCollectionDialog onClose={close} onCreated={created} />}
       {creating === "group" && <GroupPicker onClose={close} onCreated={created} />}
     </div>
-  );
-}
-
-/**
- * One collection: its name, then how many channels it holds, who sees it and
- * how it is ordered, each in a column of its own, so that a list is read down.
- */
-function CollectionRow({ collection }: { collection: AdminTvCollection }) {
-  const t = useT();
-  const Icon = collection.groups.length > 0 ? Link2 : Layers;
-  return (
-    <Link
-      to={`/admin/live/collections/${encodeURIComponent(collection.id)}`}
-      className="hover:bg-surface-hover focus-visible:ring-ring/60 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
-    >
-      <span
-        aria-hidden="true"
-        className="bg-muted text-muted-foreground grid size-10 place-items-center rounded-xl"
-      >
-        <Icon className="size-5" />
-      </span>
-      <span className="grid min-w-0 gap-x-4 gap-y-0.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] lg:items-center">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span dir="auto" className="min-w-0 truncate font-semibold">
-            {collection.name}
-          </span>
-          <LinkedFact groups={collection.groups} />
-        </span>
-        <span className="tabular-nums">
-          {t("web.admin.tv.collections.card.channels", {
-            count: collection.channel_count,
-            count_text: formatCount(collection.channel_count),
-          })}
-        </span>
-        <span className="text-muted-foreground flex flex-wrap gap-x-2">
-          <span>
-            {t(
-              collection.default_visible
-                ? "web.admin.tv.collections.card.visible"
-                : "web.admin.tv.collections.card.grantedOnly",
-            )}
-          </span>
-          {collection.granted_profile_count > 0 ? (
-            <span>
-              {t("web.admin.tv.collections.card.granted", {
-                count: collection.granted_profile_count,
-                count_text: formatCount(collection.granted_profile_count),
-              })}
-            </span>
-          ) : null}
-        </span>
-        <span className="text-muted-foreground">
-          {t(COLLECTION_ORDER_LABEL[collection.channel_order])}
-        </span>
-      </span>
-      <ChevronRight className="text-muted-foreground size-4 rtl:rotate-180" aria-hidden="true" />
-    </Link>
   );
 }
 

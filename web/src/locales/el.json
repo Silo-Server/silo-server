@@ -2919,6 +2919,18 @@
       "value": "Η φωτεινότητα αποθηκεύεται μόνο σε αυτή τη συσκευή. Οι άλλες συσκευές χρησιμοποιούν τις ρυθμίσεις του προφίλ."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε μια προτιμώμενη γλώσσα υποτίτλων. Χωρίς αυτήν, μπορούν να εμφανιστούν μόνο υποχρεωτικοί υπότιτλοι."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Επιλέξτε γλώσσα υποτίτλων"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Φωτεινότητα υποτίτλων"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Χρησιμοποιείται όταν δεν υπάρχουν υπότιτλοι για έναν τίτλο στη γλώσσα που προτιμάτε."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Εναλλακτική γλώσσα υποτίτλων"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Καμία"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -48800,7 +48830,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Αναζήτηση και άνοιγμα ενοτήτων διαχείρισης."
+      "value": "Πληκτρολογήστε ένα όνομα ή μια ερώτηση για να ανοίξετε μια ρύθμιση ή σελίδα."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48838,25 +48868,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Δεν βρέθηκαν ενότητες διαχείρισης"
+      "value": "Δεν βρέθηκαν ρυθμίσεις ή σελίδες που να ταιριάζουν"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Οι ρυθμίσεις σας"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Ενότητες διαχείρισης"
+      "value": "Ρυθμίσεις και σελίδες διαχείρισης"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης…"
+      "value": "Αναζητήστε ρυθμίσεις ή πληκτρολογήστε μια ερώτηση…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48894,7 +48930,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92691,13 +92727,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης"
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Αναζήτηση ενοτήτων διαχείρισης ("
+      "value": "Αναζήτηση ρυθμίσεων και σελίδων διαχείρισης ("
     },
     {
       "type": 1,
@@ -98381,7 +98417,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Μετά από μια αλλαγή, ό,τι προβάλλεται τώρα συνεχίζει μέχρι το τέλος του."
+      "value": "Ό,τι προβάλλεται τώρα συνεχίζει μέχρι το τέλος του, εκτός αν το αντικαταστήσετε κατά την αποθήκευση."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98868,6 +98904,94 @@
       "value": "Νέο κανάλι"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Συνέχιση μέχρι το τέλος"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Κανείς δεν παρακολουθεί αυτό το κανάλι αυτή τη στιγμή."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Η εκπομπή «"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» προβάλλεται μέχρι τις "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Αφήστε την να ολοκληρωθεί πριν ξεκινήσει το νέο πρόγραμμα ή αντικαταστήστε την τώρα."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Αντικατάσταση τώρα"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Αντικατάσταση της εκπομπής που προβάλλεται τώρα;"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αν την αντικαταστήσετε τώρα, η αναπαραγωγή θα διακοπεί για "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " θεατή που παρακολουθεί αυτή τη στιγμή. Ο θεατής μπορεί να ανοίξει ξανά το κανάλι."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Αν την αντικαταστήσετε τώρα, η αναπαραγωγή θα διακοπεί και για τους "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " θεατές που παρακολουθούν αυτή τη στιγμή. Οι θεατές μπορούν να ανοίξουν ξανά το κανάλι."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98994,6 +99118,12 @@
       "value": "Επιλέξτε πηγές, φιλτράρετε με κανόνες και επιλέξτε σειρά αναπαραγωγής. Η προεπισκόπηση ενημερώνεται άμεσα."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Οι βιβλιοθήκες από τις οποίες αναπαράγει περιεχόμενο αυτό το κανάλι διαγράφηκαν. Επιλέξτε από ποιες βιβλιοθήκες θα αναπαράγει από εδώ και πέρα."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -99004,6 +99134,12 @@
     {
       "type": 0,
       "value": "Κανόνες"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Μια βιβλιοθήκη από την οποία αναπαρήγαγε περιεχόμενο αυτό το κανάλι διαγράφηκε. Το κανάλι συνεχίζει την αναπαραγωγή από τις υπόλοιπες."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99702,6 +99838,12 @@
     {
       "type": 0,
       "value": "Εισαγάγετε έγκυρη ελάχιστη διάρκεια στον οδηγό προγράμματος."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Δεν είναι ακόμη δυνατή η αποθήκευση: επιλέξτε βιβλιοθήκη."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -103687,6 +103829,48 @@
       "value": "Σειρά καναλιών"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Μόνο τα προφίλ με άμεσο δικαίωμα βλέπουν το φίλτρο. Τα άλλα προφίλ μπορούν ακόμη να παρακολουθούν τα κανάλια στα οποία έχουν πρόσβαση."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Αυτή η ρύθμιση ελέγχει επίσης τη γραμμή «Τώρα στον αέρα» της συλλογής στην Αρχική. Δεν αλλάζει την πρόσβαση στα κανάλια, την οποία διαχειρίζεστε στις ενότητες «Χρήστες» και «Ομάδες πρόσβασης»."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Φίλτρο οδηγού προγράμματος μόνο για προφίλ με άμεσο δικαίωμα"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση από προεπιλογή"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Τα προφίλ βλέπουν το φίλτρο αν μπορούν να παρακολουθήσουν κάποιο κανάλι της συλλογής. Τα παιδικά προφίλ χρειάζονται πάντα άμεσο δικαίωμα."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Το φίλτρο οδηγού προγράμματος εμφανίζεται από προεπιλογή"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Φίλτρο οδηγού προγράμματος"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103975,6 +104159,12 @@
       "value": "Προεπισκόπηση"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Αυτά τα δικαιώματα εμφανίζονται επίσης στην ενότητα «Χρήστες», στα «Δικαιώματα Live» κάθε προφίλ. Τα παιδικά προφίλ χρειάζονται άμεσο δικαίωμα. Τα όρια καταλληλότητας και βιβλιοθήκης εξακολουθούν να ισχύουν."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103987,6 +104177,38 @@
     {
       "type": 0,
       "value": ". Αφαιρέστε κάποια προφίλ πριν από την αποθήκευση."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Δικαιώματα προφίλ"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Αλλαγή σειράς της συλλογής «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Η λίστα συλλογών άλλαξε. Ελέγξτε την πιο πρόσφατη σειρά και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση της σειράς των συλλογών."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -111194,6 +111416,12 @@
     {
       "type": 0,
       "value": "Θα σταματήσει πρώτο"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Η εκπομπή που προβάλλεται τώρα δεν αντικαταστάθηκε. Θα συνεχιστεί μέχρι το τέλος της."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164810,6 +165038,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " μη διαθέσιμη βιβλιοθήκη"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " μη διαθέσιμες βιβλιοθήκες"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Λόγω διαγραφής ή απόκρυψης"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -173283,7 +173551,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Δοκιμάστε μια κατηγορία, μια λειτουργία ή το όνομα μιας ρύθμισης."
+      "value": "Δοκιμάστε το όνομα μιας ρύθμισης ή περιγράψτε τι θέλετε να αλλάξετε."
     }
   ],
   "web.settings.interface.addLink": [
@@ -173856,6 +174124,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Εναλλακτικοί υπότιτλοι: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -170,6 +170,25 @@ func TestPlayedPagesSkipOnlyVisibleTitlesDB(t *testing.T) {
 		t.Fatalf("Limit=0: %d items, total %d; want only the total %d", len(result.Items), result.TotalRecordCount, len(both))
 	}
 
+	// Without Limit the reply holds every visible title, past the default page
+	// size: Watcharr and JellyPlex-Watched never ask for a second page (#6193).
+	// A filter Silo ignores would match too much, so it keeps the default page.
+	const more = 30
+	jellyfin12Exec(t, pool, `INSERT INTO media_items (content_id, type, title, sort_title, content_rating, content_rating_age) SELECT $1 || 'more-' || i, 'movie', 'More', 'More', 'PG', 12 FROM generate_series(1, $2::int) i`, prefix, more)
+	jellyfin12Exec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) SELECT $1 || 'more-' || i, $2 FROM generate_series(1, $3::int) i`, prefix, shownLib, more)
+	jellyfin12Exec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed) SELECT $1, 'profile-1', $2 || 'more-' || i, 0, 600, TRUE FROM generate_series(1, $3::int) i`, userID, prefix, more)
+	for query, want := range map[string]int{
+		"":                        len(both) + more,
+		"&StartIndex=3":           len(both) + more - 3,
+		"&IncludeItemTypes=Movie": len(movies) + more,
+		"&SortBy=DatePlayed" + inLibrary(shownLib): len(both) + more,
+		"&HasThemeSong=true":                       24,
+	} {
+		if result := page(t, query); len(result.Items) != want {
+			t.Errorf("without Limit, %q: %d items, want %d", query, len(result.Items), want)
+		}
+	}
+
 	// Even an unrestricted library listing must skip fileless titles kept
 	// solely so native playback history can identify them.
 	h.accessFilter = nil

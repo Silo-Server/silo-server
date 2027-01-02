@@ -177,7 +177,7 @@ func ClearSeriesChildEditsTx(ctx context.Context, tx pgx.Tx, seriesID string) er
 		}},
 		{episodesTable, episodeLockedColumns, episodeEditedColumns, []string{
 			clearProviderArt(episodesTable, "still_path", "still_source_path", "still_thumbhash"),
-			"tvdb_id = ''", "tmdb_id = ''", "imdb_id = ''", "rating_imdb = NULL", "rating_tmdb = NULL",
+			"custom_provider_ids = NULL", "tvdb_id = ''", "tmdb_id = ''", "imdb_id = ''", "rating_imdb = NULL", "rating_tmdb = NULL",
 			"provider_numbering = NULL", "provider_season_number = NULL", "provider_episode_number = NULL",
 		}},
 	} {

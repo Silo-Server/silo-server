@@ -12,6 +12,25 @@ import (
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
 
+func TestAdminTVCollectionOrderGuard(t *testing.T) {
+	lineup := newFakeAdminTV()
+	h := adminTVTestHandler(t, lineup)
+	const path = adminTV + "/collection-order"
+	const body = `{"collection_ids":["col-1"]}`
+	read := do(t, h, http.MethodGet, path, "", actingRequestAdmin)
+	tag := read.Header().Get("ETag")
+	if read.Code != http.StatusOK || tag == "" {
+		t.Fatalf("read order: status %d, ETag %q", read.Code, tag)
+	}
+	if got := do(t, h, http.MethodPut, path, body, actingRequestAdmin); got.Code != http.StatusPreconditionRequired {
+		t.Fatalf("unconditional write: %d", got.Code)
+	}
+	lineup.collections = append(lineup.collections, tv.AdminCollection{Collection: tv.Collection{ID: "col-2"}})
+	if got := do(t, h, http.MethodPut, path, body, with(actingRequestAdmin, "If-Match", tag)); got.Code != http.StatusPreconditionFailed || len(lineup.writes) != 0 {
+		t.Fatalf("write after a creation: status %d, writes %q", got.Code, lineup.writes)
+	}
+}
+
 // TestAdminTVCollectionPatchRefusesNull pins that null is not a way to leave
 // a collection's member unchanged, nor to clear one: no member of a
 // collection can be cleared.
@@ -81,7 +100,7 @@ func TestAdminTVMutationsAreRefusedOnADemoServer(t *testing.T) {
 		"deleteAdminTVChannelLogo", "deleteAdminTVChannelOnScreenLogo", "deleteAdminTVChannels", "deleteAdminTVCollection", "deleteAdminTVGuideSource", "deleteAdminTVSource", "discoverAdminTVTuners",
 		"duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",
 		"refreshAdminTVGuideSource", "refreshAdminTVSource",
-		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
+		"replaceAdminTVChannelCollections", "replaceAdminTVCollectionChannels", "replaceAdminTVCollectionContents", "replaceAdminTVCollectionOrder", "replaceAdminTVCollectionProfiles", "replaceAdminTVGroupAccess", "replaceAdminTVHomeRows",
 		"replaceAdminTVProfileAccess", "replaceAdminTVUserAccess",
 		"stopAdminTVStream", "switchAdminTVChannels", "switchAdminTVSourceChannels", "testAdminTVSource", "testAdminTVSourceDraft", "unfollowAdminTVCollection",
 		"updateAdminTVChannel", "updateAdminTVCollection", "updateAdminTVGuideSource", "updateAdminTVSettings", "updateAdminTVSource"}

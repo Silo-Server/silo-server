@@ -10,6 +10,7 @@
   "timeshift_window_seconds": 1800,
   "window_start": "2026-01-02T08:50:00.000Z",
   "live_offset_seconds": 12,
+  "quick_start": false,
   "inventory": {
     "captions": [
       "CC1"

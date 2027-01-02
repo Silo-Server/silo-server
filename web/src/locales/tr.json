@@ -2939,6 +2939,18 @@
       "value": "Parlaklık yalnızca bu cihazda kaydedilir. Diğer cihazlar profilin ayarlarını kullanır."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Tercih edilen bir altyazı dili seçin. Dil seçilmezse yalnızca zorunlu altyazılar görünebilir."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Altyazı dili seçin"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3483,6 +3495,24 @@
     {
       "type": 0,
       "value": "Altyazı parlaklığı"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Bir içerikte tercih ettiğiniz dilde altyazı yoksa kullanılır."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Yedek altyazı dili"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Yok"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -48128,7 +48158,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarını arayın ve açın."
+      "value": "Bir ayarı veya sayfayı açmak için bir ad ya da soru yazın."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48166,25 +48196,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Eşleşen yönetim kısmı yok"
+      "value": "Eşleşen ayar veya sayfa yok"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ayarlarınız"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Yönetim kısımları"
+      "value": "Ayarlar ve yönetim sayfaları"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara"
+      "value": "Ayarlarda ve yönetim sayfalarında ara"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara…"
+      "value": "Ayarlarda arayın veya bir soru yazın…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48222,7 +48258,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara"
+      "value": "Ayarlarda ve yönetim sayfalarında ara"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -91607,13 +91643,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara"
+      "value": "Ayarlarda ve yönetim sayfalarında ara"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Yönetim kısımlarında ara ("
+      "value": "Ayarlarda ve yönetim sayfalarında ara ("
     },
     {
       "type": 1,
@@ -97181,7 +97217,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Bir değişiklikten sonra şu anda yayındaki içerik sonuna kadar oynatılır."
+      "value": "Şu anda yayındaki program, kaydederken değiştirmediğiniz sürece sonuna kadar oynatılır."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -97660,6 +97696,94 @@
       "value": "Yeni kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Bitmesine izin ver"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Şu anda bu kanalı izleyen kimse yok."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": " saatine kadar yayında. Yeni zamanlama başlamadan önce bitmesine izin verin veya şimdi değiştirin."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Şimdi değiştir"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Şu anda yayındaki program değiştirilsin mi?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Şimdi değiştirirseniz şu anki "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " izleyici için oynatma durur. Kanalı yeniden açabilirler."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Şimdi değiştirirseniz şu anki "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " izleyicinin tümü için oynatma durur. Kanalı yeniden açabilirler."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -97786,6 +97910,12 @@
       "value": "Kaynakları seçin, kurallarla filtreleyin ve bir oynatma sırası belirleyin. Önizleme anında güncellenir."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bu kanalın oynattığı kitaplıklar silindi. Kanalın bundan sonra hangi kitaplıklardan oynatacağını seçin."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -97796,6 +97926,12 @@
     {
       "type": 0,
       "value": "Kurallar"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Bu kanalın oynattığı kitaplıklardan biri silindi. Kanal diğerlerinden oynatmaya devam ediyor."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -98494,6 +98630,12 @@
     {
       "type": 0,
       "value": "Geçerli bir minimum rehber süresi girin."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Henüz kaydedilemiyor: bir kitaplık seçin."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -102347,6 +102489,48 @@
       "value": "Kanal sırası"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtreyi yalnızca doğrudan izni olan profiller görür. Diğer profiller, erişimleri olan kanalları yine izleyebilir."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Bu ayar, koleksiyonun Ana sayfadaki “Şimdi yayında” satırını da kontrol eder. Kanal erişimini değiştirmez; kanal erişimini Kullanıcılar ve Erişim grupları kısımlarında yönetirsiniz."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Rehber filtresi yalnızca izin verilen profillerde"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Varsayılan olarak göster"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Koleksiyondaki bir kanalı izleyebilen profiller filtreyi görür. Çocuk profilleri her zaman doğrudan izin gerektirir."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Rehber filtresi varsayılan olarak gösterilir"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Rehber filtresi"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -102615,6 +102799,12 @@
       "value": "Önizleme"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Bu izinler, Kullanıcılar kısmında her profilin Canlı izinleri altında da görünür. Çocuk profilleri doğrudan izin gerektirir. Yaş sınırı ve kitaplık sınırları yine geçerlidir."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -102627,6 +102817,34 @@
     {
       "type": 0,
       "value": " profile erişim verilebilir. Kaydetmeden önce bazı profilleri kaldırın."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profil izinleri"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Yeniden sırala: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Koleksiyon listesi değişti. En son sıralamayı inceleyip tekrar deneyin."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Koleksiyon sıralaması kaydedilemedi."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -109716,6 +109934,12 @@
     {
       "type": 0,
       "value": "İlk önce durur"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Şu anda yayındaki program değiştirilmedi. Sonuna kadar oynatılacak."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -162122,6 +162346,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kullanılamayan kitaplık"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kullanılamayan kitaplık"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Silinmiş veya gizli"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -170391,7 +170655,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Bir kategori, özellik veya ayar adı deneyin."
+      "value": "Bir ayar adı deneyin veya neyi değiştirmek istediğinizi açıklayın."
     }
   ],
   "web.settings.interface.addLink": [
@@ -170956,6 +171220,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Yedek altyazı: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

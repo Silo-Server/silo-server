@@ -226,26 +226,12 @@ func TestApplyEpisodeMergesDB(t *testing.T) {
 			ProviderIDs: map[string]string{"tvdb": "t21" + tvdb, "tmdb": "m21" + tvdb},
 		}}, "tvdb")
 	}()
-	waitForMerge := func(blocker pgx.Tx) {
-		t.Helper()
-		for waiting := false; !waiting; {
-			if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity
-				WHERE $1 = ANY(pg_blocking_pids(pid)))`, blocker.Conn().PgConn().PID()).Scan(&waiting); err != nil {
-				t.Fatal(err)
-			}
-			select {
-			case err := <-merged:
-				t.Fatalf("merge finished before the blocker committed: %v", err)
-			case <-time.After(10 * time.Millisecond):
-			}
-		}
-	}
 	// A repeated stop must be able to lock its session while holding the
 	// file. Skip a locked session here instead of causing a deadlock.
 	// The whole-show removal holds the earliest session on the placeholder.
 	// It too must still be able to lock this later session on the duplicate.
 	for _, blocker := range []pgx.Tx{stop, removal} {
-		waitForMerge(blocker)
+		waitForBlockingTransaction(t, pool, blocker, merged)
 		if tag, err := blocker.Exec(ctx, `SELECT 1 FROM admin_playback_history
 			WHERE session_id = $1 FOR UPDATE SKIP LOCKED`, duplicate); err != nil || tag.RowsAffected() != 1 {
 			t.Errorf("could not lock the duplicate's session: %v", err)

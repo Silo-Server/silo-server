@@ -290,6 +290,10 @@ type PlaybackHandler struct {
 	EpisodeLookup      PlaybackEpisodeLookup // optional; resolves episode files to their series
 	ExtraLookup        PlaybackExtraLookup   // optional; resolves extras files to their parent item
 	OriginalLangLookup PlaybackOriginalLanguageLookup
+	// AdminDefaults is the node's shared cached snapshot of server settings
+	// (including playback progress thresholds). Optional; nil falls back to
+	// SettingsRepo.
+	AdminDefaults      *config.AdminDefaults
 	SettingsRepo       PlaybackSettingsReader     // optional; reads server settings (e.g., allow_4k_transcode)
 	FileVersionFetcher PlaybackFileVersionFetcher // optional; queries sibling file versions for 4K guard
 	ProbeEnsurer       PlaybackProbeEnsurer       // optional; repairs missing probe metadata on demand
@@ -396,6 +400,9 @@ type PlaybackHandler struct {
 	// starts; nil starts from the oldest pause.
 	pausedTimeoutCursorMu sync.Mutex
 	pausedTimeoutCursor   *pausedTimeoutCursor
+	// leftBehindCursor is the session id the left-behind sweep's next page
+	// starts after; "" starts over. Only the sweep uses it.
+	leftBehindCursor string
 }
 
 type PlaybackWatchScrobbler interface {
@@ -508,6 +515,9 @@ func (h *PlaybackHandler) CleanupOrphanedTranscodes() (int, error) {
 // playbackThresholds reads the watched and min-resume threshold settings.
 // Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
+	if h.AdminDefaults != nil {
+		return userstore.ThresholdsFromSettings(ctx, h.AdminDefaults)
+	}
 	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
@@ -1179,6 +1189,7 @@ func (h *PlaybackHandler) persistProgress(ctx context.Context, session *playback
 		if h.CompletionObserver != nil {
 			h.CompletionObserver.HandleWatchedCompleted(ctx, session.UserID, session.ProfileID, []string{targetID})
 		}
+		evt.PublishProfileState(context.WithoutCancel(ctx), h.EventsHub, session.UserID, session.ProfileID)
 	}
 	return err == nil && userstore.OrdersPlaybackSamples(store)
 }
@@ -1589,7 +1600,7 @@ func (h *PlaybackHandler) syncSessionsNow(ctx context.Context, reason string) {
 		return
 	}
 	if err := h.SessionSyncer.SyncNow(ctx); err != nil {
-		slog.ErrorContext(ctx, "failed to sync sessions", "component", "api", "reason", reason, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "failed to sync sessions", "component", "api", "reason", reason, "error", err)
 	}
 }
 
@@ -2016,7 +2027,7 @@ func (h *PlaybackHandler) handleFinishedSession(ctx context.Context, session *pl
 		if reported {
 			// The end's own report (a Jellyfin Stopped report, or the
 			// sample an abort settled on) reached no copy that measures.
-			observeEndSample(session, time.Now())
+			observeEndSample(session, session.Position, session.IsPaused, time.Now())
 		}
 	}
 	h.recordStopHistory(ctx, session, reason)
@@ -2148,14 +2159,15 @@ func ReconstructedWatchRestorer(store *PGPlaybackAdminStore) func(context.Contex
 	}
 }
 
-// observeEndSample measures the final sample an end recorded from outside
-// the live copy: the copy, if any, never saw it. A sample from before the
-// measurement's latest one is left out.
-func observeEndSample(session *playback.Session, now time.Time) {
-	if session.Watch.Measured && !now.After(session.Watch.Until) {
+// observeEndSample measures a sample an end recorded from outside the live
+// copy, which the copy, if any, never saw: the player was at position, paused
+// or not, at the time at. A sample from before the measurement's latest one
+// is left out.
+func observeEndSample(session *playback.Session, position float64, paused bool, at time.Time) {
+	if session.Watch.Measured && !at.After(session.Watch.Until) {
 		return
 	}
-	session.Watch.Observe(session.Position, session.IsPaused, now)
+	session.Watch.Observe(position, paused, at)
 }
 
 type endWatchKey struct{}
@@ -2400,7 +2412,7 @@ func (h *PlaybackHandler) persistSeriesPlaybackPreference(
 		pref.EditionKey = file.EditionKey
 	}
 	if err := store.SetSeriesPlaybackPreference(ctx, pref); err != nil {
-		slog.ErrorContext(ctx, "failed to persist series playback preference", "component", "api", "series_id", key, "profile_id", profileID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelError), "failed to persist series playback preference", "component", "api", "series_id", key, "profile_id", profileID, "error", err)
 	}
 }
 
