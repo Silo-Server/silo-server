@@ -106,6 +106,9 @@ async function approve() {
   const review = screen.getByRole("button", { name: "Review changes" });
   await waitFor(() => expect(review).toBeEnabled());
   fireEvent.click(review);
+  // Nobody else is picked while the review of this one is worked out.
+  for (const instead of screen.queryAllByRole("button", { name: /instead$/ }))
+    expect(instead).toBeDisabled();
   fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
 }
 

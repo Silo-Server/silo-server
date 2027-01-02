@@ -226,6 +226,7 @@ export function CollectionAccessDialog({
       change={change}
       collections={collections}
       add={add}
+      pending={pending}
       onInstead={pick}
     />
   );
@@ -387,6 +388,7 @@ function Outcome({
   change,
   collections,
   add,
+  pending,
   onInstead,
 }: {
   picked: LiveAccessSubjectRow;
@@ -396,6 +398,8 @@ function Outcome({
   change: Change;
   collections: readonly AdminTvCollection[];
   add: boolean;
+  /** A review or save for picked is under way. */
+  pending: boolean;
   onInstead: (group: LiveAccessSubjectRow) => void;
 }) {
   const t = useT();
@@ -433,6 +437,7 @@ function Outcome({
           type="button"
           variant="link"
           className="text-foreground h-auto p-0 whitespace-normal underline"
+          disabled={pending}
           onClick={() => onInstead(group)}
         >
           {t(
