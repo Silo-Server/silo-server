@@ -102941,6 +102941,48 @@
       "value": "चैनलों का क्रम"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "फ़िल्टर सिर्फ़ उन प्रोफ़ाइलों को दिखता है जिन्हें सीधी अनुमति दी गई है। बाकी प्रोफ़ाइलें फिर भी वे चैनल देख सकती हैं जिनका ऐक्सेस उनके पास है।"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "यह सेटिंग होम पर कलेक्शन की “अभी चल रहा है” पंक्ति को भी कंट्रोल करती है। इससे चैनल का ऐक्सेस नहीं बदलता, जिसे उपयोगकर्ता और ऐक्सेस ग्रुप में मैनेज किया जाता है।"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "सिर्फ़ सीधी अनुमति वाली प्रोफ़ाइलों के लिए गाइड फ़िल्टर"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "डिफ़ॉल्ट रूप से दिखाएँ"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "अगर कोई प्रोफ़ाइल कलेक्शन का कोई चैनल देख सकती है, तो उसे फ़िल्टर दिखता है। बच्चों की प्रोफ़ाइलों को हमेशा सीधी अनुमति चाहिए।"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "गाइड फ़िल्टर डिफ़ॉल्ट रूप से दिखता है"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "गाइड फ़िल्टर"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103221,6 +103263,12 @@
       "value": "प्रीव्यू"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "ये अनुमतियाँ उपयोगकर्ता में हर प्रोफ़ाइल की लाइव अनुमतियों में भी दिखती हैं। बच्चों की प्रोफ़ाइलों को सीधी अनुमति चाहिए। आयु रेटिंग और लाइब्रेरी की सीमाएँ फिर भी लागू होती हैं।"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103233,6 +103281,38 @@
     {
       "type": 0,
       "value": " प्रोफ़ाइलों को ऐक्सेस दिया जा सकता है। सेव करने से पहले कुछ प्रोफ़ाइलें हटाएँ।"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "प्रोफ़ाइल की अनुमतियाँ"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "कलेक्शन "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " का क्रम बदलें"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "कलेक्शन की सूची बदल गई है। सबसे नया क्रम देखें और फिर से कोशिश करें।"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "कलेक्शन का क्रम सेव नहीं किया जा सका।"
     }
   ],
   "web.admin.tv.collections.saveDetails": [

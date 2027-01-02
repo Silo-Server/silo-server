@@ -103761,6 +103761,48 @@
       "value": "Thứ tự kênh"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Chỉ những hồ sơ được cấp quyền trực tiếp mới thấy bộ lọc. Các hồ sơ khác vẫn có thể xem những kênh mà họ có quyền truy cập."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Cài đặt này cũng kiểm soát hàng Đang chiếu của bộ sưu tập trên Trang chủ. Cài đặt này không thay đổi quyền truy cập kênh; bạn quản lý quyền đó trong Người dùng và Nhóm truy cập."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Bộ lọc lịch phát sóng chỉ dành cho hồ sơ được cấp quyền"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Hiển thị theo mặc định"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Hồ sơ thấy bộ lọc nếu có thể xem một kênh trong bộ sưu tập. Hồ sơ trẻ em luôn cần được cấp quyền trực tiếp."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Bộ lọc lịch phát sóng hiển thị theo mặc định"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Bộ lọc lịch phát sóng"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -104049,6 +104091,12 @@
       "value": "Xem trước"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Các quyền được cấp này cũng xuất hiện trong Người dùng, ở mục quyền Live của từng hồ sơ. Hồ sơ trẻ em cần được cấp quyền trực tiếp. Giới hạn độ tuổi và giới hạn thư viện vẫn có hiệu lực."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -104061,6 +104109,34 @@
     {
       "type": 0,
       "value": " hồ sơ. Gỡ bớt một số hồ sơ trước khi lưu."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Quyền của hồ sơ"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Sắp xếp lại "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Danh sách bộ sưu tập đã thay đổi. Xem lại thứ tự mới nhất và thử lại."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Không thể lưu thứ tự bộ sưu tập."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

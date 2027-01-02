@@ -104185,6 +104185,48 @@
       "value": "Kanalite järjekord"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtrit näevad ainult profiilid, millel on otsene luba. Teised profiilid saavad endiselt vaadata kanaleid, millele neil on juurdepääs."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "See seadistus juhib ka kollektsiooni rida „Praegu eetris“ Avalehel. See ei muuda kanalite juurdepääsu, mida saate hallata jaotistes „Kasutajad“ ja „Juurdepääsurühmad“."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Saatekava filter ainult lubatud profiilidele"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Näita vaikimisi"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiilid näevad filtrit, kui nad saavad vaadata mõnda selle kollektsiooni kanalit. Lasteprofiilid vajavad alati otsest luba."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Saatekava filter on vaikimisi nähtav"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Saatekava filter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -104473,6 +104515,12 @@
       "value": "Eelvaade"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Need load kuvatakse ka jaotises „Kasutajad“ iga profiili otse-TV õiguste all. Lasteprofiilid vajavad otsest luba. Vanusepiirangud ja meediakogu piirangud kehtivad endiselt."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -104485,6 +104533,38 @@
     {
       "type": 0,
       "value": " profiilile. Eemaldage enne salvestamist mõni profiil."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profiili õigused"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Muuda kollektsiooni "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " järjekorda"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Kollektsioonide loend on muutunud. Vaadake üle uusim järjekord ja proovige uuesti."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Kollektsioonide järjekorra salvestamine ebaõnnestus."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

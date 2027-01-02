@@ -108541,6 +108541,48 @@
       "value": "\u200F\u202EChannel order\u202C"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly profiles with a direct grant see the filter. Other profiles can still watch channels they have access to.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis setting also controls the collection’s On Now row on Home. It doesn’t change channel access, which you manage in Users and Access groups.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide filter for granted profiles only\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow by default\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfiles see the filter if they can watch a channel in the collection. Child profiles always need a direct grant.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide filter shown by default\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide filter\u202C"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -108837,6 +108879,12 @@
       "value": "\u200F\u202EPreview\u202C"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese grants also appear in Users under each profile’s Live permissions. Child profiles need a direct grant. Rating and library limits still apply.\u202C"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -108849,6 +108897,34 @@
     {
       "type": 0,
       "value": "\u202E profiles can be granted access. Remove some profiles before saving.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfile permissions\u202C"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReorder \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe collection list changed. Review the latest order and try again.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not save the collection order.\u202C"
     }
   ],
   "web.admin.tv.collections.saveDetails": [

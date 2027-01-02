@@ -121919,6 +121919,48 @@
       "value": "Pořadí kanálů"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtr vidí jen profily s přímým povolením. Ostatní profily mohou dál sledovat kanály, ke kterým mají přístup."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Toto nastavení ovlivňuje také řádek „Právě běží“ této kolekce na obrazovce Domů. Nemění přístup ke kanálům, který spravujete v sekcích Uživatelé a Přístupové skupiny."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtr průvodce jen pro profily s povolením"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Zobrazovat ve výchozím stavu"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profily vidí filtr, pokud mohou sledovat některý kanál v kolekci. Dětské profily vždy potřebují přímé povolení."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtr průvodce zobrazen ve výchozím stavu"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtr průvodce"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122263,6 +122305,12 @@
       "value": "Náhled"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Tato povolení se zobrazují také v sekci Uživatelé v oprávněních Live každého profilu. Dětské profily potřebují přímé povolení. Limity věkového omezení a knihoven nadále platí."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122275,6 +122323,34 @@
     {
       "type": 0,
       "value": ". Před uložením některé profily odeberte."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Oprávnění profilů"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Změnit pořadí kolekce "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Seznam kolekcí se změnil. Zkontrolujte aktuální pořadí a zkuste to znovu."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Pořadí kolekcí se nepodařilo uložit."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

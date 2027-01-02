@@ -1870,6 +1870,7 @@ func fixtureCases() []fixtureCase {
 			status: http.StatusOK, assertHeaders: []string{"Content-Type", "Cache-Control"}, schema: "#/components/schemas/WrappedInvitation"},
 	)
 	cases = append(cases, adminPersonConflictFixtureCases()...)
+	cases = append(cases, adminTVCollectionOrderFixtureCases()...)
 	return cases
 }
 

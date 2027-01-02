@@ -122553,6 +122553,48 @@
       "value": "Kolejność kanałów"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtr widzą tylko profile z bezpośrednim dostępem. Inne profile mogą nadal oglądać kanały, do których mają dostęp."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "To ustawienie decyduje też o rzędzie „Teraz na antenie” tej kolekcji na ekranie głównym. Nie zmienia dostępu do kanałów, którym zarządzasz w sekcjach Użytkownicy i Grupy dostępu."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika tylko dla profili z bezpośrednim dostępem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Pokazuj domyślnie"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profile widzą filtr, jeśli mogą oglądać kanał z tej kolekcji. Profile dziecięce zawsze potrzebują bezpośredniego dostępu."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika domyślnie widoczny"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122897,6 +122939,12 @@
       "value": "Podgląd"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Te udostępnienia są też widoczne w sekcji Użytkownicy, w uprawnieniach Live każdego profilu. Profile dziecięce potrzebują bezpośredniego dostępu. Limity kategorii wiekowej i bibliotek nadal obowiązują."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122909,6 +122957,34 @@
     {
       "type": 0,
       "value": ". Usuń niektóre profile przed zapisaniem."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Uprawnienia profili"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Zmień kolejność: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Lista kolekcji się zmieniła. Sprawdź najnowszą kolejność i spróbuj ponownie."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać kolejności kolekcji."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

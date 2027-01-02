@@ -95139,6 +95139,48 @@
       "value": "频道顺序"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "只有获得直接授权的个人资料才能看到此筛选器。其他个人资料仍可观看其有权访问的频道。"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "此设置项还会控制该合集在首页上的“正在播出”行。它不会更改频道访问权限，频道访问权限请在用户和访问分组中管理。"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "节目指南筛选器仅对获得授权的个人资料显示"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "默认显示"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "如果个人资料可以观看此合集中的频道，就会看到此筛选器。儿童个人资料始终需要直接授权。"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "节目指南筛选器默认显示"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "节目指南筛选器"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -95395,6 +95437,12 @@
       "value": "预览"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "这些授权也会显示在用户中每个个人资料的直播权限下。儿童个人资料需要直接授权。年龄分级和媒体库限制仍然适用。"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -95407,6 +95455,38 @@
     {
       "type": 0,
       "value": "个个人资料授予访问权限。请先移除一些个人资料再保存。"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "个人资料权限"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "调整"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "的顺序"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "合集列表已更改。请查看最新顺序，然后重试。"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "无法保存合集顺序。"
     }
   ],
   "web.admin.tv.collections.saveDetails": [

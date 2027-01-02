@@ -94375,6 +94375,48 @@
       "value": "Susunan saluran"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Hanya profil yang diberi akses secara terus melihat penapis. Profil lain masih boleh menonton saluran yang boleh diakses oleh mereka."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Tetapan ini juga mengawal baris Sedang disiarkan bagi koleksi ini di Laman Utama. Tetapan ini tidak mengubah akses saluran, yang anda urus dalam Pengguna dan Kumpulan akses."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Penapis panduan untuk profil yang diberi akses sahaja"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Tunjukkan secara lalai"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profil melihat penapis jika profil itu boleh menonton saluran dalam koleksi. Profil kanak-kanak sentiasa memerlukan akses yang diberi secara terus."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Penapis panduan ditunjukkan secara lalai"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Penapis panduan"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -94631,6 +94673,12 @@
       "value": "Pratonton"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Pemberian akses ini juga muncul dalam Pengguna di bawah Kebenaran langsung setiap profil. Profil kanak-kanak memerlukan akses yang diberi secara terus. Had penarafan umur dan had pustaka masih terpakai."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -94643,6 +94691,34 @@
     {
       "type": 0,
       "value": " profil boleh diberikan akses. Alih keluar beberapa profil sebelum menyimpan."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Kebenaran profil"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Susun semula koleksi "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Senarai koleksi telah berubah. Semak susunan terkini dan cuba lagi."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan susunan koleksi."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

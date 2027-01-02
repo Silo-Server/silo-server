@@ -509,13 +509,13 @@ func (f *mkvProbeFile) audioStream(t mkvProbeTrack) (Stream, bool) {
 			return false
 		}
 		return true
-	}) || rate <= 0 || rate > 384000 || outputRate != 0 && outputRate != rate || !t.first.readable(f.r) {
+	}) || rate <= 0 || rate > 384000 || outputRate != 0 && outputRate != rate && (t.entry.CodecID != codecAAC || outputRate != 2*rate) || !t.first.readable(f.r) {
 		return Stream{}, false
 	}
 	var s Stream
 	var ok bool
 	switch t.entry.CodecID {
-	case "A_AAC":
+	case codecAAC:
 		s, ok = aacStream(f.r, t.first, t.entry.CodecPrivate)
 	case "A_AC3":
 		s, ok = t.ac3, !t.ac3Changes
@@ -529,6 +529,11 @@ func (f *mkvProbeFile) audioStream(t mkvProbeTrack) (Stream, bool) {
 			return Stream{}, false
 		}
 		s, ok = flacStream(f.r, t.first, config)
+	}
+	if s.Profile == heAACProfile && s.SampleRate == strconv.FormatFloat(2*rate, 'f', 0, 64) {
+		rate *= 2 // HE-AAC plays at twice the rate of its core.
+	} else if outputRate != 0 && outputRate != rate {
+		return Stream{}, false
 	}
 	return s, ok && channels <= 8 && s.Channels == int(channels) && s.SampleRate == strconv.FormatFloat(rate, 'f', 0, 64)
 }

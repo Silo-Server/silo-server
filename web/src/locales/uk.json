@@ -121768,6 +121768,48 @@
       "value": "Порядок каналів"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Фільтр бачать лише профілі з прямим дозволом. Інші профілі все одно можуть дивитися канали, до яких мають доступ."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Цей параметр також керує рядом «Зараз в ефірі» цієї колекції на екрані «Головна». Він не змінює доступ до каналів, яким ви керуєте в розділах «Користувачі» та «Групи доступу»."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Фільтр телепрограми лише для профілів із дозволом"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Показувати за замовчуванням"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Профілі бачать фільтр, якщо можуть дивитися хоча б один канал із колекції. Дитячим профілям завжди потрібен прямий дозвіл."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Фільтр телепрограми показано за замовчуванням"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Фільтр телепрограми"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122112,6 +122154,12 @@
       "value": "Попередній перегляд"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ці дозволи також відображаються в розділі «Користувачі» у дозволах наживо кожного профілю. Дитячим профілям потрібен прямий дозвіл. Обмеження за віковим рейтингом і обмеження бібліотек усе одно діють."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122124,6 +122172,34 @@
     {
       "type": 0,
       "value": " профілям. Вилучіть деякі профілі перед збереженням."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Дозволи профілів"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Змінити порядок: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Список колекцій змінився. Перегляньте поточний порядок і спробуйте ще раз."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося зберегти порядок колекцій."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

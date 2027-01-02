@@ -103305,6 +103305,48 @@
       "value": "Kanalrekkefølge"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Bare profiler med direkte tilgang ser filteret. Andre profiler kan fortsatt se kanaler de har tilgang til."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Denne innstillingen styrer også samlingens rad Sendes nå på Hjem. Den endrer ikke kanaltilgangen, som du administrerer under Brukere og Tilgangsgrupper."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Programguidefilter bare for profiler med direkte tilgang"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Vis som standard"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiler ser filteret hvis de kan se en kanal i samlingen. Barneprofiler trenger alltid direkte tilgang."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Programguidefilter vises som standard"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Programguidefilter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103593,6 +103635,12 @@
       "value": "Forhåndsvisning"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Disse tilgangene vises også under Brukere, i Live-tillatelsene til hver profil. Barneprofiler trenger direkte tilgang. Aldersgrenser og bibliotekbegrensninger gjelder fortsatt."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103605,6 +103653,34 @@
     {
       "type": 0,
       "value": " profiler kan få tilgang. Fjern noen profiler før du lagrer."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profiltillatelser"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Endre rekkefølgen for "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Samlingslisten er endret. Se gjennom den nyeste rekkefølgen og prøv igjen."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Kunne ikke lagre rekkefølgen på samlingene."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

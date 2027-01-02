@@ -59,6 +59,9 @@ type lifecycleCandidate struct {
 	finalized    bool
 	noSample     bool
 	stopID       string
+	// adminStopRequested: an administrator's stop was pending when the
+	// attempt stopped, from its stop receipt (see receiptEndReason).
+	adminStopRequested bool
 	// reported is an Audiobookshelf play a client only reports; the rest is
 	// its row, which the end records.
 	reported          bool
@@ -180,6 +183,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 					AND NOT COALESCE((a.last_sample->>'is_paused')::boolean, FALSE)
 					AND (lc.frontend <> 'native' OR (lc.state = 'playing' AND lc.updated_at <= NOW() - $10::interval)) AS stalled,
 				a.last_sample IS NULL AS no_sample, COALESCE((a.stop_receipt->>'finalized')::boolean, FALSE) AS finalized, COALESCE(a.stop_receipt->>'stop_id', '') AS stop_id,
+				COALESCE((a.stop_receipt->>'admin_stop_requested')::boolean, FALSE) AS admin_stop_requested,
 				r.id IS NOT NULL AS reported, r.id IS NOT NULL AND r.closed_at IS NULL AS reported_open,
 				COALESCE(r.current_position_seconds, 0) AS reported_position, COALESCE(r.time_listening_seconds, 0)::double precision AS reported_listening,
 				COALESCE(r.started_at, lc.started_at) AS reported_started_at, COALESCE(r.last_sync_at, lc.updated_at) AS reported_last_sync
@@ -192,7 +196,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 		)
 		-- Only rows the sweep can act on now: an attempt someone stopped, a
 		-- native or Jellyfin play without playback progress, or a session idle past its grace.
-		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, no_sample, finalized, stop_id,
+		SELECT session_id::text, frontend, user_id, profile_id, paused, activity, stalled, attempt_found, attempt_live, no_sample, finalized, stop_id, admin_stop_requested,
 			reported, reported_open, reported_position, reported_listening, reported_started_at, reported_last_sync
 		FROM live
 		WHERE ((attempt_found AND NOT attempt_live)
@@ -212,7 +216,7 @@ func loadLifecycleCandidates(ctx context.Context, pool *pgxpool.Pool, now time.T
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (lifecycleCandidate, error) {
 		var c lifecycleCandidate
 		err := row.Scan(&c.sessionID, &c.frontend, &c.userID, &c.profileID, &c.paused, &c.activity, &c.stalled,
-			&c.attemptFound, &c.attemptLive, &c.noSample, &c.finalized, &c.stopID,
+			&c.attemptFound, &c.attemptLive, &c.noSample, &c.finalized, &c.stopID, &c.adminStopRequested,
 			&c.reported, &c.reportedOpen, &c.reportedPosition, &c.reportedListening, &c.reportedStartedAt, &c.reportedLastSync)
 		return c, err
 	})
@@ -236,7 +240,7 @@ func (h *PlaybackHandler) sweepLifecycleCandidate(ctx context.Context, pool *pgx
 		if c.noSample {
 			ctx = h.withNativeStop(ctx, nil, c.sessionID, playback.StopReceiptV3{StopID: c.stopID})
 		}
-		h.endLifecycleFromFacts(ctx, pool, c.sessionID, endReasonForStop(c.sessionID, c.stopID), now)
+		h.endLifecycleFromFacts(ctx, pool, c.sessionID, receiptEndReason(c.sessionID, playback.StopReceiptV3{StopID: c.stopID, AdminStopRequested: c.adminStopRequested}), now)
 	case c.frontend == LifecycleFrontendJellyfin:
 		h.expireIdleJellyfinSession(ctx, pool, c, delivered, idleBefore, now)
 	case c.reported:
