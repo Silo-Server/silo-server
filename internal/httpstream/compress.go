@@ -490,9 +490,8 @@ var abandonedFields = [...]string{
 	"Content-Type", "ETag", "Expires", "Last-Modified", "Location", "Trailer",
 }
 
-// releaseHeldBody returns b to its pool. The pooled encoder still points at b
-// until its next Reset, so a large buffer is dropped rather than left
-// reachable through it.
+// releaseHeldBody returns b to its pool, without its buffer if that outgrew
+// maxPooledHeld.
 func releaseHeldBody(b *heldBody) {
 	if b.buf.Cap() > maxPooledHeld {
 		b.buf = bytes.Buffer{}

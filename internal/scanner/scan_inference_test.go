@@ -33,6 +33,15 @@ func batchedInference(
 	return roots.observations(), rootAssignments, groupResult
 }
 
+// A season label in a trailer's name must not turn it into the episode its
+// number names, which would play in the episode's place.
+func TestSeasonLabelKeepsATrailerAnExtra(t *testing.T) {
+	path := "/lib/Show/Show S2 - 01-trailer.mkv"
+	if _, extras := partitionExtraPaths([]string{path}, "series", []string{"/lib"}, []string{"/lib"}); len(extras) != 1 {
+		t.Fatalf("%s is read as an episode", path)
+	}
+}
+
 // A full scan infers roots and groups a batch of files at a time. Groups,
 // observed locations and library-root series span batches, so whatever the
 // batch size the snapshots must equal the ones a single pass over every file

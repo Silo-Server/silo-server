@@ -62,11 +62,16 @@ type AdminTVService interface {
 	SetAdminTVChannelOnScreenLogo(ctx context.Context, id string, revision int64, data []byte) (tv.AdminChannel, error)
 	DeleteAdminTVChannelOnScreenLogo(ctx context.Context, id string, revision int64) (tv.AdminChannel, error)
 	PutAdminTVScheduleRule(ctx context.Context, channelID string, revision int64, edit tv.RuleEdit) (tv.AdminChannel, []tv.ScheduleWarning, error)
+	// AdminTVChannelOnAir is what a scheduled channel has on now and how
+	// many are watching it.
+	AdminTVChannelOnAir(ctx context.Context, channelID string) (tv.ChannelOnAir, error)
 	// PreviewAdminTVScheduleRule writes nothing. It answers tv.ErrBusy when
 	// the server has no room or time for it now.
 	PreviewAdminTVScheduleRule(ctx context.Context, edit tv.RuleEdit, opts tv.PreviewOptions) (tv.RulePreview, error)
 
 	ListAdminTVCollections(ctx context.Context, after *tv.CollectionPageKey, limit int, summary bool) (collections []tv.AdminCollection, more bool, err error)
+	AdminTVCollectionOrder(ctx context.Context) ([]string, error)
+	ReplaceAdminTVCollectionOrder(ctx context.Context, expected, ids []string) error
 	GetAdminTVCollection(ctx context.Context, id string) (tv.AdminCollection, error)
 	CreateAdminTVCollection(ctx context.Context, in tv.Collection) (tv.AdminCollection, error)
 	UpdateAdminTVCollection(ctx context.Context, in tv.Collection) (tv.AdminCollection, error)

@@ -121,7 +121,10 @@ type ArtifactManager struct {
 	serverProber  *downloadstorage.Prober
 	// serverDir guards calls on the server's directory, listings and removals,
 	// one at a time and time-limited, so a hung mount cannot stall maintenance.
-	serverDir          downloadstorage.DirGuard
+	serverDir downloadstorage.DirGuard
+	// readyFiles guards the ready-file check of that directory the same way,
+	// apart from serverDir so that a check never makes a removal fail as busy.
+	readyFiles         downloadstorage.DirGuard
 	lastStorageSweep   time.Time
 	lastReconcile      time.Time
 	lastServerSampleAt time.Time
@@ -658,12 +661,17 @@ func (m *ArtifactManager) recoverQueueState(ctx context.Context) {
 	for _, rc := range reclaimed {
 		changed[rc.ID] = struct{}{}
 	}
+	m.repairQueue(ctx, changed)
+}
 
+// repairQueue settles downloads and jobs whose states no longer match, then
+// announces every job it changed along with those already in changed.
+func (m *ArtifactManager) repairQueue(ctx context.Context, changed map[string]struct{}) {
 	// Reconcile downloads stranded in 'preparing' against their artifact's
 	// terminal state: this closes the non-transactional window between an
 	// artifact's MarkReady and its MarkLinkedDownloadsReady, and fails the links
-	// of any artifact that reached 'failed' (including the rows just reclaimed to
-	// failed above) so a download can never sit 'preparing' forever.
+	// of any artifact that reached 'failed' (including the rows recoverQueueState
+	// just reclaimed to failed) so a download can never sit 'preparing' forever.
 	readyFlipped, failedFlipped, err := m.downloads.ReconcileLinkedDownloads(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "reconciling linked downloads failed", "component", "downloads", "error", err)
@@ -711,22 +719,25 @@ func (m *ArtifactManager) recoverReadyArtifacts(ctx context.Context) {
 		return
 	}
 	remoteGroups := make(map[string][]*Artifact)
+	dirStalled := false
 	for _, a := range ready {
 		if a.OriginArtifactID != "" {
 			key := fmt.Sprintf("%d\x00%s", a.OriginNodeID, a.OriginNodeURL)
 			remoteGroups[key] = append(remoteGroups[key], a)
 			continue
 		}
-		if a.OutputPath != "" {
-			if _, statErr := os.Stat(a.OutputPath); statErr != nil {
+		if a.OutputPath != "" && !dirStalled {
+			if statErr := m.readyFiles.Stat(ctx, storageDirTimeout, a.OutputPath); statErr != nil {
 				// Only a definite miss is recoverable. A transient error (EACCES,
 				// EIO, a stale mount) must not retire a row whose file still
 				// exists: cleanup walks rows, so that file would never be removed.
 				if !errors.Is(statErr, os.ErrNotExist) {
 					slog.WarnContext(ctx, "checking download artifact output failed", "component", "downloads", "artifact_id", a.ID, "path", a.OutputPath, "error", statErr)
+					// The files after this one would probably fail the same way.
+					dirStalled = ctx.Err() != nil || errors.Is(statErr, downloadstorage.ErrDirBusy) || errors.Is(statErr, downloadstorage.ErrDirTimeout)
 					continue
 				}
-				switch linked, result, err := m.repo.RecoverMissing(ctx, a.ID, missingArtifactRetireGrace); {
+				switch linked, result, err := m.repo.RecoverMissing(ctx, a, missingArtifactRetireGrace); {
 				case err != nil:
 					slog.WarnContext(ctx, "recovering missing download artifact failed", "component", "downloads", "artifact_id", a.ID, "error", err)
 				case result == artifactRetired:
@@ -903,18 +914,63 @@ func (m *ArtifactManager) requeueRemoteArtifactWithFence(ctx context.Context, a 
 }
 
 // drain claims and encodes jobs through a bounded worker pool until the queue is
-// empty or the context is canceled.
+// empty or the context is canceled, with queue recovery and storage maintenance
+// running beside it.
 func (m *ArtifactManager) drain(ctx context.Context) error {
-	return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
-		func(ctx context.Context, running []string) (*Artifact, error) {
-			m.failExhaustedJobs(ctx, running)
-			job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
-			if err == nil {
-				m.notifyPreparationChanged(ctx, job.ID)
+	return repeatDuring(ctx, busyMaintenanceInterval, m.maintainWhileBusy, func() error {
+		return drainPool(ctx, m.prepareLimit, prepareLimitRecheck,
+			func(ctx context.Context, running []string) (*Artifact, error) {
+				m.failExhaustedJobs(ctx, running)
+				job, err := m.repo.ClaimNext(ctx, m.owner, artifactLease, running)
+				if err == nil {
+					m.notifyPreparationChanged(ctx, job.ID)
+				}
+				return job, err
+			},
+			m.encodeOne)
+	})
+}
+
+// busyMaintenanceInterval is the preparation task's own interval, which the
+// task manager turns away while a pass is running.
+const busyMaintenanceInterval = 30 * time.Second
+
+// maintainWhileBusy does what RunOnce and Cleanup do around a drain, which can
+// last as long as the queue has work. Each sweep keeps its own interval. The
+// hourly hygiene sweep is left to Cleanup: nothing waits for it, and it removes
+// a failed job without checking that a new request has not queued it again.
+// Expired leases are left to the claim, which takes such a job once a slot is
+// free: after a database outage the encode may still be running, here or on
+// another replica, and its next heartbeat renews the lease.
+func (m *ArtifactManager) maintainWhileBusy(ctx context.Context) {
+	m.repairQueue(ctx, map[string]struct{}{})
+	m.refreshStorageFull(ctx)
+	m.recoverReadyArtifacts(ctx)
+	m.cleanupRemoteOrphans(ctx)
+	m.maintainStorage(ctx, false, "")
+}
+
+// repeatDuring runs work and, until it returns, calls repeat each time interval
+// has passed since the last call ended. It returns once a call in progress has
+// ended too.
+func repeatDuring(ctx context.Context, interval time.Duration, repeat func(context.Context), work func() error) error {
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-time.After(interval):
+				repeat(ctx)
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
 			}
-			return job, err
-		},
-		m.encodeOne)
+		}
+	})
+	defer wg.Wait()
+	defer close(done)
+	return work()
 }
 
 // failExhaustedJobs fails jobs whose worker stopped during their last allowed

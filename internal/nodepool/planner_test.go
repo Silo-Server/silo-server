@@ -235,3 +235,25 @@ func TestNodeAtCapacityIsHeldUntilItsNextHealthCheck(t *testing.T) {
 		t.Fatal("the hold outlasted atCapacityHold")
 	}
 }
+
+// A running transcode that changes proxy before the worker has reported it
+// must keep the worker's only slot, whether or not a proxy is found.
+func TestPlanRouteForRunningTranscodeKeepsItsSlot(t *testing.T) {
+	worker, proxy := transcodeNode(1, "http://worker", nil, 0), proxyNode(2, "http://proxy", nil)
+	worker.MaxJobs, proxy.MaxJobs = new(1), new(1)
+	f := newFixture([]*Node{proxy}, []*Node{worker})
+	start := RouteRequest{SessionID: "stream", NeedsTranscode: true}
+	if f.planner.PlanRoute(start).TranscodeNode == nil {
+		t.Fatal("the worker refused its first stream")
+	}
+	for _, usable := range []bool{false, true} {
+		egress := RouteRequest{SessionID: "stream", RunningTranscodeURL: worker.URL, NeedsProxy: true,
+			ProxyEligible: func(*Node) bool { return usable }}
+		if got := f.planner.PlanRoute(egress).ProxyNode != nil; got != usable {
+			t.Fatalf("proxy selected = %t, want %t", got, usable)
+		}
+		if f.planner.PlanRoute(RouteRequest{SessionID: "other", NeedsTranscode: true}).TranscodeNode != nil {
+			t.Fatalf("another stream took the running one's slot (proxy selected = %t)", usable)
+		}
+	}
+}

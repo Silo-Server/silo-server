@@ -4,7 +4,7 @@ import type {
   LoaderCallbacks,
   LoaderConfiguration,
 } from "hls.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DiskBuffer } from ".";
 import type { SegmentStore } from "./segmentStore";
 
@@ -40,6 +40,8 @@ function stream(count: number) {
 
 /** hls.js's own loader; each load is one request to the server. */
 const networkLoads: string[] = [];
+const mediaData = () => new ArrayBuffer(10 * MIB);
+let networkData = mediaData;
 class NetworkLoader {
   stats = { loading: {} };
   load(
@@ -48,7 +50,7 @@ class NetworkLoader {
     callbacks: { onSuccess: (...args: unknown[]) => void },
   ) {
     networkLoads.push(context.url);
-    callbacks.onSuccess({ data: new ArrayBuffer(10 * MIB) }, this.stats, context, null);
+    callbacks.onSuccess({ data: networkData() }, this.stats, context, null);
   }
   abort() {}
   destroy() {}
@@ -110,6 +112,29 @@ describe("DiskBuffer", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(networkLoads).toEqual(["https://silo.test/0.m4s"]);
     expect(onSuccess).toHaveBeenCalledOnce();
+    buffer.destroy();
+  });
+
+  it("leaves segments without media to hls.js, which needs their headers to end the stream", async () => {
+    // What the server sends past the end: two MPEG-TS packets.
+    const empty = () => new ArrayBuffer(376);
+    networkData = empty;
+    onTestFinished(() => void (networkData = mediaData));
+    const fetch = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return new Response(empty());
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, load } = start(500 * MIB, 2);
+    await vi.advanceTimersByTimeAsync(10);
+
+    load(0); // waits on the download under way
+    await vi.advanceTimersByTimeAsync(20_000);
+    load(1);
+    load(1);
+    expect(networkLoads).toEqual([0, 1, 1].map((sn) => `https://silo.test/${sn}.m4s`));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(puts).toEqual([]);
     buffer.destroy();
   });
 

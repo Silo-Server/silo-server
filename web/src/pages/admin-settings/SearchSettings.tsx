@@ -1,17 +1,15 @@
-import { useState } from "react";
 import { Link } from "react-router";
 
-import type { ConnectionCheckResponse } from "@/api/types";
-import { ConnectionCheckAction } from "@/components/admin/ConnectionCheckAction";
+import {
+  ConnectionCheckAction,
+  useConnectionCheck,
+} from "@/components/admin/ConnectionCheckAction";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SecretField } from "@/components/settings/SecretField";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { SettingsSubheading } from "@/components/settings/SettingsSubheading";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  useCatalogSearchStatus,
-  useCheckAdminSettingsConnection,
-} from "@/hooks/queries/admin/settings";
+import { useCatalogSearchStatus } from "@/hooks/queries/admin/settings";
 import { useRestartKeys } from "@/hooks/useRestartKeys";
 import { useSettingsForm } from "@/hooks/useSettingsForm";
 import { useT } from "@/i18n";
@@ -56,8 +54,9 @@ export default function SearchSettings() {
   const t = useT();
   const form = useSettingsForm({ keys: KEYS });
   const restartKeys = useRestartKeys();
-  const checkConnection = useCheckAdminSettingsConnection();
-  const [connectionResult, setConnectionResult] = useState<ConnectionCheckResponse | null>(null);
+  // A result shows only beside the values it checked, so Discard, or a reload
+  // after a refused save, can't leave it beside others.
+  const connectionCheck = useConnectionCheck("meilisearch", form, MEILI_KEYS);
 
   const provider = form.getValue(PROVIDER_KEY) || "postgres";
   const meiliEnabled = provider === "meilisearch";
@@ -73,25 +72,6 @@ export default function SearchSettings() {
     form.isDirty("catalog.search.meilisearch.semantic_enabled") &&
     form.getPersistedValue("catalog.search.meilisearch.semantic_enabled") !== "true" &&
     form.getValue("catalog.search.meilisearch.semantic_enabled") === "true";
-
-  async function handleCheckConnection() {
-    try {
-      setConnectionResult(
-        await checkConnection.mutateAsync({
-          kind: "meilisearch",
-          body: form.buildConnectionCheckRequest(MEILI_KEYS),
-        }),
-      );
-    } catch (error) {
-      setConnectionResult({
-        success: false,
-        message:
-          error instanceof Error
-            ? error.message
-            : t("web.admin.settings.fields.connectionCheckFailed"),
-      });
-    }
-  }
 
   // Which fields the environment sets comes from the protected-credential
   // status, so the page waits for it rather than take an edit it must refuse.
@@ -197,9 +177,9 @@ export default function SearchSettings() {
                 restartRequired={restartKeys.has(MEILI_API_KEY)}
               />
               <ConnectionCheckAction
-                onClick={handleCheckConnection}
-                result={connectionResult}
-                isPending={checkConnection.isPending}
+                onClick={() => void connectionCheck.run()}
+                result={connectionCheck.result}
+                isPending={connectionCheck.isPending}
                 disabled={!meiliEnabled}
               />
               <SettingField

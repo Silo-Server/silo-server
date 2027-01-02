@@ -265,14 +265,26 @@ func validateUserKeySocket(ctx, checkCtx context.Context, identity evt.SocketIde
 	if err != nil {
 		return ctx, nil, err
 	}
-	if _, err := socketAccount(checkCtx, users, identity.UserID); err != nil {
-		return ctx, nil, err
-	}
 	if key.Revision != identity.APIKeyRevision || !auth.HoldsAPIKeyEventScope(key.Scopes) ||
 		(key.ProfileID != "" && key.ProfileID != identity.ProfileID) {
+		if _, err := socketAccount(checkCtx, users, identity.UserID); err != nil {
+			return ctx, nil, err
+		}
 		return ctx, nil, errSocketAccessChanged
 	}
-	scope, err := resolver.Resolve(checkCtx, access.ResolveInput{UserID: identity.UserID, ProfileID: identity.ProfileID, SkipPINVerification: true})
+	var resolvedAccount access.ResolvedUserPolicy
+	scope, err := resolver.Resolve(checkCtx, access.ResolveInput{
+		UserID:              identity.UserID,
+		ProfileID:           identity.ProfileID,
+		SkipPINVerification: true,
+		EffectivePolicyOut:  &resolvedAccount,
+	})
+	if errors.Is(err, auth.ErrNotFound) {
+		return ctx, nil, errSocketCredentialInvalid
+	}
+	if accErr := verifySocketAccount(checkCtx, users, identity.UserID, resolvedAccount); accErr != nil {
+		return ctx, nil, accErr
+	}
 	if err != nil {
 		return ctx, nil, socketResolveError(err)
 	}
@@ -339,15 +351,29 @@ func newSocketAuthorityValidator(sessions eventsSessionValidator, users access.U
 			// client fetches a new ticket.
 			return ctx, nil, errSocketAccessChanged
 		}
-		if _, err := socketAccount(checkCtx, users, identity.UserID); err != nil {
-			return ctx, nil, err
-		}
 		if authority.Role != identity.Role {
+			if _, err := socketAccount(checkCtx, users, identity.UserID); err != nil {
+				return ctx, nil, err
+			}
 			return ctx, nil, errSocketAccessChanged
 		}
 		// The login-session claims the ticket stands for; Role is set below.
 		base := auth.Claims{ImpersonatorUserID: identity.ImpersonatorUserID, UserID: identity.UserID, SessionID: identity.SessionID, TokenType: auth.TokenTypeAccess}
-		scope, err := resolver.Resolve(checkCtx, access.ResolveInput{UserID: identity.UserID, SessionID: identity.SessionID, ProfileID: identity.ProfileID, ProfileToken: identity.ProfileToken, SkipPINVerification: base.SkipsProfilePIN()})
+		var resolvedAccount access.ResolvedUserPolicy
+		scope, err := resolver.Resolve(checkCtx, access.ResolveInput{
+			UserID:              identity.UserID,
+			SessionID:           identity.SessionID,
+			ProfileID:           identity.ProfileID,
+			ProfileToken:        identity.ProfileToken,
+			SkipPINVerification: base.SkipsProfilePIN(),
+			EffectivePolicyOut:  &resolvedAccount,
+		})
+		if errors.Is(err, auth.ErrNotFound) {
+			return ctx, nil, errSocketCredentialInvalid
+		}
+		if accErr := verifySocketAccount(checkCtx, users, identity.UserID, resolvedAccount); accErr != nil {
+			return ctx, nil, accErr
+		}
 		if errors.Is(err, access.ErrProfileUnverified) || (err == nil && !scope.ProfileVerified) {
 			return ctx, nil, errSocketAccessChanged
 		}
@@ -401,6 +427,23 @@ func socketAPIKey(ctx context.Context, keys SocketAPIKeys, identity evt.SocketId
 		return nil, socketAuthorityUnavailable(err)
 	}
 	return key, nil
+}
+
+// verifySocketAccount checks that userID exists and is enabled, reusing the
+// account facts resolver.Resolve already loaded into resolved when present.
+// When resolved was not populated (such as an early profile or resolver error
+// returned before EffectivePolicyOut is written), it falls back to
+// socketAccount so a disabled or deleted account still classifies as
+// errSocketCredentialInvalid.
+func verifySocketAccount(ctx context.Context, users access.UserRepository, userID int, resolved access.ResolvedUserPolicy) error {
+	if resolved.Resolved {
+		if resolved.UserID != userID || !resolved.Enabled {
+			return errSocketCredentialInvalid
+		}
+		return nil
+	}
+	_, err := socketAccount(ctx, users, userID)
+	return err
 }
 
 // socketAccount reads the identity's account: errSocketCredentialInvalid when

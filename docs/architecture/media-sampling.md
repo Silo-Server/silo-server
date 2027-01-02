@@ -341,6 +341,16 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   converting in software with `tonemap.SoftwareConversionFilter` (no HDR
   side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
   lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- `ToneMap.Profile81RPU` marks a `SourcePQ` input that carries a Dolby Vision
+  Profile 8.1 RPU. The `silo_tonemap` filters then apply it, for images and
+  sheets; every other filter converts the base layer. Sheets, and software and
+  OpenCL images with a `Width`, scale frames down before the filter. CUDA and
+  VideoToolbox images, and images without a `Width`, convert at source size.
+  Scaled to 320x180 first, four scenes of Dolby's sample measured 46 to 53 dB
+  luma PSNR against a full-size conversion with the RPU, and 32 to 46 dB without
+  it. A node that predates the field ignores it and converts the base layer.
+  When a chapter image fails on the GPU and software tone mapping is off,
+  `chapterthumbs.ExtractFrame` tries the GPU once more on the base layer.
 - A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
   An older core talking to a newer transcode node during a rolling upgrade
   sends no `Source`, and the current core sends none for an HDR file whose
@@ -380,7 +390,10 @@ refused before ffmpeg started (`ErrToneMapUnsupported` or `capabilities`);
 every other failure (including a missing render device or an unsupported codec)
 moves on to the next planned attempt. When a frame was extracted but encoding
 or storing its image fails, the chapter records `chapter_upload_failed` and
-backs off on its own; the file is not marked failed.
+backs off on its own; the file is not marked failed. A chapter or marker that
+starts after the last video frame records `chapter_no_frame`. After the usual
+backoff, and two such results in a row, it is tried once every 30 days until the
+file changes.
 
 One extracted frame is bounded twice. `-max_pixels` before `-i` stops the
 decoder on a picture over `MaxImagePixels` (100 megapixels), and the runner
@@ -690,6 +703,39 @@ more than about 5 seconds apart, which covers x265's default 10-second GOP at
 either interval; it then reads what it did before, plus the few entries read
 before the fallback.
 
+### Parallel readers
+
+A keyframes-only read gains almost nothing from a second decoder thread, since
+one ffmpeg demuxes, decodes, scales, and writes its keyframes mostly one after
+another. `Request.Readers` lets a software Sheets list be split between several
+ffmpeg processes (`sheets_split.go`), no more than it has `Threads` for. Each
+reads a consecutive run of at least 8 list entries with its share of `Threads`,
+and their frames are merged before the repairs. Hardware attempts, windows, and
+repairs keep one process.
+
+- Only a list whose every entry starts at a known keyframe is split, so the
+  input is a Matroska file with usable Cues and no sample before its first
+  keyframe. Which frame a sample-time entry gives, and the time ffmpeg writes
+  on it, depend on the entries around it: a shorter list can miss a repair or
+  show a frame from after the sample. MP4 files, and open-GOP files that fall
+  back to sample-time entries, therefore keep one process.
+- A keyframe list falls back to sample-time entries on the same signs as a
+  single read, as soon as any reader shows one.
+- One process reads the whole list again when a reader fails or more than a
+  tenth of the entries get no frame. Every reader's fresh decoder keeps its
+  first keyframe, so without this an open-GOP H.264 list that decodes almost
+  nothing could pass as whole after the repairs instead of falling back to a
+  window. When at most a tenth of the entries are missing, the merged result
+  goes to the repairs as after a single read.
+
+With two threads, two readers took 37 to 52% less time than one on six of
+eleven Matroska files over NFS (H.264, HDR10, HDR10+, and Dolby Vision Profiles
+5 and 7), with byte-identical sheets and about the same CPU time. 4K SDR HEVC,
+10-bit H.264, and AV1 took about the same time, and two open-GOP Dolby Vision
+Profile 8 files fell back and kept one process. In an open-GOP file with
+irregular keyframes, a split can finish where a single read would have met
+decoder disorder and fallen back; its cells then show their own keyframes.
+
 ### Repairs
 
 A list gives each sample the keyframe at or before its time, placed back in
@@ -787,12 +833,15 @@ background run. Intro detection sizes its limiter from
 
 ## Process priority
 
-`Request.Background` marks work nobody is waiting on. On Linux, a background
-run's ffmpeg starts at nice 19 and in the idle I/O class, so it only gets CPU
-and disk time that playback and the API leave free. Other platforms run it
-like any other request. Intro detection sets `Background` for scheduled runs
-and admin refreshes, and leaves it unset for analysis started from playback
-(`intromarkers.WithPlaybackPriority`).
+`Request.Background` marks work that should yield CPU and disk time to
+playback and the API. On Linux, a background run's ffmpeg starts at nice 19
+and in the idle I/O class. Nice 19 leaves the process a small share of a busy
+CPU, not zero. The idle I/O class works only under disk schedulers that honor
+it (`bfq` and `mq-deadline`), not `none` and not network filesystems. Other
+platforms run it like any other request. Intro detection sets `Background` on
+every analysis run (scheduled, admin refresh, and playback-triggered).
+`intromarkers.WithPlaybackPriority` still grants playback-triggered runs the
+limiter's reserved slot.
 
 How it works: Linux keeps nice and I/O priority per thread, and a forked child
 inherits them from the thread that forked it. The runner starts a background
@@ -897,6 +946,17 @@ a `complete` or `unusable` row for the same file identity, except an
 `unusable` row whose `detail` the failure lists as replaceable: a verdict an
 earlier build stored that the kind no longer trusts and no current writer
 stores. A later success clears the failure.
+
+Credits analysis, chapter silence refinement, and subtitle sync set
+`recorded_by` through `mediaartifact.Recorder` to identify a single replica.
+`SILO_NODE_NAME` takes precedence, followed by `NODE_NAME`. When neither is
+set, `Recorder` reads or creates a UUID in `@media-analysis/id` under
+`SILO_PLUGIN_CACHE_DIR`, which both Docker layouts persist across container
+replacement. Servers that share or copy that cache directory need distinct
+explicit node names to keep their retry delays separate. Without
+`SILO_PLUGIN_CACHE_DIR` or on error, `Recorder` falls back to the hostname and
+then to a generated UUID. Existing failures recorded under a different name
+may be retried once on upgrade.
 
 `unusable` and `failed` rows carry an empty payload and, for intro
 fingerprints, no Chromaprint format. Binaries that predate artifact statuses

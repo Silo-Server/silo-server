@@ -223,11 +223,11 @@ Treat a missing batch flag as unsupported.
 
 | Scope | Admits (under `/api/v2`) |
 |---|---|
-| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query`, `POST /catalog/letters` and `POST /catalog/items/batch`, people, seasons and episodes |
+| `catalog:read` | `/user/libraries`, home and library layouts and rows, `/catalog` reads including `POST /catalog/query`, `POST /catalog/letters` and `POST /catalog/items/batch`, people (without their missing titles), seasons and episodes |
 | `watch:read` | `/history`, `/progress`, progress snapshots, `/favorites`, `/ratings`, `/watchlist`, `/not-interested`, and `/profile/export` |
 | `watch:write` | `POST` and `DELETE /watched/{id}`, `PATCH /watched`, `POST /sync/progress`, `POST /history/remove`, `DELETE /progress/{id}/position`, single `PUT` and `DELETE` operations and batch `PATCH` writes to favorites, ratings, hidden titles and watchlist entries for titles in the library. `POST /profile/import` stays outside it, because an import also overwrites the profile's settings and notification preferences |
 | `notifications` | `GET /notifications`, `/notifications/sync`, `/notifications/unread-count`, `/notifications/capabilities`, and marking read with `POST /notifications/{id}/read`, `POST /notifications/read` and `/notifications/read-all`. No preferences, webhooks, email, Discord or push registrations |
-| `requests` | Request discovery and search, and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
+| `requests` | Request discovery and search, a person's titles outside the library (`/catalog/people/{id}/missing-titles` and `/capabilities/person-missing-titles`), and reading, creating, following, cancelling and removing requests as the profile's own session can: the account's requests, or only the profile's own when it is blocked from requests. Also adding and removing watchlist titles that are not in the library (`PUT` and `DELETE /watchlist/titles/{media_type}/{tmdb_id}`), which can create or withdraw a request |
 | `libraries:read` | See [Restricted discovery scopes](#restricted-discovery-scopes) |
 
 `catalog:read`, `watch:read` and `notifications` also open the realtime events socket
@@ -273,6 +273,7 @@ answers any owner.
 | Area | Paths under `/api/v2` |
 |---|---|
 | Live sessions | `/admin/sessions`, `/admin/sessions/summary`, `/admin/sessions/capabilities`, `/admin/sessions/command-capabilities`, `/events/capabilities` |
+| Live TV | `/admin/tv/streams`, `/admin/tv/live/history`, `/admin/tv/live/insights`, `/admin/tv/live/performance` |
 | History and stats | `/admin/playback-history`, `/admin/playback-history/capabilities`, `/admin/playback-history/{session_id}`, `/admin/stats/timeseries`, `/admin/stats/playback-activity`, `/admin/stats/top-activity`, `/admin/stats/downloads`, `/admin/insights/capabilities`, `/admin/insights/activity`, `/admin/insights/people`, `/admin/insights/devices`, `/admin/insights/bandwidth`, `/admin/insights/titles`, `/admin/insights/titles/{content_id}`, `/admin/insights/library`, `/admin/insights/problems`, `/admin/insights/problems/page`, `/admin/insights/ai` |
 | Accounts | `/admin/users`, `/admin/users/capabilities`, `/admin/users/{id}`, and `/admin/users/{id}/` `profiles`, `devices`, `ips`, `downloads`, `downloads/summary`, `watch-summary` |
 | Devices and addresses | `/admin/devices`, `/admin/devices/capabilities`, `/admin/ips` |
@@ -287,12 +288,19 @@ empty queue. `/admin/requests/counts` returns the server-wide media request
 switch as `requests_enabled`. `/admin/issues/counts` returns the issue reporting
 switch as `enabled`.
 
+People watching live TV are not in `/admin/sessions`, `/admin/sessions/summary` or
+`/admin/playback-history`, which cover library files and scheduled channels. Read
+`viewers` in `/admin/tv/streams` for who is watching now, and `/admin/tv/live/history`
+for ended sessions. `live_tv: true` in `/admin/sessions/capabilities` and
+`/admin/insights/capabilities` says the server has these reads and lets this scope use
+them. See [the TV API](tv-api.md#administration).
+
 The scope excludes other settings, filesystem paths, node addresses, storage
 keys and credentials. It grants no access to item files, download storage beyond
 its capabilities, logs, API keys, audit records, per-device settings, node
 sessions, or request integrations, settings and routes.
 
-Five monitored reads withhold details from scoped keys:
+Seven monitored reads withhold details from scoped keys:
 
 - `/admin/system/resources` omits each disk's `path`.
 - `/admin/catalog/items` and `POST /admin/catalog/items/lookup` refuse `include_file_paths` with `403` unless the key
@@ -304,6 +312,10 @@ Five monitored reads withhold details from scoped keys:
   `/admin/requests` also omits each target's `instance_name` and `route_name`,
   the names the administrator gave a download server and a routing rule;
   `integration_kind` still says what kind of server took the target.
+- `/admin/tv/streams` returns `scratch_budget_bytes` as `0`, since it is the value of a
+  server setting.
+- `/admin/tv/live/performance` leaves `source_name` empty, since it is the name the
+  administrator gave a tuner or playlist.
 - Nodes are read through `/admin/nodes/summary`, which has no addresses, paths,
   overrides or capability documents. `/admin/nodes` stays outside the scope.
 
@@ -315,14 +327,17 @@ read with a filter, or an `/admin/insights/problems/page` read with a cursor or 
 Unscoped keys and login sessions keep the full documents.
 
 The scope also admits one write, `POST /api/v2/events/ws-ticket`, which opens
-the realtime events socket for the `sessions`, `catalog` and `downloads` channels for up to
-four hours. The key's revision and scope are rechecked every 15 seconds; see
+the realtime events socket for the `sessions`, `catalog`, `downloads` and `tv_admin`
+channels for up to four hours. The key's revision and scope are rechecked every 15 seconds; see
 [API-key handshake](realtime-api.md#api-key-handshake).
 
 `admin:sessions:control` admits `POST /api/v2/admin/sessions/{session_id}/`
 `pause`, `resume`, `stop`, `message` and `terminate`, plus
-`GET /api/v2/admin/sessions/command-capabilities`. It grants no reads beyond
-that; combine it with `admin:monitor:read` to find the sessions to act on.
+`GET /api/v2/admin/sessions/command-capabilities`. For live TV it also admits
+`POST /api/v2/admin/tv/streams/{ingest_id}/stop`, which ends the stream for everyone
+watching that channel; no command acts on one live TV viewer. It grants no reads beyond
+`command-capabilities`; combine it with `admin:monitor:read` to find the sessions and
+streams to act on.
 
 ## TV refresh scope
 
