@@ -383,3 +383,25 @@ func TestLibraryDialogueProcessingRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// TestCreateLibraryEnabledAndAutoTranslate: the body's enabled and
+// auto_translate_metadata reach the create command, and an older client that
+// omits them leaves enabled to the default.
+func TestCreateLibraryEnabledAndAutoTranslate(t *testing.T) {
+	deps, svc := libraryDeps(t)
+	h := newTestHandler(t, deps)
+	create := func(extra string) *handlers.LibraryCreateRequest {
+		t.Helper()
+		rec := do(t, h, http.MethodPost, Prefix+"/libraries", `{"paths":["/media/a"],"type":"movies","name":"A"`+extra+`}`, bearer(adminToken))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create with %q: %d %s", extra, rec.Code, rec.Body)
+		}
+		return svc.lastCreate
+	}
+	if req := create(""); req.Enabled != nil || req.AutoTranslateMetadata {
+		t.Errorf("omitted: enabled %v, auto-translate %v", req.Enabled, req.AutoTranslateMetadata)
+	}
+	if req := create(`,"enabled":false,"auto_translate_metadata":true`); req.Enabled == nil || *req.Enabled || !req.AutoTranslateMetadata {
+		t.Errorf("sent: enabled %v, auto-translate %v", req.Enabled, req.AutoTranslateMetadata)
+	}
+}

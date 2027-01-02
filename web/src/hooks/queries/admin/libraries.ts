@@ -369,7 +369,7 @@ export function flattenStaleMediaIDs(
   return data?.pages.flatMap((page) => page.staleIDs) ?? [];
 }
 
-/** Creates a library, which starts its first scan. Leaves reporting and caches to the caller. */
+/** Creates a library, which starts its first scan unless it is created off. Leaves reporting and caches to the caller. */
 export function createLibrary(
   body: CreateLibraryRequest,
   profileContext?: ProfileRequestContextSnapshot,

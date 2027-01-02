@@ -101,14 +101,15 @@ type CreateFolderInput struct {
 	// unless set.
 	DialogueProcessingEnabled bool
 
+	// Disabled creates the library disabled.
+	Disabled              bool
+	AutoTranslateMetadata bool
+
 	// The fields below restore a library from a backup; the library editor
 	// leaves them zero.
 
 	// ID is an id reserved with ReserveFolderID; zero assigns one.
-	ID int
-	// Disabled creates the library disabled.
-	Disabled                     bool
-	AutoTranslateMetadata        bool
+	ID                           int
 	PosterPath                   string
 	CollectionUngroupedSortOrder *int
 	// EpisodeOrderProvider is "tvdb", "tmdb", or "" for the Episodes chain

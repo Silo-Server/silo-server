@@ -9,6 +9,19 @@ saves the folder and its providers together before it starts monitoring or
 queues the first scan. If a provider entry fails to save, creation fails and
 the path stays available. Omitting `providers` uses the library type's defaults.
 
+`createLibrary` also accepts `enabled` (omitted means `true`) and
+`auto_translate_metadata` (omitted means `false`). A library created with
+`enabled: false` is not scanned. While a library is off, `updateLibrary` queues
+no scan for changed folders; turning it on queues one, also when no folder
+changed. Queueing is best effort: if it fails, the update still succeeds and the
+next scheduled or manual scan covers the library. A client that omits both
+fields gets what it got before. A server that predates them rejects them as
+unknown members, so check `create_with_enabled` in `getLibraryCapabilities` first.
+
+Every entry of `paths` must be an absolute path; `createLibrary` and `updateLibrary`
+answer a relative one with a validation problem at `body.paths`. `updateLibrary` still
+accepts a relative path the library already has.
+
 `GET /api/v2/libraries/roots`, `GET /api/v2/libraries/skipped-roots`,
 `GET /api/v2/libraries/stale-ids`, `GET /api/v2/libraries/unmatched-items`, and
 `GET /api/v2/libraries/unlinked-episode-files` return

@@ -29,6 +29,8 @@ func (q *flakyScanQueue) EnqueueLibraryScan(_ context.Context, folderID int, _ s
 	return true, nil
 }
 
+func (q *flakyScanQueue) CancelByLibrary(context.Context, int) (int, error) { return 0, nil }
+
 // TestLibraryRestoredReportsFailedSetupDB: a restore deletes its follow-up
 // only when the library's setup succeeded, so a step that fails must be
 // returned, not just logged. The other steps still run, and running it again

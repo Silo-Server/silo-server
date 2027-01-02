@@ -56,7 +56,7 @@ type Library struct {
 type LibraryCreate struct {
 	Providers *LibraryProvidersSet `json:"providers,omitempty" nullable:"false" doc:"Initial metadata provider chains, saved before scanning. Omit to use the defaults for this library type."`
 
-	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans" example:"[\"/media/movies\"]"`
+	Paths                     []string `json:"paths" minItems:"1" doc:"Root directories the library scans; each must be an absolute path" example:"[\"/media/movies\"]"`
 	Type                      string   `json:"type" minLength:"1" doc:"Library kind (movies, series, mixed, audiobooks, ebooks, podcasts, manga)" example:"movies"`
 	Name                      string   `json:"name" minLength:"1" example:"Movies"`
 	MetadataLanguage          string   `json:"metadata_language,omitempty" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; empty or omitted means en" example:"en"`
@@ -70,15 +70,17 @@ type LibraryCreate struct {
 	TrailerKinds              []string `json:"trailer_kinds,omitempty" doc:"Remote video kinds to fetch; omitted applies the default (every provider kind), empty disables them" example:"[\"trailer\"]"`
 	RealtimeMonitoring        *bool    `json:"realtime_monitoring,omitempty" doc:"Scan automatically when files in the library's folders change; omitted means true. Takes effect only while the server-wide scanner.realtime_monitoring setting is on." example:"true"`
 	DialogueProcessingEnabled bool     `json:"dialogue_processing_enabled,omitempty" doc:"Understory for this library: its subtitle dialogue may be sent to the server's AI provider to write recaps and answer viewers' questions; omitted means false" example:"false"`
+	Enabled                   *bool    `json:"enabled,omitempty" nullable:"false" doc:"Omitted means true. A library created with false is hidden from browsing and not scanned until it is enabled." example:"true"`
+	AutoTranslateMetadata     bool     `json:"auto_translate_metadata,omitempty" doc:"Translate descriptions when providers lack the language; omitted means false" example:"false"`
 }
 
 // LibraryUpdate is the updateLibrary body; omitted members are unchanged
 // and no member admits null.
 type LibraryUpdate struct {
-	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root; a changed set queues a rescan" example:"[\"/media/movies\"]"`
+	Paths                     *[]string `json:"paths,omitempty" nullable:"false" minItems:"1" doc:"Replaces every root. A changed set queues a scan, or is scanned once the library is enabled if it is off. A new path must be absolute; a relative path the library already has is accepted." example:"[\"/media/movies\"]"`
 	Type                      *string   `json:"type,omitempty" nullable:"false" minLength:"1" example:"movies"`
 	Name                      *string   `json:"name,omitempty" nullable:"false" minLength:"1" example:"Movies"`
-	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" example:"true"`
+	Enabled                   *bool     `json:"enabled,omitempty" nullable:"false" doc:"Turning a library on queues a scan" example:"true"`
 	MetadataLanguage          *string   `json:"metadata_language,omitempty" nullable:"false" pattern:"^(?:[a-z]{2})?$" doc:"Lowercase ISO 639-1 code from the supported list; a change queues a quick metadata refresh" example:"en"`
 	AutoTranslateMetadata     *bool     `json:"auto_translate_metadata,omitempty" nullable:"false" example:"false"`
 	ChapterThumbnailsEnabled  *bool     `json:"chapter_thumbnails_enabled,omitempty" nullable:"false" example:"false"`
@@ -650,13 +652,13 @@ func registerLibraries(reg *Registry) {
 		"List every library in sort order, with its presigned poster URL.")), reg.listLibraries)
 
 	create := humaOp(http.MethodPost, Prefix+"/libraries", opCreateLibrary, "libraries",
-		"Create a library, seed its sections and provider chain, and queue its first scan.")
+		"Create a library, seed its sections and provider chain, and queue its first scan. A library created with enabled false is not scanned until it is enabled.")
 	create.DefaultStatus = http.StatusCreated
 	create.Errors = []int{http.StatusConflict}
 	Register(reg, admin(create), reg.createLibrary)
 
 	update := humaOp(http.MethodPatch, Prefix+"/libraries/{id}", opUpdateLibrary, "libraries",
-		"Update a library; omitted members are unchanged. A changed path set queues a rescan and a changed language a quick metadata refresh.")
+		"Update a library; omitted members are unchanged. Enabling a library or changing its path set queues a scan; while the library is off, a changed path set waits until it is enabled. A changed language queues a quick metadata refresh.")
 	update.Errors = []int{http.StatusConflict}
 	Register(reg, admin(update), reg.updateLibrary)
 
@@ -1140,6 +1142,8 @@ func (reg *Registry) createLibrary(ctx context.Context, in *LibraryCreateInput) 
 		BoxSetMinMovies:           in.Body.BoxSetMinMovies,
 		BoxSetsInSearch:           in.Body.BoxSetsInSearch,
 		DialogueProcessingEnabled: in.Body.DialogueProcessingEnabled,
+		Enabled:                   in.Body.Enabled,
+		AutoTranslateMetadata:     in.Body.AutoTranslateMetadata,
 	})
 	if err != nil {
 		return nil, libraryProblem(err)

@@ -4,6 +4,15 @@
 # A library's Watch Companion opt-in is off for a new library, create and update save it, an update that leaves it out keeps it, and the library list shows what was saved.
 ./internal/api/handlers TestLibraryDialogueProcessingPersistsDB
 
+# A library created disabled must not be scanned until it is enabled, and enabling it must scan it.
+./internal/api/handlers TestCreateLibraryDisabledDB
+
+# A library turned off and on again must be scanned, even while the scan that turning it off stopped is still ending.
+./internal/api/handlers TestLibraryTurnedOnWhileOldScanStopsDB
+
+# A relative library folder is refused, but a library that already has one can still be edited.
+./internal/api/handlers TestLibraryRelativePathsDB
+
 # A removed title must not come back in progress because History kept it.
 ./internal/api/handlers TestProgressListOmitsRemovedTitlesDB
 
