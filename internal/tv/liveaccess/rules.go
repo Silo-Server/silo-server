@@ -86,13 +86,13 @@ func IsLimited(child bool, stored access.MaturityLimits) bool {
 }
 
 // Ceiling is the rating limit Live applies to a profile: the stricter of its
-// row's and its request's, and ChildCeiling for a child with neither.
+// row's and its request's. A child's row without one counts as ChildCeiling, so
+// that a request's limit never raises it.
 func Ceiling(child bool, stored, request string) string {
-	ceiling := access.StricterCeiling(stored, request)
-	if child && !access.HasCeiling(ceiling) {
-		return ChildCeiling
+	if child && !access.HasCeiling(stored) {
+		stored = ChildCeiling
 	}
-	return ceiling
+	return access.StricterCeiling(stored, request)
 }
 
 // Access is what one profile has.
