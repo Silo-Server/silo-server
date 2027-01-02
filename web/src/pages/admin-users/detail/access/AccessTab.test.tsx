@@ -356,6 +356,27 @@ describe("Library access", () => {
 });
 
 describe("sources and inherited values", () => {
+  it.each([
+    { limits: {}, own: 0 },
+    { limits: { reserved_live_streams: 2 }, own: 1 },
+    { limits: { live_stream_priority: 80 }, own: 1 },
+    { limits: { live_stream_priority: 0 }, own: 1 },
+    { limits: { max_streams: 3, reserved_live_streams: 2, live_stream_priority: 80 }, own: 3 },
+  ])("counts the account's own live stream limits: $limits", ({ limits, own }) => {
+    for (const [access_group_id, source] of [
+      [3, "Kids"],
+      [null, "the server default"],
+    ] as const) {
+      mount({ ...USER, ...limits, access_group_id });
+      const text =
+        own === 0
+          ? `Every limit follows ${source}.`
+          : `${own} ${own === 1 ? "limit" : "limits"} set for this account; the rest follow ${source}.`;
+      expect(within(card("Playback & streaming")).getByText(text)).toBeVisible();
+      cleanup();
+    }
+  });
+
   it("treats a cleared limit box as unsaved rather than as unlimited", async () => {
     const ui = userEvent.setup();
     mount();

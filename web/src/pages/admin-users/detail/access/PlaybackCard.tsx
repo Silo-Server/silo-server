@@ -153,6 +153,12 @@ function toDraft(user: AdminUser): PlaybackDraft {
   };
 }
 
+/** Live stream limits moved off their defaults. No group sets them, so they have no policy row. */
+function countOwnLiveLimits(user: AdminUser): number {
+  const { reserved, priority } = toDraft(user);
+  return Number(reserved !== 0) + Number(priority !== DEFAULT_LIVE_STREAM_PRIORITY);
+}
+
 function savedVideo(base: PlaybackDraft): VideoTranscoding | null {
   return videoOverride(base.video) ?? null;
 }
@@ -269,7 +275,7 @@ export function PlaybackCard({
   const d = draft.draft;
   const saved = toDraft(draft.base ?? user);
   const effective = user.effective_policy;
-  const custom = countCustomRows(user, PLAYBACK_ROWS);
+  const custom = countCustomRows(user, PLAYBACK_ROWS) + countOwnLiveLimits(user);
   const changed = new Set(draft.changed);
   const setDraft = draft.setDraft;
   const reservedId = useId();
