@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,4 +105,57 @@ func TestAbandonedFirstClaimDB(t *testing.T) {
 	if !startOverdue(t, pool, abandonedFirstClaim(t, pool), triggers.New, 1) {
 		t.Fatal("an expired claim kept blocking the first run")
 	}
+}
+
+// settingIntervalTask runs at startup and every hour from its setting. Its first
+// start saves the same with 15 minutes.
+type settingIntervalTask struct{ defaultIntervalTask }
+
+func (settingIntervalTask) FollowsDefaultTriggers() bool { return false }
+func (settingIntervalTask) GeneratedTriggers() []taskmanager.TriggerConfig {
+	return []taskmanager.TriggerConfig{
+		{Type: taskmanager.TriggerTypeStartup},
+		{Type: taskmanager.TriggerTypeInterval, IntervalMs: (15 * time.Minute).Milliseconds()},
+	}
+}
+
+// A schedule older than revisions has revision 1. An administrator's first save
+// on it stays theirs, even when it equals the schedule a first start saves.
+func TestFirstSaveOnOldScheduleIsKeptDB(t *testing.T) {
+	pool := taskHistoryTestPool(t)
+	key := taskKey(t, pool, "setting")
+	t.Cleanup(func() {
+		for _, table := range []string{"task_execution_leases", "task_triggers", "task_schedules"} {
+			_, _ = pool.Exec(context.Background(), "DELETE FROM "+table+" WHERE task_key=$1", key)
+		}
+	})
+	if _, err := pool.Exec(t.Context(), `INSERT INTO task_schedules (task_key) VALUES ($1)`, key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO task_triggers (task_key, type, interval) VALUES ($1, 'startup', NULL), ($1, 'interval', 900000)`, key); err != nil {
+		t.Fatal(err)
+	}
+	task := settingIntervalTask{defaultIntervalTask{key, time.Hour}}
+	start := func(want []taskmanager.TriggerConfig) (*taskmanager.TaskManager, taskmanager.Schedule) {
+		t.Helper()
+		m := taskmanager.New(NewPgTriggerRepository(pool), NewPgExecutionRepository(pool), triggers.New, slog.New(slog.DiscardHandler))
+		m.Register(task)
+		m.Start(t.Context())
+		t.Cleanup(m.Stop)
+		got, err := m.GetSchedule(t.Context(), key)
+		if err != nil || !slices.Equal(got.Triggers, want) || !slices.Equal(m.GetTaskInfo(key).Triggers, want) {
+			t.Fatalf("editor reads %+v, %v and the task runs %+v; want %+v", got, err, m.GetTaskInfo(key).Triggers, want)
+		}
+		return m, got
+	}
+
+	m, shown := start(task.DefaultTriggers())
+	saved, err := m.UpdateSchedule(t.Context(), key, shown.Revision, task.GeneratedTriggers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.GetSchedule(t.Context(), key); err != nil || got.Revision != saved.Revision || !slices.Equal(got.Triggers, saved.Triggers) {
+		t.Fatalf("editor reads %+v, %v after saving %+v", got, err, saved)
+	}
+	start(task.GeneratedTriggers())
 }

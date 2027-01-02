@@ -37,7 +37,10 @@ them. Daily and weekly times are in the API server process's time zone.
 Sources 2 to 4 are the task's `DefaultTriggers`. A plugin task is a
 `taskmanager.DefaultFollowingTask`: the task manager runs its defaults when no
 schedule is saved and never saves them, unlike core tasks, whose defaults it
-saves the first time they register. So:
+saves the first time they register. (For the two cleanup tasks
+with an interval setting, the task manager saves a fixed schedule instead of the
+setting, and follows the setting until an administrator saves a schedule; see
+`taskmanager.SettingScheduledTask`.) So:
 
 - a plugin release that declares or changes `default_trigger`, or a binding
   write that changes the trigger, reaches every task without a saved schedule;

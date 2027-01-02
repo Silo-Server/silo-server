@@ -175,7 +175,8 @@ func LoadCleanupInterval(ctx context.Context, store SettingsStore) time.Duration
 	}
 	if raw, err := store.Get(ctx, keyCleanupInterval); err == nil && raw != "" {
 		if parsed := parseInt(raw); parsed > 0 {
-			minutes = parsed
+			// The setting accepts values that overflow a time.Duration.
+			minutes = min(parsed, int(math.MaxInt64/time.Minute))
 		}
 	}
 	return time.Duration(minutes) * time.Minute

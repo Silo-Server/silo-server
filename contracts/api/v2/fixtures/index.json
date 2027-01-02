@@ -4466,7 +4466,7 @@
       "expected_status": 200,
       "response_headers": {
         "Content-Type": "application/json",
-        "ETag": "\"468f6573f9ccbba8734666b6.15r12u2fktxzu\""
+        "ETag": "\"87c954b2d0fdf69cea6ab7d2.2w500avsbnubq\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTaskSchedule",

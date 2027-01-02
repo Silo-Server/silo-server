@@ -49,13 +49,11 @@ func (t *ClientDiagnosticsCleanupTask) DefaultTriggers() []taskmanager.TriggerCo
 	// than letting a slow store stall trigger setup before the default applies.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return []taskmanager.TriggerConfig{
-		{Type: taskmanager.TriggerTypeStartup},
-		{
-			Type:       taskmanager.TriggerTypeInterval,
-			IntervalMs: int64(diagnostics.LoadCleanupInterval(ctx, t.settings) / time.Millisecond),
-		},
-	}
+	return cleanupTriggers(diagnostics.LoadCleanupInterval(ctx, t.settings))
+}
+
+func (t *ClientDiagnosticsCleanupTask) GeneratedTriggers() []taskmanager.TriggerConfig {
+	return cleanupTriggers(generatedCleanupInterval)
 }
 
 func (t *ClientDiagnosticsCleanupTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {

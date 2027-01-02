@@ -73,12 +73,25 @@ func (t *OperationalLogCleanupTask) Category() taskmanager.TaskCategory {
 func (t *OperationalLogCleanupTask) IsHidden() bool { return true }
 
 func (t *OperationalLogCleanupTask) DefaultTriggers() []taskmanager.TriggerConfig {
+	// This runs on the startup path, so a slow store must not stall it.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return cleanupTriggers(opslog.LoadCleanupInterval(ctx, t.store))
+}
+
+func (t *OperationalLogCleanupTask) GeneratedTriggers() []taskmanager.TriggerConfig {
+	return cleanupTriggers(generatedCleanupInterval)
+}
+
+// generatedCleanupInterval is the interval existing servers saved for the log
+// and diagnostics cleanups. Changing it would turn those generated schedules
+// into administrator edits, so it stays even if a setting's default changes.
+const generatedCleanupInterval = 15 * time.Minute
+
+func cleanupTriggers(interval time.Duration) []taskmanager.TriggerConfig {
 	return []taskmanager.TriggerConfig{
 		{Type: taskmanager.TriggerTypeStartup},
-		{
-			Type:       taskmanager.TriggerTypeInterval,
-			IntervalMs: int64(opslog.LoadCleanupInterval(context.Background(), t.store) / time.Millisecond),
-		},
+		{Type: taskmanager.TriggerTypeInterval, IntervalMs: interval.Milliseconds()},
 	}
 }
 

@@ -62,7 +62,7 @@ func (r *PgTriggerRepository) GetSchedule(ctx context.Context, taskKey string) (
 func (r *PgTriggerRepository) GetOrCreateTriggers(ctx context.Context, taskKey string, defaults []taskmanager.TriggerConfig) ([]taskmanager.TriggerConfig, error) {
 	// Revision zero requires an absent schedule. Use the same lock and revision
 	// guard as administrator edits so startup cannot overwrite a saved schedule.
-	saved, err := r.ReplaceSchedule(ctx, taskKey, 0, defaults)
+	saved, err := r.replaceSchedule(ctx, taskKey, 0, defaults, taskmanager.MaxGeneratedRevision)
 	if _, conflict := errors.AsType[*taskmanager.ScheduleConflict](err); conflict {
 		return r.GetTriggers(ctx, taskKey)
 	}
@@ -131,7 +131,14 @@ func (r *PgTriggerRepository) SetTriggers(ctx context.Context, taskKey string, t
 
 // ReplaceSchedule compares the original persisted revision while holding the
 // parent row lock. Legacy SetTriggers uses the same transaction with a wildcard.
+// It leaves a revision above MaxGeneratedRevision, also on a schedule that is new
+// or older than revisions, so an edit is never taken for a generated schedule.
 func (r *PgTriggerRepository) ReplaceSchedule(ctx context.Context, taskKey string, expected int64, triggers []taskmanager.TriggerConfig) (taskmanager.Schedule, error) {
+	return r.replaceSchedule(ctx, taskKey, expected, triggers, taskmanager.MaxGeneratedRevision+1)
+}
+
+// replaceSchedule advances the revision to at least minRevision.
+func (r *PgTriggerRepository) replaceSchedule(ctx context.Context, taskKey string, expected int64, triggers []taskmanager.TriggerConfig, minRevision int64) (taskmanager.Schedule, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return taskmanager.Schedule{}, fmt.Errorf("begin tx: %w", err)
@@ -188,7 +195,7 @@ func (r *PgTriggerRepository) ReplaceSchedule(ctx context.Context, taskKey strin
 		}
 	}
 
-	if err := tx.QueryRow(ctx, `UPDATE task_schedules SET revision=revision+1 WHERE task_key=$1 RETURNING revision`, taskKey).Scan(&revision); err != nil {
+	if err := tx.QueryRow(ctx, `UPDATE task_schedules SET revision=GREATEST(revision+1, $2) WHERE task_key=$1 RETURNING revision`, taskKey, minRevision).Scan(&revision); err != nil {
 		return taskmanager.Schedule{}, err
 	}
 	if triggers == nil {

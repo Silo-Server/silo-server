@@ -314,6 +314,12 @@ func (m *TaskManager) scheduleBase(ctx context.Context, key string, latest *Exec
 // The bool reports whether the defaults are unsaved. Callers hold w.scheduleMu.
 func (m *TaskManager) savedSchedule(ctx context.Context, w *taskWorker) ([]TriggerConfig, bool, error) {
 	key := w.task.Key()
+	if repo, ok := m.triggerRepo.(GuardedTriggerRepository); ok {
+		if task, ok := w.task.(SettingScheduledTask); ok {
+			configs, err := m.settingSchedule(ctx, w, repo, task)
+			return configs, false, err
+		}
+	}
 	configs, err := m.triggerRepo.GetTriggers(ctx, key)
 	unsaved := false
 	if err == nil && configs == nil {
@@ -940,7 +946,8 @@ func (m *TaskManager) UpdateTriggers(key string, triggerConfigs []TriggerConfig)
 
 // GetSchedule reads the durable editor state rather than a live trigger snapshot.
 // A DefaultFollowingTask with no saved schedule reports its DefaultTriggers at
-// revision zero, the schedule it runs until one is saved.
+// revision zero, the schedule it runs until one is saved. A
+// SettingScheduledTask with a generated schedule reports the one it runs.
 func (m *TaskManager) GetSchedule(ctx context.Context, key string) (Schedule, error) {
 	w, err := m.getWorker(key)
 	if err != nil {
@@ -953,6 +960,9 @@ func (m *TaskManager) GetSchedule(ctx context.Context, key string) (Schedule, er
 	schedule, err := repo.GetSchedule(ctx, key)
 	if err == nil && schedule.Revision == 0 && followsDefaultTriggers(w.task) {
 		schedule.Triggers = w.task.DefaultTriggers()
+	}
+	if err == nil {
+		schedule.Triggers = w.effectiveTriggers(schedule)
 	}
 	return schedule, err
 }

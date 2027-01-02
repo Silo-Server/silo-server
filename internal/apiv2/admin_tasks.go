@@ -263,20 +263,20 @@ func (reg *Registry) cancelAdminTask(_ context.Context, in *AdminTaskInput) (*Ad
 	return &AdminTaskOutput{Body: taskOf(info)}, nil
 }
 
-// taskScheduleTag names one schedule representation. A saved schedule is
-// fenced by its revision. An unsaved one (revision zero) reports the task's
-// defaults, which change without a revision when a plugin task's binding
-// trigger or manifest default changes, so its tag also carries those triggers:
-// an editor opened before the defaults changed gets 412 rather than saving its
-// stale copy over the new default.
+// taskScheduleTag names one schedule representation: its revision and the
+// triggers shown. Those can change without a revision, when an unsaved plugin
+// task's default changes or a cleanup task's interval setting applies at a
+// restart. An editor opened before that gets 412 rather than saving its stale
+// copy over the new schedule. The triggers are normalized because a save
+// returns fields its trigger type ignores, which the next read may not.
 func taskScheduleTag(ctx context.Context, key string, s taskmanager.Schedule) EntityTag {
-	kind := "admin-task-schedule"
-	if s.Revision == 0 {
-		encoded, _ := json.Marshal(s.Triggers)
-		digest := sha256.Sum256(encoded)
-		kind += ":defaults:" + hex.EncodeToString(digest[:12])
+	triggers := make([]taskmanager.TriggerConfig, len(s.Triggers))
+	for i, trigger := range s.Triggers {
+		triggers[i] = trigger.Normalized()
 	}
-	return collectionEditorTag(ctx, kind, key, s.Revision)
+	encoded, _ := json.Marshal(triggers)
+	digest := sha256.Sum256(encoded)
+	return collectionEditorTag(ctx, "admin-task-schedule:"+hex.EncodeToString(digest[:12]), key, s.Revision)
 }
 func (reg *Registry) getAdminTaskSchedule(ctx context.Context, in *AdminTaskInput) (*AdminTaskScheduleOutput, error) {
 	if _, err := reg.taskInfo(in.Key); err != nil {
@@ -336,12 +336,9 @@ func (reg *Registry) updateAdminTaskSchedule(ctx context.Context, in *AdminTaskS
 		configs = append(configs, taskmanager.TriggerConfig{Type: taskmanager.TriggerType(c.Type), IntervalMs: c.IntervalMs, TimeOfDay: c.TimeOfDay, DayOfWeek: c.DayOfWeek, MaxRuntimeMs: c.MaxRuntimeMs})
 	}
 	saved, err := reg.deps.AdminTasks.UpdateSchedule(ctx, in.Key, expected, configs)
-	if mismatch, ok := errors.AsType[*taskmanager.ScheduleConflict](err); ok {
-		if mismatch.Actual != 0 {
-			return nil, StaleVersionProblem(taskScheduleTag(ctx, in.Key, taskmanager.Schedule{Revision: mismatch.Actual}))
-		}
-		// Only an unsaved schedule's tag depends on its triggers. Without
-		// them the tag would match no later read, so send none.
+	if _, conflict := errors.AsType[*taskmanager.ScheduleConflict](err); conflict {
+		// The tag depends on the triggers. Without them it would match no
+		// later read, so send none.
 		current, readErr := reg.deps.AdminTasks.GetSchedule(ctx, in.Key)
 		if readErr != nil {
 			return nil, StaleVersionProblem(EntityTag{})

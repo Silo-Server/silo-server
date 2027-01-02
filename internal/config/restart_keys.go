@@ -21,6 +21,10 @@ var restartRequiredKeys = map[string]bool{
 	"server.log_format":    true,
 	"opslog.capture_level": true,
 
+	// The cleanup tasks read their interval when their schedule loads.
+	"opslog.cleanup_interval_minutes":      true,
+	"diagnostics.cleanup_interval_minutes": true,
+
 	// Auth. The JWT secret is baked into token services and stream signers;
 	// the expiry durations hot-reload (new tokens only).
 	"auth.jwt_secret": true,
