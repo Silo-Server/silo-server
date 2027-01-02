@@ -11,6 +11,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/idgen"
+	"github.com/Silo-Server/silo-server/internal/sections/recipes"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -48,21 +49,20 @@ func scanSection(row pgx.Row) (*PageSection, error) {
 		}
 		return nil, fmt.Errorf("scanning section: %w", err)
 	}
+	if s.TitleKey == "" {
+		s.TitleKey = recipes.PresetTitleKey(string(s.SectionType), s.Title)
+	}
 	return &s, nil
 }
 
 func scanSections(rows pgx.Rows) ([]*PageSection, error) {
 	var result []*PageSection
 	for rows.Next() {
-		var s PageSection
-		err := rows.Scan(
-			&s.ID, &s.Scope, &s.LibraryID, &s.Position, &s.SectionType, &s.Title,
-			&s.Featured, &s.ItemLimit, &s.Config, &s.Enabled, &s.WebOnly, &s.TitleKey, &s.TitleArgs, &s.CreatedAt, &s.UpdatedAt,
-		)
+		s, err := scanSection(rows)
 		if err != nil {
-			return nil, fmt.Errorf("scanning section row: %w", err)
+			return nil, err
 		}
-		result = append(result, &s)
+		result = append(result, s)
 	}
 	return result, rows.Err()
 }

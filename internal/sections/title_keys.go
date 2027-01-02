@@ -3,13 +3,19 @@ package sections
 // A section title the server wrote carries the key of its message in the
 // shared translation catalog (silo-translations), and the values of the
 // message's placeholders, so a client can show the title in its own
-// language. A title an admin or profile typed carries no key.
+// language. A title an admin or profile typed carries no key, unless an
+// admin's row has a gallery preset's name (see below).
 //
 // page_sections stores the key beside the title. The default rows get it
 // when they are built here, and a database trigger clears it when an update
 // changes the title, so telling a default from a rename never compares a
 // stored title with the English in this file: changing a default's English
 // leaves the rows that already hold it keyed.
+//
+// A row without a stored key whose title is the name of a gallery preset of
+// its type gets that preset's key each time it is read (scanSection). That
+// covers rows added under a preset's name, rows switched to another preset,
+// and rows saved before presets had keys.
 const (
 	// TitleKeyNextUp titles the Next Up row a profile's separate next-up
 	// mode adds after Continue Watching.

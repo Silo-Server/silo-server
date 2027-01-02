@@ -22927,7 +22927,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -29601,7 +29601,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it
+       * @description Key of the shared translation catalog message whose English text is default_title. It follows the same rules as title_key for the administrator's title
        * @example home.section.continueWatching
        */
       default_title_key?: string;
@@ -29649,7 +29649,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -30815,7 +30815,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -40047,7 +40047,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -40087,7 +40087,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -47337,7 +47337,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -47390,7 +47390,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is default_title, under the same rules as title_key: present only while default_title is the server's own text, and absent when an administrator typed it
+       * @description Key of the shared translation catalog message whose English text is default_title. It follows the same rules as title_key for the administrator's title
        * @example home.section.continueWatching
        */
       default_title_key?: string;
@@ -47438,7 +47438,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -48426,7 +48426,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -49252,7 +49252,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
@@ -49347,7 +49347,7 @@ export interface components {
         [key: string]: string;
       };
       /**
-       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or the profile typed the title, except that upgrading keyed existing titles identical to a built-in name, and a profile title equal to the administrator's keeps the key. A client acts on title_key whenever it is present
+       * @description Key of the shared translation catalog message whose English is title, present only while title is the server's own text: a built-in or generated section, recommendation row or request Discover row name, or a seasonal row's built-in in-season title. A client that has the key shows its translation, filling title_args, and otherwise shows title. Absent when an administrator or profile typed the title, except that an administrator's title equal to a gallery preset's English name for its section type gets that preset's key. Rows given a key for a built-in name during an earlier upgrade keep it until the title changes. A profile title override keeps the key only if it equals the administrator's title. Use title_key whenever it is present and look up the whole key regardless of prefix
        * @example home.section.recentlyAddedIn
        */
       title_key?: string;
