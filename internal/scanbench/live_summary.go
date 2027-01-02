@@ -52,19 +52,19 @@ func collectLiveScanSummary(ctx context.Context, db liveSQL) (LiveScanSummary, e
 
 const liveClockSQL = `(extract(epoch FROM statement_timestamp()) * 1000000)::bigint`
 
-// Scanning can finish artwork before the explicit image task starts. Use
-// the database clock for both ends of the interval and for job timestamps.
-func readScanBaseline(ctx context.Context, db liveSQL) (done int, startMicros int64, err error) {
-	lines, err := db.queryLines(ctx, `SELECT count(*), `+liveClockSQL+`
-		FROM scan_runs WHERE status IN ('completed','failed','cancelled')`)
+// A scan may finish artwork before the image task starts. Use the database
+// clock for scan outcomes and the artwork observation window.
+func readScanBaseline(ctx context.Context, db liveSQL) (int64, error) {
+	lines, err := db.queryLines(ctx, `SELECT `+liveClockSQL)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	if len(lines) != 1 {
-		return 0, 0, fmt.Errorf("expected one scan baseline, got %d", len(lines))
+		return 0, fmt.Errorf("expected one scan baseline, got %d", len(lines))
 	}
-	_, err = fmt.Sscan(lines[0], &done, &startMicros)
-	return done, startMicros, err
+	var startMicros int64
+	_, err = fmt.Sscan(lines[0], &startMicros)
+	return startMicros, err
 }
 
 const artworkOutcomeScope = "selected_libraries_scan_through_drain"
@@ -152,28 +152,30 @@ func queryPeopleCounts(ctx context.Context, db liveSQL) (peopleCounts, error) {
 	return c, nil
 }
 
-type noopScanCounts struct {
+type liveScanCounts struct {
 	completed, failed, canceled, active int
 }
 
-// The scan API returns only the library ID. Compare each selected
-// library's full scan outcomes with its counts before submission.
-func readNoopScanCounts(ctx context.Context, db liveSQL, ids []string) (map[string]noopScanCounts, error) {
-	out := make(map[string]noopScanCounts, len(ids))
+// The API returns only a library ID. A request can join an existing run,
+// so count finishes since submission, including runs requested earlier.
+// Maintenance may delete older runs while the benchmark is waiting.
+func readLiveScanCounts(ctx context.Context, db liveSQL, ids []string, startMicros int64) (map[string]liveScanCounts, error) {
+	out := make(map[string]liveScanCounts, len(ids))
 	for batch := range slices.Chunk(ids, 128) {
-		lines, err := db.queryLines(ctx, `SELECT media_folder_id,
+		lines, err := db.queryLines(ctx, fmt.Sprintf(`SELECT media_folder_id,
 		    count(*) FILTER (WHERE status = 'completed'),
 		    count(*) FILTER (WHERE status = 'failed'),
 		    count(*) FILTER (WHERE status = 'cancelled'),
 		    count(*) FILTER (WHERE status IN ('accepted','running'))
-		    FROM scan_runs WHERE mode = 'library' AND media_folder_id IN (`+strings.Join(batch, ",")+`)
-		    GROUP BY media_folder_id`)
+		    FROM scan_runs WHERE mode = 'library' AND media_folder_id IN (%s)
+		      AND (status IN ('accepted','running') OR completed_at >= to_timestamp(%d / 1000000.0))
+		    GROUP BY media_folder_id`, strings.Join(batch, ","), startMicros))
 		if err != nil {
 			return nil, err
 		}
 		for _, line := range lines {
 			var id string
-			var c noopScanCounts
+			var c liveScanCounts
 			if _, err := fmt.Sscan(line, &id, &c.completed, &c.failed, &c.canceled, &c.active); err != nil {
 				return nil, fmt.Errorf("invalid rescan counts: %w", err)
 			}

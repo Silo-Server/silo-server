@@ -4,3 +4,7 @@
 # A scan request still queues when the scope's active run ends twice before
 # the request can join it.
 ./internal/scanqueue TestCreateOutlastsRepeatedlyEndingRunsDB
+
+# Cleaning up old scan runs deletes one still in use, inside its retention
+# window or named by a kept autoscan event, or rewrites the files it first saw.
+./internal/scanqueue TestPruneFinishedDeletesOnlyExpiredUnreferencedRunsDB

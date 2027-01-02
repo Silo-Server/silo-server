@@ -23,23 +23,28 @@ type SettingsStore interface {
 	Get(ctx context.Context, key string) (string, error)
 }
 
-// LoadEventsRetentionDays reads the retention window. A missing value, or one
-// below one day, uses the default: a zero or negative window would delete
-// every finished event. A value above the maximum, which only a direct
-// database write can store, is capped so the cutoff stays a real date. A
-// failed read is returned rather than replaced by the default, because a
-// shorter window than the admin chose would delete history for good.
+// LoadEventsRetentionDays reads the autoscan event retention window.
 func LoadEventsRetentionDays(ctx context.Context, store SettingsStore) (int, error) {
+	return LoadRetentionDays(ctx, store, SettingKeyEventsRetentionDays, DefaultEventsRetentionDays)
+}
+
+// LoadRetentionDays reads a retention window in days. A missing value, or one
+// below one day, uses defaultDays: a zero or negative window would delete all
+// finished history. A value above the maximum, which only a direct database
+// write can store, is capped so the cutoff stays a real date. A failed read is
+// returned rather than replaced by the default, because a shorter window than
+// the admin chose would delete history for good.
+func LoadRetentionDays(ctx context.Context, store SettingsStore, key string, defaultDays int) (int, error) {
 	if store == nil {
-		return DefaultEventsRetentionDays, nil
+		return defaultDays, nil
 	}
-	raw, err := store.Get(ctx, SettingKeyEventsRetentionDays)
+	raw, err := store.Get(ctx, key)
 	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", SettingKeyEventsRetentionDays, err)
+		return 0, fmt.Errorf("read %s: %w", key, err)
 	}
 	days, ok := parseRetentionDays(raw)
 	if !ok {
-		return DefaultEventsRetentionDays, nil
+		return defaultDays, nil
 	}
 	return min(days, MaxEventsRetentionDays), nil
 }
