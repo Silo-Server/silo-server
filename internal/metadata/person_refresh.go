@@ -76,9 +76,10 @@ type PersonRefreshService struct {
 	pool           *pgxpool.Pool
 	pluginResolver pluginMetadataResolver
 	repo           personRefreshRepo
-	imageCacher    ImageCacher
 	imageCacheJobs ImageCacheJobEnqueuer
-	imageResolver  interface {
+	// photoCaching says, once a lookup answers, whether caching is on.
+	photoCaching  *ImageCacheProcessor
+	imageResolver interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
 	}
 
@@ -113,12 +114,12 @@ func (s *PersonRefreshService) InvalidateProviders() {
 	s.providersGeneration++
 }
 
-func (s *PersonRefreshService) SetImageCacher(cacher ImageCacher) {
-	s.imageCacher = cacher
-}
-
-func (s *PersonRefreshService) SetImageCacheJobEnqueuer(enqueuer ImageCacheJobEnqueuer) {
-	s.imageCacheJobs = enqueuer
+// SetPhotoCaching wires the queue refreshed photos are cached through. Wire it
+// once, before the first refresh, whether caching is on or off: each refresh
+// asks the processor, which follows metadata.cache_images.
+func (s *PersonRefreshService) SetPhotoCaching(jobs ImageCacheJobEnqueuer, processor *ImageCacheProcessor) {
+	s.imageCacheJobs = jobs
+	s.photoCaching = processor
 }
 
 func (s *PersonRefreshService) SetImageResolver(resolver interface {
@@ -313,10 +314,13 @@ func (s *PersonRefreshService) refreshPerson(
 		return nil, ErrPersonMetadataNotFound
 	}
 
+	// Read once, so a photo is either kept for the queue to replace or served
+	// from the provider, never kept with nothing queued.
+	cachePhotos := s.photoCaching.ArtworkCachingEnabled()
 	accumulator.PhotoSourcePath = providerImageSourcePath(accumulator.PhotoPath)
-	if keepsLocalPhoto(*person) {
+	if keepsLocalPhoto(*person) || !cachePhotos && IsUploadedImageSource(person.PhotoSourcePath) {
 		// A cached photo a title's NFO named outranks a provider's, as local
-		// artwork does on titles.
+		// artwork does on titles. With caching off an uploaded one also stays.
 		accumulator.PhotoPath = person.PhotoPath
 		accumulator.PhotoSourcePath = person.PhotoSourcePath
 		accumulator.PhotoThumbhash = person.PhotoThumbhash
@@ -327,7 +331,9 @@ func (s *PersonRefreshService) refreshPerson(
 			person.PhotoPath,
 			person.PhotoSourcePath,
 			person.PhotoThumbhash,
-			true,
+			// With caching off nothing replaces an outdated copy, so the
+			// provider's new photo is served instead.
+			cachePhotos || accumulator.PhotoSourcePath == person.PhotoSourcePath,
 		)
 	}
 
@@ -379,7 +385,9 @@ func (s *PersonRefreshService) refreshPerson(
 	// person's.
 	refreshed.TmdbID, refreshed.ImdbID, refreshed.TvdbID = stored.TmdbID, stored.ImdbID, stored.TvdbID
 	s.recordRefreshOutcome(ctx, refreshed, catalog.PersonRefreshAnswered)
-	s.enqueuePersonPhoto(ctx, refreshed, accumulator.ProviderIDs, photoProviderID)
+	if cachePhotos {
+		s.enqueuePersonPhoto(ctx, refreshed, accumulator.ProviderIDs, photoProviderID)
+	}
 
 	if rateLimited {
 		return &refreshed, &PersonAnsweredRateLimitedError{RetryAfter: retryAfter}

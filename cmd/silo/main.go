@@ -2567,7 +2567,6 @@ func main() {
 			metadataService.SetImageCacher(imageCacher)
 			imageCacheJobs := metadata.NewImageCacheJobRepository(deps.DB)
 			deps.ArtworkRepair = imageCacheJobs
-			metadataService.SetImageCacheJobEnqueuer(imageCacheJobs)
 			metadataImageCacheProcessor = metadata.NewImageCacheProcessorWithTargets(
 				imageCacheJobs,
 				imageCacher,
@@ -2593,18 +2592,12 @@ func main() {
 			// The admin image picker previews and applies the same local files,
 			// under the same confinement.
 			metadataService.SetLibraryRootResolver(deps.FolderRepo)
-			metadataService.SetAutoCacheImages(cfg.Metadata.CacheImages)
-			metadataImageCacheProcessor.SetEnabled(cfg.Metadata.CacheImages)
-			configWatcher.OnChange(func(_, updated *config.Config) {
-				metadataService.SetAutoCacheImages(updated.Metadata.CacheImages)
-				metadataImageCacheProcessor.SetEnabled(updated.Metadata.CacheImages)
-			})
+			metadata.WireArtworkCaching(configWatcher.OnChange, configWatcher.Config,
+				metadataService, personRefreshService, imageCacheJobs, metadataImageCacheProcessor)
 			if deps.Scanner != nil {
 				deps.Scanner.SetImageCacher(imageCacher)
 			}
 			if cfg.Metadata.CacheImages {
-				personRefreshService.SetImageCacher(imageCacher)
-				personRefreshService.SetImageCacheJobEnqueuer(imageCacheJobs)
 				slog.Info("metadata image caching enabled")
 			}
 			if audiobookEnricher != nil {
