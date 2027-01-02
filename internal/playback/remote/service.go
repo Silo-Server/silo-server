@@ -537,6 +537,9 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	if req.Revision < d.Settled && req.SessionID != d.SessionID {
 		return nil // Overtaken. The next one says what the screen plays now.
 	}
+	if req.Revision < d.Settled && req.ChannelID != "" {
+		req.Paused = d.Paused
+	}
 	// Player disposal can reach Sync before its yield response. Keep the
 	// outgoing identity until the transaction that acknowledges the stop.
 	// A channel change that was replaced can still show its picture. What the

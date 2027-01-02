@@ -91,7 +91,7 @@ func (r *room) follow(d *device, was membership, now int64) {
 			Replies:  make(map[string]answer),
 			Group:    was.GroupID,
 		}
-		r.Operations = append(r.Operations, op)
+		r.record(op)
 	}
 	delete(op.Commands, d.ID)
 	op.Request.SourceID, op.Request.SessionID = d.ID, d.SessionID

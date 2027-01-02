@@ -226,6 +226,25 @@ func TestTuneThatGoesWrong(t *testing.T) {
 			r.watch("ch-9", "bed")
 			r.settled(op, statusFailed, reasonSourceChanged, "attic", "den")
 		},
+		"the source stops while the rooms start": func(r *rooms, op *operation) {
+			r.stopped("den", "attic")
+			r.answer("bed", commandTune, resultStarted)
+			r.report("bed", "", "")
+			r.answer("den", commandStart, resultStarted)
+			r.stopped("den")
+			r.fail("attic", commandStart, "", "")
+			r.idles("den")
+			r.settled(op, statusFailed, statusFailed, "attic", "den")
+		},
+		"the source stops after a room has joined": func(r *rooms, op *operation) {
+			r.stopped("den", "attic")
+			r.answer("bed", commandTune, resultStarted)
+			r.answer("den", commandStart, resultStarted)
+			r.report("bed", "", "")
+			r.answer("attic", commandStart, resultStarted)
+			r.watch("ch-7", "attic", "den")
+			r.settled(op, statusCompleted, "")
+		},
 		"a room cannot start again": func(r *rooms, op *operation) {
 			r.stopped("den", "attic")
 			r.answer("bed", commandTune, resultStarted)
@@ -366,6 +385,22 @@ func TestTuneLeavesTheOldGroupBehind(t *testing.T) {
 	r.answer("phone", commandStart, resultStarted)
 	r.watch("ch-7", "bed", "phone")
 	r.watch("ch-5", "attic", "den")
+}
+
+// Each screen that still opens the last channel gets a stop of its own.
+func TestTuneKeepsReceiptsWithinTheirLimit(t *testing.T) {
+	r := newChannelRooms(t)
+	r.must(r.ask(actionAdd, "bed", "den", "attic"))
+	r.report("bed", uuid.NewString(), "ch-1")
+	for len(r.Operations) < maxReceipts {
+		r.Operations = append(r.Operations, &operation{State: RemoteOperation{Status: statusCompleted}, Deadline: 1 << 40})
+	}
+	r.tune("ch-7")
+	r.command("den", commandStop)
+	r.command("attic", commandStop)
+	if n := len(r.Operations); n > maxReceipts {
+		t.Fatalf("%d receipts, at most %d", n, maxReceipts)
+	}
 }
 
 func TestTuneLeavesOutARoomBeingTurnedOff(t *testing.T) {
@@ -522,6 +557,16 @@ func TestStopReplacesATune(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a late sync after a stop that was not carried out", func(t *testing.T) {
+		r, _, _, seven, _ := surf(t)
+		before := r.heard["bed"]
+		r.must(r.ask(actionStopAll, "bed"))
+		r.command("bed", commandStop)
+		r.report("bed", seven, "ch-7")
+		r.after(commandMS)
+		r.overtaken("bed", "", "", before)
+		r.watch("ch-7", "bed")
+	})
 	t.Run("the source refuses to stop", func(t *testing.T) {
 		r, _, _, seven, _ := surf(t)
 		r.must(r.ask(actionStopAll, "bed"))

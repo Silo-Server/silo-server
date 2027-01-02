@@ -265,6 +265,7 @@ func (r *room) stopLost(d *device, now int64) {
 	if v, ok := d.turned(); ok {
 		r.turnsTo(d, v, now)
 		r.Revision++
+		d.Settled = r.Revision
 	}
 	d.Opening = nil
 }

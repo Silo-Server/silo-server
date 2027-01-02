@@ -22,6 +22,11 @@ func (r *room) groupMembers(src *device) []string {
 
 func (r *room) detach(d *device, now int64) {
 	group, was := d.GroupID, r.wanted(d, now)
+	for _, op := range r.Operations {
+		if id, _ := op.source(); id == d.ID && op.State.Status == statusPending && op.Request.Action == actionTune && op.fansOut() {
+			op.Joined-- // The source no longer plays what the rooms come for.
+		}
+	}
 	r.release(d.ID, nil, now)
 	r.excuse(d.ID)
 	d.RemotePlayback = RemotePlayback{}
