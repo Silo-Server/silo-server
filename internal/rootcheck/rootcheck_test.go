@@ -13,7 +13,7 @@ func TestFileAbsence(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{
 		"present file", "nonempty parent", "empty parent", "empty grandparent",
-		"dangling symlink", "symlink loop", "unreadable parent", "missing root", "empty root",
+		"dangling symlink", "symlink loop", "empty symlink target", "unreadable parent", "missing root", "empty root",
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			root := t.TempDir()
@@ -50,6 +50,13 @@ func TestFileAbsence(t *testing.T) {
 					t.Fatal(err)
 				}
 				path = filepath.Join(link, "book.epub")
+			case "empty symlink target":
+				link := filepath.Join(root, "link")
+				if err := os.Symlink(dir, link); err != nil {
+					t.Fatal(err)
+				}
+				path = filepath.Join(link, "book.epub")
+				wantEmptyAncestor = filepath.Base(link)
 			case "unreadable parent":
 				if os.Geteuid() == 0 {
 					t.Skip("running as root; permission bits are not enforced")

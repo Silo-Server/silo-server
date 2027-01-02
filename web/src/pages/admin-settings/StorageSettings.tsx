@@ -2,13 +2,15 @@ import { useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import type {
-  ConnectionCheckResponse,
   StorageTransitionFailureCategory,
   StorageTransitionFailureReason,
   StorageTransitionJobResult,
   StorageTransitionPhase,
 } from "@/api/types";
-import { ConnectionCheckAction } from "@/components/admin/ConnectionCheckAction";
+import {
+  ConnectionCheckAction,
+  useConnectionCheck,
+} from "@/components/admin/ConnectionCheckAction";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SecretField } from "@/components/settings/SecretField";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
@@ -26,7 +28,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   useAdminServerStatus,
   useCancelStorageTransition,
-  useCheckAdminSettingsConnection,
   useCreateStorageTransition,
   useStorageTransitionCapabilities,
   useStorageTransitionSourceHealth,
@@ -291,9 +292,10 @@ function S3Group({
   locationFieldsDisabled?: boolean;
 }) {
   const t = useT();
-  const checkConnection = useCheckAdminSettingsConnection();
-  const [connectionResult, setConnectionResult] = useState<ConnectionCheckResponse | null>(null);
   const keys = scope === "public" ? PUBLIC_S3_KEYS : PRIVATE_S3_KEYS;
+  // A result shows only beside the values it checked, so Discard, or a reload
+  // after a refused save, can't leave it beside others.
+  const connectionCheck = useConnectionCheck(checkKind, form, keys);
   const key = (suffix: string) => `s3.${scope}_${suffix}`;
   const urlAuth = form.getValue("s3.public_url_auth") || "presigned";
 
@@ -312,23 +314,6 @@ function S3Group({
     scope === "public" && (linkModeUses(advancedKey) || form.isDirty(advancedKey));
   const advancedCount = PUBLIC_S3_ADVANCED_KEYS.filter(showsAdvanced).length;
   const advancedChanged = countDirty(form, PUBLIC_S3_ADVANCED_KEYS);
-
-  async function handleCheckConnection() {
-    try {
-      setConnectionResult(
-        await checkConnection.mutateAsync({
-          kind: checkKind,
-          body: form.buildConnectionCheckRequest(keys),
-        }),
-      );
-    } catch (error) {
-      setConnectionResult({
-        success: false,
-        message:
-          error instanceof Error ? error.message : t("web.admin.settings.storage.s3.checkFailed"),
-      });
-    }
-  }
 
   return (
     <FieldGroup label={label} description={description} restartAll={allRestart(restartKeys, keys)}>
@@ -437,9 +422,9 @@ function S3Group({
         managedByEnv={form.envVar(key("secret_key"))}
       />
       <ConnectionCheckAction
-        onClick={handleCheckConnection}
-        result={connectionResult}
-        isPending={checkConnection.isPending}
+        onClick={() => void connectionCheck.run()}
+        result={connectionCheck.result}
+        isPending={connectionCheck.isPending}
         disabled={form.isSaving}
       />
       {scope === "public" && (

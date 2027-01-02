@@ -40,19 +40,27 @@ func (p *PlexAdminProvider) Stream(ctx context.Context, from *StreamPosition, si
 	series := newPlexSeriesLookup(p.client, p.baseURL, p.token)
 	var ids plexItemIDLookup
 	seen := make(map[uint64]int64)
-	// A resume reads the pages before its checkpoint again, without applying
+	// A resume reads the rows before its checkpoint again, without applying
 	// them, because they say which items already imported their newest play.
 	resumeAt := stageOffset(from, plexStageHistory)
 	err := p.client.forEachUserHistoryPage(ctx, p.baseURL, p.token, p.accountID, 0, func(page []PlexHistoryItem, start int) error {
 		if start < resumeAt {
-			markSeenHistory(page, seen)
-			return nil
+			before := min(resumeAt-start, len(page))
+			markSeenHistory(page[:before], seen)
+			page, start = page[before:], start+before
+			if len(page) == 0 {
+				return nil
+			}
 		}
-		records, err := p.normalizePage(ctx, page, series, &ids, seen)
-		if err != nil {
-			return err
-		}
-		return sink(RecordBatch{Records: records, Resume: StreamPosition{Stage: plexStageHistory, Offset: start}})
+		resume := StreamPosition{Stage: plexStageHistory, Offset: start}
+		// Rows borrow ids from the whole page, so it is split only after that.
+		return visitParts(newestPlays(page, seen), plexPageSize, start, func(part []PlexHistoryItem, _ int) error {
+			records, err := p.normalizePlays(ctx, part, series, &ids)
+			if err != nil {
+				return err
+			}
+			return sink(RecordBatch{Records: records, Resume: resume})
+		})
 	})
 	if err != nil {
 		return err
@@ -100,7 +108,9 @@ func markSeenHistory(page []PlexHistoryItem, seen map[uint64]int64) {
 	}
 }
 
-func (p *PlexAdminProvider) normalizePage(ctx context.Context, rows []PlexHistoryItem, series *plexSeriesLookup, ids *plexItemIDLookup, seen map[uint64]int64) ([]Record, error) {
+// newestPlays drops the rows of a history page whose item already had the same or
+// a newer play in the listing, and marks the rest as seen.
+func newestPlays(rows []PlexHistoryItem, seen map[uint64]int64) []PlexHistoryItem {
 	// Plex is inconsistent about including Guid on history rows for one item,
 	// so a row borrows ids from another row of the item on the page.
 	guids := make(map[string]PlexGuids, len(rows))
@@ -119,7 +129,10 @@ func (p *PlexAdminProvider) normalizePage(ctx context.Context, rows []PlexHistor
 		}
 		page = append(page, item)
 	}
+	return page
+}
 
+func (p *PlexAdminProvider) normalizePlays(ctx context.Context, page []PlexHistoryItem, series *plexSeriesLookup, ids *plexItemIDLookup) ([]Record, error) {
 	// Enrich episodes with series-level metadata (for external IDs on the series).
 	seriesKeys := make([]string, 0, len(page))
 	for _, item := range page {

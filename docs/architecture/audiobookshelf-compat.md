@@ -40,7 +40,8 @@ clean against the new release.
 - **Sign-in.** `user.token` is empty: Silo issues no never-expiring credential. Unscoped Silo
   API keys work as bearer tokens and act as the account's primary profile; scoped keys are
   refused. `/api/me/sessions` lists a user's sign-ins without a client address or user agent,
-  which Silo does not record. OpenID sign-in from the apps is not offered: the apps redeem the provider's code
+  which Silo does not record. Each sign-in's tokens last only as long as the Silo login session
+  it opened, so ending that session signs the app out. OpenID sign-in from the apps is not offered: the apps redeem the provider's code
   themselves, which would bypass Silo's sign-in checks, so `/status` advertises `local` only.
 - **Metadata comes from Silo's scanner and enrichment.** Tags own the fields they fill
   ([audiobook metadata](audiobook-metadata.md)); the folder structure fills only what tags leave

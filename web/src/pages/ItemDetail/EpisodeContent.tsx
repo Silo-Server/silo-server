@@ -446,6 +446,7 @@ export default function EpisodeContent({
             onSelectSubtitleOff={subtitleSelection.selectOff}
             onResetSubtitleSelection={subtitleSelection.reset}
             preferredSubtitleLanguage={item.effective_subtitle_language}
+            fallbackSubtitleLanguage={item.effective_subtitle_fallback_language}
             preferredSubtitleTrackSignature={preferredSubtitleTrackSignature}
             subtitleMode={item.effective_subtitle_mode as "off" | "auto" | "always" | undefined}
             showForcedSubtitles={item.effective_show_forced_subtitles}

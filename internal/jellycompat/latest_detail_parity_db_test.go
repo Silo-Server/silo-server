@@ -25,6 +25,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/scanner"
+	"github.com/Silo-Server/silo-server/internal/sections"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userstore"
@@ -586,5 +587,34 @@ func TestLatestStatementBudgetDB(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestResumeSharedEpisodeSourcesDB(t *testing.T) {
+	f := newLatestParityFixture(t, 1, 1, 2)
+	f.handler.sectionsFetcher = sections.NewFetcher(f.pool)
+	f.handler.sectionsFetcher.StoreProvider = pgstore.NewPostgresProvider(f.pool)
+
+	second := f.series[0] + "-e2"
+	f.exec(t, `UPDATE media_files SET multi_episode_start = 1, multi_episode_end = 2, video_tracks = $2::jsonb
+		WHERE episode_id = $1`, f.series[0]+"-e1", latestVideo4K)
+	f.exec(t, `UPDATE media_files SET video_tracks = '[{"codec":"h264","width":1280,"height":720}]'
+		WHERE episode_id = $1`, second)
+	if err := f.store.SetProgressAt(t.Context(), f.session.ProfileID, second, 300, 2700, false, f.seededAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/UserItems/Resume?Limit=1&Fields=MediaSourceCount,Width,Height&IncludeItemTypes=Episode", nil)
+	rec := httptest.NewRecorder()
+	f.handler.HandleResume(rec, req.WithContext(context.WithValue(req.Context(), compatSessionKey, f.session)))
+	var page queryResultDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || page.Items[0].ID != f.handler.codec.EncodeStringID(EncodedIDItem, second) {
+		t.Fatalf("expected one resume point for the episode, got %s", rec.Body)
+	}
+	if item := page.Items[0]; item.MediaSourceCount != 2 || item.Width != 3840 || item.Height != 2160 {
+		t.Fatalf("got %d sources at %dx%d, want 2 at 3840x2160", item.MediaSourceCount, item.Width, item.Height)
 	}
 }

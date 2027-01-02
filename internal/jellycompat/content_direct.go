@@ -1746,6 +1746,7 @@ func itemDetailToUpstream(d *catalog.ItemDetail) upstreamItemDetail {
 		detail.Crew = []catalog.CrewCredit{}
 	}
 	detail.SubtitleLanguage = d.EffectiveSubtitleLanguage
+	detail.SubtitleFallbackLanguage = d.EffectiveSubtitleFallbackLanguage
 	detail.SubtitleMode = d.EffectiveSubtitleMode
 	detail.SubtitleModeSet = d.HasEffectiveSubtitleMode
 	// playback.show_forced_subtitles defaults to true.

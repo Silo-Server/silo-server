@@ -45,7 +45,7 @@ func (w *WeeklyTrigger) SetStartSpread(spread time.Duration) {
 // stepping a week at a time from calendar dates as DailyTrigger does.
 func (w *WeeklyTrigger) calcNextRun(now time.Time) time.Time {
 	for days := (int(w.dayOfWeek) - int(now.Weekday()) + 7) % 7; ; days += 7 {
-		if slot := wallClock(now, days, w.hour, w.minute); slot.After(now) {
+		if slot := taskmanager.WallClock(now, days, w.hour, w.minute); slot.After(now) {
 			return spreadStart(slot, w.spread)
 		}
 	}

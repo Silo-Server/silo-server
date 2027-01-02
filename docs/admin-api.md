@@ -425,9 +425,10 @@ session rows: the pixel height of the source's primary video track.
 (`1600p`). A client compares the target height with `source_video_height` to
 tell a full-resolution transcode from a downscale.
 
-`silo_playback_routing_decisions_total` counts routing outcomes with bounded
-`workload`, `execution`, `egress`, `outcome`, and `reason` labels. It never
-labels observations with playback-session or node identity.
+`silo_playback_routing_decisions_total` counts non-dry-run routing resolutions
+with bounded `workload`, `execution`, `egress`, `outcome`, and `reason` labels
+(see [observability](architecture/observability.md)). It never labels
+observations with playback-session or node identity.
 
 ## `GET /api/v2/admin/nodes`
 
@@ -998,8 +999,10 @@ inherited directory) and `download_artifact_max_bytes_override` (bytes, `0` for 
 budget; `null` or `-1` restores `download.artifact_max_bytes`) are writable here too.
 A new budget applies at the next storage maintenance pass. A new directory applies
 when the node restarts; files in the old directory are not moved, so in-use files are
-prepared again and cached ones are dropped. See
-[prepared download storage](architecture/download-storage.md).
+prepared again and cached ones are dropped. Silo does not delete the old directory or
+its files, including the default `download-artifacts` directory inside the node's
+transcode directory. Delete the old directory by hand after the node restarts on the
+new one. See [prepared download storage](architecture/download-storage.md).
 
 `source_access` (`local` or `core`) is writable here for a transcode node; a
 proxy accepts only `local`, and anything else is `422 validation_failed`. See
@@ -1465,7 +1468,11 @@ not a durable receipt proving session teardown.
 `getAdminBuildInfo` reports the running binary's build identity: `display`,
 `revision`, `dirty`, `vcs_time`, `build_number`, `built_at` and `available`. It
 requires an acting administrator. Build metadata is diagnostic; clients detect
-features through capability documents. Unknown build timestamps are omitted, and
+features through capability documents. `display` is the release version when
+the build has one, from a release image (for example `0.24.0`) or a
+`BUILD_VERSION` build flag, and the short revision otherwise, with `+dirty` for
+a modified tree, or `unavailable`. `revision` carries the full commit, or is
+empty when `display` is `unavailable`. Unknown build timestamps are omitted, and
 present ones are UTC with millisecond precision. `build_number` is a numeric
 counter. A node reports the same shape in `last_stats.build`.
 
@@ -1597,7 +1604,8 @@ Top-level (and each node's own report):
 | `detected_backends` | object[] | One entry per backend that had candidate hardware, with the outcome of its FFmpeg verification (see below). |
 | `boot_id` | string | The host's kernel boot identity (Linux only). Pairs with a device's `pci_address` to distinguish the same GPU from the same slot after a reboot. |
 | `nvidia_gpu_uuids` | string[] | Every GPU `nvidia-smi` reports on this host, sorted. Independent of `render_device_details`, because a card is not always reachable through a DRM node — an NVIDIA container is routinely given `/dev/nvidia*` and the toolkit with no `/dev/dri` at all. Omitted where `nvidia-smi` is absent. |
-| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
+| `host_gpus` | object[] | Every Intel, NVIDIA and AMD graphics card on this machine's PCI bus, including any Silo cannot use (see below). A container sees the bus of the machine it runs on, so this separates "no graphics card" from "Silo was not given the card". Omitted when none are found, on macOS, and where the runtime hides sysfs. |
+| `capability_hash` | string | `sha256:<hex>` over this report's hardware identity and capability fields — not over `source`, `node_url`, `host_gpus`, the probe budget, or itself. Two reports of unchanged hardware hash identically regardless of probe order. |
 | `source` | string | `local` for a probe of this host. |
 | `node_url` | string | Set on a node's report: the configured address without credentials, query or fragment, or `[invalid URL]` when it does not parse. |
 | `probe_request_timeout_ms` | int | The probe budget this host advertises, which bounds a re-probe. |
@@ -1621,6 +1629,14 @@ Top-level (and each node's own report):
 | `devices` | string[] | Every candidate considered for this backend. |
 | `device` | string | The candidate whose probe passed. Empty for NVENC, which addresses its GPU through CUDA rather than a render node. |
 | `reason` | string | Why verification failed, attributed per device when several were tried. |
+
+`host_gpus` entries:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `vendor` | string | `intel`, `nvidia` or `amd`. |
+| `pci_address` | string | The card's PCI slot (e.g. `0000:03:00.0`). |
+| `access` | string | `available`: Silo can open the device, which says nothing about whether it works; read `detected_backends` for that. `not_shared`: the machine's driver is running, but Silo's container was not given the device. `no_permission`: the device is present, but Silo's account does not have permission to open it. `no_driver`: the machine has no video driver running for the card. NVIDIA cards are answered for together: when Silo can reach any of them, all are `available`. Treat an unknown value as unusable. |
 
 Each entry in `nodes` carries `node_url` and `node_name` plus either that
 node's `resolved`, `render_devices` and `render_device_details`, or an `error`
@@ -2540,7 +2556,8 @@ delivered on the transport the attempt ended on, with the live rows' values: `di
 `remux` (copied into a new container) or `transcode`. These describe the play, so the
 first finalization that knows one records it and later ones never change it, even one
 that did not get further. `end_reason` is why the attempt ended: `stopped` (the viewer's
-client stopped it), `terminated` (an administrator stopped or terminated it), `expired`
+client stopped it), `terminated` (an administrator stopped or terminated it, including a
+stop the player carried out whose own stop reached the server first), `expired`
 (the liveness reaper ended it after the client went quiet), `aborted` (the server
 abandoned it) or `replaced` (a Jellyfin client switched play method or version, and
 the play continues under a new session with its own row). Every end records a row, including a
@@ -2638,8 +2655,9 @@ window. The implementation and its edge cases are documented in
   (`profile_filter`), the Library read (`library`), the breakdown fields listed below
   (`breakdowns`), app builds in those breakdowns and in the Problems reads (`client_build`),
   the AI usage read (`ai_usage`), the Problems read (`problems`), the paginated Problems
-  read (`problems_page`), and the [media transfers](#administrator-media-transfers) read
-  with window and `at_playback_speed` filters (`downloads`).
+  read (`problems_page`), the [media transfers](#administrator-media-transfers) read
+  with window and `at_playback_speed` filters (`downloads`), and the
+  [live TV](tv-api.md#administration) insights and history (`live_tv`).
 - `POST /api/v2/admin/insights/wrapped/invitation` (`updateAdminWrappedInvitation`) manages the separate annual Server Wrapped invitation when `getAdminInsightsCapabilities` sets `invitations` to true, requiring an acting administrator’s interactive own login session and verified primary `X-Profile-Id` (refusing API keys, impersonation, and granted-app sessions), with window, state, and eligibility rules documented in [Seasonal invitations](history-api.md#seasonal-invitations).
 - `GET /api/v2/admin/insights/activity` (`getAdminInsightsActivity`) accepts optional
   `library_id`, `user_id` and `profile_id` filters and returns window totals (`plays`,
@@ -3105,6 +3123,8 @@ Capabilities advertise `user_filter` and `summary` when the reader is available.
 
 `GET /api/v2/admin/sessions/capabilities` carries the shared feature vocabulary,
 plus `available` for this loader and `node_observations` for the Redis reader.
+People watching live TV are not in these reads; `live_tv: true` says
+`GET /api/v2/admin/tv/streams` lists them ([tv-api.md](tv-api.md#administration)).
 These reads require an acting administrator and do not enforce a demo restriction.
 
 With `device_identity: true` in the capabilities, detailed rows may carry
@@ -3694,13 +3714,14 @@ otherwise identical configuration.
 ## Setup completion marker
 
 `setup.completed` is an ordinary boolean server setting. The web setup wizard
-writes it as `true` from its final screen, and the public `GET
+writes it as `true` in the same request as its last choices, and the public `GET
 /api/v2/system/setup` response reports it as `wizard_completed` (only once
-`needs_setup` is false). The web client redirects `/setup` to the admin area
-whenever it is true. The migration that introduced the key set it for every
+`needs_setup` is false). While it is false, every web admin page shows a banner
+that leads back to `/setup`; once it is true, `/setup` opens its last screen,
+`/setup/ready`. The migration that introduced the key set it for every
 install that already had an account, since those had finished or abandoned
 setup on a build that could not record it. Clearing it through the settings
-API reopens the wizard for the next admin visit; nothing else reads it.
+API reopens setup and pauses online marker lookups, which wait for it.
 
 ## Profile custom sections
 
@@ -3952,6 +3973,11 @@ marker as the event's `marker_after` with a note that the marker was not stored,
 the next poll starts from the reset marker. A poll that fails after such a reset
 likewise leaves `last_error` and `last_run_at` as the reset left them; its error is
 recorded only on the poll's event, with a note that it was not stored on the source.
+A canceled poll, including one ended by a server shutdown, also leaves both fields as
+they were and reports the cancel only on its event, so the cancel does not make the
+source wait out another interval. A poll stopped at the task's max runtime is recorded
+like any other failed poll. Each cycle polls the sources that last ran longest ago first,
+so a source that uses up the max runtime does not keep the others from being polled.
 
 Configuration keys/values, connection and label are normalized.
 Webhook mode is restricted to the built-in identity, with auto/sonarr/radarr provider
@@ -4553,6 +4579,7 @@ identifies the acting administrator. Actor filters use
 | `tv_channel.updated` | `putAdminTVChannelOnScreenLogo`, `deleteAdminTVChannelOnScreenLogo`; target is the channel | `on_screen_logo_image` (as `logo`, for the image shown over the picture) |
 | `tv_channel.updated` | `putAdminTVScheduleRule`; target is the channel | `schedule_rule` (the selector, ordering, seed and anchor; no before side for a channel's first rule) |
 | `tv_channel.switched` | `switchAdminTVChannels`; one row a run, with target `filter` | `enabled`, `filter` (the filters sent, as JSON text), `matched`, `changed`, `already`, `failed` and `unbuilt` (counts of channels), `failures` (each `source:count:reason`) |
+| `tv_collection.updated` | `replaceAdminTVCollectionOrder` (one row for target `order` when the order changes) | `collection_ids` before and after the move |
 | `tv_collection.created`, `tv_collection.updated`, `tv_collection.deleted` | `createAdminTVCollection`, `updateAdminTVCollection`, `replaceAdminTVCollectionChannels`, `deleteAdminTVCollection` | `name`, `sort_order`, `channel_order`, `default_visible`, `channel_ids` (the channel list in order) |
 | `tv_source.created`, `tv_source.updated`, `tv_source.deleted` | `createAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource`; recorded once the server has live sources | `kind`, `name`, `enabled`, `stream_limit`, `number_mode`, `number_start`, `refresh_interval_seconds`, `device_id`, `enabled_channels`, `address_revision` (a count that moves when the address is replaced; never the address or a header). A refresh is not recorded |
 | `tv_guide_source.created`, `tv_guide_source.updated`, `tv_guide_source.deleted` | `createAdminTVGuideSource`, `updateAdminTVGuideSource`, `deleteAdminTVGuideSource`; recorded once the server has guide sources | `name`, `enabled`, `refresh_interval_seconds`, `address_revision` |
@@ -4560,6 +4587,7 @@ identifies the acting administrator. Actor filters use
 | `tv_access.replaced` | `replaceAdminTVGroupAccess`, `replaceAdminTVUserAccess`, `replaceAdminTVProfileAccess`; target is the subject: `group/{group_id}`, `user/{user_id}` or `profile/{user_id}/{profile_id}` | `allowances` (before and after, each an array of its kind and what it names); nothing is recorded when the set did not change |
 | `tv_access.mode_changed` | `updateAdminTVSettings` when `access_mode` changes; target is `mode` | `access_mode` |
 | `tv_stream.stopped` | `stopAdminTVStream`: an administrator stopped a live stream. The target is its channel. One row a request | `stopped`, `ingest_id`, `source_id`, the stream's `state` and its `viewers` when it was stopped |
+| `tv_program.replaced` | `putAdminTVScheduleRule` with `replace_program_id`, when it took a program off the air. The target is its channel. One row a request, beside that of the rule when the rule changed. It is written after the program is replaced, so it can be missing if the server stops or the write fails | `replaced`, the `program_id` and its `viewers`, whose playback was ended with it. A second attempt a few seconds later, for players that were just starting or could not be ended, is only in the server log |
 | `profile.updated` | `replaceAdminTVCollectionProfiles` (`PUT /api/v2/admin/tv/collections/{collection_id}/profiles`), one row per profile that gained or lost the collection; target is that profile, and `user_id` is the administrator | `tv_collection_grants` (the granted TV collection IDs, before and after); nothing is recorded when the set did not change |
 
 `changes` lists changed allowlisted fields. `before` and `after` are optional

@@ -104,7 +104,9 @@ func TestRenditionServesOnlyTheSegmentsItFinished(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seg.Size != 100*188 || seg.ContentType != livetv.ContentTypeTS {
+	// The tables and the keyframe that opens it, what the fake was given, and
+	// the tables of the next.
+	if seg.Size != (100+2+1+2)*188 || seg.ContentType != livetv.ContentTypeTS {
 		t.Fatalf("segment %d bytes, %s", seg.Size, seg.ContentType)
 	}
 	_ = seg.Close()
@@ -179,6 +181,7 @@ func TestRenditionDiscoversLateCaptionServices(t *testing.T) {
 	src.video = []byte{0, 0, 1, 6, 4, 20, 0xb5, 0, 0x31, 'G', 'A', '9', '4', 3, 0xc3, 0xff,
 		0xfd, 0x94, 0x20, 0xff, 2, 0x41, 0xfe, 0x60, 0, 0xff, 0x80}
 	_ = ring.WriteBlocks(src.block(false))
+	_ = ring.WriteBlocks(src.block(false)) // a picture goes on once the next begins
 	waitFor(t, "the next segment", func() bool {
 		pl, err := r.Playlist(t.Context(), 1, time.Minute)
 		return err == nil && bytes.Contains(pl.Body, []byte("seg_000002.ts"))
@@ -835,7 +838,7 @@ func TestAStopThatMeetsTheExitWaitsForNothing(t *testing.T) {
 	for range 100 {
 		exited := make(chan error, 1)
 		exited <- nil
-		res := r.watchEpoch(ep, exited, make(chan feedResult), newStderrLog(p.cfg.Logger), &lastInput, &writeStart)
+		res := r.watchEpoch(ep, nil, exited, make(chan feedResult), newStderrLog(p.cfg.Logger), &lastInput, &writeStart)
 		if res.exited != (len(exited) == 0) {
 			t.Fatalf("exit taken %t, reported %t", len(exited) == 0, res.exited)
 		}
@@ -1138,6 +1141,8 @@ func TestAnUnevenChannelIsReadyWhileNothingComes(t *testing.T) {
 	select {
 	case <-r.Ready():
 		t.Fatal("ready with less than the channel's gap")
+	case <-r.Opened():
+		t.Fatal("begun on with less than the channel's gap")
 	default:
 	}
 	select {

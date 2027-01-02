@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"runtime/debug"
@@ -3188,6 +3189,19 @@ func (h *ItemsHandler) otherTypesTotal(ctx context.Context, session *Session, qu
 // error would read as the library to a client such as Seerr.
 var wholeListSlots = make(chan struct{}, 2)
 
+// waitForWholeListSlot takes one of wholeListSlots, or gives up when the client
+// does. Call release before writing the reply, and defer it for errors: this
+// listener has no write timeout, so a client that stops reading must not keep
+// the slot.
+func waitForWholeListSlot(ctx context.Context) (release func(), err error) {
+	select {
+	case wholeListSlots <- struct{}{}:
+		return sync.OnceFunc(func() { <-wholeListSlots }), nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request, session *Session, query itemsQuery) {
 	query, ok, err := h.idsUnderParent(r.Context(), session, query)
 	if err != nil {
@@ -3225,14 +3239,11 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	if query.listsEveryMatch() && !mixed {
 		// Seerr reads a library in one such request (#5312).
 		params.Set("limit", compatBrowseNoLimit)
-		select {
-		case wholeListSlots <- struct{}{}:
-			release = sync.OnceFunc(func() { <-wholeListSlots })
-			defer release()
-		case <-r.Context().Done():
-			writeCompatUpstreamError(w, r.Context().Err())
+		if release, err = waitForWholeListSlot(r.Context()); err != nil {
+			writeCompatUpstreamError(w, err)
 			return
 		}
+		defer release()
 	}
 	result, err := h.content.BrowseItems(r.Context(), session, params)
 	if err != nil {
@@ -3268,8 +3279,6 @@ func (h *ItemsHandler) handleBrowseItems(w http.ResponseWriter, r *http.Request,
 	}
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
-	// This listener has no write timeout, so a client that stops reading must
-	// not keep the slot.
 	release()
 	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
@@ -3750,6 +3759,18 @@ func (h *ItemsHandler) handlePlayedItems(w http.ResponseWriter, r *http.Request,
 		typeSet[strings.ToLower(t)] = true
 	}
 
+	release := func() {}
+	if query.listsEveryMatch() {
+		// Watch-history imports such as Watcharr's send one such request and
+		// never ask for a second page (#6193).
+		query.limit = math.MaxInt32
+		var err error
+		if release, err = waitForWholeListSlot(r.Context()); err != nil {
+			writeCompatUpstreamError(w, err)
+			return
+		}
+		defer release()
+	}
 	libraryID := libraryIDPtr(query.parentLibraryID)
 	items, total, err := h.loadProgressPage(r.Context(), session, "completed", query, typeSet, libraryID)
 	if err != nil {
@@ -3758,6 +3779,7 @@ func (h *ItemsHandler) handlePlayedItems(w http.ResponseWriter, r *http.Request,
 	}
 	h.applyListFileFields(r.Context(), session, items, query)
 	applyItemsResponseOptions(items, query)
+	release()
 
 	writeJSONWithETag(w, r, queryResultDTO{
 		Items:            items,
@@ -3789,20 +3811,6 @@ func (h *ItemsHandler) handleResumeResponse(w http.ResponseWriter, r *http.Reque
 		typeSet[strings.ToLower(t)] = true
 	}
 
-	// Fast path: when the native sections subsystem is wired, serve Continue
-	// Watching through the hard-capped continue-watching fetcher instead of
-	// loadProgressPage's unbounded scan. loadProgressPage re-paginates the
-	// entire in-progress list (and re-derives superseded/completed history per
-	// batch) whenever EnableTotalRecordCount=true or the visible count is under
-	// the limit; the fetcher caps scanning at continueProgressMaxScanned and
-	// filters via the indexed home-dismissal index. The native "watching" scope
-	// returns movies+episodes, so we take the fast path whenever the request is
-	// unconstrained OR asks for Movie/Episode (which covers the dominant traffic
-	// — clients overwhelmingly send IncludeItemTypes including Movie+Episode);
-	// loadResumeViaSections applies the IncludeItemTypes set as a post-filter so
-	// narrower requests are still honored. Requests scoped only to types the
-	// watching scope cannot serve (e.g. Series/Season-only) fall through to
-	// loadProgressPage below.
 	// A series or season ParentId reads that series' episodes, not the
 	// profile's recent progress, so an episode watched long ago still resumes.
 	if query.scopesProgressToParent() {
@@ -3821,6 +3829,8 @@ func (h *ItemsHandler) handleResumeResponse(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// The capped Continue Watching scan handles movies and episodes. Apply
+	// IncludeItemTypes while filling the row so other types cost no page slots.
 	if h.sectionsFetcher != nil && (len(typeSet) == 0 || typeSet["episode"] || typeSet["movie"]) {
 		items, total, err := h.loadResumeViaSections(r.Context(), session, query, typeSet)
 		if err == nil {
@@ -3904,12 +3914,13 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 
 	filter := h.resolveAccessFilter(ctx, session)
 	resolved := sections.ResolvedSection{
-		ID:             "compat-resume",
-		SectionType:    sections.SectionContinueWatching,
-		Title:          "Continue Watching",
-		ItemLimit:      fetchLimit,
-		Config:         sections.ContinueTypeConfig(sections.ContinueTypeWatching),
-		SuppressNextUp: true,
+		ID:              "compat-resume",
+		SectionType:     sections.SectionContinueWatching,
+		Title:           "Continue Watching",
+		ItemLimit:       fetchLimit,
+		Config:          sections.ContinueTypeConfig(sections.ContinueTypeWatching),
+		SuppressNextUp:  true,
+		ResumeItemTypes: typeSet,
 	}
 
 	libraryID := libraryIDPtr(query.parentLibraryID)
@@ -3928,13 +3939,6 @@ func (h *ItemsHandler) loadResumeViaSections(ctx context.Context, session *Sessi
 		// SuppressNextUp already prevents next-up injection upstream; this
 		// guards against any other source slipping in.
 		if meta.ItemSource != "" && meta.ItemSource != "in_progress" {
-			continue
-		}
-		// Honor IncludeItemTypes the same way loadProgressPage does. The
-		// watching scope only emits movies/episodes, so this trims to a narrower
-		// request (e.g. Movie-only); applying it before the StartIndex slice and
-		// the page cap keeps paging correct.
-		if len(typeSet) > 0 && !typeSet[strings.ToLower(mi.Type)] {
 			continue
 		}
 		entry := upstreamProgress{MediaItemID: mi.ContentID}
@@ -4247,7 +4251,9 @@ func (h *ItemsHandler) loadProgressPage(ctx context.Context, session *Session, s
 // finishProgressPage upgrades the returned page to detail-mapped DTOs when
 // the client asked for detail-level Fields, then unwraps to the DTO slice.
 func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) []baseItemDTO {
-	h.upgradeProgressPageToDetail(ctx, session, page, query, libraryID)
+	for batch := range slices.Chunk(page, compatBrowseMaxLimit) {
+		h.upgradeProgressPageToDetail(ctx, session, batch, query, libraryID)
+	}
 	dtos := make([]baseItemDTO, 0, len(page))
 	for _, item := range page {
 		dtos = append(dtos, item.dto)
@@ -4260,11 +4266,11 @@ func (h *ItemsHandler) finishProgressPage(ctx context.Context, session *Session,
 // (e.g. MediaSources). The scan loop in loadProgressPage stays on list-level
 // data so type filtering over long in-progress lists never fans out — the
 // per-ENTRY fanout was the 38s timeout in error-report-2026-05-08.md §6 —
-// but the returned page is bounded by the request limit, so this costs the
-// same as HandleLatest's existing per-item detail path. The listing's
-// MediaSources ARE load-bearing for some clients: Infuse and SenPlayer build
-// their Continue Watching rows from them and discard entries served only the
-// list-level stub.
+// but the returned page is bounded by the request limit, or read in batches
+// without one, so this costs the same as HandleLatest's existing per-item
+// detail path. The listing's MediaSources ARE load-bearing for some clients:
+// Infuse and SenPlayer build their Continue Watching rows from them and discard
+// entries served only the list-level stub.
 func (h *ItemsHandler) upgradeProgressPageToDetail(ctx context.Context, session *Session, page []progressHydratedItem, query itemsQuery, libraryID *int) {
 	if !query.needsDetailFields {
 		return

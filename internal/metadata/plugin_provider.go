@@ -73,7 +73,10 @@ type PluginProvider struct {
 	// declared (rating_sources); GetMetadata keeps them alongside Silo's
 	// built-in sources.
 	declaredRatingSources map[string]struct{}
-	clientFactory         pluginMetadataClientFactory
+	// bulkLookupLimit is how many concurrent lookups the capability can combine
+	// into one upstream request (bulk_lookup_limit), or 0.
+	bulkLookupLimit int
+	clientFactory   pluginMetadataClientFactory
 }
 
 // NewPluginProviderFromCapability constructs a PluginProvider directly from
@@ -523,6 +526,7 @@ func (p *PluginProvider) GetEpisodes(ctx context.Context, req EpisodesRequest) (
 			installationID:   p.installationID,
 			ContentID:        ids[p.capabilityID],
 			ProviderIDs:      ids,
+			customIDs:        pluginEpisodeIDs(p.installationID, p.capabilityID, ids),
 			SeasonNumber:     int(episode.GetSeasonNumber()),
 			EpisodeNumber:    int(episode.GetEpisodeNumber()),
 			Title:            episode.GetTitle(),
