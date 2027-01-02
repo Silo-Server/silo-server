@@ -304,7 +304,7 @@ func TestLiveDeliveryThroughTheRouterDB(t *testing.T) {
 	f.endsOnStopAndExpiry(first, second, segment)
 	f.checkPlaybackEgress(first.ID, 6) // "data" and "ta"
 	f.endsWhenAccessChanges()
-	f.endsWhenRestricted()
+	f.endsWhenTheUserLosesAccess()
 	f.endsWhenSignedOut()
 
 	logMu.Lock()
@@ -420,46 +420,42 @@ func (f *deliveryRoute) endsOnStopAndExpiry(first, second apiv2.TVLiveSession, s
 	}
 }
 
-// endsWhenAccessChanges: a child profile that loses the collection grant it
-// watched through has its running session ended at its next fetch, with no
+// endsWhenAccessChanges: a child profile that loses the collection it watched
+// through has its running session ended at its next fetch, with no
 // heartbeat. TestLiveSessionRoutesThroughTheRouterDB ends sessions by a disabled
 // channel and by a tightened rating limit.
 func (f *deliveryRoute) endsWhenAccessChanges() {
 	t := f.t
 	collection := "live-delivery-" + uuid.NewString()
-	f.exec(`INSERT INTO tv_collections (id, name) VALUES ($1, 'Granted')`, collection)
+	f.exec(`INSERT INTO tv_collections (id, name) VALUES ($1, 'Added')`, collection)
 	t.Cleanup(func() {
 		_, _ = f.pool.Exec(context.Background(), `DELETE FROM tv_collections WHERE id = $1`, collection)
 	})
 	f.exec(`INSERT INTO tv_collection_channels (collection_id, channel_id, position) VALUES ($1, $2, 0)`, collection, f.channelID)
-	f.exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, f.userID, f.profile, collection)
+	f.exec(`INSERT INTO tv_access_targets (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, f.userID, f.profile, collection)
 	f.exec(`UPDATE user_profiles SET is_child = true WHERE id = $1`, f.profile)
-	f.eventually("the child admitted through the grant", f.admitted)
+	f.eventually("the child admitted through the collection", f.admitted)
 	session := f.startSession("tv")
-	if reason := f.endsAfter(session, "the grant revoked", func() {
-		f.exec(`DELETE FROM tv_access_allowances WHERE profile_id = $1`, f.profile)
+	if reason := f.endsAfter(session, "the collection taken away", func() {
+		f.exec(`DELETE FROM tv_access_targets WHERE profile_id = $1`, f.profile)
 	}); reason != livetv.EndAccessChanged {
-		t.Errorf("a revoked grant ended the session as %q", reason)
+		t.Errorf("a collection taken away ended the session as %q", reason)
 	}
 	f.exec(`UPDATE user_profiles SET is_child = false WHERE id = $1`, f.profile)
-	f.eventually("the grant no longer needed", f.admitted)
+	f.eventually("the collection no longer needed", f.admitted)
 }
 
-// endsWhenRestricted: a session watched by a profile that is not an
-// administrator's ends at its next fetch, with no heartbeat and no cue, when
-// the access mode turns restricted with nothing allowing the channel. Losing an
-// allowance of the group or of the account is
-// TestALostAllowanceEndsLiveAccessDB's.
-func (f *deliveryRoute) endsWhenRestricted() {
-	mode := func(m string) {
-		f.exec(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, m)
-	}
+// endsWhenTheUserLosesAccess: a session of a profile whose account loses its
+// live access ends at its next fetch, with no heartbeat and no cue.
+// TestLostAccessEndsLiveAccessDB has the other ways to lose a channel.
+func (f *deliveryRoute) endsWhenTheUserLosesAccess() {
+	give := func(mode string) { f.exec(`UPDATE users SET live_access = $2 WHERE id = $1`, f.userID, mode) }
 	session := f.startSession("tv")
-	if reason := f.endsAfter(session, "the mode turned restricted", func() { mode("restricted") }); reason != livetv.EndAccessChanged {
-		f.t.Errorf("restricted mode ended the session as %q", reason)
+	if reason := f.endsAfter(session, "the user given no channels", func() { give("none") }); reason != livetv.EndAccessChanged {
+		f.t.Errorf("no channels ended the session as %q", reason)
 	}
-	mode("everyone")
-	f.eventually("everyone again", f.admitted)
+	give("all")
+	f.eventually("all channels again", f.admitted)
 }
 
 // endsWhenSignedOut: a login session revoked where no hook sees it (another
@@ -699,6 +695,8 @@ func TestALiveSessionLosesItsWindowWhenItsProfileIsRestrictedDB(t *testing.T) {
 		t.Fatalf("a segment 28 s behind live before the limit: %d", got.status)
 	}
 
+	// A limited profile keeps the channel because it was added to it.
+	f.exec(`INSERT INTO tv_access_targets (user_id, profile_id, target, channel_id) VALUES ($1, $2, 'channel', $3)`, f.userID, f.profile, f.channelID)
 	f.exec(`UPDATE user_profiles SET max_content_rating = 'G' WHERE id = $1`, f.profile)
 	f.eventually("the window cut to the live edge", func() bool { return f.get(http.MethodGet, behind).status == http.StatusNotFound })
 	if media := f.get(http.MethodGet, base+"e/1/"+livetv.MediaName); media.status != http.StatusOK || strings.Contains(media.body, "seg_000001.ts") {

@@ -214,16 +214,13 @@
 ./internal/tv TestADroppedLineupTakesItsIndexesDB
 ./internal/tv TestAFollowedGroupThatVanishesLeavesAnEmptyCollectionDB
 ./internal/tv TestAFullCollectionTakesNoMoreChannelsDB
-./internal/tv TestALostAllowanceEndsLiveAccessDB
-./internal/tv TestALostAllowanceLeavesTheCacheWithinItsBoundDB
+./internal/tv TestLostAccessEndsLiveAccessDB
+./internal/tv TestLostAccessLeavesTheCacheWithinItsBoundDB
 ./internal/tv TestAMarkReadsNoChannelListDB
 ./internal/tv TestASearchFindsWhatIsComingUpDB
 ./internal/tv TestASearchFindsWhatIsOnAirDB
 ./internal/tv TestAStaleCollectionUpdateIsStaleDB
 ./internal/tv TestATuneAndOnNowEndTheSameSlotDB
-./internal/tv TestAccessAdminEdgesDB
-./internal/tv TestAccessIsTheUnionOfGroupUserAndProfileDB
-./internal/tv TestAccessMatrixDB
 ./internal/tv TestAdminChannelListByIDsDB
 ./internal/tv TestAdminChannelListByIDsIsPagedDB
 ./internal/tv TestAdminChannelListContinuesFromWhereItWasCutDB
@@ -237,14 +234,8 @@
 ./internal/tv TestAdminChannelListSurvivesARebuildDB
 ./internal/tv TestAdminChannelSearchOfNothingKeepsNothingBackDB
 ./internal/tv TestAdminChannelSwitchTargetsDB
-./internal/tv TestAllowanceWritesAreCheckedDB
-./internal/tv TestAllowancesGoWithWhatTheyNameDB
 ./internal/tv TestAnAdminReadCountsALinkedCollectionDB
-./internal/tv TestAnAllowanceOfEveryChannelStillNeedsAChannelDB
 ./internal/tv TestAnUnchangedLineupIsReadOnceDB
-./internal/tv TestEveryoneModeIgnoresAllowancesDB
-./internal/tv TestGrantsTableFollowsProfileCollectionAllowancesDB
-./internal/tv TestGuideRatedLiveChannelsAreCountedDB
 ./internal/tv TestHomeRowsAnchorsAreFoundOnRemappedSectionsDB
 ./internal/tv TestHomeRowsAnchorsAreFoundOnlyWhenOneSectionAnswersDB
 ./internal/tv TestHomeRowsBackupCarriesEverythingAndRestoresInItsTransactionDB
@@ -261,11 +252,7 @@
 ./internal/tv TestNoCollectionOutgrowsItsEditorDB
 ./internal/tv TestProgramsComingUpKeepToTheirRoomDB
 ./internal/tv TestRatingsThatCannotBeReadDB
-./internal/tv TestRestrictedWithNoAllowanceFailsClosedDB
 ./internal/tv TestSlotStartingDuringABuildStaysOnAirDB
-./internal/tv TestTVAccessUpgradeCopiesPendingGrantDB
-./internal/tv TestUnratedLiveChannelsAreCountedDB
-./internal/tv TestWhoReachesASourceOrACollectionDB
 
 # Which versions a scheduled channel plays: judged per movie and episode, and a
 # channel that changes them keeps its place.
@@ -281,5 +268,13 @@
 ./internal/tv TestACarriedTargetStaysStrictDB
 ./internal/tv TestASettingThatFollowsChangesWithItsGroupDB
 ./internal/tv TestASourceDeleteIsJudgedAsItIsDoneDB
+# A profile is shown exactly the channels its access group, account or an
+# administrator gave it, at one cost whoever asks. The upgrade from allowances
+# gives nobody a channel or a program they could not watch, and says what it took.
+./internal/tv TestLiveAccessDecidesDB
+./internal/tv TestChosenChannelsCostWhatAllChannelsCostDB
+./internal/tv TestTheUpgradeOpensNothingDB
+./internal/tv TestUpgradeNoticeDB
 # A new access group does not hand its members the tuners and playlists.
 ./internal/tv TestANewAccessGroupStartsWithoutLiveSourcesDB
+./internal/tv TestANewServerStartsWithoutLiveSourcesDB

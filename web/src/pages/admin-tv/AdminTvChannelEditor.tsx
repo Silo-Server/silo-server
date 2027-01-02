@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
 import { useAdminCollections } from "@/hooks/queries/admin/collections";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { adminTvKeys, useAdminTvCollections, useInvalidateAdminTv } from "@/hooks/queries/admin/tv";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useAuth } from "@/hooks/useAuth";
@@ -206,7 +205,6 @@ function ChannelBuilder({
     reload,
   } = useChannelEditor<null>(initial);
   const channel = editor?.value;
-  const active = useLiveAccessActive();
   const [openedAt] = useState(() => Date.now());
   const stored = channel?.schedule_rule;
   useDocumentTitle(channel?.name ?? t("web.admin.tv.builder.newTitle"));
@@ -712,9 +710,7 @@ function ChannelBuilder({
           error={refusals.collection_ids}
         />
       </ChannelIdentityPanel>
-      {active && channel ? (
-        <ChannelAccessPanel channel={channel} collections={tvCollections.data} />
-      ) : null}
+      {channel ? <ChannelAccessPanel channel={channel} collections={tvCollections.data} /> : null}
       <OnScreenLogoPanel
         logo={details.screenLogo}
         onChange={(screenLogo) => {

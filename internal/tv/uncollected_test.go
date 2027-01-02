@@ -72,8 +72,8 @@ func TestUncollectedTellsTheCacheItGrew(t *testing.T) {
 		channels[i] = Channel{ID: fmt.Sprintf("ch-%05d", i), Number: strconv.Itoa(i + 1), Name: fmt.Sprintf("Ch %d", i)}
 	}
 	base := newLineupBase(channels, nil, nil, true)
-	viewA := buildView(viewer{userID: 1, profileID: "a"}, base, nil)
-	viewB := buildView(viewer{userID: 2, profileID: "b"}, base, nil)
+	viewA := everyView(viewer{userID: 1, profileID: "a"}, base, nil)
+	viewB := everyView(viewer{userID: 2, profileID: "b"}, base, nil)
 	budget := base.cost() + viewA.cost() + viewB.cost() + 20*1024
 	cache := newLineupCache(time.Minute, func() int { return budget })
 	cache.shared = &baseEntry{base: base, offered: true, epoch: cache.baseEpoch, at: cache.now()}

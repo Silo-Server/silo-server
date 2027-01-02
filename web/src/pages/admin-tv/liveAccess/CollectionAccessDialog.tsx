@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { AdminTvCollection } from "@/api/v2/adminTv";
-import type { AccessSubjectRef } from "@/api/v2/adminTvAccess";
+import type { AccessSubjectRef } from "@/api/v2/adminTvLiveAccess";
 import {
   draftLiveAccess,
   getLiveAccessSetting,

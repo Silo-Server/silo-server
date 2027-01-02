@@ -148,13 +148,13 @@ func (s *tvEventSockets) after(change func(), secrets []string, conns ...*tvEven
 // the admin and viewer services as publishers on another server than the one
 // that holds the sockets.
 //
-// A child profile is granted one collection and so sees one channel. Every
+// A child profile was given one collection and so sees one channel. Every
 // administrator change to the other channel, and to a collection the child
-// is not granted, sends the child's connection nothing at all, while the
+// does not have, sends the child's connection nothing at all, while the
 // adult profiles, which see everything, are told. A change to the channel
 // the child sees reaches it too. A profile's own favorite reaches that
 // profile's devices and no other profile, sibling or stranger, and a write
-// that changes nothing sends nothing. A grant reaches the profile it is for.
+// that changes nothing sends nothing. What is added to a profile reaches it.
 // Turning TV channels off reaches everyone. No frame names a channel or a
 // collection: each carries the receiving profile's own lineup revision.
 func TestTVEventsReachOnlyTheProfilesThatSeeTheChangeDB(t *testing.T) {
@@ -229,11 +229,9 @@ func TestTVEventsReachOnlyTheProfilesThatSeeTheChangeDB(t *testing.T) {
 		{"the same favorite again", favorite(parent, true), collections()},
 		{"the child's favorite", favorite(kid, true), collections("kid-tablet")},
 		{"the stranger's favorite", favorite(stranger, true), collections("stranger")},
-		{"a grant of the other collection to the child", func() {
-			if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, rest.ID, []tv.ProfileRef{{UserID: kid.UserID, ProfileID: kid.ProfileID}}, household); err != nil {
-				t.Fatalf("grant: %v", err)
-			}
-		}, collections("kid-tablet")},
+		{"the other collection added to the child", func() {
+			f.grant(kid, household, kids.ID, rest.ID)
+		}, map[string][]string{"kid-tablet": {tv.EventGuideChanged}}},
 		{"TV channels turned off", func() {
 			if _, err := s.settings.UpdateAdminTVSettings(ctx, tv.SettingsPatch{Enabled: new(false)}, nil); err != nil {
 				t.Fatalf("turn off: %v", err)

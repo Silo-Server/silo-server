@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // Live channels in the lineup, and a profile's access to one.
@@ -40,6 +40,9 @@ func SetLiveChannelsOffered(offered func(context.Context) bool) (restore func())
 	prior := liveOffered.Swap(next)
 	return func() { liveOffered.CompareAndSwap(next, prior) }
 }
+
+// LiveChannelsOffered reports whether live channels are offered now.
+func LiveChannelsOffered(ctx context.Context) bool { return liveChannelsOffered(ctx) }
 
 func liveChannelsOffered(ctx context.Context) bool {
 	offered := liveOffered.Load()
@@ -85,9 +88,12 @@ type LiveAccess struct {
 	// on air, or the start of the next one, at most liveAccessLookahead away.
 	Until time.Time
 	// AccessRevision changes whenever what decided this answer changes: the
-	// profile's limits, whether it is a child, its grant of the channel, and
+	// profile's limits, whether it is a child, what it was given, and
 	// the channel's rating and source.
 	AccessRevision string
+	// NoStreams says that its account may have no live stream at all: it sees
+	// the channel, and a session it still has ends.
+	NoStreams bool
 }
 
 // liveAccessLookahead bounds how far ahead LiveAccess reads the guide, and
@@ -151,29 +157,33 @@ func (r *Repository) liveAccess(ctx context.Context, scope access.Scope, channel
 	if err != nil {
 		return LiveAccess{}, err
 	}
-	if len(found) != 1 || !found[0].isLive() {
+	var channel Channel
+	if len(found) == 1 && found[0].isLive() {
+		channel = found[0]
+	}
+	// Rules 3 to 5, as the lineup applies them, on this one channel and the
+	// collections that hold it. They are asked for also when there is no such
+	// channel, so that the statements don't tell it from one that is denied.
+	members, err := queryAll(ctx, r.db, scanCollectionChannel, collectionMembersSQL+` WHERE m.channel_id = $1`, channel.ID)
+	if err != nil {
+		return LiveAccess{}, err
+	}
+	if channel.ID == "" {
 		return LiveAccess{}, ErrNotFound
 	}
-	channel := found[0]
-	// Whether the channel is in a collection granted to the profile, and in
-	// one its allowances name, in one statement when either is asked.
-	granted, inAllowed := false, false
-	var allowedIDs []string
-	if v.reach != nil {
-		allowedIDs = slices.Collect(maps.Keys(v.reach.collections))
-	}
-	if len(v.granted) > 0 || len(allowedIDs) > 0 {
-		if err := r.db.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM tv_collection_members WHERE channel_id = $1 AND collection_id = ANY ($2)),
-				EXISTS (SELECT 1 FROM tv_collection_members WHERE channel_id = $1 AND collection_id = ANY ($3))`,
-			channelID, textArray(slices.Collect(maps.Keys(v.granted))), textArray(allowedIDs)).Scan(&granted, &inAllowed); err != nil {
-			return LiveAccess{}, storeError(err)
+	held := make(map[string]liveaccess.Members, len(members))
+	for _, m := range members {
+		in := liveaccess.Members{All: []int32{0}}
+		if m.Waiting {
+			in.Waiting = in.All
 		}
+		held[m.CollectionID] = in
 	}
-	// Rules 3 to 5, as the lineup applies them.
-	if !v.reaches(&channel, inAllowed) || !v.mayReachChannel(granted) || !v.admitsChannelRating(&channel) {
+	has := v.access(liveaccess.IndexOf([]liveaccess.Channel{accessChannel(&channel)}, map[string]int32{channel.ID: 0}, held))
+	if !has.Channels.Has(0) {
 		return LiveAccess{}, ErrNotFound
 	}
+	granted := has.Granted.Has(0)
 	onAir, until, err := r.programAt(ctx, channelID, at)
 	if err != nil {
 		return LiveAccess{}, err
@@ -184,7 +194,7 @@ func (r *Repository) liveAccess(ctx context.Context, scope access.Scope, channel
 	if !v.admitsOnAir(channel, granted, onAir) {
 		return LiveAccess{}, ErrNotFound
 	}
-	answer := LiveAccess{SourceID: channel.SourceID, Until: until, AccessRevision: liveAccessRevision(v, channel, granted, inAllowed)}
+	answer := LiveAccess{SourceID: channel.SourceID, Until: until, AccessRevision: liveAccessRevision(v, channel, granted), NoStreams: v.noStreams}
 	if v.timeshiftAllowed() {
 		answer.Timeshift = window
 	}
@@ -225,16 +235,15 @@ func (r *Repository) refusesNow(ctx context.Context, l lineup, channel Channel, 
 }
 
 // liveAccessRevision hashes what decided a live access answer, so that a
-// change to any of it gives another revision: the profile's limits, its
-// grant, the access mode as it applies to it (restricted, administrator)
-// and the allowance that let it reach the channel (inAllowed for a
-// collection, else the channel's source and group).
-func liveAccessRevision(v viewer, channel Channel, granted, inAllowed bool) string {
+// change to any of it gives another revision: the profile's limits, whether it
+// has access of its own, whether its unrated programs are open to it, and the
+// channel's source, group and rating.
+func liveAccessRevision(v viewer, channel Channel, granted bool) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%d\x00%s\x00%t\x00%s\x00%t\x00%d\x00%t\x00%t\x00%s\x00%s\x00%s\x00%t\x00%t\x00%t\x00%s", v.userID, v.profileID, v.isChild,
+	_, _ = fmt.Fprintf(h, "%d\x00%s\x00%t\x00%t\x00%s\x00%t\x00%d\x00%t\x00%t\x00%s\x00%s\x00%s\x00%t\x00%s", v.userID, v.profileID, v.isChild, v.limited,
 		v.limits.MaxContentRating, v.limits.AllowUnratedContent, v.limits.MaxAdvisoryAge, v.limits.HidesUnadvised(), granted,
-		channel.ID, channel.SourceID, channel.ContentRating, v.restricted, v.admin, inAllowed, channel.SourceGroup)
-	return "la2-" + hex.EncodeToString(h.Sum(nil)[:12])
+		channel.ID, channel.SourceID, channel.ContentRating, v.admin, channel.SourceGroup)
+	return "la3-" + hex.EncodeToString(h.Sum(nil)[:12])
 }
 
 // liveAccessKey is what an answer is cached under: the profile, every part

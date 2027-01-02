@@ -23,7 +23,7 @@ func TestDeletingAProfileRemovesItsTVStateDB(t *testing.T) {
 	repo := NewRepository(pool).WithTx(tx)
 
 	var userID int
-	if err := tx.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+	if err := tx.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`,
 		fmt.Sprintf("tv-profile-state-%d", time.Now().UnixNano())).Scan(&userID); err != nil {
 		t.Fatalf("seed account: %v", err)
 	}
@@ -52,15 +52,16 @@ func TestDeletingAProfileRemovesItsTVStateDB(t *testing.T) {
 			t.Fatalf("hide for %s: %v", profileID, err)
 		}
 	}
-	if _, err := repo.ReplaceCollectionProfiles(ctx, collection.ID, []ProfileRef{{UserID: userID, ProfileID: leaving}, {UserID: userID, ProfileID: staying}}, userID); err != nil {
-		t.Fatalf("grant: %v", err)
+	if _, err := tx.Exec(ctx, `INSERT INTO tv_access_targets (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $4), ($1, $3, 'collection', $4)`,
+		userID, leaving, staying, collection.ID); err != nil {
+		t.Fatalf("add the collection: %v", err)
 	}
 
 	if _, err := tx.Exec(ctx, `DELETE FROM user_profiles WHERE user_id = $1 AND id = $2`, userID, leaving); err != nil {
 		t.Fatalf("delete profile: %v", err)
 	}
 
-	for _, table := range []string{"tv_profile_favorites", "tv_profile_hidden_collections", "tv_access_allowances"} {
+	for _, table := range []string{"tv_profile_favorites", "tv_profile_hidden_collections", "tv_access_targets"} {
 		var owners []string
 		if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(profile_id ORDER BY profile_id), '{}') FROM `+table+` WHERE user_id = $1`,
 			userID).Scan(&owners); err != nil {
@@ -69,12 +70,5 @@ func TestDeletingAProfileRemovesItsTVStateDB(t *testing.T) {
 		if !slices.Equal(owners, []string{staying}) {
 			t.Errorf("%s rows after the delete belong to %v, want only %s", table, owners, staying)
 		}
-	}
-	// The remaining profile's grant still resolves to its channel.
-	if got, err := repo.GrantedChannelIDs(ctx, userID, staying); err != nil || !slices.Equal(got, []string{channel.ID}) {
-		t.Errorf("granted channels of the remaining profile = %v, %v; want %s", got, err, channel.ID)
-	}
-	if got, err := repo.GrantedChannelIDs(ctx, userID, leaving); err != nil || len(got) != 0 {
-		t.Errorf("granted channels of the deleted profile = %v, %v; want none", got, err)
 	}
 }

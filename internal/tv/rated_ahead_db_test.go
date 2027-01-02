@@ -92,13 +92,6 @@ func TestAChannelWithNothingUnderALimitIsLeftOutDB(t *testing.T) {
 			t.Errorf("%s: a tune says refused %v (%v), a session %v; want refused %v", read.Name, tune.Refused, err, accessErr, c.refused)
 		}
 	}
-	// The explanation reads the limit the profile has stored.
-	f.exec(t, `UPDATE user_profiles SET max_content_rating = 'PG-13' WHERE user_id = $1 AND id = $2`, limited.UserID, limited.ProfileID)
-	explained, err := f.projector.ExplainAccess(ctx, limited, bare)
-	if err != nil || explained.Channel.Visible || explained.Channel.Rules[len(explained.Channel.Rules)-1].Reason != "nothing_rated" {
-		t.Errorf("explained as %+v, %v; want nothing_rated", explained.Channel, err)
-	}
-
 	_, before, _ := f.projector.VisibleChannels(ctx, limited, ChannelQuery{})
 	add(bare, "TV-G", time.Hour, 2*time.Hour)
 	f.repo.rated.held.Store(nil) // as after ratedAheadFresh

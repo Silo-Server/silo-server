@@ -1,8 +1,9 @@
 import type { LiveAccessProfileSummary } from "@/api/v2/adminTvLiveAccess";
-import { useLiveAccessActive, useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
+import { useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
 import { EditorLiveChannels } from "@/pages/admin-tv/liveAccess/EditorLiveChannels";
 import { EditProfileChannels, ProfileLiveLine } from "@/pages/admin-tv/liveAccess/ProfileLiveLine";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,7 +55,6 @@ import { cn } from "@/lib/utils";
 import { formatLastSeen } from "../format";
 import { DetailCard, InitialAvatar } from "../ui";
 import { ProfileSetEditsCard } from "./ProfileSetEditsCard";
-import { ProfileTvAccessDialog } from "./ProfileTvAccessDialog";
 
 type Editing = { mode: "create" } | { mode: "edit"; id: string };
 
@@ -83,8 +83,7 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const watching = new Set((liveQuery.data ?? []).map((session) => session.profile_id));
   const setEditsServed = capabilities?.profile_set_edits === true;
   const setEdits = useAdminUserProfileSetEdits(user.id, setEditsServed);
-  const liveAccess = useLiveAccessActive();
-  const live = useLiveAccessProfiles(String(user.id), liveAccess).data;
+  const live = useLiveAccessProfiles(String(user.id), true).data;
   const changedHere = new Set(
     (setEdits.data ?? [])
       .filter((e) => e.kind === "override" && e.field !== "pin")
@@ -95,10 +94,21 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const [pinTarget, setPinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [removePinTarget, setRemovePinTarget] = useState<AdminUserProfileActivity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminUserProfileActivity | null>(null);
-  const [tvTarget, setTvTarget] = useState<AdminUserProfileActivity | null>(null);
   const count = profiles.data?.length;
   const limit = user.effective_policy.max_profiles;
   const atLimit = count !== undefined && limit >= 1 && count >= limit;
+
+  // A link that names a profile opens the page at it.
+  const named = useSearchParams()[0].get("profile");
+  const loaded = profiles.data !== undefined;
+  useEffect(() => {
+    if (!named || !loaded) return;
+    const row = [...document.querySelectorAll<HTMLElement>("[data-profile-row]")].find(
+      (candidate) => candidate.dataset.profileRow === named,
+    );
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [named, loaded]);
 
   return (
     <div className="space-y-4">
@@ -161,7 +171,6 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
               user={{ id: String(user.id), name: user.username }}
               onEdit={() => setEditing({ mode: "edit", id: profile.id })}
               onSetPin={() => setPinTarget(profile)}
-              onTvAccess={liveAccess ? undefined : () => setTvTarget(profile)}
               onRemovePin={() => setRemovePinTarget(profile)}
               onDelete={() => setDeleteTarget(profile)}
             />
@@ -195,23 +204,6 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
             profile={deleteTarget}
             onClose={() => setDeleteTarget(null)}
           />
-          {tvTarget && (
-            <ProfileTvAccessDialog
-              key={tvTarget.id}
-              userId={user.id}
-              profile={tvTarget}
-              onClose={() => setTvTarget(null)}
-              onCloseAutoFocus={(event) => {
-                // The menu item that opened the dialog is gone; its menu button is not.
-                const button = [
-                  ...document.querySelectorAll<HTMLElement>("[data-profile-actions]"),
-                ].find((candidate) => candidate.dataset.profileActions === tvTarget.id);
-                if (!button) return;
-                event.preventDefault();
-                button.focus();
-              }}
-            />
-          )}
         </>
       ) : null}
     </div>
@@ -228,7 +220,6 @@ function ProfileRow({
   user,
   onEdit,
   onSetPin,
-  onTvAccess,
   onRemovePin,
   onDelete,
 }: {
@@ -243,14 +234,16 @@ function ProfileRow({
   user: { id: string; name: string };
   onEdit: () => void;
   onSetPin: () => void;
-  /** Opens the profile's permissions; absent once live access settings decide. */
-  onTvAccess?: () => void;
   onRemovePin: () => void;
   onDelete: () => void;
 }) {
   const t = useT();
   return (
-    <div className="border-border/50 flex items-center gap-3 border-t px-4 py-3 first:border-t-0 sm:px-5">
+    <div
+      data-profile-row={profile.id}
+      tabIndex={-1}
+      className="border-border/50 focus-visible:ring-ring/60 flex items-center gap-3 border-t px-4 py-3 outline-none first:border-t-0 focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
+    >
       <InitialAvatar name={profile.name} seed={seed} src={profile.avatar_url} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -322,11 +315,6 @@ function ProfileRow({
                 ) : null}
               </>
             ) : null}
-            {onTvAccess ? (
-              <DropdownMenuItem onSelect={onTvAccess}>
-                {t("web.admin.tv.access.settings.mode", { label: t("web.tv.title") })}
-              </DropdownMenuItem>
-            ) : null}
             {profile.is_primary ? null : (
               <>
                 <DropdownMenuSeparator />
@@ -382,8 +370,7 @@ function ProfileEditor({
     pending: create.isPending || update.isPending,
   };
   const failed = editId !== null && full.isError;
-  const liveAccess = useLiveAccessActive();
-  const live = useLiveAccessProfiles(String(user.id), liveAccess && editId !== null).data?.find(
+  const live = useLiveAccessProfiles(String(user.id), editId !== null).data?.find(
     (summary) => summary.profile_id === editId,
   );
 

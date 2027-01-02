@@ -40,6 +40,8 @@ func TestACollectionFollowsASourceGroupDB(t *testing.T) {
 	adult := f.addProfile(t, "adult", false)
 	child := f.addProfile(t, "child", true)
 	f.grant(t, child, collection.ID)
+	f.exec(t, `INSERT INTO tv_collection_allowed (collection_id, channel_id, source_group) SELECT $1, id, source_group FROM tv_channels WHERE id = ANY ($2)`,
+		collection.ID, []string{one, two, off})
 	members := func() []string {
 		t.Helper()
 		collections, _, err := f.projector.VisibleCollections(ctx, adult, CollectionQuery{})
@@ -381,8 +383,6 @@ func TestAnAdminReadCountsALinkedCollectionDB(t *testing.T) {
 	if read, err = f.repo.GetAdminCollection(ctx, copied.ID); err != nil || len(read.ChannelIDs) != 3 || read.ChannelCount != 3 {
 		t.Errorf("a copy reads %d ids, count %d, %v; want 3 and 3", len(read.ChannelIDs), read.ChannelCount, err)
 	}
-	profile := f.addProfile(t, "granted", true)
-	f.grant(t, profile, copied.ID)
 	listed, err := f.repo.ListAdminCollectionsPage(ctx, nil, MaxCollections, false)
 	if err != nil {
 		t.Fatal(err)
@@ -391,7 +391,7 @@ func TestAnAdminReadCountsALinkedCollectionDB(t *testing.T) {
 		if c.ID == linked.ID && (len(c.ChannelIDs) != 0 || c.ChannelCount != 3) {
 			t.Errorf("the admin list reads the linked collection with %d ids, count %d", len(c.ChannelIDs), c.ChannelCount)
 		}
-		if c.ID == copied.ID && (len(c.ChannelIDs) != 3 || c.GrantedProfileCount != 1) {
+		if c.ID == copied.ID && len(c.ChannelIDs) != 3 {
 			t.Errorf("the default list lost the collection's members: %+v", c)
 		}
 	}
@@ -401,8 +401,8 @@ func TestAnAdminReadCountsALinkedCollectionDB(t *testing.T) {
 	}
 	i := slices.IndexFunc(cards, func(c AdminCollection) bool { return c.ID == copied.ID })
 	if i < 0 || len(cards[i].ChannelIDs) != 0 ||
-		cards[i].ChannelCount != 3 || cards[i].GrantedProfileCount != 1 {
-		t.Error("the summary must keep both counts and omit the channels")
+		cards[i].ChannelCount != 3 {
+		t.Error("the summary must keep the count and omit the channels")
 	}
 }
 

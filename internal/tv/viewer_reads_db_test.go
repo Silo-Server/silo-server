@@ -123,6 +123,11 @@ func TestWithheldProgramReadsAsMissingDB(t *testing.T) {
 	}
 	t.Cleanup(traced.Close)
 	projector := NewProjector(NewRepository(traced))
+	// A child's first read on a server runs twice and reads the guide's
+	// ratings (withRatings): none of what is measured here.
+	if _, _, err := projector.VisibleChannels(ctx, child, ChannelQuery{}); err != nil {
+		t.Fatalf("the child's first read: %v", err)
+	}
 	read := func(scope string, id string) (VisibleProgram, int64, error) {
 		profile := restricted
 		if scope == "child" {

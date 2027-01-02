@@ -104,13 +104,6 @@ var accessSettings = func() map[string]widerFunc {
 		// just live sources independently.
 		tv.SettingEnabled:     tvSwitchOn,
 		tv.SettingLiveEnabled: tvSwitchOn,
-		// Who may watch Live: everyone, or only those an allowance
-		// lets (access rule 3). Any other text restricts, as the server
-		// reads it (tv.SettingsFromStored).
-		tv.SettingAccessMode: func(restored, live string) bool {
-			open := func(v string) bool { return v == string(tv.AccessEveryone) }
-			return open(restored) && !open(live)
-		},
 		// Sign-in throttling.
 		"ratelimit.enabled": func(restored, live string) bool { return on(live, restored) },
 	}
@@ -338,12 +331,7 @@ func (l PGLoader) KeepStricterSettings(ctx context.Context, dbURL, liveURL strin
 // plainSetting decrypts a stored setting value with cipher when it is
 // encrypted; ok is false when it does not decrypt.
 func plainSetting(cipher *secret.Cipher, key string, rows map[string]string) (string, bool) {
-	value, set := rows[key]
-	// An empty TV access mode denies, while an absent row allows everyone.
-	// AccessSettingWider uses empty text to mean the default.
-	if key == tv.SettingAccessMode && set && value == "" {
-		return string(tv.AccessRestricted), true
-	}
+	value := rows[key]
 	if cipher == nil || value == "" {
 		return value, true
 	}
@@ -387,9 +375,6 @@ func keepStricterSettings(ctx context.Context, loader DatabaseLoader, dbURL, liv
 	}
 	if len(kept) > 0 {
 		_, _ = fmt.Fprintf(out, "Kept %d settings as this server has them, stricter than the backup: %s.\n", len(kept), strings.Join(kept, ", "))
-	}
-	if slices.Contains(kept, tv.SettingAccessMode) {
-		_, _ = fmt.Fprintln(out, "Live remains restricted. Review the restored allowances before inviting viewers. Older backups may contain only profile collection grants or no allowances at all.")
 	}
 	return nil
 }

@@ -51,9 +51,7 @@ import {
 } from "@/hooks/queries/admin/requests";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { UnsavedChangesGuard } from "@/components/UnsavedChangesGuard";
-import { SubjectCard } from "@/pages/admin-tv/access/SubjectCard";
 import { LiveAccessCard } from "@/pages/admin-tv/liveAccess/LiveAccessCard";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useT } from "@/i18n";
 import {
   describeInheritedValue,
@@ -135,8 +133,6 @@ export function AccessGroupEditor({
   const libraries = useAdminLibraries();
   const updateGroup = useUpdateAccessGroup();
   const deleteGroup = useDeleteAccessGroup();
-  const liveAccess = useLiveAccessActive();
-  const [allowancesDirty, setAllowancesDirty] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Deleting a group moves its members into the default group (server-side,
   // in the same transaction), so the confirmation names where they go.
@@ -327,7 +323,7 @@ export function AccessGroupEditor({
   }
 
   async function remove() {
-    if (busy.current || conflict || allowancesDirty) return;
+    if (busy.current || conflict) return;
     busy.current = true;
     setError("");
     try {
@@ -419,7 +415,7 @@ export function AccessGroupEditor({
               <DropdownMenuItem
                 className={cn(MENU_ITEM_CLASS, "flex-wrap")}
                 variant="destructive"
-                disabled={group.is_default || allowancesDirty}
+                disabled={group.is_default}
                 onSelect={() => setConfirmDelete(true)}
               >
                 <Trash2 aria-hidden="true" />
@@ -558,21 +554,12 @@ export function AccessGroupEditor({
         </section>
 
         {/* Saved on its own, with its own validator: the group's save leaves it alone. */}
-        {liveAccess ? (
-          <LiveAccessCard
-            subject={{ kind: "group", groupId: String(group.id) }}
-            name={group.name}
-            noLiveStreams={liveStreams === 0}
-          />
-        ) : (
-          <SubjectCard
-            noLiveStreams={liveStreams === 0}
-            subject={{ kind: "group", groupId: String(group.id) }}
-            headingLevel={2}
-            onDirtyChange={setAllowancesDirty}
-          />
-        )}
-        {/* Unsaved allowances ask before the page is left; the group's own fields keep their save bar. */}
+        <LiveAccessCard
+          subject={{ kind: "group", groupId: String(group.id) }}
+          name={group.name}
+          noLiveStreams={liveStreams === 0}
+        />
+        {/* Unsaved live channels ask before the page is left; the group's own fields keep their save bar. */}
         <UnsavedChangesGuard />
 
         <section
@@ -719,7 +706,7 @@ export function AccessGroupEditor({
               variant="ghost"
               className="text-destructive hover:text-destructive"
               onClick={() => setConfirmDelete(true)}
-              disabled={group.is_default || allowancesDirty}
+              disabled={group.is_default}
             >
               <Trash2 className="size-4" />
               {t("web.admin.access.groups.delete.button")}

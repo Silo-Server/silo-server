@@ -134,14 +134,14 @@ func TestLineupGroups(t *testing.T) {
 			t.Errorf("groups = %v, want %v", got, want)
 		}
 	})
-	t.Run("a child sees only its granted channels' groups", func(t *testing.T) {
-		groups := buildLineup(viewer{isChild: true, granted: idSet([]string{"kids"})}, channels, collections, members).visibleGroups()
+	t.Run("a limited profile sees only its own channels' groups", func(t *testing.T) {
+		groups := buildLineup(given(viewer{isChild: true}, "kids"), channels, collections, members).visibleGroups()
 		if got, want := groupCounts(groups), map[string]int{"Kids": 1}; len(got) != 1 || got["Kids"] != want["Kids"] {
 			t.Errorf("groups = %v, want %v", got, want)
 		}
 	})
-	t.Run("a child without a grant sees no group", func(t *testing.T) {
-		if groups := buildLineup(viewer{isChild: true}, channels, collections, members).visibleGroups(); len(groups) != 0 {
+	t.Run("a limited profile with no channel sees no group", func(t *testing.T) {
+		if groups := buildLineup(given(viewer{isChild: true}), channels, collections, members).visibleGroups(); len(groups) != 0 {
 			t.Errorf("groups = %v, want none", groups)
 		}
 	})
@@ -385,7 +385,7 @@ func TestGroupsAreSharedAndCounted(t *testing.T) {
 		t.Fatal("the base was not answered")
 	}
 	view := func(key string, v viewer) lineup {
-		l, _ := c.get(t.Context(), key, func() (lineup, error) { return buildView(v, base, nil), nil })
+		l, _ := c.get(t.Context(), key, func() (lineup, error) { return everyView(v, base, nil), nil })
 		return l
 	}
 	everyone, also := view("a", viewer{profileID: "a"}), view("b", viewer{profileID: "b"})

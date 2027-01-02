@@ -7,9 +7,8 @@ import { v2Problem } from "@/api/v2/problems.test-support";
 import { v2 } from "@/api/v2/request";
 import { stubRadixDom } from "@/pages/adminPage.test-support";
 import LiveTvSettings from "@/pages/admin-settings/LiveTvSettings";
-import { ProfileTvAccessDialog } from "@/pages/admin-users/detail/profiles/ProfileTvAccessDialog";
 
-import { lineupReads } from "./adminChannelServer.test-support";
+import { liveAccessRead, lineupReads } from "./adminChannelServer.test-support";
 import {
   renderTvPage,
   reply,
@@ -36,18 +35,17 @@ vi.mock("@/components/UnsavedChangesGuard", () => ({ UnsavedChangesGuard: () => 
 
 const page = (items: unknown[]) => ({ items, page: { has_more: false } });
 
-/** The reads a page makes beside the ones a test is about: no grants, no accounts. */
+/** The reads a page makes beside the ones a test is about: no accounts. */
 const BACKGROUND: Record<string, (options: unknown) => unknown> = {
-  "GET /api/v2/admin/tv/collections/{collection_id}/profiles": (options) =>
-    reply(options, { collection_id: "3", profiles: [] }),
   "GET /api/v2/admin/users": (options) => reply(options, page([])),
 };
 
 function serve(answers: Record<string, (options: unknown) => unknown>) {
   vi.mocked(v2).mockImplementation(((op: string, options: unknown) => {
     const answer = answers[op] ?? BACKGROUND[op];
-    if (!answer) throw new Error(`unexpected ${op}`);
-    return answer(options);
+    const live = answer ? undefined : liveAccessRead(op, options);
+    if (!answer && !live) throw new Error(`unexpected ${op}`);
+    return live ?? answer!(options);
   }) as never);
 }
 
@@ -128,68 +126,6 @@ it.each(["discarded", "typed back"])(
     expect(screen.queryByRole("region", { name: "Save collection" })).toBeNull();
   },
 );
-
-it("checks only the selected profile and protects its unsaved TV permissions on close", async () => {
-  const path = "/api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}";
-  const explain = "GET /api/v2/admin/tv/access/explain";
-  const subject = { kind: "profile", user_id: "5", profile_id: "p2", name: "Sam", child: true };
-  let fails = true;
-  serve({
-    [`GET ${path}`]: (options) =>
-      reply(
-        options,
-        {
-          subject,
-          mode: "restricted",
-          allowances: [
-            {
-              target: { kind: "collection", collection_id: "3" },
-              collection_name: "Kids",
-              channels: 8,
-            },
-          ],
-        },
-        { ETag: '"g1"' },
-      ),
-    [explain]: (options) =>
-      reply(options, {
-        mode: "restricted",
-        user: { name: "Lee" },
-        profile: subject,
-        allowed: true,
-        channels: 8,
-        allowances: [],
-      }),
-    [`PUT ${path}`]: (options) =>
-      fails
-        ? Promise.reject(v2Problem(503, "dependency_unavailable", "Try later."))
-        : reply(options, { subject, mode: "restricted", allowances: [] }, { ETag: '"g2"' }),
-  });
-  const onClose = vi.fn();
-  renderTvPage(
-    <ProfileTvAccessDialog userId={5} profile={{ id: "p2", name: "Sam" }} onClose={onClose} />,
-  );
-  const remove = await screen.findByRole("button", { name: "Remove Collection: Kids" });
-  expect(sentAll(explain)).toHaveLength(0);
-  fireEvent.click(screen.getByRole("button", { name: "Check access" }));
-  expect(await screen.findByText(/Can access Live \(8 channels\)/)).toBeVisible();
-  expect(sent(explain)).toMatchObject({ query: { user_id: "5", profile_id: "p2" } });
-  // The removal cannot be saved: closing asks about it before it is lost.
-  fireEvent.click(remove);
-  expect(await screen.findByText("Try later.")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(await screen.findByRole("alertdialog")).toBeVisible();
-  expect(onClose).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  fails = false;
-  fireEvent.click(await screen.findByRole("button", { name: "Save permissions" }));
-  await waitFor(() => expect(sentAll(`PUT ${path}`)).toHaveLength(2));
-  expect(sent(`PUT ${path}`)).toMatchObject({
-    path: { user_id: "5", profile_id: "p2" },
-    body: { allowances: [] },
-    headers: { "If-Match": '"g1"' },
-  });
-});
 
 /** A collection page whose channel list another admin changes before the first save lands. */
 function serveContestedCollection(theirIds: string[], channelsAfter: string[]) {

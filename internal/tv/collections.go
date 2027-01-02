@@ -84,7 +84,16 @@ type CollectionChannel struct {
 	CollectionID string
 	ChannelID    string
 	Position     int
+	// Waiting is a channel of a playlist group the collection keeps in sync
+	// that no administrator has allowed for limited profiles yet.
+	Waiting bool
 }
+
+// collectionMembersSQL reads tv_collection_members as CollectionChannels.
+const collectionMembersSQL = `SELECT m.collection_id, m.channel_id, m.position,
+	m.position = 2147483647 AND NOT EXISTS (SELECT FROM tv_collection_allowed a JOIN tv_channels c ON c.id = a.channel_id
+		WHERE a.collection_id = m.collection_id AND a.channel_id = m.channel_id AND a.source_group = c.source_group)
+	FROM tv_collection_members m`
 
 // collectionGroupsSQL reads a row of tv_collections' groups, for a statement
 // that names the table by its own name.
@@ -102,7 +111,7 @@ func scanCollection(row pgx.CollectableRow) (Collection, error) {
 
 func scanCollectionChannel(row pgx.CollectableRow) (CollectionChannel, error) {
 	var c CollectionChannel
-	err := row.Scan(&c.CollectionID, &c.ChannelID, &c.Position)
+	err := row.Scan(&c.CollectionID, &c.ChannelID, &c.Position, &c.Waiting)
 	return c, err
 }
 
@@ -444,17 +453,17 @@ const collectionExists = `SELECT EXISTS (SELECT 1 FROM tv_collections WHERE id =
 // order: a deleted channel leaves a gap.
 func (r *Repository) ListCollectionChannels(ctx context.Context, collectionIDs []string) ([]CollectionChannel, error) {
 	return queryAll(ctx, r.db, scanCollectionChannel, `
-		SELECT collection_id, channel_id, position FROM tv_collection_members
-		WHERE collection_id = ANY ($1)
-		ORDER BY collection_id, position`, textArray(collectionIDs))
+		`+collectionMembersSQL+`
+		WHERE m.collection_id = ANY ($1)
+		ORDER BY m.collection_id, m.position`, textArray(collectionIDs))
 }
 
 // ListAllCollectionChannels returns every collection's channels, each
 // collection's in position order.
 func (r *Repository) ListAllCollectionChannels(ctx context.Context) ([]CollectionChannel, error) {
 	return queryAll(ctx, r.db, scanCollectionChannel, `
-		SELECT collection_id, channel_id, position FROM tv_collection_members
-		ORDER BY collection_id, position`)
+		`+collectionMembersSQL+`
+		ORDER BY m.collection_id, m.position`)
 }
 
 // ReplaceCollectionChannels makes channelIDs, in that order, the collection's

@@ -48,7 +48,7 @@ func TestViewerGroupsFollowARefreshDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var userID int
-	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, f.prefix+"viewer").Scan(&userID); err != nil {
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, f.prefix+"viewer").Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
@@ -145,7 +145,7 @@ func TestViewerGroupsFollowEachRefreshDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	var userID int
-	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, f.prefix+"follower").Scan(&userID); err != nil {
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, f.prefix+"follower").Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })

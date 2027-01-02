@@ -1553,16 +1553,18 @@ otherwise). A restore never creates access groups.
 **Live TV access.** Each account in version 10 must have a `live_tv_targets`
 array. A missing or null array invalidates the set. An empty array means
 no access. Earlier formats omit the field and each account had access to
-all channels. In everyone mode or for an administrator the array holds
-`["all"]`. In restricted mode it lists the account and group allowances.
+all channels. For an account with all channels, and for an administrator, the
+array holds `["all"]`. Otherwise it lists what the account's setting, or its
+group's, has chosen. A database from before settings is read as its upgrade
+converts it.
 Each specific target uses the lowercase hexadecimal SHA-256 of the UTF-8
-target key from `tvTargetKeysSQL`. This keeps even the longest escaped group
-names within the account document limits. The `all` allowance stays literal.
+target key from `tvTargetKey`. This keeps even the longest escaped group
+names within the account document limits. `all` stays literal.
 
-A new account can join a group only if its backup allowed every target
-that group allows here. Otherwise the preview reports `live_tv_access`.
-Membership of a target can change between backup and restore. Only the
-`all` allowance carries across servers because their source and collection
+A new account can join a group only if it had every target in the backup
+that the group has here. Otherwise the preview reports `live_tv_access`.
+Membership of a target can change between backup and restore. Only
+`all` carries across servers because source and collection
 IDs belong to separate installations.
 
 A new account keeps its password hash, so it signs in with its old

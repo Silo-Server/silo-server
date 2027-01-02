@@ -42,7 +42,7 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 	closed, picks := group("closed", "none"), group("picks", "chosen")
 	f.exec(`INSERT INTO tv_access_targets (access_group_id, target, collection_id) VALUES ($1, 'collection', $2)`, picks, collection.ID)
 	account := f.account()
-	f.exec(`UPDATE users SET access_group_id = $1, role = 'user' WHERE id = $2`, closed, account)
+	f.exec(`UPDATE users SET access_group_id = $1, live_access = NULL WHERE id = $2`, closed, account)
 	main, child := f.profile(account, "main", false), f.profile(account, "child", true)
 	f.exec(`INSERT INTO tv_access_targets (user_id, profile_id, target, channel_id) VALUES ($1, $2, 'channel', $3)`, account, child.ProfileID, channel.ID)
 

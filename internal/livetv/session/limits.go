@@ -45,7 +45,7 @@ func (l Limits) AdmitStream(ctx context.Context, userID int, live, remote livetv
 		return err
 	}
 	if most, limited := limits.LiveStreams(); limited && live.Streams >= most {
-		return &livetv.LimitError{Scope: livetv.LimitAccount}
+		return &livetv.LimitError{Scope: livetv.LimitAccount, None: most <= 0}
 	}
 	active := l.active(userID, live, remote)
 	if limits.MaxStreams > 0 && active.Streams >= limits.MaxStreams {
@@ -361,7 +361,7 @@ func (a Access) LiveAccess(ctx context.Context, scope access.Scope, channelID st
 		return livetv.LiveAccess{}, err
 	}
 	return livetv.LiveAccess{SourceID: answer.SourceID, Timeshift: answer.Timeshift, ProgramID: answer.ProgramID,
-		Until: answer.Until, AccessRevision: answer.AccessRevision}, nil
+		Until: answer.Until, AccessRevision: answer.AccessRevision, NoStreams: answer.NoStreams}, nil
 }
 
 // ProfileLimitsFresh is how long a profile's resolved limits are reused.

@@ -6,12 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/access"
-	"github.com/Silo-Server/silo-server/internal/auditmutation"
 	"github.com/Silo-Server/silo-server/internal/livetv"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
@@ -22,13 +18,6 @@ const tvSettingsBadRequestCode = "bad_request"
 type TVSettingsStore interface {
 	tv.SettingsStore
 	UpdateAtomic(ctx context.Context, update func(current map[string]string) (map[string]string, error)) error
-}
-
-// tvSettingsTxStore is a settings store that writes in a transaction the
-// update can write in too: a change of the access mode is audited in it.
-// The server's store is one; a store without it records no audit row.
-type tvSettingsTxStore interface {
-	UpdateAtomicInTransaction(ctx context.Context, update func(current map[string]string, tx pgx.Tx) (map[string]string, error)) error
 }
 
 // TVSettingsHandler serves the TV capability and the server's TV settings.
@@ -45,30 +34,9 @@ type TVSettingsHandler struct {
 	// on.
 	liveTurnedOn func(context.Context)
 	// written, when set, is told of every write once it is committed.
-	written    func(context.Context)
-	accessRepo *tv.Repository
+	written func(context.Context)
 	// importDir is the server's TV import directory (livetv.ImportDirEnv).
 	importDir string
-}
-
-// SetAccessRepository supplies the allowance counts for the access preview.
-func (h *TVSettingsHandler) SetAccessRepository(repo *tv.Repository) { h.accessRepo = repo }
-
-func (h *TVSettingsHandler) adminSettings(ctx context.Context, settings tv.Settings, tx pgx.Tx) (tv.AdminSettings, error) {
-	out := tv.AdminSettings{Settings: settings, ImportDir: h.importDir}
-	repo := h.accessRepo
-	if repo == nil {
-		return out, nil
-	}
-	if tx != nil {
-		repo = repo.WithTx(tx)
-	}
-	var err error
-	if out.RestrictedAccess, err = repo.RestrictedAccessCounts(ctx); err != nil {
-		return out, err
-	}
-	out.UnratedLiveChannels, err = repo.UnratedLiveChannels(ctx)
-	return out, err
 }
 
 // SetSettingsWritten installs what is told of every settings write once it
@@ -138,33 +106,7 @@ func (h *TVSettingsHandler) ReadAdminTVSettings(ctx context.Context) (tv.AdminSe
 	if err != nil {
 		return tv.AdminSettings{}, err
 	}
-	out, err := h.adminSettings(ctx, settings, nil)
-	if err != nil {
-		return tv.AdminSettings{}, err
-	}
-	out.GuideRatedLiveChannels = h.guideRatedLiveChannels(ctx)
-	return out, nil
-}
-
-// guideRatedWait is how long the settings wait for the ratings of the guide.
-const guideRatedWait = 2 * time.Second
-
-// guideRatedLiveChannels counts them for the settings, nil when they cannot
-// be read in time: the settings are worth showing without. It may wait for a
-// read that needs a database connection, so it is called outside a
-// transaction.
-func (h *TVSettingsHandler) guideRatedLiveChannels(ctx context.Context) *int {
-	if h.accessRepo == nil {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, guideRatedWait)
-	defer cancel()
-	n, err := h.accessRepo.GuideRatedLiveChannels(ctx)
-	if err != nil {
-		slog.WarnContext(ctx, "the live channels a guide gives ratings could not be counted", "component", "tv", "error", err)
-		return nil
-	}
-	return &n
+	return tv.AdminSettings{Settings: settings, ImportDir: h.importDir}, nil
 }
 
 // UpdateAdminTVSettings merges patch into the settings under the settings
@@ -177,15 +119,9 @@ func (h *TVSettingsHandler) UpdateAdminTVSettings(ctx context.Context, patch tv.
 		guardErr, patchErr error
 		enabledWritten     bool
 		before             tv.Settings
-		audit              *auditmutation.Entry
 	)
-	update := func(all map[string]string, tx pgx.Tx) (map[string]string, error) {
-		// Count in the same transaction, before any changes can commit.
-		// The preview depends only on accounts and allowances.
-		current, err := h.adminSettings(ctx, tv.SettingsFromStored(all), tx)
-		if err != nil {
-			return nil, err
-		}
+	err := h.store.UpdateAtomic(ctx, func(all map[string]string) (map[string]string, error) {
+		current := tv.AdminSettings{Settings: tv.SettingsFromStored(all), ImportDir: h.importDir}
 		updated = current
 		before = current.Settings
 		if guard != nil {
@@ -209,24 +145,8 @@ func (h *TVSettingsHandler) UpdateAdminTVSettings(ctx context.Context, patch tv.
 		if len(values) == 0 {
 			return nil, nil
 		}
-		if updated.AccessMode != current.AccessMode && tx != nil {
-			if err := auditmutation.LockActors(ctx, tx); err != nil {
-				return nil, err
-			}
-			if audit, err = auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVAccessModeChanged, auditmutation.TargetTVAccess,
-				auditmutation.TVAccessModeTarget, http.StatusOK, auditmutation.Changes(
-					map[string]any{"access_mode": string(current.AccessMode)}, map[string]any{"access_mode": string(updated.AccessMode)})); err != nil {
-				return nil, err
-			}
-		}
 		return values, nil
-	}
-	var err error
-	if txStore, ok := h.store.(tvSettingsTxStore); ok {
-		err = txStore.UpdateAtomicInTransaction(ctx, update)
-	} else {
-		err = h.store.UpdateAtomic(ctx, func(all map[string]string) (map[string]string, error) { return update(all, nil) })
-	}
+	})
 	switch {
 	case guardErr != nil:
 		return tv.AdminSettings{}, guardErr
@@ -238,11 +158,7 @@ func (h *TVSettingsHandler) UpdateAdminTVSettings(ctx context.Context, patch tv.
 	case err != nil:
 		return tv.AdminSettings{}, err
 	}
-	if audit != nil {
-		auditmutation.CommitMutation(ctx, audit)
-	}
 	h.settingsCommitted(ctx, before, updated.Settings, enabledWritten)
-	updated.GuideRatedLiveChannels = h.guideRatedLiveChannels(ctx)
 	return updated, nil
 }
 
@@ -262,11 +178,6 @@ func (h *TVSettingsHandler) settingsCommitted(ctx context.Context, before, updat
 	groupsChanged := updated.Enabled && updated.ShowSourceGroups != before.ShowSourceGroups
 	if offersChanged || groupsChanged {
 		h.events.AvailabilityChanged(ctx)
-	}
-	if updated.AccessMode != before.AccessMode {
-		// Who reaches which channels changed for every profile that is not
-		// an administrator's; each is told only if its own lineup moved.
-		h.events.AccessChanged(ctx)
 	}
 	if updated.Enabled && !before.Enabled && h.startSchedules != nil {
 		h.startSchedules()

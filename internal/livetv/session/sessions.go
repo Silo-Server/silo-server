@@ -460,7 +460,7 @@ func (s *Service) Heartbeat(ctx context.Context, viewer livetv.Viewer, id string
 	if err == nil {
 		answer, err := allowed.LiveAccess(ctx, viewer.Scope, session.ChannelID, now)
 		switch {
-		case errors.Is(err, livetv.ErrNotFound):
+		case errors.Is(err, livetv.ErrNotFound), err == nil && answer.NoStreams:
 			s.end(ctx, id, livetv.EndAccessChanged)
 			return livetv.Session{}, livetv.ErrSessionEnded
 		case err == nil:

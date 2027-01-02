@@ -670,18 +670,18 @@ func (p *Projector) sharedBase(ctx context.Context, offered bool) (*lineupBase, 
 	load := func(kept *lineupBase) (*lineupBase, error) {
 		var base *lineupBase
 		err := p.repo.snapshot(ctx, func(tx *Repository) (err error) {
-			var v viewer
-			if err = tx.db.QueryRow(ctx, lineupGenerationSQL).Scan(&v.generation); err != nil {
+			var generation string
+			if err = tx.db.QueryRow(ctx, lineupGenerationSQL).Scan(&generation); err != nil {
 				return storeError(err)
 			}
 			if kept != nil {
-				if v.generation == kept.generation {
+				if generation == kept.generation {
 					base = kept
 					return nil
 				}
 				p.cache.release(kept) // before another as large is read
 			}
-			base, err = tx.readBase(ctx, v, false, offered)
+			base, err = tx.readBase(ctx, generation, false, offered)
 			return err
 		})
 		return base, err
@@ -701,13 +701,13 @@ const lineupGenerationSQL = `SELECT COALESCE(string_agg(writer::text, ',' ORDER 
 // The key already covers the scope, including its maturity and library limits.
 func (v viewer) sameProfile(other viewer) bool {
 	return v.profileID == other.profileID && v.userID == other.userID &&
-		v.isChild == other.isChild && v.admin == other.admin && v.noLive == other.noLive && v.restricted == other.restricted &&
-		v.allowances == other.allowances && maps.Equal(v.granted, other.granted) &&
+		v.isChild == other.isChild && v.admin == other.admin && v.limited == other.limited && v.limits.MaxContentRating == other.limits.MaxContentRating &&
+		v.setting.Mode == other.setting.Mode && slices.Equal(v.setting.Targets, other.setting.Targets) && slices.Equal(v.targets, other.targets) &&
 		maps.Equal(v.favorites, other.favorites) && maps.Equal(v.hidden, other.hidden)
 }
 
 // withVerifiedLineup is for decisions that cannot wait for an invalidation
-// cue. The profile, its allowances and the base generation are read in the
+// cue. The profile, what it was given and the base generation are read in the
 // same snapshot as the requested slot. If they still describe the cached
 // projection, its immutable index, membership and revision are current too.
 // Otherwise discard just the stale entry and share the rebuild outside the
@@ -725,7 +725,7 @@ func (p *Projector) withVerifiedLineup(ctx context.Context, scope access.Scope, 
 		}
 		var read ratings
 		if attempt > 0 {
-			read = p.repo.ratingsFor(ctx, scope.MaturityLimits)
+			read = p.repo.readRatings(ctx)
 		}
 		retry := false
 		err = p.repo.snapshot(ctx, func(tx *Repository) error {
@@ -781,13 +781,14 @@ func (c *lineupCache) discard(key string, stale lineup, changed bool) {
 // whose cue has not yet arrived (see lineupCache).
 func (p *Projector) withLineup(ctx context.Context, scope access.Scope, fn func(tx *Repository, l lineup) error) error {
 	if p.cache == nil {
-		read := p.repo.ratingsFor(ctx, scope.MaturityLimits)
-		return p.repo.snapshot(ctx, func(tx *Repository) error {
-			l, err := tx.loadLineup(ctx, scope, read)
-			if err != nil {
-				return err
-			}
-			return fn(tx, l)
+		return p.repo.withRatings(ctx, scope, func(read ratings) error {
+			return p.repo.snapshot(ctx, func(tx *Repository) error {
+				l, err := tx.loadLineup(ctx, scope, read)
+				if err != nil {
+					return err
+				}
+				return fn(tx, l)
+			})
 		})
 	}
 	l, err := p.cachedLineup(ctx, scope)
@@ -803,16 +804,17 @@ func (p *Projector) withLineup(ctx context.Context, scope access.Scope, fn func(
 // for what is on air holds no connection meanwhile.
 func (p *Projector) withListLineup(ctx context.Context, scope access.Scope, query ChannelQuery, at time.Time, fn func(tx *Repository, l lineup) error) error {
 	if p.cache == nil {
-		read := p.repo.ratingsFor(ctx, scope.MaturityLimits)
-		return p.repo.snapshot(ctx, func(tx *Repository) error {
-			l, err := tx.loadLineup(ctx, scope, read)
-			if err != nil {
-				return err
-			}
-			if l, err = p.withNow(ctx, l, query, at); err != nil {
-				return err
-			}
-			return fn(tx, l)
+		return p.repo.withRatings(ctx, scope, func(read ratings) error {
+			return p.repo.snapshot(ctx, func(tx *Repository) error {
+				l, err := tx.loadLineup(ctx, scope, read)
+				if err != nil {
+					return err
+				}
+				if l, err = p.withNow(ctx, l, query, at); err != nil {
+					return err
+				}
+				return fn(tx, l)
+			})
 		})
 	}
 	l, err := p.cachedLineup(ctx, scope)

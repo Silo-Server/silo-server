@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
+
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/idgen"
@@ -52,5 +54,23 @@ func (r *Repository) SlotAt(ctx context.Context, channelID string, at time.Time)
 // snapshot read them: channels already narrowed by rule 2, the collections,
 // and their channels in position order.
 func buildLineup(v viewer, channels []Channel, collections []Collection, members []CollectionChannel) lineup {
-	return buildView(v, newLineupBase(channels, collections, members, false), nil)
+	return everyView(v, newLineupBase(channels, collections, members, false), nil)
+}
+
+// everyView is buildView for a profile whose account has every channel, unless
+// the test says what it has.
+func everyView(v viewer, base *lineupBase, rated map[string]string) lineup {
+	if v.setting.Mode == "" {
+		v.setting.Mode = liveaccess.ModeAll
+	}
+	return buildView(v, base, rated)
+}
+
+// given is v as a limited profile to which the collections were added.
+func given(v viewer, collections ...string) viewer {
+	v.limited, v.targets = true, nil
+	for _, id := range collections {
+		v.targets = append(v.targets, liveaccess.ProfileTarget{Target: liveaccess.Target{Kind: liveaccess.TargetCollection, CollectionID: id}})
+	}
+	return v
 }

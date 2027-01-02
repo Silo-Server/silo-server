@@ -160,7 +160,7 @@ func (x *Index) moved(before []Channel) Set {
 	moved := x.none()
 	for _, c := range before {
 		if place, ok := x.places[c.ID]; ok && x.channels[place].Group != c.Group {
-			moved.add(place)
+			moved.add(int(place))
 		}
 	}
 	return moved
@@ -361,7 +361,7 @@ func (s *side) face(other *side) {
 		if !ok {
 			place = -1
 		}
-		s.places[i] = place
+		s.places[i] = int(place)
 	}
 }
 

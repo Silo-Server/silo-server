@@ -142,7 +142,22 @@ export function channelListServer(lineup: AdminTvChannel[]) {
 export function emptyRead(op: string, options: unknown) {
   if (op === "GET /api/v2/admin/tv/channels") return channelListServer([]).answer(options);
   if (op === "GET /api/v2/admin/tv/channel-ids") return channelListServer([]).answerIds(options);
-  return reply(options, { items: [], page: { has_more: false } });
+  return liveAccessRead(op, options) ?? reply(options, { items: [], page: { has_more: false } });
+}
+
+/** A read of live access on a server where nobody was given anything, or undefined for another read. */
+export function liveAccessRead(op: string, options: unknown) {
+  if (!op.startsWith("GET /api/v2/admin/tv/live-access/")) return undefined;
+  if (op.endsWith("/upgrade")) return reply(options, {});
+  return reply(options, {
+    items: [],
+    page: { has_more: false },
+    channels: 0,
+    has: 0,
+    none: 0,
+    channel_details: [],
+    waiting: { count: 0, channel_ids: [] },
+  });
 }
 
 /** The two reads of a lineup a test holds, as handlers by operation. */

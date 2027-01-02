@@ -11,6 +11,7 @@ import type {
 } from "@/api/v2/adminTvLive";
 import { v2 } from "@/api/v2/request";
 
+import { emptyRead } from "../adminChannelServer.test-support";
 import { reply } from "../adminTv.test-support";
 import AdminTvGuideSourceDetail from "./AdminTvGuideSourceDetail";
 import AdminTvSourceDetail from "./AdminTvSourceDetail";
@@ -119,7 +120,7 @@ export function serve(handlers: Record<string, Handler>) {
         ...page([]),
         counts: { matching: 0, total: 0, enabled: 0, available: 0 },
       });
-    if (op.startsWith("GET ")) return reply(options, page([]));
+    if (op.startsWith("GET ")) return emptyRead(op, options);
     throw new Error(`unexpected ${op}`);
   }) as never);
 }

@@ -3,6 +3,7 @@ package liveaccess
 import (
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -426,12 +427,45 @@ func TestConvertKeepsMoreThanASettingHolds(t *testing.T) {
 	old.Accounts[1] = LegacyAccount{GroupID: 1, Targets: group("b", 200)}
 	old.Accounts[2] = LegacyAccount{GroupID: 1}
 	old.Accounts[3] = LegacyAccount{}
-	got := Convert(old, nil).State.Accounts
+	got := Convert(old).State.Accounts
 	if n := len(got[1].Own.Targets); n != 400 {
 		t.Errorf("an account that had 400 targets keeps %d", n)
 	}
 	if got[2].Own != nil || got[3].Own != nil {
 		t.Error("an account with nothing of its own got a setting")
+	}
+}
+
+// TestConvertSharesWhatProfilesKeepAlike: profiles that could watch the same
+// from a playlist share the collections made for it, each no larger than one can
+// be saved, under ids a second conversion gives again. One that could watch
+// something else has its own, but for a part that is the same.
+func TestConvertSharesWhatProfilesKeepAlike(t *testing.T) {
+	old := Legacy{Accounts: map[int]LegacyAccount{1: {GroupID: 1}}, Groups: map[int64][]LegacyTarget{1: nil}, Profiles: map[ProfileKey]LegacyProfile{}}
+	for i := range maxMadeChannels + 5 {
+		old.Channels = append(old.Channels, Channel{ID: fmt.Sprintf("c%05d", i), SourceID: "list"})
+	}
+	old.Channels = append(old.Channels, Channel{ID: "late", SourceID: "list", Rating: "R"})
+	for id, rating := range map[string]string{"a": "PG", "b": "PG-13", "c": "R"} {
+		old.Profiles[ProfileKey{UserID: 1, ProfileID: id}] = LegacyProfile{Name: "Profile " + id, Limits: access.MaturityLimits{MaxContentRating: rating}}
+	}
+	got, again := Convert(old), Convert(old)
+	if !reflect.DeepEqual(got, again) {
+		t.Error("the same server converted twice gives different collections")
+	}
+	var names []string
+	for _, made := range got.Made {
+		names = append(names, fmt.Sprintf("%s: %d", made.Name, len(made.Own)))
+	}
+	if want := []string{"Channels of Profile a and 2 more: 10000", "Channels of Profile a and 1 more: 5", "Profile c's channels: 6"}; !slices.Equal(names, want) {
+		t.Fatalf("made %v, want %v", names, want)
+	}
+	a, b := got.State.Profiles[ProfileKey{1, "a"}].Targets, got.State.Profiles[ProfileKey{1, "b"}].Targets
+	if len(a) != 2 || !slices.Equal(a, b) || !a[0].Strict || !a[1].Strict {
+		t.Errorf("the two that could watch the same have %v and %v", a, b)
+	}
+	if c := got.State.Profiles[ProfileKey{1, "c"}].Targets; len(c) != 2 || c[0] != a[0] || c[1] == a[1] {
+		t.Errorf("the third has %v, want the part it shares and one of its own", c)
 	}
 }
 

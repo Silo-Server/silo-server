@@ -103,38 +103,62 @@ func randomLegacyWorld(r *rand.Rand) legacyWorld {
 	return legacyWorld{base: base, old: old}
 }
 
-// viewer is the profile as loadViewer reads it.
-func (w legacyWorld) viewer(key liveaccess.ProfileKey) viewer {
+// oldViewer is a profile under the rules before settings, kept here to judge
+// the conversion by: what loadViewer read and rules 3 to 5 decided.
+type oldViewer struct {
+	isChild bool
+	limits  access.MaturityLimits
+	// granted are its own collections.
+	granted map[string]bool
+	// everything is set in the open access mode, for an administrator and for
+	// an allowance of every channel. reach is what else its allowances named.
+	everything bool
+	reach      []liveaccess.Target
+}
+
+func (w legacyWorld) viewer(key liveaccess.ProfileKey) oldViewer {
 	p, account := w.old.Profiles[key], w.old.Accounts[key.UserID]
-	v := viewer{userID: key.UserID, profileID: key.ProfileID, isChild: p.Child, admin: account.Admin, restricted: w.old.Restricted,
-		limits: p.Limits, granted: map[string]struct{}{}}
+	v := oldViewer{isChild: p.Child, limits: p.Limits, granted: map[string]bool{}, everything: !w.old.Restricted || account.Admin}
 	for _, t := range p.Targets {
 		if t.Kind == liveaccess.TargetCollection {
-			v.granted[t.CollectionID] = struct{}{}
+			v.granted[t.CollectionID] = true
 		}
 	}
-	if !w.old.Restricted || account.Admin {
-		return v
-	}
-	v.reach = &reach{sources: map[string]struct{}{}, groups: map[sourceGroup]struct{}{}, collections: map[string]struct{}{}}
 	for _, t := range slices.Concat(w.old.Groups[account.GroupID], account.Targets, p.Targets) {
-		switch {
-		case t.All:
-			v.reach = nil
-			return v
-		case t.Kind == liveaccess.TargetSource:
-			v.reach.sources[t.SourceID] = struct{}{}
-		case t.Kind == liveaccess.TargetSourceGroup:
-			v.reach.groups[sourceGroup{t.SourceID, t.Group}] = struct{}{}
-		case t.Kind == liveaccess.TargetCollection:
-			v.reach.collections[t.CollectionID] = struct{}{}
-		}
+		v.everything = v.everything || t.All
+		v.reach = append(v.reach, t.Target)
 	}
 	return v
 }
 
+// sees is whether the profile saw a channel, and whether it was in one of its
+// own collections, which also opened programs without a rating.
+func (v oldViewer) sees(c *Channel, in func(collectionID string) bool) (seen, granted bool) {
+	for id := range v.granted {
+		granted = granted || in(id)
+	}
+	reached := v.everything
+	for _, t := range v.reach {
+		switch t.Kind {
+		case liveaccess.TargetSource:
+			reached = reached || c.SourceID == t.SourceID
+		case liveaccess.TargetSourceGroup:
+			reached = reached || c.SourceID == t.SourceID && c.SourceGroup != "" && c.SourceGroup == t.Group
+		case liveaccess.TargetCollection:
+			reached = reached || in(t.CollectionID)
+		}
+	}
+	rated := c.ContentRating == "" || access.RatingAllowed(c.ContentRating, v.limits.MaxContentRating)
+	return reached && (!v.isChild || granted) && rated, granted
+}
+
+// in says which collections hold the channel at place.
+func (w legacyWorld) in(place int) func(collectionID string) bool {
+	return func(id string) bool { return slices.Contains(w.base.members[id], int32(place)) }
+}
+
 // TestConversionOpensNothing compares what every profile of random servers
-// may watch by the rules in force (buildView, admitsLiveSlot) and after the
+// may watch by the rules before (oldViewer, admitsLiveSlot) and after the
 // conversion, for channels and for programs. Nobody may gain anything but the
 // automatic virtual channels of a limited profile, and whatever else differs
 // must be in the notice.
@@ -146,8 +170,7 @@ func TestConversionOpensNothing(t *testing.T) {
 	seen := map[string]int{}
 	for seed := range uint64(500) {
 		w := randomLegacyWorld(rand.New(rand.NewPCG(seed, 7)))
-		made := 0
-		out := liveaccess.Convert(w.old, func() string { made++; return fmt.Sprintf("made%d", made) })
+		out := liveaccess.Convert(w.old)
 		x := liveaccess.NewIndex(out.State.Channels, out.State.Collections)
 		notice := map[liveaccess.ProfileKey]liveaccess.NoticeProfile{}
 		for _, p := range out.Notice.Profiles {
@@ -162,14 +185,12 @@ func TestConversionOpensNothing(t *testing.T) {
 				t.Fatalf("seed %d: child %+v has no limit", seed, key)
 			}
 			old := w.viewer(key)
-			before := buildView(old, w.base, nil)
 			account := x.Reach(out.State.AccountSetting(key.UserID))
 			after := x.Profile(account, p)
 			now := viewer{isChild: old.isChild, limits: p.Limits}
 			for place, c := range w.base.channels {
-				had := before.sees(int32(place)) || before.idleBits != nil && hasBit(before.idleBits, int32(place))
+				had, wasGranted := old.sees(&c, w.in(place))
 				has := after.Channels.Has(place)
-				_, wasGranted := before.granted[c.ID]
 				where := fmt.Sprintf("seed %d, profile %+v %+v, channel %+v", seed, key, w.old.Profiles[key], c)
 				neverPlayed := c.isLive() && old.limits.HidesUnadvised() && !wasGranted
 				switch {
@@ -189,7 +210,7 @@ func TestConversionOpensNothing(t *testing.T) {
 					continue
 				}
 				for _, slot := range slots {
-					was := old.admitsLiveSlot(c, wasGranted, slot)
+					was := (viewer{isChild: old.isChild, limits: old.limits}).admitsLiveSlot(c, wasGranted, slot)
 					is := has && now.admitsLiveSlot(c, after.Granted.Has(place), slot)
 					switch {
 					case is && !was:

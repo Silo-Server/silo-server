@@ -50,7 +50,7 @@ a profile switch.
   `disabled` when the switch is off, including on a new server. A server
   without a configured TV service returns `not_configured`.
 - `allowed` is true when the profile sees at least one channel. This applies to
-  every profile in both access modes, administrators included. It can be true
+  every profile, administrators included. It can be true
   while `state` is `disabled`, so show TV only when `state` is `available` and
   `allowed` is true.
 - `supported_modes` lists `scheduled` on a configured server. It also lists
@@ -112,12 +112,15 @@ The server applies these rules in order.
 2. The channel and its source must be enabled, and the source must still
    list the channel. A live channel also requires the server to offer live
    playback.
-3. In `everyone` mode every profile passes the access check. In `restricted`
-   mode an administrator's profiles pass. Other profiles need an
-   [allowance](#silo-live-access) for the channel through their access group,
-   account or profile. All profiles still go through the remaining checks.
-4. A child profile must have a grant for a collection containing the channel.
-   The grant must name that profile directly.
+3. The profile's account must have the channel: through its access group's
+   [live access](#live-access) setting or its own, which replaces the group's.
+   An administrator has every channel.
+4. A kids profile, or one with a rating limit or a required advisory age, has
+   the virtual channels rated within its limit, and the collections and
+   channels an administrator added to it, as far as its account has them too. A
+   channel its source added to such a collection waits until an administrator
+   allows it. A kids profile without a limit of its own has one of PG on TV
+   channels.
 5. A profile with a rating ceiling cannot see a channel whose rating exceeds
    that ceiling or whose rating the server cannot interpret. If the channel
    has no rating, the server still checks each program. A live channel on
@@ -135,15 +138,15 @@ The server applies these rules in order.
      access, rating, advisory age, title allowances and quality ceiling apply
      as at playback start.
    - Live guide data has no advisory age. A profile that hides content
-     without an advisory age needs a direct collection grant for the channel.
+     without an advisory age needs the channel added to it.
      Under a rating ceiling, both the channel and program ratings must pass.
      If the program has no rating or is a placeholder, the channel's rating
      applies. If neither has a rating, the profile must allow unrated content
-     or have a direct collection grant for the channel.
+     or have had the channel added to it.
 
 The [guide](#guide) shows time blocked by rule 6 as unavailable, just as it
-does for time with nothing scheduled. TV allowances and collection grants
-never change access to the underlying library.
+does for time with nothing scheduled. Live access
+never changes access to the underlying library.
 
 ## Lineup revision
 
@@ -151,7 +154,7 @@ The channel list, the collection list, the group list, each guide page and each 
 `lineup_revision`, an opaque string for the acting profile's lineup. It
 changes when something the profile sees of its channels and collections
 changes: a channel's or collection's fields, a collection's channels or their
-order, a favorite, a hidden collection, a grant, or the profile's own limits.
+order, a favorite, a hidden collection, the profile's live access or its own limits.
 It says nothing about another profile and does not change for an edit the
 profile cannot see. It does not follow the schedule: programs can change
 while it stays the same.
@@ -175,10 +178,9 @@ collection it is shown holds (a collection it hid is not shown): the length
 of On Now's list with `uncollected`.
 
 A collection appears only if the profile can see at least one of its
-channels. A child profile must also have a direct grant for the collection.
-Other profiles see collections shown by default and collections granted to
-them. An account or group allowance can give a profile access to channels in
-a collection without making the collection itself appear.
+channels and the administrator lets it be a filter in the guide
+(`default_visible`). A kids profile, or one with a limit, must also have been given the
+collection.
 
 `include_hidden=true` adds the collections the profile hid itself, each with
 `hidden: true`, in the same order, so a client can offer to show them again.
@@ -196,7 +198,7 @@ channel list).
 
 - A group is a view of the profile's own lineup, never access. Only a group
   with at least one channel the profile lists is here, and the count is the
-  profile's: a channel that its limits, its grants or its own hidden
+  profile's: a channel that its limits, its live access or its own hidden
   collections take out of its list is in no name and no count.
 - The same name from two sources is one group. Which source a channel came
   from is not shown to viewers, so two groups of one name could not be told
@@ -304,7 +306,7 @@ lineup of hundreds of thousands of channels to find one.
   that hold it only with accents aside, each in lineup order (in a
   collection, those of the collection, after its own). A channel found both
   ways is found by its name. Only a programme the profile may see now counts:
-  one the guide shows it, by the same rules (rating, grants, a scheduled file
+  one the guide shows it, by the same rules (rating, live access, a scheduled file
   it may play); time with no listing, which names the channel, is not searched.
 - After those come the channels with such a programme starting within the next
   24 hours, by the same rules, the one that starts soonest first. A server with
@@ -1052,7 +1054,7 @@ this one. The item's `now`, `reason`, `next` and `upcoming` are as above.
   shows it is hidden and it is not a favorite) has an item here though the
   lineup read leaves it out. That is the one kind of channel a profile may
   see and the lineup read does not carry.
-- A channel outside the profile's projection (not granted to a child, over
+- A channel outside the profile's projection (one it has no access to, over
   the rating ceiling, turned off) answers `404` `TV channel not found.`,
   the answer for an id that never existed, at the same cost.
 - It is a read. It starts nothing, writes nothing, and is not counted as a
@@ -1515,7 +1517,7 @@ player has no speed or download controls.
 | Status | Type | Meaning |
 | --- | --- | --- |
 | 404 | `not_found` | Not a live channel, not a channel, or not one the profile may watch now. Not told apart. |
-| 409 | `tv_stream_limit_reached` | `errors[0].code` identifies a source at capacity (`source`), a server restriction (`server`), an account limit on live streams or total streams (`account`), video that has to be converted where this account or server may not convert it (`conversion_off`; for an HEVC or HDR channel, a player that declares it is not refused so), as many conversions running as allowed (`conversion_limit`), or a server too busy to convert the channel as fast as it comes (`conversion_too_slow`, with `Retry-After`; do not start again by yourself, the viewer may). Treat a code the client does not know as no stream being free. `detail` is for logs: never show it. |
+| 409 | `tv_stream_limit_reached` | `errors[0].code` identifies a source at capacity (`source`), a server restriction (`server`), an account limit on live streams or total streams (`account`), an account whose live stream limit is 0 (`no_live_streams`; no other try helps until an administrator raises it: say so, as "Your live stream limit is 0. Ask your admin to raise it."), video that has to be converted where this account or server may not convert it (`conversion_off`; for an HEVC or HDR channel, a player that declares it is not refused so), as many conversions running as allowed (`conversion_limit`), or a server too busy to convert the channel as fast as it comes (`conversion_too_slow`, with `Retry-After`; do not start again by yourself, the viewer may). Treat a code the client does not know as no stream being free. `detail` is for logs: never show it. |
 | 403 | `permission_denied` | The server's playback policy denies this start, as it would a library title's, or fails to decide. Say so, and do not retry by itself. |
 | 409 | `installation_changed` | As playback. |
 | 409 | `idempotency_conflict` | The `attempt_id` was used before for another channel or another `replace_session_id`. A client bug: make a new id for each attempt. |
@@ -1844,7 +1846,7 @@ The four writes answer `204` with no body and are idempotent.
 - `PUT /api/v2/tv/favorites/{channel_id}` marks a channel the profile sees.
   The channel then reads `favorite: true` and stays listed even when every
   collection that shows it is hidden. A channel outside the projection
-  answers `404`. A favorite grants nothing.
+  answers `404`. A favorite gives no access.
 - `PUT /api/v2/tv/hidden-collections/{collection_id}` hides a collection
   from the profile's own lists. It leaves the collection list; its channels
   leave the channel list and guide unless another shown collection holds
@@ -1858,8 +1860,8 @@ The four writes answer `204` with no body and are idempotent.
 
 A write that changes something moves the writer's `lineup_revision` and no
 other profile's, and ends that profile's guide cursors. After a `204`, reload
-the channel list or the collections. A child profile may favorite and hide
-within what it was granted.
+the channel list or the collections. A kids profile may favorite and hide
+within what it has.
 
 A hidden mark counts only while the collection is offered to the profile.
 When an administrator stops showing the collection, its channels are listed
@@ -2020,12 +2022,8 @@ server, except the preview.
 | `replaceAdminTVCollectionChannels` | PUT `/api/v2/admin/tv/collections/{collection_id}/channels` |
 | `replaceAdminTVCollectionContents` | PUT `/api/v2/admin/tv/collections/{collection_id}/contents` |
 | `unfollowAdminTVCollection` | DELETE `/api/v2/admin/tv/collections/{collection_id}/follows` |
-| `listAdminTVCollectionProfiles`, `replaceAdminTVCollectionProfiles` | GET, PUT `/api/v2/admin/tv/collections/{collection_id}/profiles` |
-| `getAdminTVGroupAccess`, `replaceAdminTVGroupAccess` | GET, PUT `/api/v2/admin/tv/access/groups/{group_id}` |
-| `getAdminTVUserAccess`, `replaceAdminTVUserAccess` | GET, PUT `/api/v2/admin/tv/access/users/{user_id}` |
-| `getAdminTVProfileAccess`, `replaceAdminTVProfileAccess` | GET, PUT `/api/v2/admin/tv/access/users/{user_id}/profiles/{profile_id}` |
-| `getAdminTVAccessReach` | GET `/api/v2/admin/tv/access/reach` |
 | `getAdminTVLiveAccess` | GET `/api/v2/admin/tv/live-access` |
+| `getAdminTVLiveAccessUpgrade`, `dismissAdminTVLiveAccessUpgrade` | GET `/api/v2/admin/tv/live-access/upgrade`, POST `/api/v2/admin/tv/live-access/upgrade/dismiss` |
 | `getAdminTVLiveAccessGroup`, `replaceAdminTVLiveAccessGroup` | GET, PUT `/api/v2/admin/tv/live-access/groups/{group_id}` |
 | `getAdminTVLiveAccessUser`, `replaceAdminTVLiveAccessUser` | GET, PUT `/api/v2/admin/tv/live-access/users/{user_id}` |
 | `getAdminTVLiveAccessProfile`, `replaceAdminTVLiveAccessProfile` | GET, PUT `/api/v2/admin/tv/live-access/users/{user_id}/profiles/{profile_id}` |
@@ -2037,7 +2035,6 @@ server, except the preview.
 | `listAdminTVLiveAccessSubjects` | GET `/api/v2/admin/tv/live-access/subjects` |
 | `listAdminTVLiveAccessCollections` | GET `/api/v2/admin/tv/live-access/collections` |
 | `allowAdminTVCollectionChannels` | POST `/api/v2/admin/tv/collections/{collection_id}/allowed-channels` |
-| `explainAdminTVAccess` | GET `/api/v2/admin/tv/access/explain` |
 | `listAdminTVSources`, `createAdminTVSource` | GET, POST `/api/v2/admin/tv/sources` |
 | `getAdminTVSource`, `updateAdminTVSource`, `deleteAdminTVSource` | GET, PATCH, DELETE `/api/v2/admin/tv/sources/{source_id}` |
 | `testAdminTVSourceDraft`, `testAdminTVSource` | POST `/api/v2/admin/tv/sources/test`, `/api/v2/admin/tv/sources/{source_id}/test` |
@@ -2097,7 +2094,7 @@ viewer's next start of the channel. The server-wide default of the viewers' own
 extra buffer is the general server setting `defaults.tv.live_buffer_seconds`.
 
 **Settings.** `GET /api/v2/admin/tv/settings` returns the settings with their
-defaults and the [allowance counts](#silo-live-access). The web admin exposes
+defaults. The web admin exposes
 two independent switches under Settings > Live. Both default to off.
 To enable live channels on a new server, send
 `{"enabled":true,"live_enabled":true}` to `PATCH /api/v2/admin/tv/settings`
@@ -2111,8 +2108,9 @@ alone. The general settings operations reject keys starting with `tv.`.
   viewing. Administrators can still test and refresh sources manually while
   either switch is off. A restore can also trigger a refresh to recover
   missing stream addresses.
-- `access_mode` controls [who can watch](#silo-live-access). It defaults to
-  `everyone`.
+
+Who can watch which channels is set for access groups, accounts and profiles
+([live access](#live-access)).
 
 Live playback also needs a ready service, an enabled source and a channel
 that is present, enabled and visible to the profile. Check the
@@ -2156,17 +2154,8 @@ changes nothing.
 | `live_tie_break` | `fewest_viewers` | `fewest_viewers`, `oldest` | Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest: the one with the fewest viewers and then the one that started first, or the one that started first. |
 | `show_source_groups` | true | true, false | Whether `listTVGroups` offers viewers the groups of live sources, beside the collections. Off, it is empty for every profile; a Home row, a filter by `group` or a collection made from a group keeps working. |
 
-The answer also carries facts of the server that no write takes.
+The answer also carries a fact of the server that no write takes:
 `import_dir` is the server's TV import directory, absent when it has none.
-`unrated_live_channel_count` counts the live channels that are on and have no
-content rating. A profile with a rating limit sees a live channel only through
-that rating or the ratings its guide gives programs, so it sees none of these
-unless their guide rates programs.
-`guide_rated_live_channel_count` counts the live channels that are on and have
-a program on now or ahead with a rating the server can read. When it is `0`, no
-guide rates a program, and such a profile sees none of the channels without a
-rating of their own, unless it may watch unrated titles or a collection given to
-it holds them. It is absent when the server cannot read the guide's ratings.
 
 **Validators.** Guarded writes require `If-Match`. A missing header returns
 `428`. A stale validator returns `412 precondition_failed` with the current
@@ -2174,18 +2163,15 @@ it holds them. It is absent when the server cannot read the guide's ratings.
 collection's covers its fields and stored channel list. Each appears in
 the `ETag` header on a single read and in the `etag` member on single and
 list reads. `getAdminTVChannel` and `getAdminTVCollection` always return a
-full response because `schedule`, `collection_ids` and
-`granted_profile_count` can change independently of these validators.
+full response because `schedule` and `collection_ids` can change independently of these validators.
 
-The settings read supports conditional requests. Its `ETag` covers the full response, including `access_mode` and
-`restricted_access`. If only the counts or `import_dir` change, a read with the old tag in
+The settings read supports conditional requests. Its `ETag` covers the full response. If only
+`import_dir` changes, a read with the old tag in
 `If-None-Match` returns `200` and a patch with that tag in `If-Match` still
-succeeds. The server reads the counts for a patch inside the write
-transaction. A failed count therefore prevents the write.
+succeeds.
 
-Access reads for a group, account or profile always return a full response.
-Names, channel counts and the current mode can change independently of the
-validator for the allowance set.
+Live access reads for a group, account or profile always return a full response.
+Names and channel counts can change independently of the setting's validator.
 
 **Channels.** `POST /channels` creates a scheduled channel; a server holds
 at most 500, and one more is `409`. With only its identity the channel has
@@ -2444,19 +2430,20 @@ their order. A move leaves every `sort_order` at 0 or lower, so a collection
 then created with the default of 0 goes last. It goes before any collection
 whose `sort_order` was set above 0.
 
-### Live access settings
+### Live access
 
 One setting for each access group and account, and the channels added to each
-limited profile ([rules](architecture/tv-live-access.md)). `getAdminTVLiveAccess`
-answers `active`. While it is `false`, the allowances under
-[Live access](#live-access) decide, settings can be read, and a write answers
-`capability_disabled`.
+limited profile ([rules](architecture/tv-live-access.md)). They cover virtual,
+tuner and playlist channels alike. `getAdminTVLiveAccess` answers `active`, which
+is `false` only where TV channels are not available.
 
 **Settings.** `mode` is `group` (an account that follows its access group), `all`,
 `chosen` or `none`. `chosen` goes with `targets`: `virtual`, `source`,
 `source_group`, `collection` or `channel`. A profile is always `chosen`, and takes
 collections and channels only. An administrator, or a profile without a limit,
-has no setting and answers `404`. Writes need `If-Match`. A target with
+has no setting and answers `404`. A new access group starts as `chosen` with
+`virtual`: every channel made from the library, and no tuner or playlist. So does
+the Default Group of a new server. Writes need `If-Match`. A target with
 `unrated_blocked` was carried over by the update: programs without a rating stay
 blocked on its channels until a save sends `open_unrated: true`.
 
@@ -2497,64 +2484,20 @@ collection.
 **Drafts.** `draftAdminTVLiveAccess` answers what a setting would give before it is
 saved: how many channels, and how much of each collection. It stores nothing.
 
-### Live access
+**After the upgrade.** Older servers had allowances and an access mode, which an
+upgrade turns into settings. `getAdminTVLiveAccessUpgrade` answers what that
+changed: for each profile the channels it can't watch any longer and the virtual
+channels its rating limit now gives it, the collections made to keep what
+limited profiles could watch, and how many accounts with a live stream limit of 0
+see live channels again. It answers `200`, and `upgrade` is absent when nothing
+changed or an administrator put the notice away. `dismissAdminTVLiveAccessUpgrade`
+does that for all of them: it takes no body, answers `204` also when that is done
+already, and is refused on a demo server.
 
-The `access_mode` setting applies to scheduled and live channels. Its values
-are `everyone` (the default) and `restricted`. In restricted mode, a profile
-can reach the union of channels allowed to its access group, its account
-and itself.
-Administrator accounts pass this check automatically. A child profile still
-needs its own collection grants in both modes. The other
-[profile rules](#when-tv-channels-are-off-and-what-a-profile-may-not-see)
-also apply in both modes.
-
-Restricted mode covers scheduled channels too. To include a scheduled
-channel, allow a collection that contains it or allow all channels.
-
-The web admin reads the settings again before confirming a switch to
-`restricted`. The `restricted_access` object counts enabled accounts.
-
-- `accounts` counts each account without administrator privileges once if
-  its group, the account or any of its profiles holds an allowance. Even an
-  allowance for a group that disappeared from a source counts. An account
-  in this total can have no visible channels.
-- `administrators` counts enabled administrators separately.
-
-**Allowances.** A subject is an access group, an account or one profile.
-Each target names `all` channels, a live `source`, a `source_group` or a
-`collection`. A source group uses the source ID and the exact group text,
-up to 1000 bytes. Its allowance survives a refresh that drops the group and
-applies again if the same name returns.
-
-The subject's `PUT` replaces all its allowances under `If-Match`. A stale
-validator returns `412` with the current `ETag`. Send at most 200 distinct
-targets per subject. An invalid target, including the scheduled source or a
-missing source or collection, returns `422` at `body.allowances[i]`. A
-profile's collection allowances are its grants, which
-`replaceAdminTVCollectionProfiles` edits from the collection's side. The
-200 allowance limit includes those grants.
-
-**Checking a profile.** `getAdminTVAccessReach` takes exactly one of
-`source_id` and `collection_id` and lists configured allowances before
-applying profile rules. Its `channels` count includes present, enabled
-channels from enabled sources. Each subject's `via` lists the applicable
-targets. `whole` is true only if there is at least one such channel and the
-allowances cover every one. With zero channels, an allowance for the target
-itself or for all channels can still appear with `whole: false`.
-
-Use `explainAdminTVAccess` with `user_id` and `profile_id` to see the
-profile's allowances, eligibility and visible channel count. With an
-optional `channel_id`, the response also reports whether the channel is
-visible, each rule's verdict in order and the allowances that passed.
-The server evaluates the explanation and channel list in one snapshot.
-Individual programs still have their own checks under rule 6. See
-[Live TV access](architecture/tv-live-contract.md#live-tv-access-by-group-account-and-profile)
-for the response fields and access rules.
-
-When an allowance or mode change alters a profile's lineup, its connections
-receive `tv.guide_changed`. A live session that loses access ends with
-`access_changed` when a playlist or segment fetch detects the loss.
-A scheduled program already playing continues as library playback.
+When a change alters a profile's lineup, its connections receive
+`tv.guide_changed`. A live session that loses access ends with `access_changed`
+when a playlist or segment fetch detects the loss. A virtual channel's program
+already playing continues as library playback.
 
 ### Building channels
 
@@ -2973,7 +2916,7 @@ If a program on an enabled channel starts while a build is replacing it,
 the server retries the build and keeps that program on air.
 
 **Collection summaries.** `GET /collections?summary=true` returns
-`channel_count` and `granted_profile_count` with empty
+`channel_count` with empty
 `channel_ids` and `left_out_channel_ids`; `groups` is there. Send the same `summary` value on each page. The default list includes the
 channels. Read `GET /collections/{collection_id}`
 before editing a collection's members.
@@ -2985,26 +2928,9 @@ replaces the list, it is also how several channels are added at once: send
 the list read with them appended. `sort_order` places a collection among the
 others (lower first, ties oldest first); it is read on every collection and
 written by create and `PATCH`. `channel_order` is
-`manual`, `number` or `name`. With `default_visible: false`, only a direct
-profile grant makes the collection visible. In either mode, the profile
-must see at least one channel in the collection. The visibility flag
-itself grants no channel access. Deleting a collection keeps its channels
-and removes the grants and hidden marks for that collection.
-
-**Grants.** `GET /collections/{collection_id}/profiles`
-lists every profile a collection is granted to: `user_id`, `user_name` (the
-owning account's sign-in name), `profile_id`, `profile_name` and `is_child`.
-The collection's own read carries `granted_profile_count` alone.
-`PUT` on the same path replaces the set with `{profiles: [{user_id,
-profile_id}]}`, up to 500, in one transaction: each is the profile's own
-collection allowance, as `replaceAdminTVProfileAccess` writes it. A profile
-left out loses this collection and keeps its other grants; one that already
-holds it keeps who gave it and when. A duplicate or unknown profile or a
-grant that would put any profile over 200 allowances returns `422` at
-`body.profiles` and changes nothing. This operation takes no `If-Match`.
-Each profile whose grants change gets a `profile.updated` audit row with
-`tv_collection_grants`, and its connections receive `tv.collections_changed`,
-or `tv.guide_changed` when this gives it its first channel or takes its last.
+`manual`, `number` or `name`. With `default_visible`, viewers who have at least one of its channels can
+filter the guide by it. The flag gives no access to a channel. Deleting a collection keeps its channels
+and removes it from the live access of everyone who was given it.
 
 **Live sources and guide sources.** Use `/api/v2/admin/tv/sources` for
 tuners and playlists and `/api/v2/admin/tv/guide-sources` for XMLTV.

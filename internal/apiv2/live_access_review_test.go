@@ -18,10 +18,11 @@ import (
 // follows it, with the child p-child. A write is refused with a fixed review
 // until it carries its token.
 type fakeLiveAccess struct {
-	inactive bool
-	requests []string // what named each write
-	saved    []tv.AccessSettingWrite
-	review   *tv.AccessReview
+	inactive  bool
+	dismissed bool
+	requests  []string // what named each write
+	saved     []tv.AccessSettingWrite
+	review    *tv.AccessReview
 }
 
 type fakeReviewKey struct{}
@@ -117,6 +118,20 @@ func (f *fakeLiveAccess) ReplaceAdminTVLiveAccessSetting(ctx context.Context, su
 
 func (f *fakeLiveAccess) AllowAdminTVCollectionChannels(ctx context.Context, _ string, _ []string) error {
 	return f.write(ctx)
+}
+
+func (f *fakeLiveAccess) AdminTVUpgradeNotice(context.Context) (*tv.UpgradeNotice, error) {
+	if f.dismissed {
+		return nil, nil
+	}
+	return &tv.UpgradeNotice{At: fakeTVTime, Collections: []tv.NamedID{{ID: "col-1", Name: "Teen's channels"}}, Total: 1, NoLiveStreams: 2,
+		Profiles: []tv.UpgradeNoticeProfile{{Profile: liveaccess.ProfileKey{UserID: 7, ProfileID: "p-child"}, UserName: "parent", ProfileName: "Teen", ChildCeiling: true,
+			Lost: []tv.NamedID{{ID: "ch-1", Name: "Late Night"}}, LostCount: 1, AutomaticCount: 0}}}, nil
+}
+
+func (f *fakeLiveAccess) DismissAdminTVUpgradeNotice(context.Context) error {
+	f.dismissed = true
+	return nil
 }
 
 // TestLiveAccessIsSavedAsReviewed follows a setting through the API: refused

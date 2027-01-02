@@ -195,12 +195,6 @@ func TestLiveAccessFollowsGrantsDB(t *testing.T) {
 	if _, err := f.access(child, live); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("after the grant went: %v", err)
 	}
-	adult := f.addProfile(t, "adult", false)
-	before, _ := f.access(adult, live)
-	f.grant(t, adult, collection)
-	if after, _ := f.access(adult, live); after.AccessRevision == before.AccessRevision {
-		t.Fatal("a grant did not change the access revision")
-	}
 }
 
 // TestLiveAccessCacheKeysEveryLimitDB: an answer reused from memory is one
@@ -258,7 +252,7 @@ func BenchmarkLiveAccessDB(b *testing.B) {
 		b.Fatal(err)
 	}
 	var userID int
-	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`, prefix+"user").Scan(&userID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`, prefix+"user").Scan(&userID); err != nil {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, userID) })
@@ -288,51 +282,4 @@ func BenchmarkLiveAccessDB(b *testing.B) {
 			ask(b)
 		}
 	})
-}
-
-// TestAnAccountWithoutLiveStreamsReachesNoLiveChannelDB: with neither a reserved
-// nor a conditional live stream, live channels look like channels that do not
-// exist, granted or not. The account's own count goes before its group's, and an
-// administrator has no group.
-func TestAnAccountWithoutLiveStreamsReachesNoLiveChannelDB(t *testing.T) {
-	f := newLiveFixture(t, true)
-	live := f.addLive(t, "News", "")
-	adult, child := f.addProfile(t, "adult", false), f.addProfile(t, "child", true)
-	f.grant(t, child, f.addCollection(t, "kids", live))
-	var group int64
-	if err := f.pool.QueryRow(t.Context(), `INSERT INTO access_groups (name, conditional_live_streams)
-		VALUES ($1, 0) RETURNING id`, f.prefix+"guests").Scan(&group); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM access_groups WHERE id = $1`, group) })
-	for _, test := range []struct {
-		name        string
-		role        string
-		group       *int64
-		reserved    int
-		conditional *int
-		reaches     bool
-	}{
-		{"no group", "user", nil, 0, nil, true},
-		{"none of its own", "user", nil, 0, new(0), false},
-		{"a reserved one only", "user", nil, 1, new(0), true},
-		{"its group's none", "user", &group, 0, nil, false},
-		{"one of its own over its group's none", "user", &group, 0, new(1), true},
-		{"a reserved one beside its group's none", "user", &group, 1, nil, true},
-		{"an administrator beside a group", "admin", &group, 0, nil, true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			f.exec(t, `UPDATE users SET role = $2, access_group_id = $3, reserved_live_streams = $4, conditional_live_streams = $5 WHERE id = $1`,
-				f.userID, test.role, test.group, test.reserved, test.conditional)
-			for _, scope := range []access.Scope{adult, child} {
-				_, err := f.access(scope, live)
-				if (err == nil) != test.reaches || (err != nil && !errors.Is(err, ErrNotFound)) {
-					t.Errorf("%s: live access: %v, want reached %v", scope.ProfileID, err, test.reaches)
-				}
-				if _, err := f.projector.VisibleChannel(t.Context(), scope, live); (err == nil) != test.reaches {
-					t.Errorf("%s: channel: %v, want listed %v", scope.ProfileID, err, test.reaches)
-				}
-			}
-		})
-	}
 }

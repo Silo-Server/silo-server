@@ -115,18 +115,16 @@ var excludedUserTables = map[string]string{
 	"profile_collection_allowances":        excludedAllowances,
 	"profile_server_collection_allowances": excludedAllowances,
 	// TV favorites and hidden collections name this server's channels and
-	// collections. A Live allowance (a collection grant is a profile's
-	// allowance of a collection) widens what a profile reaches, so an
-	// administrator allows it again; a full restore carries it, checked by
-	// profileLimits.looserThan. An access group's allowances have no
-	// account column: they go and come with the group's table.
+	// collections. Live access widens what a profile reaches, so an
+	// administrator sets it again; a full restore carries it, checked by
+	// profileLimits.looserThan. An access group's has no account column: it
+	// goes and comes with the group's table.
 	"tv_profile_favorites":          excludedTVState,
 	"tv_profile_hidden_collections": excludedTVState,
-	"tv_access_allowances":          "Live allowances, allowed again by an administrator",
 	"tv_access_targets":             "Live access of an account or profile, set again by an administrator",
-	// The grants of the build before allowances, kept equal to the
-	// profiles' collection allowances while servers of that build may run.
-	tableTVGrants: "TV collection grants, as the Live allowances",
+	// What decided before live access settings, put aside by the upgrade.
+	"tv_access_allowances_before_settings":         "Live allowances from before settings, which nothing reads",
+	"tv_profile_collection_grants_before_settings": "TV collection grants from before settings, which nothing reads",
 	// Downloads, playback, and logs.
 	tableDownloads:                       excludedDownloads,
 	"user_downloads":                     excludedDownloads,

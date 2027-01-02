@@ -14,6 +14,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // TestLineupCacheBoundsEmptyLineups pins that a lineup of no channels is
@@ -274,7 +275,7 @@ func TestTheCacheKeepsHundredsOfViewsOfOneBase(t *testing.T) {
 	}
 	for i := range 300 {
 		key := strconv.Itoa(i)
-		_, _ = c.get(t.Context(), key, func() (lineup, error) { return buildView(viewer{profileID: key}, base, nil), nil })
+		_, _ = c.get(t.Context(), key, func() (lineup, error) { return everyView(viewer{profileID: key}, base, nil), nil })
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -297,11 +298,11 @@ func TestAViewOfEveryChannelCostsTheSameForAnyBase(t *testing.T) {
 			channels[i] = Channel{ID: strconv.Itoa(i), SourceID: "list", ContentRating: "TV-MA"}
 		}
 		base := newLineupBase(channels, nil, nil, true)
-		_ = buildView(viewer{profileID: "p"}, base, nil)
+		_ = everyView(viewer{profileID: "p"}, base, nil)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		for range builds {
-			_ = buildView(viewer{profileID: "p"}, base, nil)
+			_ = everyView(viewer{profileID: "p"}, base, nil)
 		}
 		runtime.ReadMemStats(&after)
 		return (after.TotalAlloc - before.TotalAlloc) / builds
@@ -338,8 +339,8 @@ func TestTheDefaultBudgetHoldsALargeBaseWithItsIndexes(t *testing.T) {
 		onAir[i] = nowEntry{id: newProgramID(), title: "Journal régional du soir " + ids[i], origin: ProgramOriginXMLTV, end: at.Add(time.Hour).UnixMicro()}
 	}
 	base.now.keep(newNowSnapshot(base, at, at, ids, onAir))
-	limited := buildView(viewer{profileID: "l", limits: access.MaturityLimits{MaxContentRating: "PG-13"}}, base, nil).cost()
-	open := buildView(viewer{profileID: "o"}, base, nil).cost()
+	limited := everyView(viewer{profileID: "l", limits: access.MaturityLimits{MaxContentRating: "PG-13"}}, base, nil).cost()
+	open := everyView(viewer{profileID: "o"}, base, nil).cost()
 	c := newLineupCache(time.Minute, budgetOf(DefaultLineupCacheBytes))
 	c.shared = &baseEntry{base: base}
 	upcoming := c.upcomingRoom()
@@ -389,13 +390,13 @@ func TestAViewHoldsNoMoreThanItCounts(t *testing.T) {
 		return m.HeapAlloc
 	}
 	before := heap()
-	// A restricted viewer can bring hundreds of long group labels to the
+	// An account can bring hundreds of long group labels to the
 	// projection. Any that outlive it must count against the cache budget.
-	r := &reach{sources: map[string]struct{}{"list": {}}, groups: map[sourceGroup]struct{}{}}
+	setting := liveaccess.Setting{Mode: liveaccess.ModeChosen, Targets: []liveaccess.Target{{Kind: liveaccess.TargetSource, SourceID: "list"}}}
 	for i := range 600 {
-		r.groups[sourceGroup{"other", strings.Repeat("x", 990) + strconv.Itoa(i)}] = struct{}{}
+		setting.Targets = append(setting.Targets, liveaccess.Target{Kind: liveaccess.TargetSourceGroup, SourceID: "other", Group: strings.Repeat("x", 990) + strconv.Itoa(i)})
 	}
-	l := buildView(viewer{profileID: "p", limits: access.MaturityLimits{MaxContentRating: "PG-13"}, reach: r}, base, nil)
+	l := buildView(viewer{profileID: "p", limits: access.MaturityLimits{MaxContentRating: "PG-13"}, setting: setting}, base, nil)
 	kept := int(heap() - before)
 	if len(l.seen) != 1 || kept > 2*l.cost() {
 		t.Errorf("a view that sees %d channel and counts %d bytes keeps %d", len(l.seen), l.cost(), kept)

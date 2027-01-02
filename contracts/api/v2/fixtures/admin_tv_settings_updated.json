@@ -4,13 +4,6 @@
   "timeshift_window_seconds": 1800,
   "scratch_max_bytes": 17179869184,
   "lineup_cache_mib": 256,
-  "access_mode": "everyone",
   "show_source_groups": true,
-  "live_tie_break": "fewest_viewers",
-  "unrated_live_channel_count": 12,
-  "guide_rated_live_channel_count": 0,
-  "restricted_access": {
-    "accounts": 3,
-    "administrators": 1
-  }
+  "live_tie_break": "fewest_viewers"
 }

@@ -84,7 +84,9 @@ identity and ordinary boolean fields reject null.
 and playlist sessions across an account's profiles; an account may have as many
 as the two together. When a source has no connection left, a reserved stream
 goes before a conditional one, which the web interface calls a standard live
-stream. With both at `0` the account sees no live channels. The conditional
+stream. With both at `0` the account sees the tuner and playlist channels it has
+access to and can play none: a start answers `409 tv_stream_limit_reached` with
+the code `no_live_streams`, and a session that runs ends. The conditional
 count is an integer on access groups, where `-1` is unlimited and the default,
 and a nullable override on accounts, where `null` inherits the group's. The
 reserved count is an integer on the account, `0` by default, and cannot be

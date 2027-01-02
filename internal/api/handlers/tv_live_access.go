@@ -180,3 +180,14 @@ func (h *TVAdminHandler) AllowAdminTVCollectionChannels(ctx context.Context, col
 	}
 	return err
 }
+
+// AdminTVUpgradeNotice is what the upgrade to live access settings changed,
+// nil for nothing to tell.
+func (h *TVAdminHandler) AdminTVUpgradeNotice(ctx context.Context) (*tv.UpgradeNotice, error) {
+	return h.repo.UpgradeNotice(ctx)
+}
+
+// DismissAdminTVUpgradeNotice puts it away for every administrator.
+func (h *TVAdminHandler) DismissAdminTVUpgradeNotice(ctx context.Context) error {
+	return h.repo.DismissUpgradeNotice(ctx)
+}

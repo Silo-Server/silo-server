@@ -29,6 +29,9 @@ type AdminTVLiveAccessService interface {
 	// AllowAdminTVCollectionChannels answers for channels that wait in a
 	// collection.
 	AllowAdminTVCollectionChannels(ctx context.Context, collectionID string, channelIDs []string) error
+	// AdminTVUpgradeNotice is nil when there is nothing to tell.
+	AdminTVUpgradeNotice(ctx context.Context) (*tv.UpgradeNotice, error)
+	DismissAdminTVUpgradeNotice(ctx context.Context) error
 }
 
 // LiveAccessTarget is what someone has access to.
@@ -51,9 +54,43 @@ func (t LiveAccessTarget) target() liveaccess.Target {
 
 // AdminTVLiveAccess says whether live access settings decide.
 type AdminTVLiveAccess struct {
-	Active bool `json:"active" doc:"Live access settings decide who has which channels, can be written, and changes are reviewed. While false the allowances under /admin/tv/access decide"`
+	Active bool `json:"active" doc:"Live access settings decide who has which channels, can be written, and changes are reviewed. False only where TV channels are not available"`
 }
 type AdminTVLiveAccessOutput struct{ Body AdminTVLiveAccess }
+
+// AdminTVLiveAccessUpgrade is what the upgrade from allowances changed.
+type AdminTVLiveAccessUpgrade struct {
+	At                 Instant                           `json:"at" doc:"When the server was upgraded"`
+	Collections        []AdminTVLiveAccessNamed          `json:"collections" nullable:"false" doc:"Collections made to keep what limited profiles could watch"`
+	Profiles           []AdminTVLiveAccessUpgradeProfile `json:"profiles" nullable:"false" maxItems:"100" doc:"Profiles it changed something for, those that lost the most channels first"`
+	ProfileCount       int                               `json:"profile_count" doc:"How many there are, also those not listed"`
+	NoLiveStreamsCount int                               `json:"no_live_streams_count" doc:"Accounts with a live stream limit of 0. They were shown no live channels before and now see theirs, which they can't play"`
+}
+
+// AdminTVLiveAccessNamed is a channel or collection and its name.
+type AdminTVLiveAccessNamed struct {
+	ID   ID     `json:"id"`
+	Name string `json:"name"`
+}
+
+// AdminTVLiveAccessUpgradeProfile is what it changed for one profile.
+type AdminTVLiveAccessUpgradeProfile struct {
+	UserID         ID                       `json:"user_id"`
+	UserName       string                   `json:"user_name"`
+	ProfileID      ID                       `json:"profile_id"`
+	ProfileName    string                   `json:"profile_name"`
+	Removed        []AdminTVLiveAccessNamed `json:"removed" nullable:"false" doc:"The first 50 channels it can't watch any longer, without those deleted since"`
+	RemovedCount   int                      `json:"removed_count"`
+	Restorable     bool                     `json:"restorable" doc:"Some of the removed channels come back when the account is given them. The others are above the profile's rating limit"`
+	Automatic      []AdminTVLiveAccessNamed `json:"automatic" nullable:"false" doc:"The first 50 virtual channels its rating limit now gives it, without those deleted since"`
+	AutomaticCount int                      `json:"automatic_count"`
+	ContentRating  string                   `json:"content_rating,omitempty" doc:"The rating TV channels now limit it to: that of a kids profile without a limit of its own"`
+}
+type AdminTVLiveAccessUpgradeOutput struct {
+	Body struct {
+		Upgrade *AdminTVLiveAccessUpgrade `json:"upgrade,omitempty" doc:"Absent when there is nothing to tell, or an administrator dismissed it"`
+	}
+}
 
 // AdminTVLiveAccessSettingTarget is a target as it is stored.
 type AdminTVLiveAccessSettingTarget struct {
@@ -258,6 +295,26 @@ func (reg *Registry) adminTVLiveAccess() (AdminTVLiveAccessService, *Problem) {
 	return reg.deps.AdminTVLiveAccess, nil
 }
 
+func liveAccessUpgradeOf(n *tv.UpgradeNotice) AdminTVLiveAccessUpgrade {
+	named := func(in []tv.NamedID) []AdminTVLiveAccessNamed {
+		out := make([]AdminTVLiveAccessNamed, len(in))
+		for i, c := range in {
+			out[i] = AdminTVLiveAccessNamed{ID: ID(c.ID), Name: c.Name}
+		}
+		return out
+	}
+	out := AdminTVLiveAccessUpgrade{At: NewInstant(n.At), Collections: named(n.Collections), Profiles: make([]AdminTVLiveAccessUpgradeProfile, len(n.Profiles)),
+		ProfileCount: n.Total, NoLiveStreamsCount: n.NoLiveStreams}
+	for i, p := range n.Profiles {
+		out.Profiles[i] = AdminTVLiveAccessUpgradeProfile{UserID: IDFromInt(int64(p.Profile.UserID)), UserName: p.UserName, ProfileID: ID(p.Profile.ProfileID), ProfileName: p.ProfileName,
+			Removed: named(p.Lost), RemovedCount: p.LostCount, Restorable: p.Restorable, Automatic: named(p.Automatic), AutomaticCount: p.AutomaticCount}
+		if p.ChildCeiling {
+			out.Profiles[i].ContentRating = liveaccess.ChildCeiling
+		}
+	}
+	return out
+}
+
 func registerAdminTVLiveAccess(reg *Registry) {
 	Register(reg, adminTVOperation(http.MethodGet, "/live-access", "getAdminTVLiveAccess",
 		"Whether live access settings decide who has which TV channels on this server."),
@@ -265,6 +322,38 @@ func registerAdminTVLiveAccess(reg *Registry) {
 			svc := reg.deps.AdminTVLiveAccess
 			return &AdminTVLiveAccessOutput{Body: AdminTVLiveAccess{Active: svc != nil && svc.AdminTVLiveAccessActive()}}, nil
 		})
+
+	Register(reg, adminTVOperation(http.MethodGet, "/live-access/upgrade", "getAdminTVLiveAccessUpgrade",
+		"What the upgrade from allowances to live access settings changed for whom, until an administrator dismisses it."),
+		func(ctx context.Context, _ *struct{}) (*AdminTVLiveAccessUpgradeOutput, error) {
+			svc, p := reg.adminTVLiveAccess()
+			if p != nil {
+				return nil, p
+			}
+			notice, err := svc.AdminTVUpgradeNotice(ctx)
+			if err != nil {
+				return nil, serviceProblem(err)
+			}
+			out := new(AdminTVLiveAccessUpgradeOutput)
+			if notice != nil {
+				out.Body.Upgrade = new(liveAccessUpgradeOf(notice))
+			}
+			return out, nil
+		})
+	dismiss := adminTVOperation(http.MethodPost, "/live-access/upgrade/dismiss", "dismissAdminTVLiveAccessUpgrade",
+		"Put away what the upgrade changed, for every administrator.")
+	dismiss.RetrySafety = RetrySafetyNaturalIdempotent
+	dismiss.DefaultStatus = http.StatusNoContent
+	Register(reg, dismiss, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		svc, p := reg.adminTVLiveAccess()
+		if p != nil {
+			return nil, p
+		}
+		if err := svc.DismissAdminTVUpgradeNotice(ctx); err != nil {
+			return nil, serviceProblem(err)
+		}
+		return nil, nil
+	})
 
 	get, put := adminTVLiveAccessOperations("/live-access/groups/{group_id}", "getAdminTVLiveAccessGroup", "replaceAdminTVLiveAccessGroup", "an access group: every account that follows it")
 	group := func(id ID) (tv.AccessSubject, *Problem) {
@@ -343,7 +432,7 @@ func adminTVLiveAccessOperations(path, getID, putID, what string) (get, put Oper
 
 // liveAccessProblem is adminTVProblem with what only these operations answer.
 func liveAccessProblem(err error, noun string) *Problem {
-	if refused, ok := errors.AsType[*tv.AllowanceError](err); ok {
+	if refused, ok := errors.AsType[*tv.AccessTargetError](err); ok {
 		return NewProblem(TypeValidationFailed, validationSummary).
 			WithErrors(ProblemError{Location: fmt.Sprintf("body.targets[%d]", refused.Index), Code: codeInvalid, Detail: refused.Detail})
 	}

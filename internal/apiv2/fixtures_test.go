@@ -1818,7 +1818,6 @@ func fixtureCases() []fixtureCase {
 	cases = append(cases, playbackOriginFixtureCases()...)
 	cases = append(cases, tvWriteFixtureCases(viewer)...)
 	cases = append(cases, adminTVFixtureCases()...)
-	cases = append(cases, adminTVAccessFixtureCases()...)
 	cases = append(cases, tvGuideChannelFixtureCases(viewer)...)
 	cases = append(cases, tvS13FixtureCases(viewer)...)
 	cases = append(cases, tvGuideBlockFixtureCases(viewer)...)

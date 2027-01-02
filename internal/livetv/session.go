@@ -82,6 +82,8 @@ const (
 	RefusedLimitSource  Refusal = "limit_source"
 	RefusedLimitServer  Refusal = "limit_server"
 	RefusedLimitAccount Refusal = "limit_account"
+	// RefusedNoLiveStreams is an account whose limit is 0 (LimitError.None).
+	RefusedNoLiveStreams Refusal = "no_live_streams"
 	// RefusedConversionOff and RefusedConversions are LimitConversionOff and
 	// LimitConversions.
 	RefusedConversionOff Refusal = "conversion_off"
@@ -120,6 +122,9 @@ func RefusalOf(err error) Refusal {
 		case LimitSource:
 			return RefusedLimitSource
 		case LimitAccount:
+			if limit.None {
+				return RefusedNoLiveStreams
+			}
 			return RefusedLimitAccount
 		case LimitConversionOff:
 			return RefusedConversionOff
@@ -167,6 +172,8 @@ func (r Refusal) Err() error {
 		return &LimitError{Scope: LimitServer}
 	case RefusedLimitAccount:
 		return &LimitError{Scope: LimitAccount}
+	case RefusedNoLiveStreams:
+		return &LimitError{Scope: LimitAccount, None: true}
 	case RefusedConversionOff:
 		return &LimitError{Scope: LimitConversionOff}
 	case RefusedConversions:
@@ -212,7 +219,7 @@ func (r Refusal) EndReason() EndReason {
 		return EndRepeatingClip
 	case RefusedCoordination, RefusedOwner:
 		return EndServerStopped
-	case RefusedLimitSource, RefusedLimitServer, RefusedLimitAccount, RefusedConversions, RefusedTooSlow:
+	case RefusedLimitSource, RefusedLimitServer, RefusedLimitAccount, RefusedNoLiveStreams, RefusedConversions, RefusedTooSlow:
 		return EndIngestEnded
 	}
 	return EndUpstreamLost
@@ -397,6 +404,9 @@ type LiveAccess struct {
 	Until time.Time
 	// AccessRevision changes whenever what the profile may watch changes.
 	AccessRevision string
+	// NoStreams says that the account may have no live stream. A start is
+	// refused by AccountLimits, which says why, and a session that runs ends.
+	NoStreams bool
 }
 
 // Access asks the lineup whether a profile may watch a live channel now. A

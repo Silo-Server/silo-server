@@ -3,11 +3,11 @@ package tv
 import (
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 func channelIDs(channels []VisibleChannel) []string {
@@ -28,10 +28,10 @@ func listedIDs(l lineup) []string {
 	return ids
 }
 
-// TestChannelRules pins the two rules that decide which channels a profile
-// sees: a child profile sees only the channels of collections granted to it,
-// and a channel that carries a rating is hidden from a profile whose ceiling
-// does not admit it, grant or not.
+// TestChannelRules pins which channels a profile sees: its account's, and of
+// those, for a limited profile, the virtual ones its limit admits and what was
+// added to it. A channel that carries a rating is hidden from a profile whose
+// ceiling does not admit it, added or not.
 func TestChannelRules(t *testing.T) {
 	// Scheduled channels: what else decides a live one is
 	// TestAChannelWithNothingUnderALimitIsLeftOutDB's.
@@ -54,13 +54,10 @@ func TestChannelRules(t *testing.T) {
 		want   []string
 	}{
 		{"an unrestricted profile sees every channel", viewer{}, []string{"plain", "kids", "late", "odd", "unrated"}},
-		{"a child without a grant sees none", viewer{isChild: true}, nil},
-		{"a child sees the granted collection's channels", viewer{isChild: true, granted: idSet([]string{"granted"})},
-			[]string{"kids", "late"}},
-		{"a ceiling hides channels rated above it, unreadable or marked unrated", viewer{limits: ceiling},
-			[]string{"plain", "kids"}},
-		{"a grant does not lift the ceiling", viewer{isChild: true, limits: ceiling, granted: idSet([]string{"granted"})},
-			[]string{"kids"}},
+		{"a limited profile sees the virtual channels its limit admits", given(viewer{limits: ceiling}), []string{"kids"}},
+		{"and what was added to it, within its limit", given(viewer{limits: ceiling}, "granted", "other"), []string{"plain", "kids"}},
+		{"never more than its account", given(viewer{limits: ceiling, setting: liveaccess.Setting{Mode: liveaccess.ModeNone}}, "granted", "other"), nil},
+		{"a ceiling a policy sets hides channels rated above it, unreadable or marked unrated", viewer{limits: ceiling}, []string{"plain", "kids"}},
 		{"a ceiling that resolves to no age admits no rated channel", viewer{limits: access.MaturityLimits{MaxContentRating: " "}},
 			[]string{"plain"}},
 	}
@@ -190,8 +187,8 @@ func TestGuideTuneAndSessionsAgreeOnALiveSlot(t *testing.T) {
 // TestHiddenCollections pins what a profile's hidden collection hides: the
 // collection, and from the profile's lists a channel that no collection it
 // still shows holds, unless it is a favorite. The channel stays reachable by
-// id either way. A collection that is not visible by default is shown only
-// to a profile it is granted to.
+// id either way. A limited profile is shown only the filters among the
+// collections added to it.
 func TestHiddenCollections(t *testing.T) {
 	channels := []Channel{{ID: "a", Number: "1"}, {ID: "b", Number: "2"}, {ID: "c", Number: "3"}, {ID: "loose", Number: "4"}}
 	collections := []Collection{
@@ -222,8 +219,6 @@ func TestHiddenCollections(t *testing.T) {
 			[]string{"second"}, []string{"b", "c", "loose"}},
 		{"a favorite stays listed", viewer{hidden: idSet([]string{"first"}), favorites: idSet([]string{"a"})},
 			[]string{"second"}, all},
-		{"a granted collection is shown though not visible by default", viewer{granted: idSet([]string{"quiet"})},
-			[]string{"first", "second", "quiet"}, all},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -238,6 +233,10 @@ func TestHiddenCollections(t *testing.T) {
 				t.Errorf("reachable channels = %v, want %v: hiding is not access", got, all)
 			}
 		})
+	}
+	limited := buildLineup(given(viewer{}, "second", "quiet"), channels, collections, members)
+	if got := collectionIDs(limited); !slices.Equal(got, []string{"second"}) {
+		t.Errorf("a limited profile given second and quiet is shown %v, want the one that is a filter", got)
 	}
 }
 
@@ -279,7 +278,8 @@ func TestCollectionChannelOrder(t *testing.T) {
 		{ID: "ten", Number: "10", Name: "Alpha"}, {ID: "nine", Number: "9", Name: "Charlie"},
 		{ID: "sub", Number: "9.2", Name: "bravo"}, {ID: "named", Number: "HD", Name: "Delta"},
 	}
-	members := []CollectionChannel{{"c", "named", 0}, {"c", "ten", 1}, {"c", "sub", 2}, {"c", "nine", 3}}
+	members := []CollectionChannel{{CollectionID: "c", ChannelID: "named"}, {CollectionID: "c", ChannelID: "ten", Position: 1},
+		{CollectionID: "c", ChannelID: "sub", Position: 2}, {CollectionID: "c", ChannelID: "nine", Position: 3}}
 	for order, want := range map[ChannelOrder][]string{
 		ChannelOrderManual: {"named", "ten", "sub", "nine"},
 		ChannelOrderNumber: {"nine", "sub", "ten", "named"},
@@ -307,7 +307,7 @@ func TestLineupRevision(t *testing.T) {
 		{CollectionID: "one", ChannelID: "a"}, {CollectionID: "two", ChannelID: "late"}, {CollectionID: "two", ChannelID: "b"},
 	}
 	ceiling := access.MaturityLimits{MaxContentRating: "PG-13"}
-	child := viewer{userID: 1, profileID: "p", isChild: true, granted: idSet([]string{"one"}), limits: ceiling}
+	child := given(viewer{userID: 1, profileID: "p", isChild: true, limits: ceiling}, "one")
 	base := buildLineup(child, channels, collections, members).revision
 
 	type edit = func(v *viewer, channels []Channel, collections []Collection, members *[]CollectionChannel)
@@ -318,7 +318,7 @@ func TestLineupRevision(t *testing.T) {
 	}
 	changes := map[string]edit{
 		"a second grant": func(v *viewer, _ []Channel, _ []Collection, _ *[]CollectionChannel) {
-			v.granted = idSet([]string{"one", "two"})
+			*v = given(*v, "one", "two")
 		},
 		"a channel's name":    func(_ *viewer, ch []Channel, _ []Collection, _ *[]CollectionChannel) { ch[0].Name = "Renamed" },
 		"a channel's number":  func(_ *viewer, ch []Channel, _ []Collection, _ *[]CollectionChannel) { ch[0].Number = "7" },
@@ -393,20 +393,18 @@ func TestLineupRevision(t *testing.T) {
 	}
 
 	// The store reads collections in their order, so a move swaps them here.
-	both := child
-	both.granted = idSet([]string{"one", "two"})
+	both := given(child, "one", "two")
 	moved := []Collection{collections[1], collections[0]}
 	if buildLineup(both, channels, moved, members).revision == buildLineup(both, channels, collections, members).revision {
 		t.Error("two collections the profile sees changing places left the revision unchanged")
 	}
 
-	// A grant to a profile that is not a child shows it no new channel or
-	// collection, and still decides which live slots it is admitted to.
-	adult := viewer{userID: 1, profileID: "p", limits: ceiling}
-	granted := adult
-	granted.granted = idSet([]string{"one"})
-	if buildLineup(granted, channels, collections, members).revision == buildLineup(adult, channels, collections, members).revision {
-		t.Error("a grant to a profile that is not a child left the revision unchanged")
+	// What was carried over shows the same channels, and opens no live slot
+	// without a rating.
+	strict := given(child, "one")
+	strict.targets[0].Strict = true
+	if buildLineup(strict, channels, collections, members).revision == base {
+		t.Error("a target that opens no unrated program left the revision unchanged")
 	}
 }
 
@@ -487,40 +485,19 @@ func TestGuideCellsTileTheWindow(t *testing.T) {
 	}
 }
 
-// TestAccessTargetKeysNeverRunTogether: a group's text, tabs and line
-// breaks included, stays inside its member of the key.
-func TestAccessTargetKeysNeverRunTogether(t *testing.T) {
-	keys := map[string]AccessTarget{}
-	for _, target := range []AccessTarget{
-		{Kind: AccessTargetSourceGroup, SourceID: "a", Group: "b\tc"},
-		{Kind: AccessTargetSourceGroup, SourceID: "a\tb", Group: "c"},
-		{Kind: AccessTargetSourceGroup, SourceID: "a", Group: "b\nc"},
-		{Kind: AccessTargetSourceGroup, SourceID: "a", Group: `b\nc`},
-		{Kind: AccessTargetSource, SourceID: "a"},
-		{Kind: AccessTargetAll},
-	} {
-		key := target.Key()
-		if strings.ContainsAny(key, "\t\n") {
-			t.Errorf("key %q of %+v holds a raw tab or line break", key, target)
-		}
-		if other, ok := keys[key]; ok {
-			t.Errorf("%+v and %+v share the key %q", target, other, key)
-		}
-		keys[key] = target
-	}
-}
-
-// TestLiveAccessRevisionFollowsTheMode: a live answer's revision moves when
-// what let the profile reach the channel does.
-func TestLiveAccessRevisionFollowsTheMode(t *testing.T) {
+// TestLiveAccessRevisionFollowsWhatDecides: a live answer's revision moves
+// when what the profile may watch on the channel does.
+func TestLiveAccessRevisionFollowsWhatDecides(t *testing.T) {
 	v := viewer{userID: 1, profileID: "p"}
 	channel := Channel{ID: "c", SourceID: "s", SourceGroup: "News"}
-	everyone := liveAccessRevision(v, channel, false, false)
-	v.restricted = true
-	restricted := liveAccessRevision(v, channel, false, false)
-	byCollection := liveAccessRevision(v, channel, false, true)
-	if everyone == restricted || restricted == byCollection {
-		t.Errorf("revisions %s, %s, %s: want each different", everyone, restricted, byCollection)
+	limited := v
+	limited.limited = true
+	seen := map[string]bool{}
+	for _, revision := range []string{liveAccessRevision(v, channel, false), liveAccessRevision(limited, channel, false), liveAccessRevision(limited, channel, true)} {
+		if seen[revision] {
+			t.Errorf("revision %s twice", revision)
+		}
+		seen[revision] = true
 	}
 }
 

@@ -22,10 +22,6 @@ import (
 type fakeAdminTV struct {
 	channels    []tv.AdminChannel
 	collections []tv.AdminCollection
-	// profiles are the profiles that exist, each "user/profile".
-	profiles []string
-	// granted are the profiles each collection is granted to, by its id.
-	granted map[string][]tv.GrantedProfile
 	// warnings is what a rule write, and an edit that turns a channel on,
 	// answer about the channel's timeline.
 	warnings []tv.ScheduleWarning
@@ -73,8 +69,6 @@ func newFakeAdminTV() *fakeAdminTV {
 				Revision: 1, CreatedAt: fakeTVTime, UpdatedAt: fakeTVTime},
 			ChannelIDs: []string{"ch-1", "ch-2"}, ChannelCount: 2,
 		}},
-		profiles: []string{"7/p-child"},
-		granted:  map[string][]tv.GrantedProfile{},
 	}
 }
 
@@ -357,30 +351,6 @@ func (f *fakeAdminTV) AdminTVChannelNumbers(_ context.Context, number string) (t
 		out.UsedBy = []tv.ChannelRef{{ID: "ch-1", Name: "One"}}
 	}
 	return out, nil
-}
-
-func (f *fakeAdminTV) AdminTVCollectionProfiles(_ context.Context, collectionID string) ([]tv.GrantedProfile, error) {
-	if _, err := f.collection(collectionID); err != nil {
-		return nil, err
-	}
-	return f.granted[collectionID], nil
-}
-
-func (f *fakeAdminTV) ReplaceAdminTVCollectionProfiles(_ context.Context, collectionID string, profiles []tv.ProfileRef, grantedBy int) ([]tv.GrantedProfile, error) {
-	stored, err := f.collection(collectionID)
-	if err != nil {
-		return nil, err
-	}
-	var granted []tv.GrantedProfile
-	for _, profile := range profiles {
-		if !slices.Contains(f.profiles, strconv.Itoa(profile.UserID)+"/"+profile.ProfileID) {
-			return nil, &tv.FieldError{Field: "profiles", Detail: "names a profile that does not exist"}
-		}
-		granted = append(granted, tv.GrantedProfile{ProfileRef: profile, UserName: "sam", ProfileName: profile.ProfileID, IsChild: profile.ProfileID == "p-child"})
-	}
-	f.granted[collectionID], stored.GrantedProfileCount = granted, len(granted)
-	f.writes = append(f.writes, fmt.Sprintf("grant %s to %d profiles by %d", collectionID, len(profiles), grantedBy))
-	return granted, nil
 }
 
 func (f *fakeAdminTV) UpdateAdminTVChannels(_ context.Context, edits []tv.Channel) ([]tv.ChannelWrite, error) {
@@ -780,8 +750,8 @@ func TestAdminTVRoutesRefuseNonAdministrators(t *testing.T) {
 	}
 	// An operation removed from the declaration table would otherwise
 	// also disappear from this check. Includes source group lookup.
-	if walked != 92 {
-		t.Errorf("walked %d admin TV operations, want 92", walked)
+	if walked != 84 {
+		t.Errorf("walked %d admin TV operations, want 84", walked)
 	}
 	if after, _ := json.Marshal(lineup.channels); string(after) != string(before) || len(lineup.writes) != 0 {
 		t.Errorf("a refused request reached the lineup: writes %q", lineup.writes)
@@ -790,8 +760,8 @@ func TestAdminTVRoutesRefuseNonAdministrators(t *testing.T) {
 
 // TestAdminTVAuthoringWorksWhileTVIsOff pins that the admin routes are not
 // behind the capability gate: with TV channels turned off, which is how a
-// server starts, an administrator creates a channel, gives it a rule, groups
-// it and grants the group, while a viewer route answers capability_disabled.
+// server starts, an administrator creates a channel, gives it a rule and
+// groups it, while a viewer route answers capability_disabled.
 func TestAdminTVAuthoringWorksWhileTVIsOff(t *testing.T) {
 	lineup := newFakeAdminTV()
 	h := adminTVTestHandler(t, lineup)
@@ -810,14 +780,13 @@ func TestAdminTVAuthoringWorksWhileTVIsOff(t *testing.T) {
 		{http.MethodPost, adminTV + "/schedule-rule-preview", `{"selector":{"genres":["News"]},"ordering":"added"}`, actingRequestAdmin, http.StatusOK},
 		{http.MethodPost, adminTV + "/collections", `{"name":"Grown-ups"}`, actingRequestAdmin, http.StatusCreated},
 		{http.MethodPut, adminTV + "/collections/col-new/channels", `{"channel_ids":["ch-new"]}`, star, http.StatusOK},
-		{http.MethodPut, adminTV + "/collections/col-new/profiles", `{"profiles":[{"user_id":"7","profile_id":"p-child"}]}`, actingRequestAdmin, http.StatusOK},
 	} {
 		if rec := do(t, h, c.method, c.path, c.body, c.headers); rec.Code != c.status {
 			t.Fatalf("%s %s with TV channels off: %d %s; want %d", c.method, c.path, rec.Code, rec.Body.String(), c.status)
 		}
 	}
 	want := []string{"create channel News", `put rule ch-new {"genres":["News"]}`, "update channel ch-new",
-		`preview {"genres":["News"]} seeded false`, "create collection Grown-ups", "replace channels col-new ch-new", "grant col-new to 1 profiles by 2"}
+		`preview {"genres":["News"]} seeded false`, "create collection Grown-ups", "replace channels col-new ch-new"}
 	if !slices.Equal(lineup.writes, want) {
 		t.Errorf("writes = %q\nwant     %q", lineup.writes, want)
 	}
@@ -1624,10 +1593,6 @@ func adminTVBuilderFixtureCases() []fixtureCase {
 			"The next free number, and the channel that already has the number asked about."),
 		c("admin_tv_channel_collections_replaced", "replaceAdminTVChannelCollections", http.MethodPut, "/tv/channels/ch-2/collections", `{"collection_ids":["col-1"]}`, actingRequestAdmin, http.StatusOK, "AdminTVChannel",
 			"A channel's collections set from the channel."),
-		c("admin_tv_collection_profiles_replaced", "replaceAdminTVCollectionProfiles", http.MethodPut, "/tv/collections/col-1/profiles", `{"profiles":[{"user_id":"7","profile_id":"p-child"}]}`, actingRequestAdmin, http.StatusOK, "AdminTVCollectionProfiles",
-			"A collection granted to a set of profiles from the collection's side."),
-		c("admin_tv_collection_profiles_read", "listAdminTVCollectionProfiles", http.MethodGet, "/tv/collections/col-1/profiles", "", actingRequestAdmin, http.StatusOK, "AdminTVCollectionProfiles",
-			"Every profile a collection is granted to."),
 	}
 }
 

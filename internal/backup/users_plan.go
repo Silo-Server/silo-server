@@ -428,9 +428,8 @@ func (u *userPlanner) planNew(ctx context.Context, plan *accountPlan) error {
 	for _, w := range access.WiderThan(here, limit) {
 		acct.PolicyDifferences = append(acct.PolicyDifferences, PolicyDifference{Field: w.Field, Backup: w.Limit, Here: w.Policy})
 	}
-	// Live TV access is the group's allowances here, not a column of it: a
-	// group that allows what the account did not reach in the backup is
-	// wider, as for libraries. A new account holds no allowance of its own.
+	// A group that has live channels the account didn't have in the backup is
+	// wider, as for libraries. A new account has no setting of its own.
 	tvHere, err := tvGroupTargets(ctx, u.q, plan.groupID, a.Role)
 	if err != nil {
 		return err
@@ -480,9 +479,9 @@ func tvTargetsText(targets []string) string {
 	case len(targets) == 0:
 		return "no channel"
 	case len(targets) == 1:
-		return "1 allowance"
+		return "1 source, group, collection or channel"
 	default:
-		return fmt.Sprintf("%d allowances", len(targets))
+		return fmt.Sprintf("%d sources, groups, collections or channels", len(targets))
 	}
 }
 

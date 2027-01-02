@@ -27,6 +27,10 @@ const reachesStreams = (setting: Pick<LiveAccessSetting, "mode" | "targets">) =>
   setting.mode === "all" ||
   (setting.mode === "chosen" && setting.targets.some((target) => target.kind !== "virtual"));
 
+/** What a new access group starts with. */
+const onlyVirtual = ({ mode, targets }: Pick<LiveAccessSetting, "mode" | "targets">) =>
+  mode === "chosen" && targets.length === 1 && targets[0]?.kind === "virtual";
+
 /** The live channels of an access group or a user: what is set, how many channels that is, and Edit. */
 export function LiveAccessCard({
   subject,
@@ -100,6 +104,11 @@ export function LiveAccessCard({
                 {t("web.admin.tv.liveAccess.card.edit")}
               </Button>
             </div>
+            {subject.kind === "group" && onlyVirtual(setting.value) ? (
+              <p role="note" className="text-muted-foreground">
+                {t("web.admin.tv.liveAccess.card.startsVirtual")}
+              </p>
+            ) : null}
             {noLiveStreams && effective && reachesStreams(effective) ? (
               <p role="note" className="text-muted-foreground">
                 {subject.kind === "group"

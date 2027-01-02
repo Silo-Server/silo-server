@@ -62,8 +62,7 @@ prevent a tune. Shutdown clears readiness before draining the hub.
   0 to 3,600 seconds. The web admin edits whole minutes and sends zero
   to disable rewind. The server enforces a 16 GiB default budget for live
   segments through `tv.scratch_max_bytes` (1 GiB to 1 TiB).
-  `tv.lineup_cache_mib` controls the viewer cache. `tv.access_mode`
-  controls channel access. The admin settings page applies partial changes
+  `tv.lineup_cache_mib` controls the viewer cache. The admin settings page applies partial changes
   with the settings validator.
 
 ## Ownership and shutdown
@@ -1845,7 +1844,7 @@ process loss, persistent failures or a shutdown deadline can lose history.
 
 ## Lineups, access and search
 
-### Live TV access by group, account and profile
+### Who has which channels
 
 `internal/tv/access.go` applies the rules in order. A later rule cannot
 lift an earlier denial. Failing to read a rule fails the request.
@@ -1853,14 +1852,10 @@ lift an earlier denial. Failing to read a rule fails the request.
 1. The profile must belong to the account in the request scope.
 2. A channel must be enabled and present on an enabled source. Live
    channels additionally require the live service and switch.
-3. `tv.access_mode` defaults to `everyone`. In `restricted`, an administrator's
-   profiles pass this rule. Other profiles must reach the channel through
-   the union of allowances for their access group, account and profile.
-   An invalid stored mode reads as restricted. An invalid PATCH returns
-   `422` at `body.access_mode`.
-4. A child needs the channel in a collection allowed to that specific
-   profile. A group, account, source or all channels allowance cannot
-   replace that grant. The rule also applies to a child profile on an administrator's account.
+3. The profile must have the channel: [tv-live-access.md](tv-live-access.md) has
+   the rules. An administrator has all.
+4. A kids profile, or one with a limit, has virtual channels within its limit and
+   what an administrator added to it, never more than its account.
 5. A channel above the profile's rating ceiling is hidden. An unreadable
    rating cannot satisfy a ceiling.
 6. A scheduled slot needs an existing file passing catalog policy, including
@@ -1872,9 +1867,10 @@ to the current slot at session checks. Time without a listing is decided
 by the channel alone.
 Both the channel and the program rating must fit a ceiling. If the slot
 lacks a rating, use the channel's. If both lack one, a profile with a
-ceiling needs permission for unrated titles or its own collection grant.
+ceiling needs permission for unrated titles or the channel added to it.
 XMLTV provides no advisory age, so a profile hiding unadvised titles needs
-that grant. A grant cannot override a known rating above the ceiling.
+that too. A target marked `strict` gives neither. Nothing overrides a known
+rating above the ceiling.
 
 A live channel where these rules allow nothing is out of the profile's
 lists, counts, search and guide (`viewer.hasSomethingOn`): neither time
@@ -1885,50 +1881,20 @@ rating ahead of each channel, once a minute at most for the whole server,
 from a partial index of the programs with a rating. It decides only what is
 listed. A session is judged by the slot on air.
 
-In both modes a direct profile collection allowance also makes the
-collection available even if `default_visible` is false. An allowance of
-the group or account reaches channels only. Every profile needs at least
-one visible channel for `ProfileCapability.allowed`. A profile without
-access receives empty lists and `404` for inaccessible IDs. It cannot write
-favorites, hidden collections or Home rows. Losing access ends live viewing
-on recheck. An already playing scheduled file continues under library
+A collection is a guide filter for a profile when `default_visible` is set and it
+has a channel of it; a limited profile must also have been given the collection.
+Every profile needs at least one visible channel for `ProfileCapability.allowed`.
+A profile without access receives empty lists and `404` for inaccessible IDs. It
+cannot write favorites, hidden collections or Home rows. Losing access ends live
+viewing on recheck. An already playing scheduled file continues under library
 playback policy.
-
-#### Allowances and grants
-
-`tv_access_allowances` holds each subject's targets. A subject is a group,
-user or profile. Targets are `all`, a live `source`, a `source_group`
-within a live source, or a `collection`. Group names use the stored source
-text byte for byte. Scheduled channels can be reached by `all` or through
-collections. A source target cannot name the scheduled source.
-
-The existing collection grants routes and collection profile routes read
-and replace profile collection allowances. Both directions enforce the
-limit of 200 total allowances per subject. `422` identifies `collection_ids`
-or `profiles` for an excessive grant write. A profile allowance that
-survives a save keeps its issuer and grant time. Deleting a referenced
-subject, collection or source removes its allowances. Deleting an access
-group first moves accounts to the default group. The text of a vanished
-source group remains eligible if that exact group returns.
-
-The access migration takes `SHARE ROW EXCLUSIVE` on
-`tv_profile_collection_grants` before copying rows. The triggers
-`tv_grants_to_allowances` and `tv_allowances_to_grants` synchronize the
-two representations in the same statement. An older server can write
-grants above the new limit during an upgrade. The next replacement must
-fit the limit. Keep `everyone` until all API processes enforce restricted
-access. A server predating access modes still grants other adults access
-to every enabled channel.
 
 ### Shared projections and cache invalidation
 
-`Projector.EnableLineupCache` shares one immutable base for the current
-mode, including enabled, present channels of enabled sources, collections
-and membership. Each profile view holds positions, visibility, favorites,
-collections and revision. Adults with grants or restricted reach may
-reuse a base only at the generation of the profile read. Children read
-just granted collections and members in one snapshot. The projector
-retains the allowance digest after discarding temporary reach maps.
+`Projector.EnableLineupCache` shares one immutable base: enabled, present
+channels of enabled sources, collections and membership, and the index that says
+who has what (`liveaccess.Index`). Each profile view holds positions, visibility,
+favorites, collections and revision.
 Callers copy cached slices before mutating them, including when signing
 one page's logos.
 
@@ -1942,7 +1908,7 @@ from an obsolete projection. A rebuild waits outside the transaction. If
 another edit overtakes it the reader uses one fresh snapshot directly.
 
 HTTP and sockets use the same projector. A tune and a socket refresh
-check the account and profile, grants, allowances and generation in the
+check the account and profile, their live access and the generation in the
 writer database before reusing a projection. The tune reads slots and
 file access in that same snapshot. Socket marks share the immutable index
 and use visibility bits for each profile. A profile write also reads the
@@ -2042,7 +2008,7 @@ channels of its own (`tv_collection_channels`) and keeps up to 100 source
 groups in sync (`tv_collection_groups`), less the channels in
 `tv_collection_left_out`. The `tv_collection_members` view resolves the
 three, one row a channel: its own at their position, a group's enabled and
-present ones at `syncedPosition`. Reads use this view, including grants and
+present ones at `syncedPosition`. Reads use this view, including access and
 restore checks. A group's source and name have no foreign key, so
 `following`, `group_missing` and `source_missing` distinguish their current
 state. Manual order is the collection's own channels, then the synced ones by
@@ -2148,7 +2114,7 @@ Session operations use the following problems.
 
 | Status | Type | When |
 | --- | --- | --- |
-| 409 | `tv_stream_limit_reached` | No stream is free. `errors[0].code` is `source`, `server` or `account`; `conversion_off` when the channel's video must be converted and the server or the account may not; `conversion_limit` when the account converts as many as it may or no worker is free; `conversion_too_slow`, with `Retry-After`, while a conversion the server could not do in time rests. `errors[0].location` is `path.channel_id`. |
+| 409 | `tv_stream_limit_reached` | No stream is free. `errors[0].code` is `source`, `server` or `account`; `no_live_streams` when the account's live stream limit is 0; `conversion_off` when the channel's video must be converted and the server or the account may not; `conversion_limit` when the account converts as many as it may or no worker is free; `conversion_too_slow`, with `Retry-After`, while a conversion the server could not do in time rests. `errors[0].location` is `path.channel_id`. |
 | 403 | `permission_denied` | The server's playback policy denies the start, or could not decide. No `Retry-After`: a client does not retry by itself. |
 | 409 | `installation_changed` | As playback answers it. |
 | 409 | `idempotency_conflict` | The `attempt_id` was already used for another channel or another `replace_session_id`. |
@@ -2292,46 +2258,11 @@ An oversized index can answer the current read without being retained.
 
 #### Access administration
 
-`getAdminTVGroupAccess`, `getAdminTVUserAccess` and
-`getAdminTVProfileAccess` read a subject's complete allowance set.
-The corresponding replacement operations use PUT and `If-Match`.
-`AllowanceSet` sorts by target kind, source, group and collection.
-Names, channel totals and mode can change independently of a write.
-Reads always return the current details. The validator protects targets,
-issuers and grant times. A stale save receives `412` with the current
-validator. `If-Match: *` explicitly replaces the current set.
-
-`ReplaceAllowanceSetIf` computes additions and removals together.
-Retained entries keep their issuer and time. The response reads the
-subject, target names and counts in the same transaction. An unknown
-subject returns `404`. Invalid targets, duplicate entries, unknown
-sources or collections, groups outside 1 to 1,000 bytes and irrelevant
-members give `422` at the affected allowance. A changed set records one
-`tv_access.replaced` action with the target lists before and after.
-A no-op saves no audit row.
-
-`getAdminTVAccessReach` takes exactly one source or collection. The
-database pages matching subjects before retrieving each one's complete
-target set. Count each reached channel once, including overlaps. Report
-a group's allowances under the group. `whole` requires at least one
-eligible channel and full coverage. Mode, counts and reach share a
-snapshot. An unknown or scheduled source returns `404`.
-
-`explainAdminTVAccess` uses one snapshot, viewer and reading of live
-availability for the profile, effective union of allowances and channel
-count. A requested channel adds the ordered decisions `profile`,
-`channel_state`, `access_mode`, `child` and `rating` with the reason
-and relevant allowances. A denial skips subsequent rules. `rating` denies
-with `nothing_rated` a live channel where the profile's limits allow
-nothing. Other program restrictions are evaluated separately.
-
-`getAdminTVSettings` includes `restricted_access` counts of enabled
-administrators and enabled other accounts with any allowance, including
-an allowance reaching no current channels. Its read validator includes
-these counts. A write checks only the settings portion of the validator.
-`updateAdminTVSettings` reads the counts in the settings transaction.
-If that fails, both the write and the `tv_access.mode_changed` audit roll
-back. The admin editor confirms restriction using the current counts.
+[tv-live-access.md](tv-live-access.md#reviews) has reviews and the conversion, and
+[the TV API](../tv-api.md#live-access) the operations. `TVAdminHandler` runs every
+write that can change who has which channels through `liveAccessGuard`, and
+`auditmutation` records a changed setting as `tv_access.replaced` in the same
+transaction.
 
 ### Events
 
@@ -2462,21 +2393,21 @@ channel out. It is rebuilt from refreshes and left out of backups.
   A restore never transfers live playback or active jobs.
 - During full replacement each TV switch stays off if either installation
   has it off. Missing or malformed values do not enable a switch.
-  Restricted mode is preserved when either side requires it. An older
-  backup may then have no allowances for ordinary viewers. The five
+  The five
   sizing settings restore from backup. Selective settings restore skips
   TV settings.
-- Profile grants and allowances are excluded from selective user restore
+- Live access is excluded from selective user restore
   and profile export. A full restore compares each account's effective
-  authority across group, user and profile targets and their current
-  channel membership. A gain in authority prevents carrying live credentials
+  authority: the setting, what was added to a limited profile, and the
+  channels both give now. A backup from before settings is read as its upgrade
+  will convert it. A gain in authority prevents carrying live credentials
   onto the restored account.
-- A selective restore keeps an existing account's group and allowances.
+- A selective restore keeps an existing account's group and live access.
   A new account may join the group of the same name only if its TV targets
-  fit within the account and group targets in the backup. A wider group
+  fit within what the account had in the backup. A wider group
   causes `policy_wider` with a `live_tv_access` difference. Source and
-  collection IDs belong to the original server, so only an allowance for
-  every channel carries across servers. A backup predating allowances
+  collection IDs belong to the original server, so only all
+  channels carries across servers. A backup predating allowances
   counts as access to every channel.
 - `tv.HomeRowsBackupData` preserves profile rows and choices after section
   overrides. Resolve section anchors by identity or recipe. An ambiguous

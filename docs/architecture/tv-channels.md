@@ -26,8 +26,8 @@ URL library shortcuts, client source setup and plugin channel sources.
   or a playlist. `tv_sources`.
 - **Channel**: one row a viewer can tune. `tv_channels`.
 - **Program**: one slot on a channel's timeline. `tv_epg_programs`.
-- **Collection**: an administrator's named group of channels. It is also the
-  unit an administrator grants to a child profile.
+- **Collection**: an administrator's named group of channels: a filter in the
+  guide, and a unit that access can be given by.
 - **Ingest**: one open upstream stream for one channel, with its packet ring,
   its FFmpeg packagers and its scratch directory. Every viewer of the channel
   shares it.
@@ -44,7 +44,7 @@ always means channels.
 
 | Package | Owns |
 | --- | --- |
-| `internal/tv` | Sources, channels, programs, collections, favorites, grants, the scheduled-channel generator, the guide projection and the access rules. No network client. |
+| `internal/tv` | Sources, channels, programs, collections, favorites, live access, the scheduled-channel generator, the guide projection and the access rules. No network client. |
 | `internal/livetv` | Live sessions, ingest ownership, admission and limits, the packet ring, teardown. |
 | `internal/livetv/ingest` | The only code that connects to a source: per-source guarded transports, tuner discovery and lineup, MPEG-TS validation, reconnect. |
 | `internal/livetv/hls` | Rendition planning, the FFmpeg process, rolling playlists and segments, scratch retention. |
@@ -69,11 +69,11 @@ server. What a profile sees is a projection of that lineup:
 ```text
 channels(profile) =
     enabled, present channels of enabled sources
-    filtered by access (child grants, the channel's rating; see "Access")
+    filtered by access (live access, the channel's rating; see "Access")
 
 collections shown(profile) =
-    collections the profile has not hidden that are
-    granted to it, or visible by default when it is not a child
+    collections that are a guide filter, which the profile has not hidden,
+    and, for a kids or limited profile, was given
 
 listed channels(profile) =
     channels(profile) that are a favorite, are in a shown collection,
@@ -82,9 +82,8 @@ listed channels(profile) =
 
 Hiding a collection is a choice about the profile's own lists, not access. A
 channel that drops out of the list this way still opens and tunes by its id, so
-a favorite or a remembered last channel keeps working. A collection that is not
-visible by default is shown only to a profile it is granted to; a profile that
-is not a child still has its channels in the channel list and the guide, in no
+a favorite or a remembered last channel keeps working. The channels of a
+collection that is no guide filter are in the channel list and the guide, in no
 group. Listed channels are ordered by number, then name, unless a collection's
 own order is asked for.
 
@@ -148,9 +147,10 @@ to `media_files (id)`.
   leaves out of them in `tv_collection_left_out`. The
   `tv_collection_members` view resolves the three.
   Favorites and hidden collections belong to a profile.
-- `tv_access_allowances` grants access to an access group, account or profile.
-  A profile's collection grants stay synchronized with
-  `tv_profile_collection_grants` during an upgrade.
+- `access_groups.live_access` and `users.live_access` say which channels a group or
+  an account has, and `tv_access_targets` which are chosen, also for a limited
+  profile. `tv_collection_allowed` holds the channels an administrator allowed
+  for limited profiles ([who has which channels](tv-live-access.md)).
 - A transaction that changes the shared lineup updates a stamp in
   `tv_lineup_generation`. Comparing the full set of stamps catches concurrent
   commits and invalidates cached views after a missed event.
@@ -163,12 +163,12 @@ to `media_files (id)`.
 
 - **Server settings**, in `server_settings`, read and written only through
   `GET` and `PATCH /api/v2/admin/tv/settings`: `tv.enabled` (default `false`),
-  `tv.live_enabled` (default `false`), `tv.access_mode` (default `everyone`),
+  `tv.live_enabled` (default `false`),
   `tv.lineup_cache_mib` (default 256, range 16 to 4096),
   `tv.timeshift_window_seconds` (default `1800`, range `0` to `3600`),
   and `tv.scratch_max_bytes` (default 16 GiB, range 1 GiB to 1 TiB).
   The general settings operations refuse `tv.*` keys, and a missing row reads as its default.
-  An unknown access mode is treated as restricted. Server settings are absent from `contracts/settings/v1/manifest.json`,
+  Server settings are absent from `contracts/settings/v1/manifest.json`,
   whose scopes are `profile`, `profile_device`, `profile_client`,
   `profile_library`, `profile_series` and `client_local`; it has no server
   scope.
@@ -187,8 +187,7 @@ to `media_files (id)`.
 `internal/backup/tables.go` classifies every table, and
 `TestEveryTableIsClassifiedDB` fails on one that is missing.
 
-A full restore keeps the more restrictive setting for each TV switch and
-the access mode. It can recover source credentials from a matching live
+A full restore keeps the more restrictive setting for each TV switch. It can recover source credentials from a matching live
 row. A source with no usable configuration comes back disabled. Source and
 guide refreshes rebuild locators and programs. Selective restores preserve
 the server's TV settings and access policy. See the [restore rules](tv-live-contract.md#tables-and-restore)
@@ -351,7 +350,7 @@ authorization and direct-play delivery (`internal/playback/directplay.go`) is
 unchanged. At `slot_end_at`, and after a sleep or reconnect, the client tunes
 again; on `unavailable` it waits `retry_after_seconds`. Scheduled playback is independent of the live owner.
 
-Revoking a collection grant does not stop a file already playing: the viewer
+Taking a channel away does not stop a file already playing: the viewer
 still has library access to it. The next tune is refused.
 
 ### On-screen logo
@@ -389,39 +388,34 @@ denies.
 2. **The channel's state.** A channel that is disabled, no longer present, or
    whose source is disabled is in no projection. It looks the same as a channel
    that does not exist.
-3. **The access mode** (`tv.access_mode`). In
-   `everyone` every profile passes. In `restricted` an administrator's
-   profiles pass, and any other profile reaches a channel only through an
-   allowance of its access group, its account or itself. It lifts nothing
-   below. In either mode, an account that is allowed neither reserved nor
-   conditional live streams reaches no live channel
-   ([Live stream allowances](tv-stream-allowances.md#no-live-streams)).
-4. **Child profiles see nothing by default.** A child profile sees a channel
-   only when it is in a collection an administrator allowed that profile
-   itself (a grant, in `tv_access_allowances`). The grant is the
-   administrator's decision to trust those channels.
+3. **What the account has.** All channels, chosen ones or none, by its access
+   group's setting or its own ([who has which channels](tv-live-access.md)). An
+   administrator has all.
+4. **Kids and limited profiles.** One that is a child, has a rating limit, or
+   requires an advisory age has the virtual channels rated within its limit and
+   what an administrator added to it, never more than its account. Adding a
+   channel is the administrator's decision to trust it.
 5. **The channel's rating.** A channel that carries a rating is hidden from a
    profile whose ceiling does not admit it, and a rating that cannot be read is
-   not admitted. A grant does not lift this.
+   not admitted. Adding the channel to the profile does not lift this.
 6. **The slot.**
    - **Scheduled slots follow the file.** The file must exist, not be marked
      missing, and pass the catalog's whole policy for the profile (library
      access, rating, advisory age, title allowances and the playback quality
-     ceiling) as playback start applies it. A collection grant never lifts any
+     ceiling) as playback start applies it. Access to the channel never lifts any
      of it. A file of an extra is never playable here, which is stricter than
      playback. One query decides every file of a guide window;
      `TestTVSlotsAndPlaybackStartAgreeDB` fails when that query and playback
      start disagree on a file.
    - **Live slots, advisory age.** Guide data carries no advisory age. A
      profile with `RequireAdvisoryAge` (`MaturityLimits.HidesUnadvised`) is
-     denied live slots unless the channel is in a collection granted to that
-     profile.
+     denied live slots unless the channel was added to that profile.
    - **Live slots, rating.** The channel's rating and the program's are each
      compared with the profile's ceiling, so the stricter decides. An
      unrecognized rating is denied. When the slot has no rating or the
      guide has only a placeholder, the channel's rating applies. When
      neither supplies a rating, the profile needs `AllowUnratedContent`
-     or a direct grant to a collection containing that channel.
+     or to have had that channel added to it.
 
 A slot that fails rule 6 is not reported as denied. Its time is unavailable
 time with the one reason `no_program`, exactly as time with nothing scheduled
@@ -968,7 +962,7 @@ or by file name relative to the server import directory.
   group name and no count. The same name from two sources is one group.
 - Reordering entries with stable keys keeps each channel's id,
   favorites and guide mapping. A changed `channel-id` is a new channel; the old
-  one is marked absent. A child profile's grant never transfers to a new
+  one is marked absent. What was added to a profile never transfers to a new
   channel.
 
 ## Activity
@@ -1051,7 +1045,7 @@ real edge cases.
   seed, a rule edit keeping the slot on air, a file removed mid-window, the
   position math at a slot boundary.
 - **Access**: one case per rule in [Access](#access), in `internal/tv`, plus one
-  wiring test that a child profile's guide is empty without a grant.
+  wiring test that a kids profile's guide is empty with nothing added to it.
 - **Contract**: the `/api/v2` shapes and problem codes through the generated
   fixtures.
 - **Database**: tests that need Postgres are named in

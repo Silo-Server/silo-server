@@ -3,7 +3,6 @@ import { Link } from "react-router";
 
 import type { AdminTvCollection } from "@/api/v2/adminTv";
 import { Badge } from "@/components/ui/badge";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { useT } from "@/i18n";
 import { joinList } from "@/lib/appLocale";
 import { TOUCH_HIT_AREA } from "@/lib/touchTargets";
@@ -46,7 +45,6 @@ export function ChannelCollectionsPanel({
 }) {
   const t = useT();
   const errorId = useId();
-  const active = useLiveAccessActive();
   const chosen = new Set(value);
   // A collection made or deleted elsewhere since the list was read: an id the
   // list does not know stays ticked, so saving never drops it unseen.
@@ -73,11 +71,7 @@ export function ChannelCollectionsPanel({
         ]}
       />
       <p className="text-muted-foreground mt-2 mb-4 text-[0.8125rem]">
-        {t(
-          active
-            ? "web.admin.tv.liveAccess.who.collectionsHelp"
-            : "web.admin.tv.builder.memberships.groupHelp",
-        )}
+        {t("web.admin.tv.liveAccess.who.collectionsHelp")}
         <Link
           className={cn("text-foreground ms-1.5 underline underline-offset-2", TOUCH_HIT_AREA)}
           to="/admin/live/collections"
@@ -148,15 +142,11 @@ export function ChannelCollectionsPanel({
                           </Badge>
                         ) : null}
                         <Badge variant={collection.default_visible ? "secondary" : "outline"}>
-                          {active
-                            ? t(
-                                collection.default_visible
-                                  ? "web.admin.tv.liveAccess.collections.filter"
-                                  : "web.admin.tv.liveAccess.collections.noFilter",
-                              )
-                            : collection.default_visible
-                              ? t("web.admin.tv.collections.filter.shown")
-                              : t("web.admin.tv.collections.filter.limited")}
+                          {t(
+                            collection.default_visible
+                              ? "web.admin.tv.liveAccess.collections.filter"
+                              : "web.admin.tv.liveAccess.collections.noFilter",
+                          )}
                         </Badge>
                       </span>
                     </span>

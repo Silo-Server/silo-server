@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Folder, Search, TriangleAlert } from "lucide-react";
+import { Folder, Search } from "lucide-react";
 
 import { listAdminTvChannelIds, TV_CHANNEL_IDS_LIMIT } from "@/api/v2/adminTv";
 import { readableErrorText } from "@/api/v2/request";
@@ -14,9 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
 import { tvSearchText, useAdminTvSources } from "@/hooks/queries/admin/tv";
-import { useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
+import { useAccessSourceGroups } from "@/hooks/queries/admin/tvPickers";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useT } from "@/i18n";
 import { formatCount } from "@/lib/numberFormat";
@@ -33,8 +32,7 @@ import { useSingleFlight } from "./useGuardedEditor";
 export function CollectionGroupPicker({
   held,
   ownChannels,
-  childProfiles,
-  grantsUnread,
+  limitedProfiles,
   disabled,
   onSync,
   onAddOnce,
@@ -43,10 +41,8 @@ export function CollectionGroupPicker({
   held: readonly ContentGroup[];
   /** The collection's own channels. */
   ownChannels: readonly string[];
-  /** How many child profiles, or with live access settings limited ones, have the collection. */
-  childProfiles: number;
-  /** It is granted to profiles that could not be read: any may be a child. */
-  grantsUnread: boolean;
+  /** How many limited profiles were given the collection. */
+  limitedProfiles: number;
   disabled: boolean;
   onSync: (groups: ContentGroup[]) => void;
   onAddOnce: (channelIds: string[]) => void;
@@ -55,7 +51,6 @@ export function CollectionGroupPicker({
   const searchId = useId();
   const sourceId = useId();
   const sources = useAdminTvSources({ everyMs: false });
-  const active = useLiveAccessActive();
   const [picked, setPicked] = useState<string | null>(null);
   const source = picked ?? sources.data?.[0]?.id ?? "";
   const [typed, setTyped] = useState("");
@@ -286,20 +281,8 @@ export function CollectionGroupPicker({
           }
         />
       </RadioGroup>
-      {way === "sync" && (childProfiles > 0 || grantsUnread) ? (
-        <p className="flex items-start gap-2 text-sm">
-          {active ? null : (
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden="true" />
-          )}
-          {active
-            ? t("web.admin.tv.liveAccess.collection.syncWaits")
-            : grantsUnread
-              ? t("web.admin.tv.builder.grants.loadFailed")
-              : t("web.admin.tv.collections.contents.childWarning", {
-                  count: childProfiles,
-                  count_text: formatCount(childProfiles),
-                })}
-        </p>
+      {way === "sync" && limitedProfiles > 0 ? (
+        <p className="text-sm">{t("web.admin.tv.liveAccess.collection.syncWaits")}</p>
       ) : null}
       {error ? (
         <p role="alert" className="text-destructive text-sm">

@@ -206,6 +206,30 @@ it("says what a collection gives a limited profile, and opens unrated programs o
   expect(bodies[1]).toHaveProperty("open_unrated", true);
 });
 
+it.each([
+  ["virtual channels only", [{ kind: "virtual" }], true],
+  [
+    "a tuner too",
+    [{ kind: "virtual" }, { kind: "source", source_id: "s1", name: "Antenna" }],
+    false,
+  ],
+])("says that a group with %s starts without live sources", async (_, targets, noted) => {
+  serve({
+    "GET /api/v2/admin/tv/live-access/groups/{group_id}": (o) =>
+      reply(o, {
+        subject: { kind: "group", group_id: "3", name: "Relatives" },
+        mode: "chosen",
+        targets,
+        channels: 2,
+      }),
+  });
+  show(<LiveAccessCard subject={{ kind: "group", groupId: "3" }} name="Relatives" />);
+  expect(await screen.findByText(/^All virtual channels.* 2 channels$/)).toBeVisible();
+  expect(screen.queryAllByText(/New access groups start with virtual channels only/)).toHaveLength(
+    noted ? 1 : 0,
+  );
+});
+
 it("puts a collection's channels in its place, one by one", async () => {
   const drafts: { expand?: object; targets: { kind: string }[] }[] = [];
   serve({

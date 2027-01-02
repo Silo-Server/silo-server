@@ -4,7 +4,7 @@ import { toast } from "sonner";
 
 import type { AdminTvSource } from "@/api/v2/adminTvLive";
 import type { AdminTvChannel, Guarded } from "@/api/v2/adminTv";
-import type { AccessSubjectRef } from "@/api/v2/adminTvAccess";
+import type { AccessSubjectRef } from "@/api/v2/adminTvLiveAccess";
 import {
   draftLiveAccess,
   LIVE_ACCESS_MAX_TARGETS,
@@ -41,7 +41,7 @@ import {
   useRefreshLiveAccess,
 } from "@/hooks/queries/admin/liveAccess";
 import { useAdminTvSources } from "@/hooks/queries/admin/tv";
-import { useAccessChannels, useAccessSourceGroups } from "@/hooks/queries/admin/tvAccess";
+import { useAccessChannels, useAccessSourceGroups } from "@/hooks/queries/admin/tvPickers";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { numberText, useT } from "@/i18n";

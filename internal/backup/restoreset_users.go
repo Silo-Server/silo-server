@@ -364,7 +364,7 @@ func exportUserIsolated(ctx context.Context, tx pgx.Tx, account AccountEntry) ([
 }
 
 func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) {
-	allowances, err := tableExists(ctx, tx, "tv_access_allowances")
+	live, err := readLiveAccess(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -391,7 +391,7 @@ func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) 
 			u.audio_transcode_allowed, u.max_profiles, u.download_allowed, u.download_transcode_allowed, u.requests_allowed,
 			g.name, g.library_ids, g.max_playback_quality, g.download_allowed, g.download_transcode_allowed, g.transcode_allowed,
 			g.audio_transcode_allowed, g.max_streams, `+liveGroup+`, g.max_transcodes, g.max_remote_stream_bitrate_kbps, g.max_local_stream_bitrate_kbps,
-			g.max_profiles, g.allowed_permissions, g.requests_allowed, `+tvAccountTargetsSQL(allowances)+`
+			g.max_profiles, g.allowed_permissions, g.requests_allowed
 		FROM users u LEFT JOIN access_groups g ON g.id = u.access_group_id
 		ORDER BY u.id`)
 	if err != nil {
@@ -412,12 +412,13 @@ func readBackupAccounts(ctx context.Context, tx pgx.Tx) ([]AccountEntry, error) 
 			&p.MaxLocalStreamBitrateKbps, &p.TranscodeAllowed, &p.AudioTranscodeAllowed, &p.MaxProfiles, &p.DownloadAllowed,
 			&p.DownloadTranscodeAllowed, &p.RequestsAllowed,
 			&name, &gLibraries, &quality, &gDownload, &gDownloadTranscode, &gTranscode, &gAudio, &gStreams, &gConditional, &gTranscodes, &gRemote, &gLocal,
-			&gProfiles, &gPermissions, &gRequests, &a.LiveTVTargets); err != nil {
+			&gProfiles, &gPermissions, &gRequests); err != nil {
 			return nil, err
 		}
 		if a.Permissions == nil {
 			a.Permissions = []string{}
 		}
+		a.LiveTVTargets = tvTargetDigests(settingTargets(live.state.AccountSetting(a.ID)))
 		a.Policy = p
 		user := a.user()
 		var group *access.GroupPolicy
@@ -774,6 +775,11 @@ func validateUserDocument(doc *UserDocument) ([]string, error) {
 	return blobs, nil
 }
 
+// maxLiveTVTargets bounds the targets an account lists. One set by an
+// administrator has 200 at most; the upgrade from allowances adds an account's
+// to its group's.
+const maxLiveTVTargets = 2 * tv.MaxAccessTargets
+
 func validateAccountEntry(a AccountEntry) error {
 	if a.ID <= 0 {
 		return fmt.Errorf("account id %d is not valid", a.ID)
@@ -795,7 +801,7 @@ func validateAccountEntry(a AccountEntry) error {
 		return fmt.Errorf("account %d lists too many permissions", a.ID)
 	case a.Group != nil && (strings.TrimSpace(a.Group.Name) == "" || len(a.Group.Name) > maxAccountField):
 		return fmt.Errorf("account %d names an invalid group", a.ID)
-	case len(a.LiveTVTargets) > 2*tv.MaxAllowances:
+	case len(a.LiveTVTargets) > maxLiveTVTargets:
 		return fmt.Errorf("account %d lists more Live targets than a group and an account may hold", a.ID)
 	}
 	for _, key := range a.LiveTVTargets {

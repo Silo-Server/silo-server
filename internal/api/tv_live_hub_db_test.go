@@ -160,7 +160,7 @@ func (f *liveRoute) exec(query string, args ...any) {
 func (f *liveRoute) seedAccount() *config.Config {
 	t, ctx := f.t, f.t.Context()
 	prefix := fmt.Sprintf("live-route-%d-", time.Now().UnixNano())
-	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role, max_streams) VALUES ($1, 'user', 1) RETURNING id`, prefix+"user").Scan(&f.userID); err != nil {
+	if err := f.pool.QueryRow(ctx, `INSERT INTO users (username, role, max_streams, live_access) VALUES ($1, 'user', 1, 'all') RETURNING id`, prefix+"user").Scan(&f.userID); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM users WHERE id = $1`, f.userID) })

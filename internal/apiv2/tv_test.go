@@ -47,8 +47,7 @@ func (f fakeTV) TVProfileCapability(_ context.Context, scope access.Scope, capab
 	return tv.ProfileCapability{Allowed: true, TimeshiftWindowSeconds: capability.TimeshiftWindowSeconds}, nil
 }
 func (f fakeTV) ReadAdminTVSettings(context.Context) (tv.AdminSettings, error) {
-	return tv.AdminSettings{Settings: f.settings, RestrictedAccess: tv.AccessCounts{Accounts: 3, Administrators: 1},
-		UnratedLiveChannels: 12, GuideRatedLiveChannels: new(0)}, nil
+	return tv.AdminSettings{Settings: f.settings}, nil
 }
 
 func (f fakeTV) UpdateAdminTVSettings(ctx context.Context, patch tv.SettingsPatch, guard func(tv.AdminSettings) error) (tv.AdminSettings, error) {
@@ -67,7 +66,6 @@ func (f fakeTV) UpdateAdminTVSettings(ctx context.Context, patch tv.SettingsPatc
 func wireTVFakes(deps *Dependencies) {
 	off := fakeTV{settings: tv.DefaultSettings()}
 	deps.TV, deps.AdminTVSettings = off, off
-	deps.AdminTVAccess = newFakeTVAccess()
 }
 
 func tvFixtureCases() []fixtureCase {
@@ -92,12 +90,6 @@ func tvFixtureCases() []fixtureCase {
 		{name: "admin_tv_settings_updated", operationID: "updateAdminTVSettings", method: http.MethodPatch, path: settings, headers: with(actingRequestAdmin, "If-Match", "*"),
 			body: `{"enabled":true}`, status: http.StatusOK, schema: schema + "AdminTVSettings", assertHeaders: []string{"Content-Type", "ETag"},
 			scenario: "Turning TV channels on while they are off: the other settings keep their values and the answer carries the new validator."},
-		{name: "admin_tv_settings_access_mode_unknown", operationID: "updateAdminTVSettings", method: http.MethodPatch, path: settings, headers: with(actingRequestAdmin, "If-Match", "*"),
-			body: `{"access_mode":"sometimes"}`, status: http.StatusUnprocessableEntity, schema: schema + "Problem", assertHeaders: []string{"Content-Type"},
-			scenario: "An access mode other than everyone or restricted is a validation failure naming the member; nothing is stored."},
-		{name: "admin_tv_settings_restricted", operationID: "updateAdminTVSettings", method: http.MethodPatch, path: settings, headers: with(actingRequestAdmin, "If-Match", "*"),
-			body: `{"access_mode":"restricted"}`, status: http.StatusOK, schema: schema + "AdminTVSettings", assertHeaders: []string{"Content-Type", "ETag"},
-			scenario: "Switching Live TV to restricted: from then on a profile reaches a channel only through an allowance, and restricted_access says how many accounts hold one."},
 		{name: "admin_tv_settings_out_of_range", operationID: "updateAdminTVSettings", method: http.MethodPatch, path: settings, headers: with(actingRequestAdmin, "If-Match", "*"),
 			body: `{"timeshift_window_seconds":3601}`, status: http.StatusUnprocessableEntity, schema: schema + "Problem", assertHeaders: []string{"Content-Type"},
 			scenario: "A value outside the server's range is a validation failure naming the member; nothing is stored."},

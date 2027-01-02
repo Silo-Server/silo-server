@@ -54,13 +54,14 @@ type AdminTVLiveAccessSubjectsInput struct {
 }
 
 type AdminTVLiveAccessSubjects struct {
-	Channels       int                           `json:"channels" doc:"How many channels were asked about, those that are off left out"`
-	Has            int                           `json:"has" doc:"How many have access, whatever access and search keep"`
-	None           int                           `json:"none" doc:"How many have none"`
-	Waiting        LiveAccessChannelList         `json:"waiting" doc:"For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 1000 are named, as many as one request can allow"`
-	ChannelDetails []LiveAccessChannel           `json:"channel_details" doc:"The channels waiting names. Empty, never null"`
-	Items          []AdminTVLiveAccessSubjectRow `json:"items" doc:"Access groups, then accounts, then profiles. With source_id or collection_id, accounts that follow their group are left out. Administrators always are. Empty, never null"`
-	Page           *PageInfo                     `json:"page"`
+	Channels        int                           `json:"channels" doc:"How many channels were asked about, those that are off left out"`
+	Has             int                           `json:"has" doc:"How many have access, whatever access and search keep"`
+	None            int                           `json:"none" doc:"How many have none"`
+	Waiting         LiveAccessChannelList         `json:"waiting" doc:"For a collection that a kids or limited profile has: its channels that wait until an administrator allows them. At most 1000 are named, as many as one request can allow"`
+	LimitedProfiles int                           `json:"limited_profiles,omitempty" doc:"How many kids and limited profiles were given the source or collection, whatever access and search keep"`
+	ChannelDetails  []LiveAccessChannel           `json:"channel_details" doc:"The channels waiting names. Empty, never null"`
+	Items           []AdminTVLiveAccessSubjectRow `json:"items" doc:"Access groups, then accounts, then profiles. With source_id or collection_id, accounts that follow their group are left out. Administrators always are. Empty, never null"`
+	Page            *PageInfo                     `json:"page"`
 }
 type AdminTVLiveAccessSubjectsOutput struct{ Body AdminTVLiveAccessSubjects }
 
@@ -154,6 +155,11 @@ func registerAdminTVLiveAccessSubjects(reg *Registry) {
 			}
 			held := state.Holders(target)
 			rows, out.Channels, out.Waiting.Count = held.Holders, held.Channels, len(held.Waiting)
+			for _, h := range held.Holders {
+				if h.Has && h.ProfileID != "" {
+					out.LimitedProfiles++
+				}
+			}
 			for _, id := range held.Waiting[:min(len(held.Waiting), liveAccessWaiting)] {
 				c := state.Names.Channels[id]
 				out.Waiting.ChannelIDs = append(out.Waiting.ChannelIDs, ID(id))

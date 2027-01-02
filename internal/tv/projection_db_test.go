@@ -17,6 +17,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/database/dbtest"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // projectionFixture is a scheduleFixture with an account, profiles, and slots
@@ -46,7 +47,7 @@ func newProjectionFixtureOn(t *testing.T, schedule *scheduleFixture) *projection
 func (f *projectionFixture) addAccount(t *testing.T) int {
 	t.Helper()
 	var id int
-	if err := f.pool.QueryRow(context.Background(), `INSERT INTO users (username, role) VALUES ($1, 'user') RETURNING id`,
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO users (username, role, live_access) VALUES ($1, 'user', 'all') RETURNING id`,
 		fmt.Sprintf("%saccount-%d", f.prefix, time.Now().UnixNano())).Scan(&id); err != nil {
 		t.Fatalf("seed account: %v", err)
 	}
@@ -93,16 +94,28 @@ func (f *projectionFixture) setCollectionChannels(t *testing.T, collectionID str
 	}
 }
 
+// grant adds collections to a profile, in place of what was added before.
 func (f *projectionFixture) grant(t *testing.T, scope access.Scope, collectionIDs ...string) {
 	t.Helper()
-	targets := make([]AccessTarget, len(collectionIDs))
-	for i, id := range collectionIDs {
-		targets[i] = AccessTarget{Kind: AccessTargetCollection, CollectionID: id}
+	// Stored as they are, so they count as soon as the profile is limited.
+	f.exec(t, `DELETE FROM tv_access_targets WHERE user_id = $1 AND profile_id = $2`, scope.UserID, scope.ProfileID)
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, profile_id, target, collection_id) SELECT $1, $2, 'collection', unnest($3::text[])`,
+		scope.UserID, scope.ProfileID, textArray(collectionIDs))
+	forgetLiveAnswers()
+}
+
+// give sets what a subject has, with no review. Channels a limited profile's
+// collections get from a playlist group wait.
+func (f *projectionFixture) give(t *testing.T, subject AccessSubject, mode liveaccess.Mode, targets ...liveaccess.Target) {
+	t.Helper()
+	err := f.repo.inTx(context.Background(), func(tx *Repository) error {
+		_, _, err := tx.ReplaceLiveAccessSetting(context.Background(), subject, AccessSettingWrite{Mode: mode, Targets: targets}, f.userID, nil)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("give %+v %s %+v: %v", subject, mode, targets, err)
 	}
-	profile := AccessSubject{Kind: AccessSubjectProfile, UserID: scope.UserID, ProfileID: scope.ProfileID}
-	if _, _, err := f.repo.ReplaceAllowanceSetIf(context.Background(), profile, targets, f.userID, nil); err != nil {
-		t.Fatalf("grant: %v", err)
-	}
+	forgetLiveAnswers()
 }
 
 // movie is a movie with one file, as the catalog stores what the access
@@ -788,8 +801,9 @@ func TestChildWithNothingToSeeIsNotAllowedDB(t *testing.T) {
 		t.Fatal("a child granted a collection with a channel it sees is not allowed")
 	}
 	f.exec(t, `UPDATE tv_channels SET content_rating = 'TV-MA' WHERE id = $1`, channel)
-	if !allowed(child) || allowed(limited) {
-		t.Errorf("with the granted channel rated TV-MA: allowed without a ceiling %v, under PG-13 %v; want true and false", allowed(child), allowed(limited))
+	// A child without a limit of its own has one on Live.
+	if allowed(child) || allowed(limited) {
+		t.Errorf("with the granted channel rated TV-MA: allowed without a ceiling %v, under PG-13 %v; want neither", allowed(child), allowed(limited))
 	}
 	f.exec(t, `UPDATE tv_channels SET content_rating = '', enabled = false WHERE id = $1`, channel)
 	if allowed(child) {
@@ -903,7 +917,18 @@ func TestProjectionReadsOneSnapshotDB(t *testing.T) {
 	}
 	t.Cleanup(traced.Close)
 
-	guide, err := NewProjector(NewRepository(traced)).GuideWindow(ctx, child, []string{granted, added}, f.start, f.start.Add(time.Hour))
+	projector := NewProjector(NewRepository(traced))
+	window := func() (Guide, error) {
+		return projector.GuideWindow(ctx, child, []string{granted, added}, f.start, f.start.Add(time.Hour))
+	}
+	// A child's first read on a server runs twice (withRatings).
+	between.done = true
+	if _, err := window(); err != nil {
+		t.Fatalf("guide before the writes: %v", err)
+	}
+	between.done = false
+
+	guide, err := window()
 	if err != nil {
 		t.Fatalf("guide: %v", err)
 	}

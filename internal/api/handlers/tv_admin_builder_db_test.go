@@ -400,94 +400,17 @@ func TestTVAdminChannelCollectionsDB(t *testing.T) {
 	}
 }
 
-// TestTVAdminCollectionProfilesDB pins grants made from the collection: the
-// set of profiles is replaced whole, each profile keeps its other grants,
-// the change is audited on each profile it changed and on no other, and the
-// list names each profile's account, itself and whether it is a child.
-func TestTVAdminCollectionProfilesDB(t *testing.T) {
-	f := newTVAdminFixture(t)
-	auditor := f.account()
-	ctx, _ := audittest.Context(t, f.pool, audittest.Request{Method: http.MethodPut, Pattern: "/api/v2/admin/tv/collections/{collection_id}/profiles",
-		Path: "/api/v2/admin/tv/collections/{collection_id}/profiles", UserID: &auditor})
-	admin, account := f.account(), f.account()
-	kid, grown, third := f.profile(account, "kid", true), f.profile(account, "grown", false), f.profile(admin, "third", false)
-	kids, films := f.collection("kids"), f.collection("films")
-	// The kid already holds both; the grown-up holds films.
-	f.grant(kid, admin, kids.ID, films.ID)
-	f.grant(grown, admin, films.ID)
-
-	profiles, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, kids.ID, []tv.ProfileRef{
-		{UserID: grown.UserID, ProfileID: grown.ProfileID}, {UserID: third.UserID, ProfileID: third.ProfileID},
-	}, admin)
-	if err != nil {
-		t.Fatalf("replace: %v", err)
-	}
-	if len(profiles) != 2 || slices.ContainsFunc(profiles, func(p tv.GrantedProfile) bool { return p.IsChild || p.UserName == "" || p.ProfileName == "" }) {
-		t.Fatalf("the collection's profiles = %+v; want the two named, neither a child", profiles)
-	}
-	holds := func(scope tv.ProfileRef) []string {
-		grants, err := f.repo.ListCollectionGrants(t.Context(), scope.UserID, scope.ProfileID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return grantedTVCollectionIDs(grants)
-	}
-	if got := holds(tv.ProfileRef{UserID: kid.UserID, ProfileID: kid.ProfileID}); !slices.Equal(got, []string{films.ID}) {
-		t.Errorf("the profile left out holds %v, want only its other grant", got)
-	}
-	if got, want := holds(tv.ProfileRef{UserID: grown.UserID, ProfileID: grown.ProfileID}), slices.Sorted(slices.Values([]string{kids.ID, films.ID})); !slices.Equal(got, want) {
-		t.Errorf("the profile added holds %v, want %v", got, want)
-	}
-	// One row on each profile whose grants changed.
-	for _, profileID := range []string{kid.ProfileID, grown.ProfileID, third.ProfileID} {
-		audittest.One(t, f.pool, auditmutation.ActionProfileUpdated, auditmutation.TargetProfile, profileID).Change(t, tvAuditFieldGrants)
-	}
-
-	// The same set again changes and records nothing; a child is listed as one.
-	if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, kids.ID, []tv.ProfileRef{
-		{UserID: third.UserID, ProfileID: third.ProfileID}, {UserID: grown.UserID, ProfileID: grown.ProfileID},
-	}, admin); err != nil {
-		t.Fatal(err)
-	}
-	if rows := audittest.Rows(t, f.pool, auditmutation.ActionProfileUpdated, auditmutation.TargetProfile, grown.ProfileID); len(rows) != 1 {
-		t.Errorf("replacing with the same set left %d audit rows on a profile, want the one from before", len(rows))
-	}
-	listed, err := f.h.AdminTVCollectionProfiles(ctx, films.ID)
-	if err != nil || len(listed) != 2 || !slices.ContainsFunc(listed, func(p tv.GrantedProfile) bool { return p.IsChild && p.ProfileID == kid.ProfileID }) {
-		t.Fatalf("the other collection's profiles = %+v, %v; want the child and the grown-up", listed, err)
-	}
-	if read, err := f.h.GetAdminTVCollection(ctx, films.ID); err != nil || read.GrantedProfileCount != 2 {
-		t.Errorf("the collection counts %d profiles, %v; want 2", read.GrantedProfileCount, err)
-	}
-
-	for name, refs := range map[string][]tv.ProfileRef{
-		"twice":   {{UserID: grown.UserID, ProfileID: grown.ProfileID}, {UserID: grown.UserID, ProfileID: grown.ProfileID}},
-		"unknown": {{UserID: grown.UserID, ProfileID: f.prefix + "nobody"}},
-	} {
-		if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, kids.ID, refs, admin); !errors.Is(err, tv.ErrInvalidInput) {
-			t.Errorf("a profile named %s: %v, want refused", name, err)
-		}
-	}
-	if after, _ := f.h.AdminTVCollectionProfiles(ctx, kids.ID); len(after) != 2 {
-		t.Errorf("a refused replacement left %d profiles, want 2", len(after))
-	}
-	if _, err := f.h.AdminTVCollectionProfiles(ctx, f.prefix+"none"); !errors.Is(err, tv.ErrNotFound) {
-		t.Errorf("a collection that does not exist: %v", err)
-	}
-}
-
 // TestTVAdminSetReplacementsDoNotMergeDB pins that two replacements of one
 // set made at once leave one of the two sets asked for, never their union:
-// a channel's collections, and a collection's profiles.
+// a channel's collections, and an account's live access.
 func TestTVAdminSetReplacementsDoNotMergeDB(t *testing.T) {
 	f := newTVAdminFixture(t)
 	ctx := t.Context()
 	channel := f.channel("raced")
-	account := f.account()
+	admin := f.account()
 	for round := range 8 {
 		a, b := f.collection("a"+strconv.Itoa(round)), f.collection("b"+strconv.Itoa(round))
-		pa, pb := f.profile(account, "a"+strconv.Itoa(round), false), f.profile(account, "b"+strconv.Itoa(round), false)
-		target := f.collection("granted" + strconv.Itoa(round))
+		subject := tv.AccessSubject{Kind: tv.AccessSubjectUser, UserID: f.account()}
 		var wg sync.WaitGroup
 		for _, id := range []string{a.ID, b.ID} {
 			wg.Go(func() {
@@ -496,10 +419,10 @@ func TestTVAdminSetReplacementsDoNotMergeDB(t *testing.T) {
 				}
 			})
 		}
-		for _, p := range []tv.ProfileRef{{UserID: pa.UserID, ProfileID: pa.ProfileID}, {UserID: pb.UserID, ProfileID: pb.ProfileID}} {
+		for _, id := range []string{a.ID, b.ID} {
 			wg.Go(func() {
-				if _, err := f.h.ReplaceAdminTVCollectionProfiles(ctx, target.ID, []tv.ProfileRef{p}, account); err != nil {
-					t.Errorf("replace profiles: %v", err)
+				if err := f.setAccess(subject, admin, collectionTargets(id)...); err != nil {
+					t.Errorf("replace live access: %v", err)
 				}
 			})
 		}
@@ -507,8 +430,8 @@ func TestTVAdminSetReplacementsDoNotMergeDB(t *testing.T) {
 		if got, err := f.h.GetAdminTVChannel(ctx, channel.ID); err != nil || len(got.CollectionIDs) != 1 {
 			t.Fatalf("round %d: the channel is listed by %v, %v; want one of the two sets asked for", round, got.CollectionIDs, err)
 		}
-		if got, err := f.h.AdminTVCollectionProfiles(ctx, target.ID); err != nil || len(got) != 1 {
-			t.Fatalf("round %d: the collection is granted to %d profiles, %v; want one of the two sets asked for", round, len(got), err)
+		if got, _, err := f.h.AdminTVLiveAccessSetting(ctx, subject); err != nil || len(got.Targets) != 1 {
+			t.Fatalf("round %d: the account has %+v, %v; want one of the two sets asked for", round, got.Targets, err)
 		}
 	}
 }

@@ -2,16 +2,17 @@ package tv
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+	"unsafe"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
 )
 
 // What a profile may see and tune is decided here, by these rules in this
@@ -25,27 +26,25 @@ import (
 //  2. The channel's state. A channel that is disabled, no longer present, or
 //     whose source is disabled is not in any projection; it looks the same as
 //     a channel that does not exist (ChannelFilter.EnabledOnly).
-//  3. The access mode (tv.access_mode). In AccessEveryone it passes. In
-//     AccessRestricted it passes for an administrator's profiles, and for
-//     any other profile only for a channel one of its allowances reaches:
-//     an allowance of its account's access group, of its account, or of the
-//     profile itself, naming every channel, the channel's source, the
-//     channel's group of that source, or a collection that holds the
-//     channel. A profile with no allowance reaches nothing. It lifts no rule
-//     below, an administrator's profiles included (viewer.reaches).
-//  4. Child profiles. A child profile sees a channel only when the channel is
-//     in a collection allowed to that profile itself (a grant). No grant, no
-//     channel; an allowance of its account or group, or of every channel or
-//     a source, is none (viewer.mayReachChannel).
+//  3. Live access (package liveaccess). An administrator's account has every
+//     channel; any other has what its own setting or, without one, its access
+//     group's reaches: every channel, no channel, or those its targets name.
+//     An account with neither has none.
+//  4. Limited profiles: children, and profiles with a rating limit or a
+//     required advisory age on their row. Of their account's channels they
+//     have the virtual ones whose rating their limit admits, and what an
+//     administrator added to the profile itself, less what waits.
 //  5. The channel's rating. A channel that carries a rating is hidden from a
 //     profile whose ceiling does not admit it. A rating that cannot be read is
-//     not admitted. A grant does not lift this (viewer.admitsChannelRating).
+//     not admitted. Nothing added to the profile lifts this.
 //  6. The slot. A channel the profile sees shows a slot only when:
 //     a. a scheduled slot's file exists, is not marked missing, and passes
 //     the catalog's whole policy for the profile: library access, rating,
 //     advisory age, title allowances and the playback quality ceiling, as
-//     playback start applies them (Repository.playableFileIDs). A grant
-//     never lifts any of it.
+//     playback start applies them (Repository.playableFileIDs), with the
+//     limit Live gives a child that has none, which leaves titles without
+//     a rating to the library. Nothing added to the
+//     profile lifts any of it.
 //     b. a live slot passes the advisory-age rule and then the rating rule
 //     (viewer.admitsLiveSlot), where a slot without a rating of its own
 //     takes the channel's.
@@ -73,64 +72,73 @@ type viewer struct {
 	userID    int
 	profileID string
 	isChild   bool
-	// admin is an administrator's profile, which rule 3 always passes.
+	// admin is an administrator's profile, whose account has every channel.
 	admin bool
-	// restricted is the access mode the read found: AccessRestricted.
-	restricted bool
-	// noLive is an account that may have neither a reserved nor a conditional
-	// live stream (part of rule 3): it reaches no live channel.
-	noLive bool
+	// noStreams is an account that may have neither a reserved nor a
+	// conditional live stream. It decides nothing about what is seen.
+	noStreams bool
+	// limited is a profile with access of its own (rule 4), which its row
+	// decides and never the scope: an administrator could not add a channel
+	// for a limit that only a policy sets.
+	limited bool
+	// setting is what its account has (rule 3), and targets what was added
+	// to the profile itself, which count only while it is limited.
+	setting liveaccess.Setting
+	targets []liveaccess.ProfileTarget
+	// limits are the scope's, with the rating limit Live applies
+	// (liveaccess.Ceiling).
 	limits access.MaturityLimits
 	// filter is the profile's catalog access, built from the scope exactly as
 	// the catalog and playback handlers build theirs.
 	filter    catalog.AccessFilter
 	favorites map[string]struct{}
 	hidden    map[string]struct{}
-	// granted are the collections allowed to the profile itself: its
-	// grants (rule 4, and see admitsLiveSlot).
-	granted map[string]struct{}
-	// reach is what rule 3 lets the profile reach, nil when the rule passes
-	// every channel: in AccessEveryone, for an administrator, and for a
-	// profile allowed every channel.
-	reach *reach
-	// A cached view discards the temporary allowance maps. These stamps
-	// let a tune or socket verify its inputs against a fresh snapshot.
-	allowances [sha256.Size]byte
+	// generation is the lineup generation its read saw.
 	generation string
 }
 
-// reach is the union of a profile's allowances in AccessRestricted (rule 3).
-type reach struct {
-	sources     map[string]struct{}
-	groups      map[sourceGroup]struct{}
-	collections map[string]struct{}
+// seesAll reports a profile that sees every channel, whatever the channels
+// are: nothing has to be worked out for it.
+func (v viewer) seesAll() bool {
+	return !v.limited && v.setting.Mode == liveaccess.ModeAll && !access.HasCeiling(v.limits.MaxContentRating) && !v.limits.HidesUnadvised()
 }
 
-// sourceGroup is a group of a live source as the source stores its text.
-type sourceGroup struct{ source, group string }
-
-// reaches is rule 3 for one channel. inCollection says whether the channel
-// is in one of reach's collections.
-func (v viewer) reaches(channel *Channel, inCollection bool) bool {
-	if v.noLive && channel.isLive() {
-		return false
-	}
-	if v.reach == nil || inCollection {
-		return true
-	}
-	if _, ok := v.reach.sources[channel.SourceID]; ok {
-		return true
-	}
-	_, ok := v.reach.groups[sourceGroup{channel.SourceID, channel.SourceGroup}]
-	return ok && channel.SourceGroup != ""
+// access is what the viewer has of the channels of x, by rules 3 to 5.
+func (v viewer) access(x *liveaccess.Index) liveaccess.Access {
+	return x.Profile(x.Reach(v.setting), liveaccess.Profile{Child: v.isChild, Limited: v.limited, Limits: v.limits, Targets: v.targets})
 }
 
-// noLiveSQL is whether account u, of access group ag, may have no live stream:
-// it has no reserved one, which only the account sets, and its other count
-// comes to 0 (access.ApplyGroupPolicy, whose default for an account in no
-// group this is).
-const noLiveSQL = `(u.reserved_live_streams = 0
-	AND COALESCE(u.conditional_live_streams, ag.conditional_live_streams, -1) = 0)`
+// targetBytes is what the viewer's targets hold, for the lineup cache's count.
+func (v viewer) targetBytes() int {
+	size := 0
+	for _, t := range v.setting.Targets {
+		size += targetBytes(t)
+	}
+	for _, t := range v.targets {
+		size += targetBytes(t.Target)
+	}
+	return size
+}
+
+func targetBytes(t liveaccess.Target) int {
+	return int(unsafe.Sizeof(t)) + len(t.SourceID) + len(t.Group) + len(t.CollectionID) + len(t.ChannelID)
+}
+
+// named are the collections the viewer's account or the viewer was given.
+func (v viewer) named() map[string]struct{} {
+	out := map[string]struct{}{}
+	for _, t := range v.setting.Targets {
+		if t.Kind == liveaccess.TargetCollection {
+			out[t.CollectionID] = struct{}{}
+		}
+	}
+	for _, t := range v.targets {
+		if t.Kind == liveaccess.TargetCollection {
+			out[t.CollectionID] = struct{}{}
+		}
+	}
+	return out
+}
 
 // loadViewer applies rule 1. ok is false when the scope names no profile or
 // the profile is not one of the scope's account; such a viewer sees nothing.
@@ -141,68 +149,69 @@ func (r *Repository) loadViewer(ctx context.Context, scope access.Scope) (v view
 	if scope.ProfileID == "" {
 		return viewer{}, false, nil
 	}
-	var favorites, hidden, granted []string
-	var allowances []byte
-	// One statement in either mode: the allowances are read only in
-	// AccessRestricted and only for a profile that is not an
-	// administrator's (a subquery in a CASE branch not taken is not run).
+	var favorites, hidden []string
+	var mode *string
+	var row access.MaturityLimits
+	var targets []storedTarget
 	err = r.db.QueryRow(ctx, `
-		WITH mode AS (SELECT `+restrictedSQL+` AS restricted)
-		SELECT p.is_child, u.role = 'admin', `+noLiveSQL+`, mode.restricted, (`+lineupGenerationSQL+`),
+		SELECT p.is_child, COALESCE(p.max_content_rating, ''), COALESCE(p.max_advisory_age, 0), p.require_advisory_age,
+			u.role IS NOT DISTINCT FROM 'admin', COALESCE(u.live_access, ag.live_access),
+			u.reserved_live_streams = 0 AND COALESCE(u.conditional_live_streams, ag.conditional_live_streams, -1) = 0, (`+lineupGenerationSQL+`),
 			ARRAY(SELECT f.channel_id FROM tv_profile_favorites f WHERE f.user_id = p.user_id AND f.profile_id = p.id),
 			ARRAY(SELECT h.collection_id FROM tv_profile_hidden_collections h WHERE h.user_id = p.user_id AND h.profile_id = p.id),
-			ARRAY(SELECT g.collection_id FROM tv_access_allowances g
-				WHERE g.user_id = p.user_id AND g.profile_id = p.id AND g.target = 'collection'),
-			CASE WHEN mode.restricted AND u.role IS DISTINCT FROM 'admin' THEN
-				(SELECT COALESCE(json_agg(json_build_array(a.target, a.source_id, a.source_group, a.collection_id) ORDER BY a.id), '[]')
-				FROM tv_access_allowances a
-				WHERE (a.access_group_id = u.access_group_id)
-					OR (a.user_id = p.user_id AND a.profile_id IS NULL)
-					OR (a.user_id = p.user_id AND a.profile_id = p.id))
-			END
+			(SELECT COALESCE(json_agg(json_build_object('GroupID', COALESCE(t.access_group_id, 0), 'ProfileID', COALESCE(t.profile_id, ''), 'Kind', t.target,
+					'SourceID', COALESCE(t.source_id, ''), 'Group', COALESCE(t.source_group, ''), 'Coll', COALESCE(t.collection_id, ''),
+					'ChannelID', COALESCE(t.channel_id, ''), 'Strict', t.strict) ORDER BY t.id), '[]')
+				FROM tv_access_targets t
+				WHERE (t.access_group_id = u.access_group_id AND u.live_access IS NULL)
+					OR (t.user_id = p.user_id AND t.profile_id IS NULL AND u.live_access IS NOT NULL)
+					OR (t.user_id = p.user_id AND t.profile_id = p.id))
 		FROM user_profiles p JOIN users u ON u.id = p.user_id
-			LEFT JOIN access_groups ag ON ag.id = u.access_group_id AND u.role IS DISTINCT FROM 'admin', mode
+			LEFT JOIN access_groups ag ON ag.id = u.access_group_id
 		WHERE p.user_id = $1 AND p.id = $2`, scope.UserID, scope.ProfileID).
-		Scan(&v.isChild, &v.admin, &v.noLive, &v.restricted, &v.generation, &favorites, &hidden, &granted, &allowances)
+		Scan(&v.isChild, &row.MaxContentRating, &row.MaxAdvisoryAge, &row.RequireAdvisoryAge, &v.admin, &mode, &v.noStreams, &v.generation, &favorites, &hidden, &targets)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return viewer{}, false, nil
 		}
 		return viewer{}, false, storeError(err)
 	}
-	if allowances != nil {
-		v.allowances = sha256.Sum256(allowances)
-		if v.reach, err = reachOf(allowances); err != nil {
-			return viewer{}, false, err
+	v.limited = liveaccess.IsLimited(v.isChild, row)
+	v.setting.Mode = liveaccess.ModeNone
+	switch {
+	case v.admin:
+		v.setting.Mode = liveaccess.ModeAll
+	case mode != nil:
+		v.setting.Mode = liveaccess.Mode(*mode)
+	}
+	for _, t := range targets {
+		switch {
+		case t.ProfileID != "":
+			if v.limited {
+				v.targets = append(v.targets, liveaccess.ProfileTarget{Target: t.target(), Strict: t.Strict})
+			}
+		case v.setting.Mode == liveaccess.ModeChosen:
+			v.setting.Targets = append(v.setting.Targets, t.target())
 		}
 	}
 	v.userID, v.profileID = scope.UserID, scope.ProfileID
 	v.limits = scope.MaturityLimits
+	v.limits.MaxContentRating = liveaccess.Ceiling(v.isChild, row.MaxContentRating, scope.MaxContentRating)
 	v.filter = catalog.AccessFilter{
 		AllowedLibraryIDs:  scope.AllowedLibraryIDs,
 		DisabledLibraryIDs: scope.DisabledLibraryIDs,
-		MaturityLimits:     scope.MaturityLimits,
+		MaturityLimits:     v.limits,
 		MaxPlaybackQuality: scope.MaxPlaybackQuality,
 		UserID:             scope.UserID,
 		ProfileID:          scope.ProfileID,
 	}
-	v.favorites, v.hidden, v.granted = idSet(favorites), idSet(hidden), idSet(granted)
+	if !access.HasCeiling(scope.MaxContentRating) {
+		// A child's library without a limit shows titles without a rating. The
+		// limit Live gives it closes the rated ones above it only.
+		v.filter.AllowUnratedContent = true
+	}
+	v.favorites, v.hidden = idSet(favorites), idSet(hidden)
 	return v, true, nil
-}
-
-// mayReachChannel is rule 4. granted says whether the channel is in a
-// collection granted to the profile.
-func (v viewer) mayReachChannel(granted bool) bool {
-	return !v.isChild || granted
-}
-
-// admitsChannelRating is rule 5. A channel with no rating of its own is not
-// restricted by it: each slot is still decided on its own. Any other text has
-// to resolve to an age at or under the ceiling, so a rating no ladder
-// recognizes, an explicit "not rated" and a ceiling that resolves to no age
-// all hide the channel from a profile with a ceiling.
-func (v viewer) admitsChannelRating(channel *Channel) bool {
-	return channel.ContentRating == "" || access.RatingAllowed(channel.ContentRating, v.limits.MaxContentRating)
 }
 
 // timeshiftAllowed reports whether the profile may seek behind live. A child
@@ -214,7 +223,8 @@ func (v viewer) timeshiftAllowed() bool {
 
 // admitsSlot is rule 6 for one slot of a channel the profile sees. playable
 // holds the scheduled files of the window that passed the catalog's policy
-// (see playableFileIDs); granted is as for mayReachChannel.
+// (see playableFileIDs); granted says whether the channel was added to a limited
+// profile by a target that opens unrated programs (liveaccess.Access.Granted).
 func (v viewer) admitsSlot(channel Channel, granted bool, slot Program, playable map[int]playableFile) bool {
 	switch slot.Origin {
 	case ProgramOriginScheduled:
@@ -234,8 +244,8 @@ func (v viewer) admitsSlot(channel Channel, granted bool, slot Program, playable
 // rule.
 //
 // Advisory age: guide data carries none, so a profile that hides titles with
-// no advisory age is denied every live slot unless an administrator granted
-// it the channel's collection.
+// no advisory age is denied every live slot unless an administrator added the
+// channel to it.
 //
 // Rating: the channel's rating and the slot's are each compared with the
 // profile's ceiling, so the stricter decides. A rating that cannot be read is
@@ -244,7 +254,7 @@ func (v viewer) admitsSlot(channel Channel, granted bool, slot Program, playable
 // channel's rating: a channel an administrator rated within the ceiling
 // admits it. Only when the channel has no rating either is the slot unrated,
 // and then it is allowed when the server allows unrated content or the
-// channel is in a granted collection.
+// channel was added to the profile.
 //
 // This is the one rule for what a profile with a limit may watch of a live
 // channel (docs/architecture/tv-live-contract.md, "Live TV access by group,

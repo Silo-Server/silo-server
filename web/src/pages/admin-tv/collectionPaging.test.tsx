@@ -7,7 +7,11 @@ import { v2Problem } from "@/api/v2/problems.test-support";
 import { v2 } from "@/api/v2/request";
 import { stubRadixDom } from "@/pages/adminPage.test-support";
 
-import { channelListServer, type ChannelListRead } from "./adminChannelServer.test-support";
+import {
+  emptyRead,
+  channelListServer,
+  type ChannelListRead,
+} from "./adminChannelServer.test-support";
 import {
   renderTvPage,
   reply,
@@ -100,15 +104,13 @@ function serve(channelIds = members(), channels = lineup()) {
     }
     if (op === "GET /api/v2/admin/tv/collections/{collection_id}")
       return reply(options, collection, { ETag: collection.etag });
-    if (op === "GET /api/v2/admin/tv/collections/{collection_id}/profiles")
-      return reply(options, { collection_id: "3", profiles: [] });
     if (op === PUT) {
       const sent = (options as { body: { channel_ids: string[] } }).body.channel_ids;
       puts.push(sent);
       collection = { ...collection, channel_ids: sent, etag: '"k2"' };
       return reply(options, collection, { ETag: '"k2"' });
     }
-    if (op.startsWith("GET ")) return reply(options, { items: [], page: { has_more: false } });
+    if (op.startsWith("GET ")) return emptyRead(op, options);
     throw new Error(`unexpected ${op}`);
   }) as never);
 }

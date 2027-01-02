@@ -17,7 +17,7 @@ import {
   tvChannel,
   tvCollection,
 } from "./adminTv.test-support";
-import { channelListServer } from "./adminChannelServer.test-support";
+import { emptyRead, channelListServer } from "./adminChannelServer.test-support";
 import { channel as station, guideSource, page } from "./live/liveAdmin.test-support";
 import AdminTvChannelEditor from "./AdminTvChannelEditor";
 import AdminTvChannels from "./AdminTvChannels";
@@ -98,7 +98,7 @@ function serve(channel: AdminTvChannel, channels: AdminTvChannel[] = [channel]) 
       current = { ...current, logo_url: undefined, etag: '"c3"' };
       return reply(options, undefined);
     }
-    if (op.startsWith("GET ")) return reply(options, { items: [], page: { has_more: false } });
+    if (op.startsWith("GET ")) return emptyRead(op, options);
     throw new Error(`unexpected ${op}`);
   }) as never);
 }
@@ -241,7 +241,7 @@ describe("a live channel in admin Channels", () => {
         writes.push(body);
         return reply(options, { ...current, collection_ids: ["concurrent", "c1"] });
       }
-      if (op.startsWith("GET ")) return reply(options, { items: [], page: { has_more: false } });
+      if (op.startsWith("GET ")) return emptyRead(op, options);
       throw new Error(op);
     }) as never);
     watching(0);
