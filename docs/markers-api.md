@@ -119,11 +119,26 @@ The daily **Share detected markers** task is scheduled at 04:00 in server-local
 time by default, after local detection at 03:30. Each scheduled run starts at a
 random point in the four hours after its configured time, so servers in one
 time zone do not reach a shared provider together; a manual run starts at once.
-A run waits out a provider's short rate limit and ends at a longer one. When
-every submission for a file fails, the run waits 30 seconds before the next
-file, doubling for each further failed file in a row up to 10 minutes. Any
-provider answer, a refusal included, resets the wait. After the ninth failed
-file in a row the run ends, and the next scheduled run tries again.
+A run serves one provider after the other: manual markers first, then detected
+intros, then detected credits. What follows applies to each provider on its own.
+
+- A rate limit of up to 2 minutes is waited out, and the marker sent again.
+- A limit of more than 10 minutes, or one without a time, is a usage limit. The
+  provider gets nothing more until the next scheduled run.
+- A limit in between fails the marker, because a provider can keep answering one
+  marker this way while it takes the others. So does a shorter limit after 20
+  waits in a row.
+- After a file that failed, the run waits 30 seconds before the next one,
+  doubling for each further failed file in a row up to 10 minutes, and at least
+  as long as the provider asked. Any other answer, a refusal included, resets
+  the wait.
+- After nine failed files in a row the provider gets nothing more until the next
+  scheduled run. Manual markers can use up only seven of the nine, and intros
+  eight, when detected markers are still to come.
+
+Markers that failed before are offered after the others of their kind, the least
+recently tried first, so the ones a provider keeps refusing do not keep a run
+from reaching the rest.
 
 Contribution is off for a new provider unless its plugin manifest asks
 otherwise. The capability metadata keys `default_contribute_enabled`,

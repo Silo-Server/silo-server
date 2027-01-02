@@ -1,0 +1,3 @@
+# Markers a provider refuses every day keep the rest from being shared.
+./internal/taskmanager/tasks TestContributeMarkersRotatesManualMarkersDB
+./internal/taskmanager/tasks TestContributeMarkersSharesAroundRefusedMarkersDB
