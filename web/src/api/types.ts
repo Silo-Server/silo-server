@@ -3516,6 +3516,7 @@ export interface CreateLibraryRequest {
   name: string;
   enabled?: boolean;
   metadata_language?: string;
+  metadata_locale?: "pt-BR" | "pt-PT";
   auto_translate_metadata?: boolean;
   chapter_thumbnails_enabled?: boolean;
   intro_detection_enabled?: boolean;

@@ -11940,12 +11940,15 @@ func posterLanguageIs(want string) func(RemoteImage) bool {
 
 // artworkLanguageFilters returns the tiers applyBestImages tries, in order,
 // for posters and for logo-like artwork. Artwork with text follows the
-// library's metadata language, then the fallback language, then English as
-// the cross-language fallback.
+// library's metadata language, then its base language when it is a regional tag
+// (TMDB tags artwork "pt", never "pt-BR"), then the fallback language, then
+// English as the cross-language fallback.
 func artworkLanguageFilters(preferredLang, fallbackLang string) (posters, logos []func(RemoteImage) bool) {
+	preferredLang = strings.TrimSpace(preferredLang)
+	baseLang, _, _ := strings.Cut(preferredLang, "-")
 	fallbackLang = strings.TrimSpace(fallbackLang)
-	textLanguages := make([]string, 0, 3)
-	for _, language := range []string{strings.TrimSpace(preferredLang), fallbackLang, "en"} {
+	textLanguages := make([]string, 0, 4)
+	for _, language := range []string{preferredLang, baseLang, fallbackLang, "en"} {
 		if language != "" && !slices.ContainsFunc(textLanguages, func(seen string) bool { return strings.EqualFold(seen, language) }) {
 			textLanguages = append(textLanguages, language)
 		}

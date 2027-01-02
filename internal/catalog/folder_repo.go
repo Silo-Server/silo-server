@@ -78,7 +78,7 @@ type CreateFolderInput struct {
 	Paths                    []string
 	Type                     string
 	Name                     string
-	MetadataLanguage         string // ISO 639-1 code; defaults to "en" if empty
+	MetadataLanguage         string // Language tag such as "en" or "pt-BR"; defaults to "en" if empty
 	ChapterThumbnailsEnabled bool
 	IntroDetectionEnabled    bool
 	TrickplayEnabled         bool

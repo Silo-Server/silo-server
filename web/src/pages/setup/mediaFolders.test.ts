@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Library } from "@/api/types";
+import type { CreateLibraryRequest, Library } from "@/api/types";
 
 import {
   changedFolders,
@@ -46,6 +46,20 @@ describe("editing a library's settings", () => {
         chapter_thumbnails_enabled: true,
       }),
     ).toEqual({ realtime_monitoring: false, chapter_thumbnails_enabled: true });
+  });
+
+  it("omits an unchanged locale when editing another setting", () => {
+    const was = { metadata_language: "pt-BR", realtime_monitoring: true } as Library;
+    const body = { metadata_locale: "pt-BR", realtime_monitoring: false } as const;
+    expect(changedSettings(was, body)).toEqual({ realtime_monitoring: false });
+  });
+
+  it.each<{ from: string; selection: Partial<CreateLibraryRequest> }>([
+    { from: "pt-BR", selection: { metadata_locale: "pt-PT" } },
+    { from: "pt-BR", selection: { metadata_language: "pt" } },
+    { from: "pt", selection: { metadata_locale: "pt-BR" } },
+  ])("sends an explicit change from $from to $selection", ({ from, selection }) => {
+    expect(changedSettings({ metadata_language: from } as Library, selection)).toEqual(selection);
   });
 });
 

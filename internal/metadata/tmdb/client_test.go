@@ -148,6 +148,32 @@ func waitUntilWaiters(t *testing.T, c *Client, key string, n int) {
 	}
 }
 
+// A regional tag reaches TMDB with its casing intact, and English in any
+// casing becomes en-US.
+func TestGetCollectionLanguage(t *testing.T) {
+	for _, tt := range []struct{ language, want string }{
+		{"pt-BR", "pt-BR"},
+		{" pt-PT ", "pt-PT"},
+		{"pt", "pt"},
+		{" EN ", "en-US"},
+		{"", ""},
+	} {
+		t.Run(tt.language, func(t *testing.T) {
+			var got url.Values
+			client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL.Query()
+				_, _ = fmt.Fprint(w, `{"id": 1}`)
+			})
+			if _, err := client.GetCollection(t.Context(), 1, tt.language); err != nil {
+				t.Fatal(err)
+			}
+			if got.Get("language") != tt.want || got.Has("language") != (tt.want != "") {
+				t.Fatalf("language sent = %q, want %q", got["language"], tt.want)
+			}
+		})
+	}
+}
+
 // A series' whole-run cast comes from its aggregate credits: the people in
 // the most episodes first, each with the character they played longest.
 func TestGetSeriesCast(t *testing.T) {

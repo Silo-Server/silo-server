@@ -26,7 +26,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useLibraryRealtimeMonitoring } from "@/hooks/queries/admin/libraries";
+import {
+  useLibraryCapabilities,
+  useLibraryRealtimeMonitoring,
+} from "@/hooks/queries/admin/libraries";
 import { numberText, useAppLanguage, useT, type Translate } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { asProvider, otherProvider, providerLabel, PROVIDERS } from "@/lib/seriesOrdering";
@@ -53,10 +56,15 @@ import { settingDescriptionId } from "./settingDescriptionId";
 // An example folder path, which is data in every language.
 const FOLDER_PATH_PLACEHOLDER = "/mnt/media/movies";
 
-// A library's metadata_language is a bare ISO 639-1 code; the server rejects
-// regional tags such as pt-BR, so the picker leaves them out.
-function libraryMetadataLanguages() {
-  return languageOptions().filter((lang) => /^[a-z]{2}$/.test(lang.code));
+// Library metadata accepts two-letter codes and the two Portuguese variants.
+function libraryMetadataLanguages(regionalSupported: boolean, current: string) {
+  const options = languageOptions();
+  const portugueseVariants = options.filter(
+    ({ code }) => (code === "pt-BR" || code === "pt-PT") && (regionalSupported || code === current),
+  );
+  return options
+    .filter(({ code }) => /^[a-z]{2}$/.test(code))
+    .flatMap((option) => (option.code === "pt" ? [option, ...portugueseVariants] : [option]));
 }
 
 // Grows a native checkbox to a comfortable tap size on a phone.
@@ -567,6 +575,11 @@ export function MetadataFields({
   withLanguage?: boolean;
 }) {
   const t = useT();
+  const { data: capabilities } = useLibraryCapabilities(withLanguage);
+  const languageChoices = libraryMetadataLanguages(
+    capabilities?.regional_metadata_languages === true,
+    form.metadataLanguage,
+  );
   return (
     <div className="space-y-5">
       {withLanguage ? (
@@ -582,7 +595,7 @@ export function MetadataFields({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {libraryMetadataLanguages().map((lang) => (
+              {languageChoices.map((lang) => (
                 <SelectItem key={lang.code} value={lang.code}>
                   {lang.label}
                 </SelectItem>

@@ -129,6 +129,22 @@ items whose state actually changed. `getLibraryCapabilities` reports
 The mark lives on the item, and an unmatched item's `local-` ID comes from its file
 path, so a renamed or moved file comes back as a new unmatched item.
 
+## Library metadata language
+
+`metadata_language` accepts supported lowercase ISO 639-1 codes. To request Portuguese
+metadata for Brazil or Portugal, send `metadata_locale` with the BCP 47 tag
+`pt-BR` or `pt-PT`.
+When both fields are present, the locale takes precedence. The server stores the exact
+tag for provider requests and returns it in `metadata_locale` alongside the base
+`metadata_language` of `pt`.
+Check `getLibraryCapabilities.regional_metadata_languages` before sending this field
+to servers that may predate it.
+
+An update with neither field keeps the current choice. Send `metadata_language` alone
+to switch to a base language, such as plain `pt`, or send it empty to use `en`.
+Creating a library with neither field uses `en`. Changing the language queues a quick
+metadata refresh.
+
 ## Episode order
 
 The library resource carries `episode_order_provider`: `tvdb` or `tmdb`, the

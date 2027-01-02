@@ -58,6 +58,7 @@ import {
   metadataLanguageFor,
   missingSettings,
   parentFolder,
+  requestedMetadataLanguage,
   sameFolders,
 } from "./mediaFolders";
 import { LibrarySettings } from "./LibrarySettings";
@@ -278,7 +279,7 @@ export function MediaScreen({ onDone }: { onDone: () => void }) {
     const isOurs = (entry: Library) =>
       entry.name === request.name &&
       entry.type === request.type &&
-      entry.metadata_language === request.metadata_language &&
+      entry.metadata_language === requestedMetadataLanguage(request) &&
       sameFolders(entry.paths, request.paths);
     // Added by an earlier try whose answer was lost. What was changed since
     // still has to be saved.

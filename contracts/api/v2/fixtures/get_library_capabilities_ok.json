@@ -1,5 +1,5 @@
 {
-  "revision": "42053843b84b8929c98397a44550e4e0167360c0d3e5e2fe9eb40478c5bfb295",
+  "revision": "1070182b132980fa4407cdf58dc3cb1c4e44433fee3e4e5e3b2bdc769e6a8a5f",
   "state": "available",
   "allowed": true,
   "realtime_monitoring": true,
@@ -11,5 +11,6 @@
   "batch_ignore_unmatched": true,
   "box_sets": true,
   "unlinked_episode_files": true,
-  "episode_ordering": true
+  "episode_ordering": true,
+  "regional_metadata_languages": true
 }

@@ -42,7 +42,7 @@ export function libraryFromV2(library: LibraryV2): Library {
     type: library.type,
     name: library.name,
     enabled: library.enabled,
-    metadata_language: library.metadata_language,
+    metadata_language: library.metadata_locale ?? library.metadata_language,
     auto_translate_metadata: library.auto_translate_metadata,
     chapter_thumbnails_enabled: library.chapter_thumbnails_enabled,
     chapter_thumbnails_supported: library.chapter_thumbnails_supported,
@@ -78,6 +78,7 @@ export function libraryCreateToV2(body: CreateLibraryRequest): V2Body<"POST /api
     type: body.type,
     name: body.name,
     ...(body.metadata_language === undefined ? {} : { metadata_language: body.metadata_language }),
+    ...(body.metadata_locale === undefined ? {} : { metadata_locale: body.metadata_locale }),
     ...(body.chapter_thumbnails_enabled === undefined
       ? {}
       : { chapter_thumbnails_enabled: body.chapter_thumbnails_enabled }),

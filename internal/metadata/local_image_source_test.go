@@ -86,6 +86,46 @@ func TestApplyBestImagesPrefersTextPostersByLanguage(t *testing.T) {
 	}
 }
 
+// TMDB artwork carries only the base language, so a library set to a regional
+// tag must still pick it over the fallback language, English and textless art.
+func TestApplyBestImagesRegionalLanguageUsesBaseArtwork(t *testing.T) {
+	textless := false
+	candidates := func(imageType ImageType) []RemoteImage {
+		return []RemoteImage{
+			{ProviderID: "tmdb", URL: "english", Type: imageType, Language: "en", Rating: 9},
+			{ProviderID: "tmdb", URL: "french", Type: imageType, Language: "fr", Rating: 9},
+			{ProviderID: "tmdb", URL: "neutral", Type: imageType, Rating: 10},
+			{ProviderID: "tmdb", URL: "portuguese", Type: imageType, Language: "pt", Rating: 5},
+		}
+	}
+	for _, language := range []string{"pt-BR", "pt-PT", "pt"} {
+		for _, fallback := range []string{"", "en", "fr"} {
+			t.Run(language+" with fallback "+fallback, func(t *testing.T) {
+				check := func(extra []RemoteImage, wantPoster, wantLogo string) {
+					t.Helper()
+					images := append(candidates(ImagePoster), candidates(ImageLogo)...)
+					item := &models.MediaItem{}
+					applyBestImages(item, append(images, extra...), MergeFillEmpty, language, fallback)
+					if item.PosterPath != wantPoster || item.LogoPath != wantLogo {
+						t.Errorf("poster, logo = %q, %q, want %q, %q", item.PosterPath, item.LogoPath, wantPoster, wantLogo)
+					}
+				}
+				// A poster tagged with the language but without text is not a
+				// titled poster.
+				check([]RemoteImage{
+					{ProviderID: "tmdb", URL: "portuguese-textless", Type: ImagePoster, Language: "pt", Rating: 10, IncludesText: &textless},
+				}, "portuguese", "portuguese")
+				if language != "pt" {
+					check([]RemoteImage{
+						{ProviderID: "tmdb", URL: "regional", Type: ImagePoster, Language: language, Rating: 1},
+						{ProviderID: "tmdb", URL: "regional", Type: ImageLogo, Language: language, Rating: 1},
+					}, "regional", "regional")
+				}
+			})
+		}
+	}
+}
+
 func TestApplyBestImagesLogoCandidates(t *testing.T) {
 	tests := []struct {
 		name          string
