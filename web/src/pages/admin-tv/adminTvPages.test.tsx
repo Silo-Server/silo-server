@@ -256,7 +256,7 @@ it("counts selected channels a search no longer lists, and says when Turn on has
   expect(calls(bulk)).toHaveLength(0);
 });
 
-it("asks who sees a new collection, and hands focus back when the dialog is dismissed", async () => {
+it("sets the guide filter for a new collection, and hands focus back when the dialog is dismissed", async () => {
   const create = "POST /api/v2/admin/tv/collections";
   vi.mocked(v2).mockImplementation(((op: string, options: unknown) => {
     if (op === "GET /api/v2/admin/tv/collections/{collection_id}")
@@ -270,7 +270,7 @@ it("asks who sees a new collection, and hands focus back when the dialog is dism
   const opener = await screen.findByRole("button", { name: "New collection" });
   fireEvent.click(opener);
   fireEvent.click(await screen.findByRole("button", { name: /Choose channels/ }));
-  expect(await screen.findByRole("radio", { name: "Everyone" })).toBeChecked();
+  expect(await screen.findByRole("radio", { name: "Show by default" })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(opener).toHaveFocus());
 

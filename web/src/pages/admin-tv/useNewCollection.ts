@@ -15,8 +15,7 @@ export function useNewCollection() {
   const t = useT();
   const nameId = useId();
   const [name, setName] = useState("");
-  // Everyone is the API's own default; the question is asked so it is a choice.
-  const [everyone, setEveryone] = useState(true);
+  const [defaultVisible, setDefaultVisible] = useState(true);
   const [error, setError] = useState("");
 
   /** The collection made, or undefined when it was not: the fields then say why. */
@@ -31,12 +30,15 @@ export function useNewCollection() {
     }
     setError("");
     try {
-      return await createAdminTvCollection({ name: trimmed, default_visible: everyone }, authority);
+      return await createAdminTvCollection(
+        { name: trimmed, default_visible: defaultVisible },
+        authority,
+      );
     } catch (err) {
       setError(tvFieldErrors(err).name ?? tvCreateErrorText(t, err, "collection"));
       return undefined;
     }
   }
 
-  return { nameId, name, setName, everyone, setEveryone, error, setError, create };
+  return { nameId, name, setName, defaultVisible, setDefaultVisible, error, setError, create };
 }

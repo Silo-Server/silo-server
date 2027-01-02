@@ -116,13 +116,12 @@ func tailUnusableAfterSampling(frames int, window fingerprintWindow) string {
 // its video keyframes' statistics and, when the file has audio, its silences
 // and, when asked, its Chromaprint fingerprint. Audio is read in full either
 // way, so adding video costs decode time but no extra reads.
-func creditsTailRequest(ctx context.Context, candidate Candidate, window fingerprintWindow, fingerprint bool) mediasample.Request {
+func creditsTailRequest(candidate Candidate, window fingerprintWindow, fingerprint bool) mediasample.Request {
 	hasVideo := candidate.hasVideo()
 	req := mediasample.Request{
-		Input:      candidate.FilePath,
-		Window:     &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration(), KeyframesOnly: hasVideo},
-		Threads:    1,
-		Background: backgroundAnalysis(ctx),
+		Input:   candidate.FilePath,
+		Window:  &mediasample.Window{StartSeconds: window.Start, DurationSeconds: window.duration(), KeyframesOnly: hasVideo},
+		Threads: 1,
 	}
 	if hasVideo {
 		req.Stats = &mediasample.StatsOutput{
@@ -173,7 +172,7 @@ func (e *ChromaprintExtractor) PreflightCreditsTail(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return caps.Require(creditsTailRequest(ctx, tailPreflightCandidate, fingerprintWindow{End: 1}, true))
+	return caps.Require(creditsTailRequest(tailPreflightCandidate, fingerprintWindow{End: 1}, true))
 }
 
 // SampleCreditsTail runs the tail pass over the candidate's tail window.
@@ -182,7 +181,7 @@ func (e *ChromaprintExtractor) SampleCreditsTail(ctx context.Context, candidate 
 	if window.empty() {
 		return creditsTailSample{}, fmt.Errorf("file %d has no tail window", candidate.FileID)
 	}
-	req := creditsTailRequest(ctx, candidate, window, fingerprint)
+	req := creditsTailRequest(candidate, window, fingerprint)
 	runner := e.tailRunner(ctx, &req)
 	result, err := runAnalysis(ctx, e.config, runner, req)
 	if err != nil && req.Audio != nil && req.Stats != nil && mediasample.Classify(err) == mediasample.ReasonNoStream {

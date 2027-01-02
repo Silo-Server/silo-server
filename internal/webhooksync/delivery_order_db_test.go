@@ -154,7 +154,8 @@ func (f *orderFixture) requireState(t *testing.T, item int, want string, wantEve
 }
 
 // pausingStores holds the first watch-state write of any user store, before or
-// after it is made, from closing paused until resume is closed.
+// after it is made, from closing paused until resume is closed. For a
+// conditional clear, before the write means after its check.
 type pausingStores struct {
 	userstore.UserStoreProvider
 	once           *sync.Once
@@ -172,17 +173,18 @@ type pausingStore struct {
 	stores pausingStores
 }
 
+func (s pausingStore) pause() {
+	s.stores.once.Do(func() {
+		close(s.stores.paused)
+		<-s.stores.resume
+	})
+}
+
 func (s pausingStore) write(write func() error) error {
-	pause := func() {
-		s.stores.once.Do(func() {
-			close(s.stores.paused)
-			<-s.stores.resume
-		})
-	}
 	if s.stores.beforeWrite {
-		pause()
+		s.pause()
 	}
-	defer pause()
+	defer s.pause()
 	return write()
 }
 
@@ -196,6 +198,21 @@ func (s pausingStore) ClearWatchedState(ctx context.Context, profileID string, m
 	return s.write(func() error {
 		return s.UserStore.ClearWatchedState(ctx, profileID, mediaItemIDs, clearedAt)
 	})
+}
+
+func (s pausingStore) ClearWatchedStateUnless(ctx context.Context, profileID, mediaItemID string, clearedAt time.Time, keep func(*userstore.WatchProgress) (bool, error)) (bool, error) {
+	cleared, err := s.UserStore.ClearWatchedStateUnless(ctx, profileID, mediaItemID, clearedAt,
+		func(progress *userstore.WatchProgress) (bool, error) {
+			kept, err := keep(progress)
+			if s.stores.beforeWrite {
+				s.pause()
+			}
+			return kept, err
+		})
+	if !s.stores.beforeWrite {
+		s.pause()
+	}
+	return cleared, err
 }
 
 // lockTries signals once a node has tried for an advisory lock.
@@ -268,5 +285,222 @@ func TestConcurrentWebhookDeliveriesKeepNewestEventDB(t *testing.T) {
 			}
 			f.requireState(t, i, tc.want, tc.newest)
 		})
+	}
+}
+
+// Silo playback saves while a mark-unplayed delivery sits between its progress
+// check and its removal. Each save waits for the profile's history lock, which
+// the delivery holds, and survives the removal (#2192).
+func TestPlaybackDuringMarkUnplayedSurvivesDB(t *testing.T) {
+	f := newOrderFixture(t, 4)
+	at := time.Date(2026, 4, 7, 12, 0, 0, 200_000_000, time.UTC)
+	thresholds := userstore.ProgressThresholds{}
+	session, file := f.playbackAttempt(t)
+
+	type playbackWrite func(ctx context.Context, store userstore.UserStore, item string) error
+	heartbeat := func(ctx context.Context, store userstore.UserStore, item string) error {
+		_, _, err := store.(userstore.SequencedPlaybackProgressWriter).WriteSequencedPlaybackProgress(ctx,
+			userstore.PlaybackSample{SessionID: session, Sequence: 1, AcceptedAt: at.Add(-100 * time.Millisecond)},
+			f.profileID, item, 900, 6000, thresholds, userstore.VersionHints{FileID: file})
+		return err
+	}
+	// An earlier resume point, and a play that has not finished.
+	play := uuid.NewString()
+	startPlay := func(ctx context.Context, store userstore.UserStore, item string) error {
+		if err := store.SetProgressAt(ctx, f.profileID, item, 300, 6000, false, at.Add(-time.Hour)); err != nil {
+			return err
+		}
+		_, err := userstore.AddVisibleHistory(ctx, store, userstore.WatchHistoryEntry{
+			ID: play, ProfileID: f.profileID, MediaItemID: item,
+			WatchedAt: at.Add(-time.Hour).Format(time.RFC3339Nano), Source: userstore.WatchHistorySourcePlayback,
+		})
+		return err
+	}
+	seek := func(ctx context.Context, store userstore.UserStore, item string) error {
+		return store.UpdateProgress(ctx, f.profileID, item, 600, 6000, thresholds)
+	}
+	finishPlay := func(ctx context.Context, store userstore.UserStore, item string) error {
+		_, err := userstore.AddVisibleHistory(ctx, store, userstore.WatchHistoryEntry{
+			ID: play, ProfileID: f.profileID, MediaItemID: item, Completed: true, Source: userstore.WatchHistorySourcePlayback,
+		})
+		return err
+	}
+	stop := func(ctx context.Context, store userstore.UserStore, item string) error {
+		_, _, err := userstore.CommitPlaybackStop(ctx, store, userstore.PlaybackStopWrite{
+			Entry: userstore.WatchHistoryEntry{
+				ID: uuid.NewString(), ProfileID: f.profileID, MediaItemID: item,
+				DurationSeconds: 6000, Completed: true, Source: userstore.WatchHistorySourcePlayback,
+			},
+			ReplayUntil: time.Now().Add(time.Hour), PositionSeconds: 5900,
+			Stop: &userstore.PlaybackSample{SessionID: session, AcceptedAt: at.Add(-100 * time.Millisecond)},
+		})
+		return err
+	}
+	offlineSync := func(ctx context.Context, store userstore.UserStore, item string) error {
+		_, err := store.SetProgressIfNewer(ctx, f.profileID, item, 1200, 6000, false, at.Add(time.Minute))
+		return err
+	}
+
+	for i, tc := range []struct {
+		name  string
+		seed  playbackWrite   // the watch state before the delivery
+		saves []playbackWrite // sent while the delivery holds the lock
+		// A waiting heartbeat must not hold its attempt's row, which newer
+		// samples, replans and stops of the session need.
+		attemptFree bool
+		want        string
+		plays       int
+	}{
+		{name: "first heartbeat", saves: []playbackWrite{heartbeat}, attemptFree: true, want: "900"},
+		{name: "progress update and finished play", seed: startPlay, saves: []playbackWrite{seek, finishPlay}, want: "600", plays: 1},
+		{name: "playback stop", saves: []playbackWrite{stop}, want: "watched", plays: 1},
+		{name: "offline sync", saves: []playbackWrite{offlineSync}, want: "1200"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			item := f.item(i)
+			store, err := pgstore.NewPostgresProvider(f.pool).ForUser(ctx, f.userID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.seed != nil {
+				if err := tc.seed(ctx, store, item); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pause := pausingStores{once: new(sync.Once), beforeWrite: true, paused: make(chan struct{}), resume: make(chan struct{})}
+			node := f.node(t, orderPool(t, 8, nil), func(stores userstore.UserStoreProvider) userstore.UserStoreProvider {
+				pause.UserStoreProvider = stores
+				return pause
+			})
+
+			var result *ProcessWebhookResult
+			var deliveryErr error
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				result, deliveryErr = f.deliver(ctx, node, f.mark(i, at, false))
+			}()
+			release := sync.OnceFunc(func() { close(pause.resume) })
+			defer func() { release(); <-done }()
+			select {
+			case <-pause.paused:
+			case <-done:
+				t.Fatalf("unplayed delivery finished without removing watch state, err %v", deliveryErr)
+			}
+
+			holder := f.historyLockHolder(t)
+			var saved []chan error
+			for _, write := range tc.saves {
+				saver, backend := f.ownBackend(t)
+				saving := make(chan error, 1)
+				saved = append(saved, saving)
+				go func() { saving <- write(ctx, saver, item) }()
+				f.awaitBlocked(t, ctx, backend, holder, saving)
+			}
+			if tc.attemptFree {
+				var locked int
+				if err := f.pool.QueryRow(ctx, `SELECT 1 FROM playback_v3_attempts WHERE session_id = $1 FOR UPDATE NOWAIT`, session).Scan(&locked); err != nil {
+					t.Errorf("the waiting heartbeat holds its attempt row: %v", err)
+				}
+			}
+			release()
+			<-done
+			for _, saving := range saved {
+				if err := <-saving; err != nil {
+					t.Errorf("playback save: %v", err)
+				}
+			}
+
+			if deliveryErr != nil {
+				t.Fatalf("unplayed delivery: %v", deliveryErr)
+			}
+			if result.Outcome != OutcomeApplied {
+				t.Errorf("unplayed delivery = %s %q, want it applied", result.Outcome, result.Summary)
+			}
+			f.requireState(t, i, tc.want, at)
+			plays, err := store.ListCompletedHistoryItems(ctx, userstore.CompletedHistoryItemQuery{ProfileID: f.profileID, MediaItemIDs: []string{item}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			count := 0
+			for _, entry := range plays {
+				count += entry.PlayCount
+			}
+			if count != tc.plays {
+				t.Errorf("completed plays = %d, want %d", count, tc.plays)
+			}
+		})
+	}
+}
+
+// playbackAttempt starts a live playback session for the profile and returns it
+// with the file it plays.
+func (f *orderFixture) playbackAttempt(t *testing.T) (session string, file int) {
+	t.Helper()
+	folder := seedWebhookLibrary(t, f.pool, "playback-"+f.suffix)
+	if err := f.pool.QueryRow(t.Context(), `INSERT INTO media_files(media_folder_id,file_path) VALUES($1,$2) RETURNING id`, folder, "/"+f.suffix+".mkv").Scan(&file); err != nil {
+		t.Fatal(err)
+	}
+	session = uuid.NewString()
+	if _, err := f.pool.Exec(t.Context(), `INSERT INTO playback_v3_attempts (playback_attempt_id, session_id, user_id, profile_id,
+			requested_media_file_id, effective_media_file_id, current_plan_id, current_plan, normalized_request, expires_at, last_sequence)
+		VALUES ($1::uuid::text, $1::uuid, $2, $3, $4, $4, 'plan', '{}', '{}', NOW() + interval '1 hour', 1)`,
+		session, f.userID, f.profileID, file); err != nil {
+		t.Fatal(err)
+	}
+	return session, file
+}
+
+// historyLockHolder is the backend holding the profile's history lock
+// exclusively.
+func (f *orderFixture) historyLockHolder(t *testing.T) (backend int32) {
+	t.Helper()
+	if err := f.pool.QueryRow(t.Context(), `SELECT pid FROM pg_locks
+		WHERE locktype = 'advisory' AND mode = 'ExclusiveLock' AND granted AND objsubid = 2
+		  AND classid = $1::integer::oid AND objid = hashtext('imported-history:' || $2)::oid`,
+		f.userID, f.profileID).Scan(&backend); err != nil {
+		t.Fatalf("find the holder of the profile's history lock: %v", err)
+	}
+	return backend
+}
+
+// ownBackend is a user store on a connection of its own, and that connection's
+// backend.
+func (f *orderFixture) ownBackend(t *testing.T) (userstore.UserStore, int32) {
+	t.Helper()
+	pool := orderPool(t, 1, nil)
+	var backend int32
+	if err := pool.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&backend); err != nil {
+		t.Fatal(err)
+	}
+	store, err := pgstore.NewPostgresProvider(pool).ForUser(t.Context(), f.userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store, backend
+}
+
+// awaitBlocked waits until backend waits on holder, and fails the test if the
+// save reporting on done finishes instead.
+func (f *orderFixture) awaitBlocked(t *testing.T, ctx context.Context, backend, holder int32, done chan error) {
+	t.Helper()
+	for {
+		select {
+		case err := <-done:
+			done <- err
+			t.Errorf("playback save finished while the delivery held the profile, err %v", err)
+			return
+		default:
+		}
+		var blocked bool
+		if err := f.pool.QueryRow(ctx, `SELECT $1::integer = ANY(pg_blocking_pids($2::integer))`, holder, backend).Scan(&blocked); err != nil {
+			t.Errorf("read what blocks the save: %v", err)
+			return
+		}
+		if blocked {
+			return
+		}
 	}
 }

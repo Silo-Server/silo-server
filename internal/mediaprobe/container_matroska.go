@@ -11,6 +11,9 @@ import (
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
+// codecAAC is Matroska's ID for AAC.
+const codecAAC = "A_AAC"
+
 type mkvProbeFile struct {
 	r                        io.ReaderAt
 	start                    int64
@@ -98,7 +101,7 @@ func (f *mkvProbeFile) canFullProbe() bool {
 			hasVideo = true
 		case matroska.TrackTypeAudio:
 			switch t.entry.CodecID {
-			case "A_AAC", "A_AC3", "A_EAC3", "A_OPUS", "A_FLAC":
+			case codecAAC, "A_AC3", "A_EAC3", "A_OPUS", "A_FLAC":
 			default:
 				return false
 			}
@@ -218,23 +221,33 @@ func (f *mkvProbeFile) fullProbe(ctx context.Context, p *ContainerProbe) *Contai
 	if math.IsInf(p.Start, 1) || !f.readTags(p) || !f.readChapters(p) {
 		return nil
 	}
+	var hasAC3, hasProfile bool
 	for i, t := range f.tracks {
 		// A track may end early: confirmTail found it near the end, and
 		// FFprobe reports the header's duration either way.
 		if t.entry.Type != matroska.TrackTypeSubtitle && (t.first.end == 0 || t.end > p.Duration+0.25) {
 			return nil
 		}
+		// FFprobe stops looking five seconds or 5 MB in, and then leaves out
+		// what it takes from the sound itself, such as its profile.
+		if t.entry.Type == matroska.TrackTypeAudio && (t.start-p.Start > 4 || t.first.end-f.clusterStart > 4<<20) {
+			return nil
+		}
 		s, ok := f.stream(t)
 		if !ok {
 			return nil
 		}
+		hasAC3 = hasAC3 || s.CodecName == "ac3"
+		hasProfile = hasProfile || s.Profile == heAACProfile || s.Profile == eac3AtmosProfile
 		s.Index = i
 		p.Streams = append(p.Streams, s)
 		p.MatroskaTracks = append(p.MatroskaTracks, MatroskaTrack{
 			Number: t.entry.Number, Type: t.entry.Type, CodecID: t.entry.CodecID, LanguageBCP47: t.entry.LanguageBCP47,
 		})
 	}
-	if !f.readFontAttachments(ctx, p) {
+	// FFprobe can read past the opening AC-3 frames checkAC3 compares, always so
+	// beside HE-AAC. Don't rely on them in files with these profiles.
+	if hasAC3 && hasProfile || !f.readFontAttachments(ctx, p) {
 		return nil
 	}
 	return p

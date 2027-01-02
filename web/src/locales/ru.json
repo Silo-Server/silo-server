@@ -123014,6 +123014,48 @@
       "value": "Порядок каналов"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Фильтр видят только профили с прямым разрешением. Другие профили по-прежнему могут смотреть доступные им каналы."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Эта настройка также управляет рядом «Сейчас в эфире» этой коллекции на экране «Главная». Она не меняет доступ к каналам: им вы управляете в разделах «Пользователи» и «Группы доступа»."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Фильтр в телепрограмме только для профилей с разрешением"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Показывать по умолчанию"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Профили видят фильтр, если могут смотреть хотя бы один канал из коллекции. Детским профилям всегда нужно прямое разрешение."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Фильтр в телепрограмме показывается по умолчанию"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Фильтр в телепрограмме"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -123358,6 +123400,12 @@
       "value": "Предпросмотр"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Эти разрешения также отображаются в разделе «Пользователи», в разрешениях Live каждого профиля. Детским профилям нужно прямое разрешение. Ограничения по возрастному рейтингу и медиатекам по-прежнему действуют."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -123370,6 +123418,38 @@
     {
       "type": 0,
       "value": ". Перед сохранением удалите часть профилей."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Разрешения профилей"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Переместить коллекцию «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Список коллекций изменился. Проверьте актуальный порядок и повторите попытку."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Не удалось сохранить порядок коллекций."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

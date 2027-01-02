@@ -94403,6 +94403,48 @@
       "value": "Urutan saluran"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Hanya profil dengan izin langsung yang melihat filter ini. Profil lain tetap dapat menonton saluran yang dapat mereka akses."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Pengaturan ini juga mengontrol baris Sedang tayang untuk koleksi ini di Beranda. Pengaturan ini tidak mengubah akses saluran, yang Anda kelola di Pengguna dan Grup akses."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filter panduan acara hanya untuk profil dengan izin langsung"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Tampilkan secara default"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profil melihat filter ini jika dapat menonton saluran dalam koleksi. Profil anak selalu memerlukan izin langsung."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filter panduan acara ditampilkan secara default"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filter panduan acara"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -94663,6 +94705,12 @@
       "value": "Pratinjau"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Izin ini juga muncul di Pengguna, pada izin siaran langsung setiap profil. Profil anak memerlukan izin langsung. Batas rating usia dan perpustakaan tetap berlaku."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -94675,6 +94723,34 @@
     {
       "type": 0,
       "value": " profil dapat diberi akses. Keluarkan beberapa profil sebelum menyimpan."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Izin profil"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Ubah urutan "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Daftar koleksi telah berubah. Tinjau urutan terbaru, lalu coba lagi."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan urutan koleksi."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

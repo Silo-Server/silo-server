@@ -59,8 +59,8 @@ func insightsDeliveredResolutionClass(playMethod, videoDecision, targetVideoCode
 	}
 	target = strings.ToLower(strings.TrimSpace(target))
 	if lines, ok := insightsResolutionLines(target); ok {
-		// The planner's width for a height: the source's aspect, rounded down
-		// to an even pixel count (see the explicit-rung path in plan_v3.go).
+		// The planner's width for a height: the source's aspect, at an even
+		// pixel count (see scaledEvenWidth in internal/playback).
 		width := lines * 16 / 9
 		if srcWidth > 0 && srcHeight > 0 {
 			width = srcWidth * lines / srcHeight

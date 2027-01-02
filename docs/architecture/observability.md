@@ -452,8 +452,9 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
 [The workload catalog](workload-metrics.md) identifies each queue
 and execution boundary. Attempt counters belong to the executing process and
 are summed across replicas. Shared database queue gauges are sampled by each API
-process and use `max by (cluster, queue, state)`, never a replica sum. Queue age
-includes retry backoff; it is not the age of the oldest immediately runnable job.
+process and use `max by (cluster, queue, state)`, never a replica sum. Queue depth
+and age include retry backoff for most queues, not only immediately runnable work;
+the `images` queue is the exception (see [the workload catalog](workload-metrics.md)).
 A recent aggregate progress update cannot establish progress for every concurrent
 job. Use the administrator job state when investigating a specific stall.
 
@@ -767,6 +768,14 @@ label set they can produce at 0 when an API process starts (proxy and transcode 
 observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
 `increase()` count the first observation after a restart. Neither native app consumes
 administrator resource DTOs, so the additive resource response needs no native model migration.
+
+`silo_playback_routing_decisions_total{workload,execution,egress,outcome,reason}` counts every
+non-dry-run route resolution, including retries within a start, move, or theme publication attempt
+even when preparing the chosen transport later fails; dry-run probes (host-class previews,
+bandwidth speed-test redirects, and rehome attempt-limit probes) do not increment it. When
+`outcome` is `selected`, so is `reason`. On failure, `reason` is `route_client_unsupported` when
+every rejected shape failed only because the client does not accept proxy egress, and otherwise
+matches `outcome` (`routing_policy_unsatisfied` or `route_capacity_unavailable`).
 
 `silo_playback_evidence_lost_total{reason}` counts playback evidence the server
 dropped or failed to store, with `reason` one of `queue_full` (the route-event

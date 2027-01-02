@@ -103829,6 +103829,48 @@
       "value": "Σειρά καναλιών"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Μόνο τα προφίλ με άμεσο δικαίωμα βλέπουν το φίλτρο. Τα άλλα προφίλ μπορούν ακόμη να παρακολουθούν τα κανάλια στα οποία έχουν πρόσβαση."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Αυτή η ρύθμιση ελέγχει επίσης τη γραμμή «Τώρα στον αέρα» της συλλογής στην Αρχική. Δεν αλλάζει την πρόσβαση στα κανάλια, την οποία διαχειρίζεστε στις ενότητες «Χρήστες» και «Ομάδες πρόσβασης»."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Φίλτρο οδηγού προγράμματος μόνο για προφίλ με άμεσο δικαίωμα"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Εμφάνιση από προεπιλογή"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Τα προφίλ βλέπουν το φίλτρο αν μπορούν να παρακολουθήσουν κάποιο κανάλι της συλλογής. Τα παιδικά προφίλ χρειάζονται πάντα άμεσο δικαίωμα."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Το φίλτρο οδηγού προγράμματος εμφανίζεται από προεπιλογή"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Φίλτρο οδηγού προγράμματος"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -104117,6 +104159,12 @@
       "value": "Προεπισκόπηση"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Αυτά τα δικαιώματα εμφανίζονται επίσης στην ενότητα «Χρήστες», στα «Δικαιώματα Live» κάθε προφίλ. Τα παιδικά προφίλ χρειάζονται άμεσο δικαίωμα. Τα όρια καταλληλότητας και βιβλιοθήκης εξακολουθούν να ισχύουν."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -104129,6 +104177,38 @@
     {
       "type": 0,
       "value": ". Αφαιρέστε κάποια προφίλ πριν από την αποθήκευση."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Δικαιώματα προφίλ"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Αλλαγή σειράς της συλλογής «"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "»"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Η λίστα συλλογών άλλαξε. Ελέγξτε την πιο πρόσφατη σειρά και δοκιμάστε ξανά."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Δεν ήταν δυνατή η αποθήκευση της σειράς των συλλογών."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

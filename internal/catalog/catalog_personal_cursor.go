@@ -38,10 +38,26 @@ func (r *CatalogResolver) resolvePersonalCursor(ctx context.Context, req Catalog
 		if req.Source == CatalogSourceWatchlist {
 			table = "user_watchlist"
 		}
-		membership := fmt.Sprintf("FROM %s personal_source WHERE personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id", table)
-		executor.SourceWhere = "EXISTS (SELECT 1 " + membership + ")"
+		const member = "personal_source.user_id=$1 AND personal_source.profile_id=$2 AND personal_source.media_item_id=mi.content_id"
 		if req.UseSourceOrder || req.Query.Sort.Field == defaultSortField {
-			executor.SourceOrder = personalSourceOrder("(SELECT added_at "+membership+")", req.Query.Sort.Order != querySortAsc)
+			// Join each member's row and order by its added_at. A correlated
+			// added_at subquery per member can read the whole list each time
+			// once pgx's cached statement switches to a generic plan. TRUE lets
+			// the watchlist predicate and collection search AND onto it.
+			executor.SourceWhere = cursorTruePredicate
+			executor.SourceJoin = "JOIN " + table + " personal_source ON " + member
+			descending := req.Query.Sort.Order != querySortAsc
+			order := personalSourceOrder("personal_source.added_at", descending)
+			// added_at is NOT NULL. Ordering NULLs where the list's
+			// (user_id, profile_id, added_at DESC) index keeps them lets that
+			// index supply the page order: the planner can then stop at the
+			// page and start a continuation at the cursor, reading only the
+			// rows that share an added_at besides.
+			order[0].notNull = true
+			order[0].nullsLast = !descending
+			executor.SourceOrder = order
+		} else {
+			executor.SourceWhere = "EXISTS (SELECT 1 FROM " + table + " personal_source WHERE " + member + ")"
 		}
 		if req.Source == CatalogSourceWatchlist {
 			hideWatched, err := store.RemoveWatchedFromWatchlist(ctx, access.ProfileID)

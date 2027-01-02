@@ -71,11 +71,16 @@ metadata (NFO text and sidecar artwork), then remote providers (TMDB, TVDB,
   countries, keywords, cast and crew (cast and crew count separately, like
   their locks) are not extended by remote results; remote providers fill only
   the lists the NFO left empty. Remote cast and crew enrich the NFO's credits
-  that match by provider ID or by name and kind (IDs, photos, roles) and never
-  add people (`internal/metadata/local_precedence.go`). Credits match only
+  of the same person (IDs, photos, roles) and never add people
+  (`internal/metadata/local_precedence.go`). A credit is the same person when it
+  shares a provider ID, or when each side names exactly one person of that name
+  and role, and in both cases only if their IDs do not conflict. A pair of TMDB
+  IDs decides that first, then a pair of IMDb IDs; with neither pair, the TVDB
+  IDs and the Plex GUIDs must not differ (`internal/metadata/merge.go`).
+  Re-applying an NFO takes the stored credits' details by the same rule. Credits match only
   within their role, so a remote director credit fills an empty crew rather
   than folding into the same person's NFO actor credit. Lists from two remote
-  providers still accumulate. In fill-empty writes (scheduled refresh,
+  providers still accumulate, joined by the same rule. In fill-empty writes (scheduled refresh,
   initial match of a stored item) an NFO list, credits included, fills an
   empty stored list but is not added to or swapped for a stored one; a manual
   refresh replaces it. The bulk
@@ -225,7 +230,11 @@ it rejects silently counts as "no NFO".
   actor and director keeps both credits.
 - Episodes: `<uniqueid>`s become the episode's provider ids, unless the file
   describes several episodes, serves several (one NFO beside a
-  multi-episode video), or declares numbers other than the filename's. The
+  multi-episode video), or declares numbers other than the filename's. An
+  episode with no TMDB, TVDB or IMDb ID also counts as matched by another
+  `<uniqueid>` type when that type is a provider one of its libraries uses, or
+  its libraries use no other provider. Any other type, such as Sonarr's own
+  `sonarr` number, leaves the episode due for a refresh. The
   air date falls back from `<aired>` to `<premiered>` and `<releasedate>`. Episodes have
   no Rotten Tomatoes columns, so those ratings are read but not stored.
 - Seasons: a tvshow `<namedseason number="N">` titles season N when its
@@ -948,7 +957,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   values merge with `MergeReplaceUnlocked` through `mergeAndPersist`
   (`localReapply`), so field locks win and lists the NFO supplies replace the
   stored ones; credits keep the provider IDs and photos the stored cast
-  already has. Local artwork applies as on any refresh, so an image replaced
+  already has. A credit the NFO gives an ID takes no photo from a stored credit
+  without one: credits without an ID share one person per name, so that photo
+  may show a namesake. Local artwork applies as on any refresh, so an image replaced
   under the same name gets a new `?v=` source and is cached again; identity,
   videos and refresh bookkeeping are left alone. Seasons and episodes merge their local
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.

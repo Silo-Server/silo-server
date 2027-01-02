@@ -1,2 +1,4 @@
+# Deleting a profile while its playback stop is being saved deadlocks.
+./internal/userstore/pgstore TestPostgresDeleteProfileDuringPlaybackStopDB
 # A deleted profile leaves no live TV viewing history.
 ./internal/userstore/pgstore TestPostgresDeleteProfileRemovesItsLiveHistory

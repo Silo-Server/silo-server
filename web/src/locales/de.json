@@ -103073,6 +103073,48 @@
       "value": "Senderreihenfolge"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Nur Profile mit direkter Freigabe sehen den Filter. Andere Profile können weiterhin Sender schauen, auf die sie Zugriff haben."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Diese Einstellung steuert auch die Reihe „Läuft jetzt“ der Sammlung auf der Startseite. Sie ändert nicht den Zugriff auf Sender; diesen verwaltest du unter Benutzer und Zugriffsgruppen."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Programmführer-Filter nur für freigegebene Profile"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Standardmäßig anzeigen"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profile sehen den Filter, wenn sie einen Sender der Sammlung schauen können. Kinderprofile brauchen immer eine direkte Freigabe."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Programmführer-Filter standardmäßig angezeigt"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Programmführer-Filter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103361,6 +103403,12 @@
       "value": "Vorschau"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Diese Freigaben erscheinen auch unter Benutzer in den Live-Berechtigungen des jeweiligen Profils. Kinderprofile brauchen eine direkte Freigabe. Grenzen für Altersfreigabe und Mediathek gelten weiterhin."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103373,6 +103421,34 @@
     {
       "type": 0,
       "value": " Profilen Zugriff geben. Entferne vor dem Speichern einige Profile."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilberechtigungen"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " neu anordnen"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Die Liste der Sammlungen hat sich geändert. Prüfe die aktuelle Reihenfolge und versuche es erneut."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Die Reihenfolge der Sammlungen konnte nicht gespeichert werden."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
