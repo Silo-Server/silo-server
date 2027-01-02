@@ -65,7 +65,17 @@ const (
 // the source of the channel for a playlist logo, the guide source for a
 // guide icon. A channel's candidates are in the order they are tried.
 type Candidate struct {
-	Address  livetv.Secret
+	Address livetv.Secret
+	// SavedAs, when set, is the name the image is kept under, which its
+	// digest stands for, while its guide moves it from address to address:
+	// it is fetched from Address. It is one program's own, so that no other
+	// program is given what Address holds (ProgramStore).
+	SavedAs livetv.Secret
+	// MovedAt, when set, marks an address the image had until then. What was
+	// fetched from it before is served while it is fresh, and nothing is
+	// fetched for it: the candidate after it is the image as it is fetched
+	// now.
+	MovedAt  time.Time
 	Origin   Origin
 	SourceID string
 	// Stamp changes whenever the source's settings change or it is
@@ -81,6 +91,21 @@ type Candidate struct {
 	// viewer's: its image is kept on this server's disk alone, never
 	// written to the shared store.
 	AdminOnly bool
+}
+
+// keeps reports whether an image fetched at fetched is still to be handed out
+// for c: any is, unless c's address is one the image has left. Another
+// program's image may have been fetched from that address since.
+func (c Candidate) keeps(fetched, now time.Time) bool {
+	return c.MovedAt.IsZero() || !fetched.After(c.MovedAt) && now.Sub(fetched) <= RefreshAfter
+}
+
+// identity is what c's digest stands for.
+func (c Candidate) identity() string {
+	if !c.SavedAs.IsZero() {
+		return c.SavedAs.Reveal()
+	}
+	return c.Address.Reveal()
 }
 
 // Request is how to reach a candidate's address: the address rule of its
@@ -154,10 +179,13 @@ type fetcher struct {
 	requests func(ctx context.Context, c Candidate) (Request, error)
 	// load, when set, answers an image's bytes from somewhere other than its
 	// source and where (fromShared, fromDisk), or false to fetch it there.
-	load   func(ctx context.Context, j *job) ([]byte, string, bool)
-	store  func(j *job, variants map[int][]byte) error
-	render func(ctx context.Context, data []byte) (map[int][]byte, error)
-	now    func() time.Time
+	load  func(ctx context.Context, j *job) ([]byte, string, bool)
+	store func(j *job, variants map[int][]byte) error
+	// fetchedNow, when set, answers the variants of an image just fetched from
+	// c's address for another digest.
+	fetchedNow func(c Candidate) map[int][]byte
+	render     func(ctx context.Context, data []byte) (map[int][]byte, error)
+	now        func() time.Time
 	// maxBytes bounds one image's body: its kind's MaxBytes.
 	maxBytes int64
 	// fetched is told of each fetch that ends, with its failure code or "".
@@ -594,6 +622,12 @@ func (f *fetcher) get(ctx context.Context, j *job) error {
 	if err != nil {
 		// The source is gone or cannot be read now.
 		return transient(codeUnreachable)
+	}
+	if f.fetchedNow != nil {
+		if variants := f.fetchedNow(j.candidate); variants != nil {
+			j.from = fromDisk
+			return f.keep(j, variants)
+		}
 	}
 	data, err := f.download(ctx, u, req)
 	if err != nil {

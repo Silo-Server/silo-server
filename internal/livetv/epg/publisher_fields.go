@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/livetv"
 )
@@ -35,8 +36,83 @@ type guideImages struct {
 	Still    string `json:"still,omitempty"`
 	Backdrop string `json:"backdrop,omitempty"`
 	Poster   string `json:"poster,omitempty"`
+	// Owner is the program these were written for (livetv.GuideImagesOwner),
+	// "" where that was not recorded.
+	Owner string `json:"owner,omitempty"`
+	// Saved is set while the program's images have other addresses than they
+	// were first had from. A program whose icon alone moved has it with no
+	// typed image.
+	Saved *savedImages `json:"saved,omitempty"`
 
 	ciphertext string
+}
+
+// savedImages are the first addresses of a program's images, for those whose
+// guide gives another now. Many guides give every picture a new address on
+// each refresh: without this each would be downloaded again under every one of
+// them (channellogo.ProgramStore).
+type savedImages struct {
+	Icon     savedImage `json:"icon,omitzero"`
+	Still    savedImage `json:"still,omitzero"`
+	Backdrop savedImage `json:"backdrop,omitzero"`
+	Poster   savedImage `json:"poster,omitzero"`
+}
+
+// savedImage is the address an image had until At (Unix seconds).
+type savedImage struct {
+	Address string `json:"address"`
+	At      int64  `json:"at"`
+}
+
+// keepSaved is r, which the guide gives in place of stored, with the first
+// address of each image that moved. same reports that nothing but addresses
+// moved: a viewer sees no change. An image of another program is not kept.
+// Guides title many films and matches alike ("Movie"), so the description,
+// year, date and external ids tell programs apart as well.
+func keepSaved(stored, r row, now time.Time) (out row, same bool) {
+	before, after := stored.fields(), r.fields()
+	if stored.Origin != r.Origin || stored.SourceID != r.SourceID || stored.Title != r.Title || stored.Subtitle != r.Subtitle ||
+		!equalInt(stored.Season, r.Season) || !equalInt(stored.Episode, r.Episode) || stored.Description != r.Description ||
+		before.Year != after.Year || before.Date != after.Date || !slices.Equal(before.ExternalIDs, after.ExternalIDs) {
+		return r, false
+	}
+	var was, is guideImages
+	if before.Images != nil {
+		was = *before.Images
+	}
+	if after.Images != nil {
+		is = *after.Images
+	}
+	var saved savedImages
+	if was.Saved != nil {
+		saved = *was.Saved
+	}
+	same = true
+	keep := func(first *savedImage, old, address string) {
+		switch {
+		case old == "" && address == "":
+			*first = savedImage{}
+		case old == "" || address == "" || old == unreadableIcon:
+			*first, same = savedImage{}, false
+		case first.Address == "" && old != address:
+			*first = savedImage{Address: old, At: now.Unix()}
+		case first.Address == address:
+			*first = savedImage{}
+		}
+	}
+	keep(&saved.Icon, before.Icon, after.Icon)
+	keep(&saved.Still, was.Still, is.Still)
+	keep(&saved.Backdrop, was.Backdrop, is.Backdrop)
+	keep(&saved.Poster, was.Poster, is.Poster)
+	if saved != (savedImages{}) {
+		is.Saved = &saved
+	}
+	if is != (guideImages{}) {
+		r = r.with(func(f *guideFields) { f.Images = &is })
+	}
+	// Compared with the addresses as they were.
+	asBefore := r.with(func(f *guideFields) { f.Icon, f.Images = before.Icon, before.Images })
+	return r, same && sameRow(stored, asBefore)
 }
 
 // imagesOf is a guide's typed pictures, nil for none.
@@ -47,12 +123,18 @@ func imagesOf(images livetv.GuideImages) *guideImages {
 	return &guideImages{Still: images.Still.Reveal(), Backdrop: images.Backdrop.Reveal(), Poster: images.Poster.Reveal()}
 }
 
-// sameImages compares addresses, not ciphertext.
+// sameImages compares the addresses the guide gives, not ciphertext nor the
+// first ones.
 func sameImages(a, b *guideImages) bool {
-	if a == nil || b == nil {
-		return a == b
+	return a.typed() == b.typed()
+}
+
+// typed are the typed pictures' addresses alone.
+func (g *guideImages) typed() [3]string {
+	if g == nil {
+		return [3]string{}
 	}
-	return a.Still == b.Still && a.Backdrop == b.Backdrop && a.Poster == b.Poster
+	return [3]string{g.Still, g.Backdrop, g.Poster}
 }
 
 // encode is "" for no pictures.
@@ -72,6 +154,11 @@ func fieldsOf(f guideFields) *guideFields {
 		return nil
 	}
 	return &f
+}
+
+// imagesOwner is the program r's image addresses are for.
+func (r row) imagesOwner() string {
+	return livetv.GuideImagesOwner(r.fields().Icon, r.Title, r.Subtitle, r.Description, r.Season, r.Episode)
 }
 
 // fields is what r's guide says beyond its titles, empty for none.

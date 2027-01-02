@@ -208,6 +208,8 @@ type gatedStore struct {
 	getErr  atomic.Pointer[error]
 	getsMu  sync.Mutex
 	gets    map[string]int
+	// puts counts the writes.
+	puts atomic.Int64
 }
 
 func (g *gatedStore) Get(ctx context.Context, key string) (io.ReadCloser, blobstore.ObjectInfo, error) {
@@ -251,6 +253,7 @@ func (g *gatedStore) Put(ctx context.Context, key string, data []byte) error {
 			return ctx.Err()
 		}
 	}
+	g.puts.Add(1)
 	return g.Memory.Put(ctx, key, data)
 }
 
@@ -464,6 +467,17 @@ func TestAStaleStoredImageIsFetchedAgain(t *testing.T) {
 	if n := host.requests.Load(); n != 2 {
 		t.Errorf("%d requests", n)
 	}
+	// The picture is the same, so its object is not written again.
+	if n := d.store.puts.Load(); n != 1 {
+		t.Errorf("%d writes to the store; want the first alone", n)
+	}
+	// One whose object went missing is, or its URL would answer 404.
+	for _, key := range d.keys() {
+		_, _ = d.store.Delete(t.Context(), []string{key})
+	}
+	h.advance(RefreshAfter + time.Hour)
+	h.urlOf("ch")
+	waitFor(t, "the missing object written again", func() bool { return d.store.puts.Load() == 2 })
 }
 
 // No address, host or part of one reaches a key, a URL or a log line.

@@ -324,8 +324,9 @@ func (p *Publisher) openIcons(stored []row) {
 		}
 		if images := more.Images; images != nil {
 			plain, err := p.Cipher.Decrypt(images.ciphertext, secret.RowAAD(programTable, programImagesColumn, stored[i].ID))
-			if err != nil || json.Unmarshal([]byte(plain), images) != nil {
-				images.Still = unreadableIcon
+			if err != nil || json.Unmarshal([]byte(plain), images) != nil ||
+				images.Owner != "" && images.Owner != stored[i].imagesOwner() {
+				*images = guideImages{Still: unreadableIcon, ciphertext: images.ciphertext}
 			}
 		}
 	}
@@ -365,7 +366,8 @@ func (p *Publisher) sealIcons(pl *plan) error {
 		images := f.Images
 		if images != nil {
 			sealed := *images
-			if sealed.ciphertext, err = one(images.encode(), images.ciphertext, programImagesColumn, r.ID); err != nil {
+			sealed.Owner = r.imagesOwner()
+			if sealed.ciphertext, err = one(sealed.encode(), images.ciphertext, programImagesColumn, r.ID); err != nil {
 				return err
 			}
 			images = &sealed
@@ -381,9 +383,11 @@ func (p *Publisher) sealIcons(pl *plan) error {
 			return err
 		}
 	}
-	for i := range pl.updates {
-		if err := seal(&pl.updates[i]); err != nil {
-			return err
+	for _, rows := range [][]row{pl.updates, pl.moved} {
+		for i := range rows {
+			if err := seal(&rows[i]); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -553,6 +557,9 @@ func readTimelines(ctx context.Context, tx pgx.Tx, ids []string, from time.Time,
 type plan struct {
 	deletes    []string
 	renewIcons []string
+	// moved are rows whose images alone changed address (keepSaved): written,
+	// and no change to a viewer.
+	moved []row
 	// updates keep their row's id; inserts get a new one.
 	updates, inserts []row
 }
@@ -587,7 +594,12 @@ func planPublication(stored, rows []row, now time.Time) plan {
 		matched[i] = true
 		if !sameRow(stored[i], r) {
 			r.ID = stored[i].ID
-			out.updates = append(out.updates, r)
+			r, same := keepSaved(stored[i], r, now)
+			if same {
+				out.moved = append(out.moved, r)
+			} else {
+				out.updates = append(out.updates, r)
+			}
 		} else if renewIcon(stored[i], r) {
 			out.renewIcons = append(out.renewIcons, stored[i].ID)
 		}
@@ -648,6 +660,11 @@ func (p plan) apply(ctx context.Context, tx pgx.Tx, generation int64) error {
 			return storeError(err)
 		}
 	}
+	for batch := range slices.Chunk(p.moved, 1000) {
+		if err := moveImages(ctx, tx, batch); err != nil {
+			return err
+		}
+	}
 	for batch := range slices.Chunk(p.deletes, 1000) {
 		if _, err := tx.Exec(ctx, `DELETE FROM tv_epg_programs WHERE id = ANY($1)`, batch); err != nil {
 			return storeError(err)
@@ -664,6 +681,24 @@ func (p plan) apply(ctx context.Context, tx pgx.Tx, generation int64) error {
 		}
 	}
 	return nil
+}
+
+// moveImages writes the image addresses of rows, and that their guide gave
+// them in this generation.
+func moveImages(ctx context.Context, tx pgx.Tx, rows []row) error {
+	ids, icons, images, generations := make([]string, len(rows)), make([]string, len(rows)), make([]string, len(rows)), make([]int64, len(rows))
+	for i, r := range rows {
+		f := r.fields()
+		ids[i], icons[i], generations[i] = r.ID, f.IconCiphertext, r.Generation
+		if f.Images != nil {
+			images[i] = f.Images.ciphertext
+		}
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE tv_epg_programs p SET icon_ciphertext = t.icon, images_ciphertext = t.images, epg_generation = t.generation
+		FROM unnest($1::text[], $2::text[], $3::text[], $4::bigint[]) AS t (id, icon, images, generation)
+		WHERE p.id = t.id`, ids, icons, images, generations)
+	return storeError(err)
 }
 
 // writeRows updates rows by id, or inserts them with new ids, in one

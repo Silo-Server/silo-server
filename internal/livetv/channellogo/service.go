@@ -219,11 +219,17 @@ func New(cfg Config) *Service {
 			s.warnStorage(err)
 			return err
 		}
+		if j.from == "" && !j.candidate.SavedAs.IsZero() {
+			// For the other programs whose image is at the same address now
+			// (fetchedNow). Without it they fetch it themselves.
+			_ = cache.putAt(s.signer.digest(j.candidate.Address.Reveal()), variants, time.Time{}, tone)
+		}
 		if s.shared != nil && j.from != fromShared && !j.candidate.AdminOnly {
 			s.upload(j.digest, variants, tone)
 		}
 		return nil
 	}
+	s.fetcher.fetchedNow = s.fetchedNow
 	s.fetcher.fetched = func(_, code string) {
 		if code != "" && code != codeBusy && code != codeSourceOff {
 			// The code only: never the address, its host or the channel's
@@ -371,7 +377,7 @@ func (s *Service) live() bool {
 func (s *Service) remember(channelID string, list []Candidate, at time.Time) channelView {
 	v := channelView{at: at, candidates: list, digests: make([]string, len(list))}
 	for i, c := range list {
-		v.digests[i] = s.signer.digest(c.Address.Reveal())
+		v.digests[i] = s.signer.digest(c.identity())
 	}
 	s.viewMu.Lock()
 	defer s.viewMu.Unlock()
@@ -453,12 +459,18 @@ func (s *Service) candidateFor(ctx context.Context, channelID, digest string, ad
 	if err != nil {
 		return Candidate{}, false, err
 	}
+	found := -1
 	for i, d := range v.digests {
-		if d == digest {
-			return v.candidates[i], true, nil
+		// An address one of the program's images has left can be another's
+		// now: that one is fetched.
+		if d == digest && (found < 0 || v.candidates[i].MovedAt.IsZero()) {
+			found = i
 		}
 	}
-	return Candidate{}, false, nil
+	if found < 0 {
+		return Candidate{}, false, nil
+	}
+	return v.candidates[found], true, nil
 }
 
 // URLs signs an image URL for each channel or program that has a candidate
@@ -527,6 +539,9 @@ func (s *Service) sign(ctx context.Context, channelIDs []string, direct bool) (u
 	for _, id := range channelIDs {
 		v := s.remember(id, candidates[id], now)
 		for i, c := range v.candidates {
+			if !s.keepsOnDisk(v.digests[i], c, now) {
+				continue
+			}
 			// A logo whose fetch failed is passed over, unless it is stored:
 			// a weekly refresh that failed leaves the stored one served.
 			if s.fetcher.failedNow(v.digests[i], c) && !s.stored(v.digests[i]) {
@@ -540,6 +555,40 @@ func (s *Service) sign(ctx context.Context, channelIDs []string, direct bool) (u
 		}
 	}
 	return urls, tones
+}
+
+// reuseFor is how long what was fetched from an address serves the other
+// programs whose image moved there.
+const reuseFor = 24 * time.Hour
+
+// fetchedNow answers the image at c's address when this server has just
+// fetched it for another program: an image many programs share moves for them
+// all, and each keeps it under a name of its own (SavedAs).
+func (s *Service) fetchedNow(c Candidate) map[int][]byte {
+	cache := s.cache.Load()
+	if cache == nil || c.SavedAs.IsZero() {
+		return nil
+	}
+	digest := s.signer.digest(c.Address.Reveal())
+	fetched, ok := cache.fetchedAt(digest)
+	if !ok || s.cfg.Now().Sub(fetched) > reuseFor {
+		return nil
+	}
+	return cache.read(digest)
+}
+
+// keepsOnDisk reports whether c may be handed out: an address its image has
+// left only while what was fetched from it is on disk and good (keeps).
+func (s *Service) keepsOnDisk(digest string, c Candidate, now time.Time) bool {
+	if c.MovedAt.IsZero() {
+		return true
+	}
+	cache := s.cache.Load()
+	if cache == nil {
+		return false
+	}
+	fetched, ok := cache.fetchedAt(digest)
+	return ok && c.keeps(fetched, now)
 }
 
 // stored reports whether the logo of digest is on disk.
@@ -574,6 +623,36 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	if !s.live() {
 		return ErrNotFound
 	}
+	return s.serveDigest(w, r, cache, channelID, digest, exp, admin)
+}
+
+// serveMoved serves a URL for an address the image has left (MovedAt): what
+// was fetched from it before, of any age, else the image as it is fetched now,
+// which the next candidate names. A guide page read before the move, or before
+// the stored image was due again, still shows its pictures.
+func (s *Service) serveMoved(w http.ResponseWriter, r *http.Request, cache *diskCache, channelID, digest string, c Candidate, exp int64) error {
+	if s.shared != nil && !cache.has(digest) {
+		ctx, cancel := context.WithTimeout(r.Context(), waitForFetch)
+		_ = s.readStored(ctx, cache, c, digest) // the next candidate is served without it
+		cancel()
+	}
+	if fetched, ok := cache.fetchedAt(digest); ok && !fetched.After(c.MovedAt) &&
+		s.serve(w, r, cache, c, digest, s.cfg.Kind.sizeFor(r.URL.Query().Get("w")), exp, nil) {
+		return nil
+	}
+	v, err := s.view(r.Context(), channelID, false)
+	if err != nil {
+		return ErrNotReady
+	}
+	next := slices.Index(v.digests, digest) + 1
+	if next == 0 || next == len(v.digests) || !v.candidates[next].MovedAt.IsZero() {
+		return ErrNotFound
+	}
+	return s.serveDigest(w, r, cache, channelID, v.digests[next], exp, false)
+}
+
+// serveDigest is ServeLogo once the URL is known to be good.
+func (s *Service) serveDigest(w http.ResponseWriter, r *http.Request, cache *diskCache, channelID, digest string, exp int64, admin bool) error {
 	size := s.cfg.Kind.sizeFor(r.URL.Query().Get("w"))
 	refresh := func(c Candidate) {
 		_, _ = s.fetcher.enqueue(digest, s.toFetch(r.Context(), channelID, digest, c, admin), true)
@@ -582,6 +661,9 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 		c, err := s.named(r.Context(), channelID, digest, admin)
 		if err != nil {
 			return err
+		}
+		if !c.MovedAt.IsZero() {
+			return s.serveMoved(w, r, cache, channelID, digest, c, exp)
 		}
 		if s.serve(w, r, cache, c, digest, size, exp, refresh) {
 			return nil
@@ -598,6 +680,9 @@ func (s *Service) ServeLogo(w http.ResponseWriter, r *http.Request) error {
 	c, err := s.named(r.Context(), channelID, digest, admin)
 	if err != nil {
 		return err
+	}
+	if !c.MovedAt.IsZero() {
+		return s.serveMoved(w, r, cache, channelID, digest, c, exp)
 	}
 	if admin && !c.SourceOff && s.fetcher.fullFor(digest) {
 		return ErrNotReady

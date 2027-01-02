@@ -160,3 +160,85 @@ func TestAnAddressSealedUnderAnOldKeyIsClearedDB(t *testing.T) {
 		t.Errorf("icon %q, %v; want it cleared", ciphertext, err)
 	}
 }
+
+// A guide that gives a program's pictures new addresses, and changes nothing
+// else, is no change to a viewer: the row has the newest address of each, and
+// the first with the time it left it. Another program in the slot takes none of
+// them, one an older server wrote included.
+func TestMovedImagesStayKeptUnderTheirFirstAddressDB(t *testing.T) {
+	f := newGuideFixture(t)
+	hour := f.now.Truncate(time.Hour).Add(9 * 24 * time.Hour)
+	f.writeDoc("guide.xml", fieldsDoc(hour, "http://img.example.test/film.jpg?v=1"))
+	source := f.guideSource("moved", "guide.xml")
+	channel := f.channel("Film", "film.example")
+	refresh := func(doc string) (changed bool) {
+		t.Helper()
+		f.writeDoc("guide.xml", doc)
+		f.changed = nil
+		if _, err := f.refresher().RefreshReport(context.Background(), source.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		return len(f.changed) != 0
+	}
+	type kept struct {
+		Poster string
+		Saved  savedImages
+	}
+	read := func() (icon string, images kept) {
+		t.Helper()
+		var id, sealedIcon, sealed string
+		if err := f.pool.QueryRow(context.Background(), `SELECT id, icon_ciphertext, images_ciphertext FROM tv_epg_programs WHERE channel_id = $1 AND origin = 'xmltv'`,
+			channel).Scan(&id, &sealedIcon, &sealed); err != nil {
+			t.Fatal(err)
+		}
+		icon, err := f.publisher.Cipher.Decrypt(sealedIcon, secret.RowAAD(programTable, programIconColumn, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		plain, err := f.publisher.Cipher.Decrypt(sealed, secret.RowAAD(programTable, programImagesColumn, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(plain), &images); err != nil {
+			t.Fatal(err)
+		}
+		return icon, images
+	}
+	doc := func(v, title string) string {
+		d := strings.ReplaceAll(fieldsDoc(hour, "http://img.example.test/film.jpg?v="+v), "poster.jpg", "poster.jpg?v="+v)
+		return strings.ReplaceAll(d, "A Film", title)
+	}
+	refresh(doc("1", "A Film"))
+	for _, v := range []string{"2", "3"} {
+		if refresh(doc(v, "A Film")) {
+			t.Errorf("addresses alone moved to v%s, and viewers were told of a change", v)
+		}
+		icon, images := read()
+		if icon != "http://img.example.test/film.jpg?v="+v || images.Saved.Icon != (savedImage{"http://img.example.test/film.jpg?v=1", f.now.Unix()}) ||
+			images.Poster != "http://img.example.test/poster.jpg?v="+v || images.Saved.Poster.Address != "http://img.example.test/poster.jpg?v=1" || images.Saved.Still != (savedImage{}) {
+			t.Errorf("v%s: icon %q, images %+v; want the newest addresses and the first", v, icon, images)
+		}
+	}
+	if refresh(doc("3", "A Film")) {
+		t.Error("the same document again changed something")
+	}
+	// A server that does not know the images' column writes another program
+	// over the row and leaves the column as it was.
+	f.exec(`UPDATE tv_epg_programs SET title = 'Another Film' WHERE channel_id = $1`, channel)
+	refresh(doc("3", "Another Film"))
+	if _, images := read(); images.Saved != (savedImages{}) {
+		t.Errorf("over an older server's row: %+v; want none of the last program's pictures", images)
+	}
+	refresh(doc("5", "A Film"))
+	refresh(doc("6", "Another Film"))
+	if _, images := read(); images.Saved != (savedImages{}) {
+		t.Errorf("another program in the slot: %+v; want none of the last one's pictures", images)
+	}
+	// Many guides title every film of a slot alike: what it says of the film
+	// tells them apart.
+	refresh(doc("7", "Another Film"))
+	refresh(strings.ReplaceAll(doc("8", "Another Film"), "A sailor", "A farmer"))
+	if _, images := read(); images.Saved != (savedImages{}) {
+		t.Errorf("another film under the same title: %+v; want none of the last one's pictures", images)
+	}
+}

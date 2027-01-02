@@ -671,6 +671,23 @@ say what it holds, so a guide page opens nothing. An `<image>` without one of
 those types is not read. Repeated publication compares decrypted addresses. A key
 change that prevents decryption forces replacement or clearing.
 
+Many guides give every picture a new address on each refresh. When the slot
+still holds the same program (title, subtitle, episode numbers, description,
+year, date and external ids), `images_ciphertext` also records the first
+address of a picture that moved, and when it left it (`keepSaved`). What was
+fetched from there before the move is served until it is a week old. From then
+the picture is fetched from its newest address, under a digest of the program's
+own that later moves don't change, so at most weekly; programs whose picture is
+at the same address use one download. Nothing is stored under an
+address another program may name: a guide that replaces a shared "no image"
+picture for one program leaves the others theirs. A row of which only addresses
+moved is written without a cue to viewers. A picture that did change shows
+within about a week.
+
+The column also records which program it was written for
+(`GuideImagesOwner`). An older server writes a row without knowing the column,
+and a mismatch there says the pictures are another program's.
+
 #### What a program is
 
 Many guides give a program no category. `internal/tv/programkind` works out
@@ -2407,13 +2424,21 @@ source, and configuration generation, and a local fetcher runs one writer per
 digest at a time. The route can serve a stale
 image while an enabled source refreshes it after `RefreshAfter` (a week).
 
+On disk, identical pictures share their files as hard links and count once
+towards the cache's bound.
+
 ### Object storage
 
 With S3 artwork storage, `channellogo.Shared` keeps one object per image, its
-largest size, beneath `tv-images/`. The key is
-`<logos|programs>/<digest>/<content>/<logo|still>/original.<sha256>.webp`.
+largest size, beneath `tv-images/`. A logo's key is
+`logos/<digest>/<content>/logo/original.<sha256>.webp`.
 `digest` is the keyed digest of the address, `sha256` the hash of the image and
-`content` its first 8 characters, so a changed image gets a key of its own. No source name, address or
+`content` its first 8 characters, so a changed image gets a key of its own. A
+program image is stored once for its content, whatever addresses name it:
+`programs/c<keyed hash of sha256>/still/original.<sha256>.webp`. Those stored
+before that keep a logo's form until they change. An upload first looks for the
+same content, at the weekly check as at a new address, and writes only what is
+not there. No source name, address or
 credentials belong in object keys, metadata or logs. A list checks stored
 images in one indexed read per page. Until the object is stored it returns the
 route URL. Afterward it can return the artwork resolver's presigned, public or
@@ -2430,7 +2455,8 @@ A public URL can remain readable while its object exists.
 - Before upload, `blobgc.Queue.Schedule` coordinates with collection of
   that content prefix and moves deletion out two days. Replacing content,
   changing store or dropping material unused for a week queues the old
-  prefix. The trigger preserves the later deadline. A missing object
+  prefix, or a shared program image's key, which is deleted without a listing
+  once no row names it. The trigger preserves the later deadline. A missing object
   invalidates its record. `reconcile_artwork_cache` also checks originals.
   Resolved URL caching is bounded to 20,000 per service and five minutes,
   with at least five minutes remaining on a signed URL.

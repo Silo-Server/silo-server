@@ -371,8 +371,8 @@ func TestStoredImagesAreKeptByClients(t *testing.T) {
 		t.Run(tc.dir, func(t *testing.T) {
 			d := newDeployment()
 			h := d.server(t, func(_ *harness, cfg *Config) { cfg.Kind = tc.kind })
-			digest, key := storeOne(t, d, h, host.URL+"/p/a.png")
-			if !strings.HasPrefix(key, sharedRoot+"/"+tc.dir+"/"+digest+"/") || !strings.Contains(key, "/"+tc.object+"/") {
+			_, key := storeOne(t, d, h, host.URL+"/p/a.png")
+			if !strings.HasPrefix(key, sharedRoot+"/"+tc.dir+"/") || !strings.Contains(key, "/"+tc.object+"/") {
 				t.Errorf("stored as %q", key)
 			}
 			if got := artworkkey.CacheControl(key); got != artworkkey.CacheMonth {

@@ -6,9 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/artworkkey"
 	"github.com/Silo-Server/silo-server/internal/artworkurl"
@@ -100,7 +103,9 @@ const (
 	forgetAfter = 7 * 24 * time.Hour
 )
 
-// sharedRoot is the top of the shared store's keys:
+// sharedRoot is the top of the shared store's keys. A program image is
+// tv-images/programs/c<content>/still/original.<sha256>.webp (keyOf). A logo, and
+// a program image stored before those were shared by content, is
 // tv-images/<logos|programs>/<digest>/<content>/<logo|still>/original.<sha256>.webp,
 // where digest stands for the address (the URL's digest: keyed by the
 // server's secret, so neither guessable nor found from a channel), sha256 is of
@@ -137,9 +142,11 @@ type sharedState struct {
 	object   string
 	identity string
 
-	slots    chan struct{}
-	mu       sync.Mutex
-	uploads  map[string]chan struct{}
+	slots   chan struct{}
+	mu      sync.Mutex
+	uploads map[string]chan struct{}
+	// puts joins the writes of one program image under several addresses.
+	puts     singleflight.Group
 	failures chan sharedWrite
 	ioWG     sync.WaitGroup
 	// closing is set once Close has begun: no shared read or upload starts after.
@@ -280,14 +287,19 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 		defer cancel()
 		sum := sha256.Sum256(data)
 		content := hex.EncodeToString(sum[:])
-		prefix := sharedRoot + "/" + sh.dir + "/" + digest + "/" + content[:8] + "/"
-		key := artworkkey.Original(prefix+sh.object, content, ".webp")
-		// The prefix may be queued for deletion: it was let go, or replaced,
-		// and the same image is back. Postponing first waits for a collector
-		// deleting it, and keeps a queued deletion off the new objects.
-		err := sh.Index.Postpone(ctx, prefix)
-		if err == nil {
-			err = sh.Store.Put(ctx, key, data)
+		key, kept := sh.storedUnder(ctx, digest, content)
+		var err error
+		if !kept {
+			var group string
+			key, group = s.keyOf(digest, content)
+			// The group may be queued for deletion: it was let go, or
+			// replaced, and the same image is back. Postponing first waits for
+			// a collector deleting it, and keeps a queued deletion off the
+			// object.
+			err = sh.Index.Postpone(ctx, group)
+			if err == nil {
+				err = sh.put(ctx, key, data)
+			}
 		}
 		if err == nil {
 			plate := ""
@@ -301,6 +313,53 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 			s.warnShared(err)
 		}
 	}()
+}
+
+// keyOf is the key an image of digest whose bytes hash to content is stored
+// under, and the group its deletion is queued by. A program image is stored
+// once for its content, whatever addresses name it, and alone in its group: a
+// guide can give one picture a new address on every refresh. The group's name
+// is keyed by the server's secret, as a digest is.
+func (s *Service) keyOf(digest, content string) (key, group string) {
+	sh := s.shared
+	if sh.kind == ProgramImageKind.Domain {
+		key = artworkkey.Original(sharedRoot+"/"+sh.dir+"/c"+s.signer.digest("content:"+content)+"/"+sh.object, content, ".webp")
+		return key, key
+	}
+	group = sharedRoot + "/" + sh.dir + "/" + digest + "/" + content[:8] + "/"
+	return artworkkey.Original(group+sh.object, content, ".webp"), group
+}
+
+// put writes data under key. Another address may have stored the same program
+// image, or be storing it now, as when a guide page is opened: it is then not
+// written again.
+func (sh *sharedState) put(ctx context.Context, key string, data []byte) error {
+	if sh.kind != ProgramImageKind.Domain {
+		return sh.Store.Put(ctx, key, data)
+	}
+	_, err, _ := sh.puts.Do(key, func() (any, error) {
+		if sh.holds(ctx, key) {
+			return nil, nil
+		}
+		return nil, sh.Store.Put(ctx, key, data)
+	})
+	return err
+}
+
+// holds reports whether the store has an object under key. One that cannot be
+// looked at is taken as missing, and is written again.
+func (sh *sharedState) holds(ctx context.Context, key string) bool {
+	_, err := sh.Store.Stat(ctx, key)
+	return err == nil
+}
+
+// storedUnder answers the key digest is already stored under when that holds
+// content: a storage provider can charge for every write, and most images are
+// the same at each weekly check.
+func (sh *sharedState) storedUnder(ctx context.Context, digest, content string) (string, bool) {
+	rows, err := sh.read(ctx, []string{digest})
+	key := rows[digest].Key
+	return key, err == nil && strings.Contains(key, "."+content+".") && sh.holds(ctx, key)
 }
 
 // warnShared says that the shared store cannot be written, at most once
@@ -388,7 +447,7 @@ func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string
 		v := views[id]
 		for i, c := range v.candidates {
 			digest := v.digests[i]
-			if row, ok := rows[digest]; ok {
+			if row, ok := rows[digest]; ok && c.keeps(row.FetchedAt, now) {
 				keys[id] = storedAs{row.Key, digest}
 				wanted = append(wanted, row.Key)
 				if row.Tone != "" {
@@ -402,7 +461,7 @@ func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string
 				}
 				break
 			}
-			if s.fetcher.failedNow(digest, c) && !s.stored(digest) {
+			if !s.keepsOnDisk(digest, c, now) || s.fetcher.failedNow(digest, c) && !s.stored(digest) {
 				continue
 			}
 			urls[id] = s.signer.url(id, digest, now)

@@ -170,27 +170,51 @@ func leaseKey(name string) int64 {
 // contentPrefix matches the prefix of an image's content: its objects.
 var contentPrefix = regexp.MustCompile(`^tv-images/(logos|programs)/([0-9a-f]{32})/[0-9a-f]{8}/`)
 
+// contentKey matches the key of a program image stored by its content (keyOf):
+// it is its own group.
+var contentKey = regexp.MustCompile(`^tv-images/programs/c[0-9a-f]{32}/still/original\.[0-9a-f]{64}\.webp$`)
+
 // kindOfDir is the kind whose images are under a directory of sharedRoot.
 var kindOfDir = map[string]string{"logos": LogoKind.Domain, "programs": ProgramImageKind.Domain}
 
-// BlobNamespace describes the shared store's images to blobgc: an image's
-// objects are deleted by its content's prefix, which is live while its row
-// names that content.
+// BlobNamespace describes the shared store's images to blobgc. A program image
+// is deleted by its key, without a listing, and is live while any row names it;
+// a logo's objects by their content's prefix, live while its row names that
+// content.
 func BlobNamespace() blobgc.Namespace {
 	return blobgc.Namespace{Root: sharedRoot + "/", Group: contentGroup, Live: liveContents}
 }
 
 func contentGroup(key string) (string, bool) {
+	if contentKey.MatchString(key) {
+		return key, true
+	}
 	prefix := contentPrefix.FindString(key)
 	return prefix, prefix != ""
 }
 
 func liveContents(ctx context.Context, db blobgc.Querier, prefixes []string) (map[string]bool, error) {
 	live := map[string]bool{}
-	var kinds, digests []string
+	var kinds, digests, keys []string
 	for _, prefix := range prefixes {
+		if contentKey.MatchString(prefix) {
+			keys = append(keys, prefix)
+		}
 		if m := contentPrefix.FindStringSubmatch(prefix); m != nil {
 			kinds, digests = append(kinds, kindOfDir[m[1]]), append(digests, m[2])
+		}
+	}
+	if len(keys) > 0 {
+		rows, err := db.Query(ctx, `SELECT DISTINCT original_key FROM tv_image_objects WHERE original_key <> '' AND original_key = ANY($1)`, keys)
+		if err != nil {
+			return nil, err
+		}
+		named, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, err
+		}
+		for _, key := range named {
+			live[key] = true
 		}
 	}
 	if len(digests) == 0 {
@@ -202,12 +226,12 @@ func liveContents(ctx context.Context, db blobgc.Querier, prefixes []string) (ma
 	if err != nil {
 		return nil, err
 	}
-	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		return nil, err
 	}
-	named := make(map[string]bool, len(keys))
-	for _, key := range keys {
+	named := make(map[string]bool, len(stored))
+	for _, key := range stored {
 		named[contentPrefix.FindString(key)] = true
 	}
 	for _, prefix := range prefixes {

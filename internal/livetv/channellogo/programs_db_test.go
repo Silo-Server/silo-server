@@ -101,6 +101,28 @@ func TestProgramStoreReadsWhatThePublisherSealedDB(t *testing.T) {
 		t.Errorf("wide %v, poster %v, a poster no guide named %v", wide, poster, got[PosterID(withImage)])
 	}
 
+	// An image the guide moved is named twice: as it was had before, and as it
+	// is fetched now, under a name two programs never share.
+	programs[0].Icon, programs[2].Images.Poster = livetv.NewSecret("http://img.example/moved.jpg"), livetv.NewSecret("http://img.example/moved.jpg")
+	publish(f.guide.ConfigGeneration)
+	got, err = NewProgramStore(f.pool, f.cipher).Candidates(ctx, []string{withImage, PosterID(typed)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wide, poster := named(withImage), named(PosterID(typed)); !slices.Equal(wide, []string{"still.jpg", "moved.jpg"}) ||
+		!slices.Equal(poster, []string{"poster.jpg", "moved.jpg"}) {
+		t.Fatalf("moved images: wide %v, poster %v", wide, poster)
+	}
+	a, b := got[withImage], got[PosterID(typed)]
+	if time.Since(a[0].MovedAt) > time.Hour || !a[1].MovedAt.IsZero() || a[1].identity() == a[1].Address.Reveal() || a[1].identity() == b[1].identity() {
+		t.Errorf("moved images are named %+v and %+v", a, b)
+	}
+	programs[0].Icon, programs[2].Images.Poster = livetv.NewSecret("http://img.example/still.jpg"), livetv.NewSecret("http://img.example/poster.jpg")
+	publish(f.guide.ConfigGeneration)
+	if got, err = NewProgramStore(f.pool, f.cipher).Candidates(ctx, []string{withImage}); err != nil || len(got[withImage]) != 1 {
+		t.Errorf("an image back at its first address: %+v, %v", got[withImage], err)
+	}
+
 	other, err := secret.New([]byte(strings.Repeat("o", 32)))
 	if err != nil {
 		t.Fatal(err)
