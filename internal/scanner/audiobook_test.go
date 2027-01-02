@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -118,6 +119,61 @@ func TestApplyBookToMediaItemKeepsLockedFields(t *testing.T) {
 				t.Errorf("Overview = %q, want %q", item.Overview, tc.wantOverview)
 			}
 		})
+	}
+}
+
+// Libation and tone write the position in the series to "part". The more
+// specific tags win over it, and text without a number leaves the position to the
+// folder.
+func TestAudiobookSeriesPositionFromPartTag(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tags map[string]string
+		want string
+	}{
+		{"part alone", map[string]string{"series": "Saga", "part": "1.5"}, "1.5"},
+		{"series-part wins", map[string]string{"series": "Saga", "part": "7", "series-part": "2"}, "2"},
+		{"grouping wins", map[string]string{"series": "Saga", "part": "7", "grouping": "Saga #2"}, "#2"},
+		{"no number", map[string]string{"series": "Saga", "part": "Prologue"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var book parsedAudiobook
+			book.populateFromTags(tc.tags)
+			if book.SeriesPosition != tc.want {
+				t.Errorf("SeriesPosition = %q, want %q", book.SeriesPosition, tc.want)
+			}
+		})
+	}
+}
+
+// A "part" tag that counts a book's files is not its place in the series; one
+// that every file repeats is.
+func TestAudiobookPartTagAcrossFiles(t *testing.T) {
+	ffprobe := filepath.Join(t.TempDir(), "ffprobe")
+	writeFakeTool(t, ffprobe, `#!/bin/sh
+for f; do :; done
+part=6
+case "$f" in */counted/02.mp3) part=7 ;; esac
+echo '{"format":{"format_name":"mp3","duration":"60","tags":{"series":"Saga","part":"'$part'"}},"streams":[{"index":0,"codec_type":"audio","codec_name":"mp3","channels":2}]}'
+`)
+	for folder, want := range map[string]string{"counted": "", "repeated": "6"} {
+		dir := filepath.Join(t.TempDir(), folder)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		files := []string{filepath.Join(dir, "01.mp3"), filepath.Join(dir, "02.mp3")}
+		for _, file := range files {
+			if err := os.WriteFile(file, []byte("audio"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		book, err := parseAudiobookParts(t.Context(), ffprobe, dir, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if book.SeriesPosition != want {
+			t.Errorf("%s: SeriesPosition = %q, want %q", folder, book.SeriesPosition, want)
+		}
 	}
 }
 

@@ -305,6 +305,10 @@ write are in `internal/scanner/audiobook_tags.go`:
   one else (`artist` then also lists the narrator). inAudible writes the
   series to `album_artist`, so it never wins over an `artist` naming someone
   else. `composer` is the last resort.
+- Series position: the first of `series-part`, `mvin` and `movement`, then the
+  position in a `grouping` that names the series, then `part`, where Libation
+  and tone write it. `part` counts only when it holds a number, and not when it
+  differs between the files of one book, where it numbers the files.
 - Series without a position: a `grouping` tag counts only when it ends in a
   position, because it often holds a category or a work name, or when
   `album_artist` repeats it and no author's name appears in it, as inAudible

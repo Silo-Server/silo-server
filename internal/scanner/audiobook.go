@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -200,7 +201,8 @@ func probeAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 //   - Parts follow their disc and track tags when audiobookPartOrder trusts
 //     them, a disc folder's number standing in for a missing disc tag;
 //     otherwise the disc-folder then filename order they arrive in.
-//   - Book tags come from the first part. In a multi-file book whose title
+//   - Book tags come from the first part, without a "part" tag that differs
+//     between the files. In a multi-file book whose title
 //     tags name the parts ("Chapter 01"), the album tag is the book title.
 //     The caller adds what the info files and the book's path say (readInfo).
 //   - A part keeps its embedded chapters; a part of a multi-file book without
@@ -249,6 +251,12 @@ func parseAudiobookParts(ctx context.Context, ffprobePath, folderPath string, au
 			}
 		}
 		bookTags = merged
+	}
+	// A "part" tag that differs between a book's files numbers the files, not
+	// the book's place in its series.
+	if slices.ContainsFunc(tags, func(t map[string]string) bool { return t["part"] != tags[0]["part"] }) {
+		bookTags = maps.Clone(bookTags)
+		delete(bookTags, "part")
 	}
 	book.populateFromTags(bookTags)
 	if len(audioFiles) > 1 {
@@ -323,6 +331,12 @@ func (b *parsedAudiobook) populateFromTags(tags map[string]string) {
 		if b.SeriesPosition == "" && strings.EqualFold(b.Series, groupName) {
 			b.SeriesPosition = groupPosition
 		}
+	}
+	// Libation and tone write the position to "part". Its name says less than
+	// the tags above, so it comes last and only with a number in it: other text
+	// must not keep the folder's position from being used.
+	if b.SeriesPosition == "" && parseSeriesIndex(tags["part"]) != nil {
+		b.SeriesPosition = strings.TrimSpace(tags["part"])
 	}
 	if b.Series == "" {
 		b.Series = albumArtistGroupingSeries(tags, b.Authors)
