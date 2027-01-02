@@ -165,6 +165,28 @@ func TestACarriedTargetStaysStrictDB(t *testing.T) {
 	}
 }
 
+// TestAnAnswerIsForThePlaylistGroupReviewedDB moves a waiting channel to
+// another group of the same collection between its review and the save, which
+// then needs a new review though it lists the same channel.
+func TestAnAnswerIsForThePlaylistGroupReviewedDB(t *testing.T) {
+	f := newLiveAccessFixture(t)
+	f.exec(t, `INSERT INTO tv_collection_groups (collection_id, source_id, source_group, position) VALUES ($1, $2, 'Films', 2)`, f.kids, f.sourceID)
+	f.exec(t, `INSERT INTO tv_access_targets (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, f.child.UserID, f.child.ProfileID, f.kids)
+	allow := func(tx *Repository) error { return tx.AllowCollectionChannels(t.Context(), f.kids, []string{f.toons}) }
+	first, err := f.save(t, "", allow)
+	if err != nil || first == nil {
+		t.Fatalf("allowing: review %+v, %v", first, err)
+	}
+	f.exec(t, `UPDATE tv_channels SET source_group = 'Films' WHERE id = $1`, f.toons)
+	again, err := f.save(t, first.Token, allow)
+	if err != nil || again == nil || !slices.Equal(f.change(again).Added.IDs, []string{f.toons}) {
+		t.Fatalf("after the move: review %+v, %v; want a new one for the same channel", again, err)
+	}
+	if review, err := f.save(t, again.Token, allow); review != nil || err != nil {
+		t.Errorf("with the new review's token: %+v, %v", review, err)
+	}
+}
+
 // TestASourceDeleteIsJudgedAsItIsDoneDB holds what a source's delete is
 // reviewed by, worked out before it runs, to what the delete then leaves; and
 // an answer for a waiting channel to the group it was given for.

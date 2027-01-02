@@ -370,14 +370,39 @@ func (s *AccessState) withoutSource(sourceID string) *AccessState {
 func judgeAccess(ctx context.Context, before, after *AccessState, token string, preview bool) error {
 	review := &AccessReview{Approvals: liveaccess.Approve(&before.State, &after.State)}
 	review.Changes = liveaccess.Diff(&before.State, &after.State)
-	// Marshal cannot fail: the review holds strings, numbers and booleans.
-	data, _ := json.Marshal(review)
+	// Marshal cannot fail: both hold strings, numbers and booleans.
+	data, _ := json.Marshal([]any{review, newlyAllowed(&before.State, &after.State)})
 	review.Token = reviewToken(data)
 	if !preview && (!review.Needed() || token == review.Token) {
 		return nil
 	}
 	review.Names = mergeNames(before.Names, after.Names)
 	return RefuseAccessReview(ctx, review)
+}
+
+// newlyAllowed are the channels a change allows in a collection, each with the
+// playlist group it is in. An answer is for that group: a channel a refresh
+// moved since the review makes it another one.
+func newlyAllowed(before, after *liveaccess.State) [][3]string {
+	was := make(map[string][]string, len(before.Collections))
+	for _, c := range before.Collections {
+		was[c.ID] = c.Allowed
+	}
+	groupOf := make(map[string]string, len(after.Channels))
+	for _, c := range after.Channels {
+		groupOf[c.ID] = c.Group
+	}
+	var out [][3]string
+	for _, c := range after.Collections {
+		old := idSet(was[c.ID])
+		for _, id := range c.Allowed {
+			if _, ok := old[id]; !ok {
+				out = append(out, [3]string{c.ID, id, groupOf[id]})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b [3]string) int { return slices.Compare(a[:], b[:]) })
+	return out
 }
 
 // RefuseAccessReview is the error that refuses a write with its review, which
