@@ -16,7 +16,9 @@ func TestWalkDirectoryReadRetries(t *testing.T) {
 		for _, outcome := range []string{"recovers", "exhausted", "read timeout", "canceled"} {
 			t.Run(kind+"/"+outcome, func(t *testing.T) {
 				t.Parallel()
-				root := t.TempDir()
+				// Movie and ebook walks read the resolved path, which differs from
+				// t.TempDir() when that is behind a symlink, as on macOS.
+				root := canonicalTestPath(t, t.TempDir())
 				child := filepath.Join(root, "Book")
 				if err := os.Mkdir(child, 0o755); err != nil {
 					t.Fatal(err)
