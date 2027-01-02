@@ -371,7 +371,7 @@ func (s *Service) live() bool {
 func (s *Service) remember(channelID string, list []Candidate, at time.Time) channelView {
 	v := channelView{at: at, candidates: list, digests: make([]string, len(list))}
 	for i, c := range list {
-		v.digests[i] = s.signer.digest(c.Address.Reveal())
+		v.digests[i] = s.signer.digest(c.identity())
 	}
 	s.viewMu.Lock()
 	defer s.viewMu.Unlock()

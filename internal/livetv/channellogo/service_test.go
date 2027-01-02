@@ -482,8 +482,8 @@ func TestCacheEvictsLeastRecentlyUsedAndDropsPartialLogos(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "logos")
 	clock := time.Unix(1_700_000_000, 0)
 	now := func() time.Time { clock = clock.Add(time.Second); return clock }
-	variants := func() map[int][]byte {
-		return map[int][]byte{64: make([]byte, 100), 128: make([]byte, 200), 256: make([]byte, 300)}
+	variants := func(c byte) map[int][]byte {
+		return map[int][]byte{64: bytes.Repeat([]byte{c}, 100), 128: bytes.Repeat([]byte{c}, 200), 256: bytes.Repeat([]byte{c}, 300)}
 	}
 	digest := func(c byte) string { return strings.Repeat(string(c), digestHexLen) }
 	cache, err := openDiskCacheFor(dir, 2000, now, Sizes)
@@ -491,7 +491,7 @@ func TestCacheEvictsLeastRecentlyUsedAndDropsPartialLogos(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []byte("abc") {
-		if err := cache.putAt(digest(c), variants(), time.Time{}, nil); err != nil {
+		if err := cache.putAt(digest(c), variants(c), time.Time{}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -500,7 +500,7 @@ func TestCacheEvictsLeastRecentlyUsedAndDropsPartialLogos(t *testing.T) {
 		t.Fatal("a is not stored")
 	}
 	_ = f.Close()
-	if err := cache.putAt(digest('d'), variants(), time.Time{}, nil); err != nil {
+	if err := cache.putAt(digest('d'), variants('d'), time.Time{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for c, want := range map[byte]bool{'a': true, 'b': false, 'c': true, 'd': true} {
@@ -520,8 +520,8 @@ func TestCacheEvictsLeastRecentlyUsedAndDropsPartialLogos(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = reopened.close() }()
-	if logos, bytes := reopened.stats(); logos != 3 || bytes != 1800 {
-		t.Errorf("reopened with %d logos, %d bytes; want 3 and 1800", logos, bytes)
+	if logos, size := reopened.stats(); logos != 3 || size != 1800 {
+		t.Errorf("reopened with %d logos, %d bytes; want 3 and 1800", logos, size)
 	}
 	if _, err := reopened.root.Stat(variantName(digest('e'), 64)); err == nil {
 		t.Error("a partial logo is kept")

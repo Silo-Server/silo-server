@@ -89,23 +89,29 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 		}
 		store := &Store{cipher: s.cipher}
 		// The typed images, as epg.Publisher stores them.
-		var images struct{ Still, Backdrop, Poster string }
+		var images struct {
+			Still, Backdrop, Poster string
+			Saved                   struct{ Icon, Still, Backdrop, Poster string }
+		}
 		if plain := store.open(sealed, secret.RowAAD(programTable, programImagesColumn, id)); plain != "" {
 			_ = json.Unmarshal([]byte(plain), &images) // the column holds what the publisher wrote
 		}
-		add := func(subject, address string) {
-			named := func(c Candidate) bool { return c.Address.Reveal() == address }
-			if address != "" && !slices.ContainsFunc(out[subject], named) {
-				out[subject] = append(out[subject], Candidate{Address: livetv.NewSecret(address), Origin: OriginGuide, SourceID: guideID, Stamp: stamp})
+		add := func(subject, address, savedAs string) {
+			if address == "" {
+				return
+			}
+			c := Candidate{Address: livetv.NewSecret(address), SavedAs: livetv.NewSecret(savedAs), Origin: OriginGuide, SourceID: guideID, Stamp: stamp}
+			if !slices.ContainsFunc(out[subject], func(o Candidate) bool { return o.identity() == c.identity() }) {
+				out[subject] = append(out[subject], c)
 			}
 		}
 		if wide[id] {
-			add(id, images.Still)
-			add(id, images.Backdrop)
-			add(id, store.open(icon, secret.RowAAD(programTable, programIconColumn, id)))
+			add(id, images.Still, images.Saved.Still)
+			add(id, images.Backdrop, images.Saved.Backdrop)
+			add(id, store.open(icon, secret.RowAAD(programTable, programIconColumn, id)), images.Saved.Icon)
 		}
 		if poster[id] {
-			add(PosterID(id), images.Poster)
+			add(PosterID(id), images.Poster, images.Saved.Poster)
 		}
 	}
 	return out, rows.Err()

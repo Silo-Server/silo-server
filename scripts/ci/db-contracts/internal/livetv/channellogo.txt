@@ -1,6 +1,7 @@
 # Replacing a TV collection's channels stores the list whole at dense
 # positions or not at all, and a deleted profile's TV favorites, hidden
 # collections and grants go with it while another profile's stay.
+./internal/livetv/channellogo TestASharedObjectIsLiveWhileAnyAddressNamesItDB
 ./internal/livetv/channellogo TestASourceThatIsOffGetsItsLogoFromTheSharedStoreDB
 ./internal/livetv/channellogo TestASourceThatIsOffIsNeverAskedForItsLogoDB
 ./internal/livetv/channellogo TestAnAdminLogoURLServesWhatViewersCannotSeeDB

@@ -65,7 +65,11 @@ const (
 // the source of the channel for a playlist logo, the guide source for a
 // guide icon. A channel's candidates are in the order they are tried.
 type Candidate struct {
-	Address  livetv.Secret
+	Address livetv.Secret
+	// SavedAs, when set, is the address the image is kept under, which its
+	// digest stands for: the one its guide gave before it moved the image to
+	// Address (epg.Publisher). It is fetched from Address.
+	SavedAs  livetv.Secret
 	Origin   Origin
 	SourceID string
 	// Stamp changes whenever the source's settings change or it is
@@ -81,6 +85,14 @@ type Candidate struct {
 	// viewer's: its image is kept on this server's disk alone, never
 	// written to the shared store.
 	AdminOnly bool
+}
+
+// identity is the address c's digest stands for.
+func (c Candidate) identity() string {
+	if !c.SavedAs.IsZero() {
+		return c.SavedAs.Reveal()
+	}
+	return c.Address.Reveal()
 }
 
 // Request is how to reach a candidate's address: the address rule of its

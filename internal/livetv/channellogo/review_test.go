@@ -3,6 +3,7 @@
 package channellogo
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -278,7 +279,8 @@ func TestAFailureHoldsForItsSourceAsItWas(t *testing.T) {
 
 // Put, open and eviction racing over a few logos leave the index and
 // the disk agreeing: every logo the index names has all its variants, and
-// no variant is on disk that it does not name.
+// no variant is on disk that it does not name. Pairs of them are the same
+// picture, whose files they share and which counts once.
 func TestCacheIndexAndDiskAgreeUnderChurn(t *testing.T) {
 	cache, err := openDiskCacheFor(t.TempDir()+"/logos", 2000, time.Now, Sizes)
 	if err != nil {
@@ -289,14 +291,18 @@ func TestCacheIndexAndDiskAgreeUnderChurn(t *testing.T) {
 	for i := range digests {
 		digests[i] = fmt.Sprintf("%02x", i) + strings.Repeat("c", digestHexLen-2)
 	}
-	variants := map[int][]byte{64: make([]byte, 100), 128: make([]byte, 200), 256: make([]byte, 300)}
+	variants := func(digest int) map[int][]byte {
+		picture := []byte{byte(digest / 2)}
+		return map[int][]byte{64: bytes.Repeat(picture, 100), 128: bytes.Repeat(picture, 200), 256: bytes.Repeat(picture, 300)}
+	}
 	var wg sync.WaitGroup
 	for w := range 6 {
 		wg.Go(func() {
 			for i := range 300 {
-				d := digests[(i*7+w)%len(digests)]
+				n := (i*7 + w) % len(digests)
+				d := digests[n]
 				if w%2 == 0 {
-					_ = cache.putAt(d, variants, time.Time{}, nil)
+					_ = cache.putAt(d, variants(n), time.Time{}, nil)
 				} else if f, _, ok := cache.open(d, 64); ok {
 					_ = f.Close()
 				}
@@ -305,6 +311,7 @@ func TestCacheIndexAndDiskAgreeUnderChurn(t *testing.T) {
 	}
 	wg.Wait()
 	var sum int64
+	counted := map[*cacheFiles]bool{}
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	for _, d := range digests {
@@ -318,8 +325,9 @@ func TestCacheIndexAndDiskAgreeUnderChurn(t *testing.T) {
 				t.Errorf("%s is not indexed and its %d variant is on disk", d[:4], size)
 			}
 		}
-		if indexed {
-			sum += cache.entries[d].bytes
+		if indexed && !counted[cache.entries[d].files] {
+			counted[cache.entries[d].files] = true
+			sum += cache.entries[d].files.bytes
 		}
 	}
 	if sum != cache.total {

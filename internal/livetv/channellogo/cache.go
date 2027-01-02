@@ -1,6 +1,7 @@
 package channellogo
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -50,13 +51,22 @@ type diskCache struct {
 // cacheEntry is one logo: all its variants, which are written and removed
 // together.
 type cacheEntry struct {
-	bytes   int64
+	// files are the variants on disk, which identical images share.
+	files   *cacheFiles
 	fetched time.Time
 	used    time.Time
 	// tone is the logo's plate (toneOfImage), once judged: when it is
 	// stored, or on the first read of it after the cache was loaded.
 	tone      string
 	toneKnown bool
+}
+
+// cacheFiles are one picture's variants, hard links under the name of each
+// digest that holds them: refs of those, counted once in the cache's total.
+// largest is the size of the largest variant, which finds identical pictures.
+type cacheFiles struct {
+	bytes, largest int64
+	refs           int
 }
 
 func openDiskCacheFor(dir string, maxBytes int64, now func() time.Time, sizes []int) (*diskCache, error) {
@@ -112,22 +122,89 @@ func (c *diskCache) load() {
 	for _, name := range stray {
 		_ = c.root.RemoveAll(name)
 	}
+	// Files linked under several digests, by what links share.
+	type linkKey struct{ size, modified int64 }
+	type linked struct {
+		info  fs.FileInfo
+		files *cacheFiles
+	}
+	links := map[linkKey][]linked{}
 	for digest, infos := range found {
 		if len(infos) != len(c.sizes) {
 			c.removeFilesLocked(digest)
 			continue
 		}
-		entry := &cacheEntry{}
+		entry := &cacheEntry{files: &cacheFiles{}}
+		largest := infos[0]
 		for _, info := range infos {
-			entry.bytes += info.Size()
+			entry.files.bytes += info.Size()
+			if sizeOf(info) > sizeOf(largest) {
+				largest = info
+			}
 			if entry.fetched.IsZero() || info.ModTime().Before(entry.fetched) {
 				entry.fetched = info.ModTime()
 			}
 		}
 		entry.used = entry.fetched
-		c.entries[digest] = entry
-		c.total += entry.bytes
+		entry.files.largest = largest.Size()
+		key := linkKey{largest.Size(), largest.ModTime().UnixNano()}
+		if i := slices.IndexFunc(links[key], func(l linked) bool { return os.SameFile(l.info, largest) }); i >= 0 {
+			entry.files = links[key][i].files
+		} else {
+			links[key] = append(links[key], linked{largest, entry.files})
+		}
+		c.holdLocked(digest, entry)
 	}
+}
+
+// sizeOf is the variant size a file's name carries.
+func sizeOf(info fs.FileInfo) int {
+	parts := strings.Split(info.Name(), ".")
+	if len(parts) < 2 {
+		return 0
+	}
+	size, _ := strconv.Atoi(parts[1])
+	return size
+}
+
+// holdLocked puts entry in the index under digest, counting its files once.
+func (c *diskCache) holdLocked(digest string, entry *cacheEntry) {
+	if entry.files.refs == 0 {
+		c.total += entry.files.bytes
+	}
+	entry.files.refs++
+	c.entries[digest] = entry
+}
+
+// releaseLocked takes the entry of digest, if any, out of the index.
+func (c *diskCache) releaseLocked(digest string) {
+	entry, ok := c.entries[digest]
+	if !ok {
+		return
+	}
+	delete(c.entries, digest)
+	if entry.files.refs--; entry.files.refs == 0 {
+		c.total -= entry.files.bytes
+	}
+}
+
+// twin answers a stored image whose largest variant is data, other than
+// digest's own, and its files.
+func (c *diskCache) twin(digest string, data []byte) (string, *cacheFiles) {
+	c.mu.Lock()
+	same := map[string]*cacheFiles{}
+	for other, entry := range c.entries {
+		if other != digest && entry.files.largest == int64(len(data)) {
+			same[other] = entry.files
+		}
+	}
+	c.mu.Unlock()
+	for other, files := range same {
+		if stored, err := c.root.ReadFile(variantName(other, c.sizes[len(c.sizes)-1])); err == nil && bytes.Equal(stored, data) {
+			return other, files
+		}
+	}
+	return "", nil
 }
 
 func parseVariantName(name string) (digest string, size int, ok bool) {
@@ -250,8 +327,28 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 			_ = c.root.Remove(temp)
 		}
 	}
-	var bytes int64
+	files := &cacheFiles{largest: int64(len(largest(variants)))}
+	// An identical image's files are linked, not written again. Should one
+	// have been replaced or removed since, or the disk not link, every variant
+	// is written.
+	twin, shared := c.twin(digest, largest(variants))
 	for _, size := range c.sizes {
+		if shared == nil {
+			break
+		}
+		temp := variantName(digest, size) + "." + hex.EncodeToString(suffix) + ".tmp"
+		if c.root.Link(variantName(twin, size), temp) != nil {
+			removeTemps()
+			clear(temps)
+			shared = nil
+			break
+		}
+		temps[size] = temp
+	}
+	for _, size := range c.sizes {
+		if shared != nil {
+			break
+		}
 		data, ok := variants[size]
 		if !ok {
 			removeTemps()
@@ -263,9 +360,18 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 			removeTemps()
 			return err
 		}
-		bytes += int64(len(data))
+		files.bytes += int64(len(data))
 	}
 	c.mu.Lock()
+	if shared != nil {
+		if entry, ok := c.entries[twin]; !ok || entry.files != shared {
+			// The twin went, or changed, while its files were linked.
+			c.mu.Unlock()
+			removeTemps()
+			return c.putAt(digest, variants, fetched, tone)
+		}
+		files = shared
+	}
 	// A refresh can finish while a shared copy is being rendered.
 	// Keep the newer variants if they reached the disk first.
 	if old := c.entries[digest]; old != nil && !fetched.IsZero() && old.fetched.After(fetched) {
@@ -287,15 +393,12 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 	if fetched.IsZero() {
 		fetched = now
 	}
-	if old, ok := c.entries[digest]; ok {
-		c.total -= old.bytes
-	}
-	entry := &cacheEntry{bytes: bytes, fetched: fetched, used: now}
+	entry := &cacheEntry{files: files, fetched: fetched, used: now}
 	if tone != nil {
 		entry.tone, entry.toneKnown = *tone, true
 	}
-	c.entries[digest] = entry
-	c.total += bytes
+	c.releaseLocked(digest)
+	c.holdLocked(digest, entry)
 	c.evictLocked()
 	c.mu.Unlock()
 	return nil
@@ -332,10 +435,7 @@ func (c *diskCache) evictLocked() {
 
 // dropLocked takes a logo out of the index and off the disk.
 func (c *diskCache) dropLocked(digest string) {
-	if entry, ok := c.entries[digest]; ok {
-		c.total -= entry.bytes
-		delete(c.entries, digest)
-	}
+	c.releaseLocked(digest)
 	c.removeFilesLocked(digest)
 }
 

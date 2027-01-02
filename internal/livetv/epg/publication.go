@@ -108,7 +108,7 @@ func (p *Publisher) writeChunk(ctx context.Context, ids []string, now time.Time,
 			edits := planPublication(stored, schedule.rows, now)
 			out = append(out, writtenChannel{id: c.ID, changed: edits.changesSchedule()})
 			programs.renewIcons = append(programs.renewIcons, edits.renewIcons...)
-			if !edits.changesSchedule() {
+			if !edits.changesSchedule() && len(edits.moved) == 0 {
 				return nil
 			}
 			if err := p.sealIcons(&edits); err != nil {
@@ -147,6 +147,7 @@ func (p *plan) appendChannel(channelID string, edits plan) {
 	for i := range edits.inserts {
 		edits.inserts[i].ChannelID = channelID
 	}
+	p.moved = append(p.moved, edits.moved...)
 	p.deletes = append(p.deletes, edits.deletes...)
 	p.updates = append(p.updates, edits.updates...)
 	p.inserts = append(p.inserts, edits.inserts...)

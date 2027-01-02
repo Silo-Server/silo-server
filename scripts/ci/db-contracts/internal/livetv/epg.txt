@@ -57,6 +57,7 @@
 ./internal/livetv/epg TestALineupThatMovesDuringTheReadDB
 ./internal/livetv/epg TestAPartlyStampedGuideChannelKeepsItsFamilyDB
 ./internal/livetv/epg TestAPublisherWithoutTheCipherStoresNoImageDB
+./internal/livetv/epg TestMovedImagesStayKeptUnderTheirFirstAddressDB
 ./internal/livetv/epg TestARefreshStoresAProgramsOtherFieldsDB
 ./internal/livetv/epg TestASharedChannelTurnedOnAsksNoRefreshDB
 ./internal/livetv/epg TestASharedGuideIDFeedsOnlyItsLookAlikesDB
