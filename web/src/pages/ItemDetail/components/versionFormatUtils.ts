@@ -1,25 +1,25 @@
 import type { FileVersion, VersionAudioTrack, VersionVideoTrack } from "@/api/types";
 import { displayLanguageName, getLanguageName } from "@/lib/languageNames";
 import {
-  audioTrackAtmosEvidence,
+  audioTrackLabel,
   formatBitrate,
   formatChannels,
   formatSampleRate,
+  mapAudioLabel,
 } from "@/lib/mediaFormat";
 import { formatLocale, pinnedLocaleUnlessLocalized } from "@/lib/appLocale";
 import { t } from "@/i18n";
 
 /**
- * Atmos evidence for the audio stream a version's codec_audio describes. The
- * scanner takes codec_audio from the first audio stream, so the first track's
- * profile and titles apply when its codec agrees.
+ * The scanner takes codec_audio from the first audio stream. Only that
+ * stream can refine the version label, and only when its codec agrees.
  */
-export function versionAudioAtmosEvidence(version: FileVersion): string | undefined {
+export function versionAudioLabel(version: FileVersion): string {
+  if (!version.codec_audio) return "";
   const first = version.audio_tracks?.[0];
-  if (!first?.codec || !version.codec_audio) return undefined;
-  return first.codec.toLowerCase() === version.codec_audio.toLowerCase()
-    ? audioTrackAtmosEvidence(first)
-    : undefined;
+  return first?.codec?.toLowerCase() === version.codec_audio.toLowerCase()
+    ? audioTrackLabel(first)
+    : mapAudioLabel(version.codec_audio);
 }
 
 export function formatPageCount(pages?: number): string {

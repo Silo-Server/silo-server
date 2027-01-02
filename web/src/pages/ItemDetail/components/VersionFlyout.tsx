@@ -5,10 +5,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { formatFileSize, mapAudioLabel } from "@/lib/mediaFormat";
+import { formatFileSize } from "@/lib/mediaFormat";
 import { videoRangeLabel } from "@/lib/videoRange";
 import { useT } from "@/i18n";
-import { extractSourceHint, versionAudioAtmosEvidence } from "./versionFormatUtils";
+import { extractSourceHint, versionAudioLabel } from "./versionFormatUtils";
 import { resolutionScore } from "./versionRankingUtils";
 
 // ---------------------------------------------------------------------------
@@ -22,8 +22,7 @@ export function buildQualitySummary(version: FileVersion): string {
   if (version.codec_video) parts.push(version.codec_video.toUpperCase());
   const rangeLabel = videoRangeLabel(version);
   if (rangeLabel) parts.push(rangeLabel);
-  if (version.codec_audio)
-    parts.push(mapAudioLabel(version.codec_audio, versionAudioAtmosEvidence(version)));
+  if (version.codec_audio) parts.push(versionAudioLabel(version));
   if (parts.length === 0 && version.container) {
     parts.push(version.container.toUpperCase());
   }

@@ -143,7 +143,17 @@ export const TECH_OVERLAYS: readonly OverlayDef[] = [
     iconCapable: true,
     getValue: (d) => d.audio ?? null,
     getValueKey: (d) => d.audio || null,
-    valueKeySuggestions: ["Atmos", "TrueHD", "DTS-HD", "DTS", "EAC3", "AC3", "AAC", "FLAC"],
+    valueKeySuggestions: [
+      "Atmos",
+      "TrueHD",
+      "DTS:X",
+      "DTS-HD",
+      "DTS",
+      "EAC3",
+      "AC3",
+      "AAC",
+      "FLAC",
+    ],
     getIcon: (d) => audioIcon(d.audio),
   },
   {

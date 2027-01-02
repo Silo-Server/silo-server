@@ -1,6 +1,6 @@
 import type { FileVersion, LeafItemUserData, PlaybackVariant } from "@/api/types";
-import { audioTrackAtmosEvidence, mapAudioLabel } from "@/lib/mediaFormat";
-import { versionAudioAtmosEvidence } from "./versionFormatUtils";
+import { audioTrackLabel } from "@/lib/mediaFormat";
+import { versionAudioLabel } from "./versionFormatUtils";
 
 const RESOLUTION_RANK: Record<string, number> = {
   "8k": 5,
@@ -45,26 +45,6 @@ export function pickBestAttributes(
   hdr: boolean;
   audioLabel: string;
 } | null {
-  const best = bestAttributes(versions, qualityPreference);
-  if (!best) return null;
-  return {
-    resolution: best.resolution,
-    hdr: best.hdr,
-    audioLabel: best.audioCodec ? mapAudioLabel(best.audioCodec, best.audioEvidence) : "",
-  };
-}
-
-// bestAttributes ranks audio by codec alone; the profile and titles only
-// refine the displayed label, so they never change which version is preferred.
-function bestAttributes(
-  versions: FileVersion[],
-  qualityPreference?: string | null,
-): {
-  resolution: string;
-  hdr: boolean;
-  audioCodec: string;
-  audioEvidence?: string;
-} | null {
   if (versions.length === 0) return null;
 
   // When the user has a quality preference, only consider versions at or below that cap.
@@ -80,19 +60,18 @@ function bestAttributes(
   let bestRes = "";
   let bestResScore = -1;
   let hdr = false;
-  let bestAudioCodec = "";
-  let bestAudioEvidence: string | undefined;
+  let audioLabel = "";
   let bestAudioScore = -1;
 
-  // On equal codec scores an Atmos track supplies the label. Equal scores are
-  // the same codec family, so the codec-only label used to pick a version
-  // does not change.
-  const replacesBestAudio = (score: number, codec: string, evidence?: string) =>
-    score > bestAudioScore ||
-    (score >= 0 &&
-      score === bestAudioScore &&
-      !mapAudioLabel(bestAudioCodec, bestAudioEvidence).includes("Atmos") &&
-      mapAudioLabel(codec, evidence).includes("Atmos"));
+  // Rank the original codec. Spatial audio only breaks a tie for display.
+  const spatial = (label: string) => label === "DTS:X" || label.includes("Atmos");
+  const considerAudio = (codec: string, label: string) => {
+    const score = audioScore(codec);
+    if (score < 0 || score < bestAudioScore) return;
+    if (score === bestAudioScore && (spatial(audioLabel) || !spatial(label))) return;
+    bestAudioScore = score;
+    audioLabel = label;
+  };
 
   for (const v of candidates) {
     const rs = resolutionScore(v.resolution);
@@ -102,35 +81,16 @@ function bestAttributes(
     }
     if (v.hdr) hdr = true;
 
-    const as_ = audioScore(v.codec_audio);
-    const versionEvidence = versionAudioAtmosEvidence(v);
-    if (replacesBestAudio(as_, v.codec_audio, versionEvidence)) {
-      bestAudioScore = as_;
-      bestAudioCodec = v.codec_audio;
-      bestAudioEvidence = versionEvidence;
-    }
-
-    // Also check individual audio tracks for higher-quality codecs
-    if (v.audio_tracks) {
-      for (const t of v.audio_tracks) {
-        if (t.codec) {
-          const ts = audioScore(t.codec);
-          const trackEvidence = audioTrackAtmosEvidence(t);
-          if (replacesBestAudio(ts, t.codec, trackEvidence)) {
-            bestAudioScore = ts;
-            bestAudioCodec = t.codec;
-            bestAudioEvidence = trackEvidence;
-          }
-        }
-      }
+    considerAudio(v.codec_audio, versionAudioLabel(v));
+    for (const track of v.audio_tracks ?? []) {
+      if (track.codec) considerAudio(track.codec, audioTrackLabel(track));
     }
   }
 
   return {
     resolution: bestRes,
     hdr,
-    audioCodec: bestAudioCodec,
-    audioEvidence: bestAudioEvidence,
+    audioLabel,
   };
 }
 

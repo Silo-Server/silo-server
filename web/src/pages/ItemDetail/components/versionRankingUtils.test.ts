@@ -4,10 +4,27 @@ import { describe, expect, it } from "vitest";
 import type { PlaybackVariant } from "@/api/types";
 import { makeFileVersion as makeVersion } from "../itemDetail.test-support";
 import {
+  pickBestAttributes,
   selectChannelVersion,
   selectDefaultPlaybackVariantVersion,
   selectDefaultVersion,
 } from "./versionRankingUtils";
+
+it("shows DTS:X on a codec tie without promoting a different version or codec", () => {
+  const plain = makeVersion({ codec_audio: "dts" });
+  const spatial = makeVersion({
+    file_id: 2,
+    resolution: "2160p",
+    codec_audio: "dts",
+    audio_tracks: [{ codec: "dts" }, { codec: "dts", profile: "DTS-HD MA + DTS:X" }],
+  });
+  const versions = [plain, spatial];
+  expect(pickBestAttributes(versions)?.audioLabel).toBe("DTS:X");
+  expect(pickBestAttributes(versions, "1080p")?.audioLabel).toBe("DTS");
+  expect(selectDefaultVersion(versions)).toBe(plain);
+  const lossless = makeVersion({ codec_audio: "truehd" });
+  expect(pickBestAttributes([spatial, lossless])?.audioLabel).toBe("TrueHD");
+});
 
 function variant(
   editionKey: string,
