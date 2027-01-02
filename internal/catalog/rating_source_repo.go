@@ -46,6 +46,9 @@ func (r *RatingSourceRepository) Upsert(ctx context.Context, contentID string, s
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	if err := GuardMatchTx(ctx, tx); err != nil {
+		return err
+	}
 	if locked, err := lockRatingSourceItem(ctx, tx, contentID); err != nil || locked {
 		return err
 	}
@@ -72,6 +75,9 @@ func (r *RatingSourceRepository) Replace(ctx context.Context, contentID string, 
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	if err := GuardMatchTx(ctx, tx); err != nil {
+		return err
+	}
 	if locked, err := lockRatingSourceItem(ctx, tx, contentID); err != nil || locked {
 		return err
 	}

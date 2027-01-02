@@ -35,6 +35,10 @@
 # A lock one editor sets disappears when another changes a different lock at the
 # same moment, so a refresh overwrites the field.
 ./internal/catalog TestLockChangesKeepConcurrentLocksDB
+# A refresh writes the previous match's seasons, credits or ratings to a title
+# an admin has just corrected.
+./internal/catalog TestMatchFenceDropsSupersededWritesDB
+./internal/catalog TestMatchFenceHoldsOffIdentifyDB
 # A Jellyfin app reading a library page by page misses or repeats titles, or
 # reads on from another viewer's or an earlier reading's place.
 ./internal/catalog TestPageBookmarksReadTheListDB

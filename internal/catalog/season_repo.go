@@ -216,6 +216,9 @@ func (r *SeasonRepository) ClearBackdropsExcept(ctx context.Context, seriesID st
 		keep = []int32{}
 	}
 	err := pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, func(tx pgx.Tx) error {
+		if err := GuardMatchTx(ctx, tx); err != nil {
+			return err
+		}
 		rows, err := tx.Query(ctx, `
 			SELECT content_id FROM seasons
 			WHERE series_id = $1 AND NOT (season_number = ANY($2::int[])) AND backdrop_path <> ''
@@ -241,6 +244,12 @@ func (r *SeasonRepository) ClearBackdropsExcept(ctx context.Context, seriesID st
 	return nil
 }
 
+// retryUpsert reruns a season upsert transaction for a row that appeared
+// (retryArtworkUpsert), or a deadlock met while waiting for the series' row.
+func (r *SeasonRepository) retryUpsert(ctx context.Context, upsert func() error) error {
+	return retryOnDeadlock(ctx, func() error { return retryArtworkUpsert(upsert) })
+}
+
 // Upsert inserts a new season or updates all mutable fields if the
 // (series_id, season_number) natural key already exists. The stored content ID
 // is preserved on update and written back to s.ContentID.
@@ -259,8 +268,11 @@ func (r *SeasonRepository) Upsert(ctx context.Context, s *models.Season) error {
 		RETURNING content_id, xmax = 0`
 
 	var storedContentID string
-	err := retryArtworkUpsert(func() error {
+	err := r.retryUpsert(ctx, func() error {
 		return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, func(tx pgx.Tx) error {
+			if err := GuardMatchTx(ctx, tx); err != nil {
+				return err
+			}
 			var lockedID string
 			err := tx.QueryRow(ctx, `
 				SELECT content_id FROM seasons
@@ -402,8 +414,11 @@ func (r *SeasonRepository) BulkUpsert(ctx context.Context, seasons []*models.Sea
 		RETURNING series_id, season_number, content_id, xmax = 0`
 
 	var storedIDs map[seasonKey]string
-	err := retryArtworkUpsert(func() error {
+	err := r.retryUpsert(ctx, func() error {
 		return pgx.BeginTxFunc(ctx, r.pool, artworkUpsertTxOptions, func(tx pgx.Tx) error {
+			if err := GuardMatchTx(ctx, tx); err != nil {
+				return err
+			}
 			ids, err := lockSeasonIDs(ctx, tx, seriesIDs, seasonNums)
 			if err != nil {
 				return err

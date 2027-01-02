@@ -613,6 +613,10 @@ details above; an Identify that confirms the same show keeps them. A locked
 title or overview shows in every language unless a manual or AI translation of
 the overview exists.
 
+A refresh that is running when an Identify corrects its title writes nothing
+more: the title keeps what the Identify stored and the refresh ends as done. A
+`reset` fails instead, and can be sent again.
+
 Both operations preserve item-scoped `metadata_curation` authorization and are
 non-retryable. Web actions disable both mutation retries and authentication
 replay. Neither the metadata refresh nor the metadata edit has an `If-Match`

@@ -83,7 +83,7 @@ func (r *VideoRepository) ReplaceByContentID(ctx context.Context, contentID stri
 		sortOrders = append(sortOrders, len(sortOrders))
 	}
 
-	if _, err := r.pool.Exec(ctx, replaceItemVideosSQL, contentID, ids, providers, providerKeys, kinds, sites, siteKeys,
+	if _, err := execMatchFenced(ctx, r.pool, replaceItemVideosSQL, contentID, ids, providers, providerKeys, kinds, sites, siteKeys,
 		names, languages, official, sizeHints, publishedAt, sortOrders); err != nil {
 		return fmt.Errorf("replace videos: %w", err)
 	}

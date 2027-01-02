@@ -477,6 +477,9 @@ func (s *MetadataService) renumberSeriesEpisodesOnce(ctx context.Context, series
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 		return fmt.Errorf("renumber: lock series %s: %w", seriesID, err)
 	}
+	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return err
+	}
 	if err := s.checkEpisodeOrderCurrent(ctx, tx, seriesID); err != nil {
 		return err
 	}

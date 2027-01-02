@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/lang"
@@ -102,26 +103,25 @@ func (r *ItemAliasRepository) writeProviderAliases(
 	// The write is one statement, so with no search event to queue it needs no
 	// transaction of its own.
 	if r.events == nil || r.events.enqueueKnownDisabled(ctx) {
-		if _, err := r.pool.Exec(ctx, writeProviderAliasesSQL, args...); err != nil {
+		if _, err := execMatchFenced(ctx, r.pool, writeProviderAliasesSQL, args...); err != nil {
 			return fmt.Errorf("write provider aliases: %w", err)
 		}
 		return nil
 	}
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("begin alias replacement: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, writeProviderAliasesSQL, args...); err != nil {
-		return fmt.Errorf("write provider aliases: %w", err)
-	}
-	if err := r.events.EnqueueUpsert(ctx, tx, contentID); err != nil {
-		return fmt.Errorf("enqueue alias search index update: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit alias replacement: %w", err)
-	}
-	return nil
+	return retryOnDeadlock(ctx, func() error {
+		return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+			if err := GuardMatchTx(ctx, tx); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, writeProviderAliasesSQL, args...); err != nil {
+				return fmt.Errorf("write provider aliases: %w", err)
+			}
+			if err := r.events.EnqueueUpsert(ctx, tx, contentID); err != nil {
+				return fmt.Errorf("enqueue alias search index update: %w", err)
+			}
+			return nil
+		})
+	})
 }
 
 // writeProviderAliasesSQL stores one provider response's aliases in a single

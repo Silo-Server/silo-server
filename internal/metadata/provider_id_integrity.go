@@ -546,6 +546,12 @@ func canonicalizeProviderIDDuplicate(
 	if err != nil {
 		return "", err
 	}
+	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return "", err
+	}
+	if err := catalog.GuardMergeTx(ctx, tx, leftContentID, rightContentID); err != nil {
+		return "", err
+	}
 	if !allowMatchedSource && isConfirmedOwnershipStatus(source.Status) {
 		return "", fmt.Errorf("refusing to canonicalize matched source %s without allowMatchedSource", source.ContentID)
 	}
@@ -568,9 +574,14 @@ func canonicalizeProviderIDDuplicate(
 			return "", err
 		}
 	}
+	followMatch, err := catalog.FollowMatchTx(ctx, tx, source.ContentID, canonical.ContentID)
+	if err != nil {
+		return "", err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("commit provider-id canonicalization: %w", err)
 	}
+	followMatch()
 	MarkRecommendationsStale(ctx, staler, canonical.ContentID)
 	return canonical.ContentID, nil
 }
@@ -637,6 +648,12 @@ func canonicalizeProviderIDDuplicateInto(
 		return "", fmt.Errorf("iterating duplicate provider owner locks: %w", err)
 	}
 	rows.Close()
+	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return "", err
+	}
+	if err := catalog.GuardMergeTx(ctx, tx, sourceID, canonicalID); err != nil {
+		return "", err
+	}
 	source, sourceOK := candidates[sourceID]
 	canonical, canonicalOK := candidates[canonicalID]
 	if !sourceOK || !canonicalOK {
@@ -665,9 +682,14 @@ func canonicalizeProviderIDDuplicateInto(
 			return "", err
 		}
 	}
+	followMatch, err := catalog.FollowMatchTx(ctx, tx, sourceID, canonicalID)
+	if err != nil {
+		return "", err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("commit provider-id canonicalization: %w", err)
 	}
+	followMatch()
 	MarkRecommendationsStale(ctx, staler, canonicalID)
 	return canonicalID, nil
 }

@@ -101,6 +101,9 @@ func (s *MetadataService) reanchorContentID(
 	// failure. Treating a real error as "target free" would fall through to the
 	// rename path and surface as a misleading unique-constraint conflict instead
 	// of a retryable error.
+	if err := catalog.NoteMergeTarget(ctx, s.dbPool, target); err != nil {
+		return "", false, err
+	}
 	existing, err := s.itemRepo.GetByID(ctx, target)
 	switch {
 	case err == nil && existing != nil:
@@ -149,6 +152,9 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	if err := catalog.GuardMetadataCurationItems(ctx, tx, from); err != nil {
 		return err
 	}
+	if err := catalog.GuardMatchMoveTx(ctx, tx); err != nil {
+		return err
+	}
 
 	sources, targets := []string{from}, []string{to}
 	if withSeriesChildren {
@@ -184,9 +190,14 @@ func (s *MetadataService) renameContentID(ctx context.Context, from, to string, 
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, from, to); err != nil {
 		return fmt.Errorf("enqueue catalog search rename %s -> %s: %w", from, to, err)
 	}
+	followMatch, err := catalog.FollowMatchTx(ctx, tx, from, to)
+	if err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit content_id rename transaction: %w", err)
 	}
+	followMatch()
 	// A raised cutoff can stop the new id's earlier plays counting as watched.
 	if mergedCutoffs > 0 {
 		MarkRecommendationsStale(ctx, s.recsStaler, targets...)

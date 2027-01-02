@@ -12,6 +12,8 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+
+	"github.com/Silo-Server/silo-server/internal/catalog"
 )
 
 // The bulk enrichment pass looks items up with enrichment-only providers (a
@@ -303,7 +305,9 @@ func (s *MetadataService) enrichBulkPage(ctx context.Context, target bulkEnrichm
 		persist.Go(func() {
 			for i := range work {
 				if err := s.persistEnrichment(ctx, page[i], target.provider.Slug(), lookups[i].result); err != nil {
-					if shuttingDown(ctx) {
+					// A title corrected since the page was read has a new match
+					// to look up, so nothing is recorded for the old one.
+					if shuttingDown(ctx) || errors.Is(err, catalog.ErrMatchSuperseded) {
 						continue
 					}
 					slog.WarnContext(ctx, "metadata: bulk enrichment write failed", "component", "metadata",
@@ -334,10 +338,11 @@ func (s *MetadataService) enrichBulkPage(ctx context.Context, target bulkEnrichm
 	persist.Wait()
 
 	recorded := make([]enrichmentOutcome, 0, len(outcomes))
-	for _, outcome := range outcomes {
+	for i, outcome := range outcomes {
 		if outcome.ContentID == "" {
 			continue
 		}
+		outcome.IdentityChosenAt = page[i].IdentityChosenAt
 		recorded = append(recorded, outcome)
 		switch outcome.Outcome {
 		case enrichmentOutcomeFound:
@@ -388,6 +393,7 @@ func failedEnrichmentOutcome(contentID string, now time.Time) enrichmentOutcome 
 func (s *MetadataService) persistEnrichment(ctx context.Context, candidate enrichmentCandidate, providerSlug string, result *MetadataResult) error {
 	ctx, cancel := context.WithTimeout(ctx, bulkEnrichmentPersistTimeout)
 	defer cancel()
+	ctx = catalog.WithMatchFenceAt(ctx, candidate.ContentID, candidate.IdentityChosenAt)
 
 	language := candidate.Language
 	if language == "" {

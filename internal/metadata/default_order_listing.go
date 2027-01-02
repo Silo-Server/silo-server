@@ -340,6 +340,9 @@ func (s *MetadataService) unlistCreatedEpisodes(ctx context.Context, seriesID st
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("default listing: refresh series air dates: %w", err)
 	}
+	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -481,6 +484,9 @@ func (s *MetadataService) reconcileDefaultOrderListing(ctx context.Context, seri
 	}
 	if err := catalog.RefreshSeriesAirDates(ctx, tx, []string{seriesID}); err != nil {
 		return fmt.Errorf("default listing: refresh series air dates: %w", err)
+	}
+	if err := catalog.GuardMatchTx(ctx, tx); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("default listing: commit: %w", err)
