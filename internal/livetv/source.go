@@ -332,6 +332,15 @@ type LineupChannel struct {
 	// assigned to this stream or another one. It never identifies a row
 	// without checking that row's stored address.
 	LegacyKey string
+	// BaseKey is the unqualified locator key when Key was host-disambiguated
+	// because entries on different hosts shared BaseKey. Empty otherwise. It
+	// never identifies a stored row without checking that row's stored address.
+	BaseKey string
+	// HostKey is the host-qualified locator key for a KeyLocator entry whose
+	// address has a host. It allows a refresh to keep a channel on its
+	// existing host-qualified row after a colliding peer on another host is
+	// removed.
+	HostKey string
 	// GuideID is the id a guide document knows the channel by; several
 	// channels may share one. Empty when the source gives none.
 	GuideID string

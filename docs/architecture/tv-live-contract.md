@@ -225,8 +225,9 @@ upstream errors without exposing addresses.
 
 ### A playlist channel's identity
 
-`ChannelKeys` derives the identity of each entry independently, in this
-order.
+`ChannelKeys` derives each entry's identity in this order. Entries whose
+locator key does not collide across hosts are keyed independently of other
+entries.
 
 1. Channel ID attribute (`id:`).
 2. Stream ID digest (`loc:`).
@@ -244,9 +245,9 @@ Presentation parameters such as `quality=hd` preserve the directory, so
 `/live/101/index.m3u8?quality=hd` and `/live/102/index.m3u8?quality=hd`
 stay distinct when reordered.
 
-The key includes the remaining query parameters sorted by name. It excludes
-the scheme, authority, prior directories and the case insensitive
-credential names in `credentialParams`.
+The unqualified locator key includes the remaining query parameters sorted
+by name. It excludes the scheme, userinfo credentials, host, port, prior
+directories and the case insensitive credential names in `credentialParams`.
 
 `user`, `username`, `login`, `pass`, `password`, `pwd`, `token`,
 `access_token`, `auth`, `authorization`, `key`, `apikey`, `api_key`,
@@ -254,13 +255,51 @@ credential names in `credentialParams`.
 `session` and `sid` are excluded.
 
 A credential in the distinguishing folder of a generic filename can still
-change that key. An explicit `channel-id` takes priority. When adopting the
-corrected key, `sourcestore.resolveLegacyKeys` checks the previous encrypted
-locator against both identities. Only a confirmed match can move the
-existing row, including its favorites and overrides. A missing or unreadable
-locator gives no evidence for a move. An occupied destination keeps its
-row. Conflicting reuse of the old key fails the refresh. Reconciliation
-runs before the hold decision.
+change that key. An explicit `channel-id` takes priority. When valid
+locator-keyed entries on more than one host share the same unqualified
+locator key, `ChannelKeys` disambiguates those colliding entries with their
+normalized hostname (still excluding scheme, userinfo credentials and port)
+while leaving non-colliding entries host-independent. Each host-qualified
+key encodes the unqualified base digest, the host-qualified digest and any
+superseded legacy query-only digest (`loc:<base>:<host>[:<legacy>]`), so a
+source's collision history persists in `tv_channels` even across a full
+backup restore without stored locators. When adopting a corrected or host-disambiguated key,
+`sourcestore.resolveLegacyKeys` checks the previous encrypted locator
+against those identities, keeps a channel on its existing host-qualified
+key if a colliding peer is later removed, assigns a host-qualified key
+whenever the base key has persisted collision history in the source, and
+reconciles any stored base or legacy row whose key coexists with persisted
+collision or legacy-supersession history before an absent host-qualified
+sibling can expire and erase that history. For a verified legacy row,
+the resolver selects the base key unless that base has a current or
+recorded collision or the matching host-qualified row already exists.
+In those cases it selects the host-qualified key. Sharing a legacy
+query-only key with another folder alone does not require host
+qualification.
+
+Only a confirmed match with a free destination can move a row together
+with its favorites and overrides. The resolver handles current base rows
+before legacy rows regardless of playlist order. If a legacy destination
+is occupied and an incoming station claims the old key as its current
+key, the refresh fails with `ErrUnsupportedSource`. Otherwise the resolver
+retires the duplicate row at the old key. It also retires superseded rows
+whose locators are missing or unreadable. Retirement assigns an
+unmatchable key so the row goes
+absent and neither this nor a later refresh can reuse its ID, enabled state
+or overrides for another station. A genuinely query-only row keeps its key when its intact locator confirms
+it or when neither the refresh nor persisted/stored folder history
+supersedes that key. Persisted legacy supersession and stored folder-sibling
+checks apply to `ch.Key` as well as `ch.LegacyKey` (covering entries such as
+percent-encoded filenames whose current stream ID matches a superseded
+legacy key with an empty `LegacyKey`), and the stored sibling index is built
+at most once per refresh. If a source has never recorded a host-qualified
+collision and a full backup restore removes every stored locator before a
+refresh lists only a root query-only station, no persisted collision history
+or readable sibling locator remains to distinguish a pre-existing unmigrated
+legacy row from a genuinely query-only row (pre-existing behavior). An
+occupied destination keeps its row, and conflicting reuse of an occupied
+legacy query-only key by another station in the same refresh fails the
+refresh. Reconciliation runs before the hold decision.
 
 `BoundKey` caps both lineup keys and XMLTV IDs at 512 bytes by substituting
 a digest and keeping a short method prefix. Matching applies it to both

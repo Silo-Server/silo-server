@@ -3,6 +3,7 @@ package livetv
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"net/netip"
 	"net/url"
 	"path"
 	"slices"
@@ -68,11 +69,9 @@ func BoundKey(key string) string {
 // ChannelKeys gives each entry its key: the identity that keeps a channel's
 // id, favorites, collection places and guide mapping across refreshes. It
 // returns one LineupChannel per entry it keeps, in document order, and
-// counts the entries it drops. No entry's key depends on another's, so
-// adding, removing or reordering entries changes no other key.
+// counts the entries it drops.
 //
-// An entry's key is made from the entry alone, from the first of these it
-// has:
+// An entry's key is made from the first of these it has:
 //
 //  1. its channel id attribute ("id:" + value);
 //  2. its stream id ("loc:" + a digest of it): see streamIDs;
@@ -81,16 +80,22 @@ func BoundKey(key string) string {
 //
 // Every key is at most MaxKeyBytes long (BoundKey).
 //
-// Nothing about another entry enters the key, so adding, removing or
-// reordering entries never changes the key of one that stayed, and neither
-// does an entry that is dropped. Keys of different methods never collide,
-// since each carries its method.
+// When valid locator-keyed entries on more than one host share the same
+// unqualified stream id, those colliding entries include their normalized
+// hostname (excluding scheme, credentials and port) in the locator digest so
+// distinct broadcasters stay separate regardless of document order, while
+// non-colliding entries keep their host-independent key. Entries with an
+// explicit channel id or dropped before keying never trigger host
+// disambiguation.
+//
+// Keys of different methods never collide, since each carries its method.
 //
 // Two entries with the same key are the same stream listed twice (a
 // provider lists one channel under two groups): the first is kept and each
-// later one is dropped as a duplicate. If different addresses claim one
-// stream key but give conflicting guide IDs, the adapter refuses the list.
-// An entry with no address or no name is dropped before it is keyed.
+// later one is dropped as a duplicate. If different addresses on the same
+// host claim one stream key but give conflicting guide IDs, the adapter
+// refuses the list. An entry with no address or no name is dropped before
+// it is keyed.
 //
 // This order has a cost: a provider that reissues its stream ids gives every channel a new
 // key, so each becomes a new channel and the old ones are marked absent,
@@ -98,8 +103,34 @@ func BoundKey(key string) string {
 // source that sends channel id attributes never has this.
 func ChannelKeys(entries []PlaylistEntry) (channels []LineupChannel, rejected map[RejectReason]int) {
 	rejected = map[RejectReason]int{}
+
+	type entryIdentity struct {
+		baseKey, legacyKey, hostKey, host string
+	}
+	identities := make([]entryIdentity, len(entries))
+	hostByBase := map[string]string{}
+	multiHost := map[string]bool{}
+	for i, entry := range entries {
+		if entry.Address.IsZero() || strings.TrimSpace(entry.Name) == "" || strings.TrimSpace(entry.ChannelID) != "" {
+			continue
+		}
+		baseKey, legacyKey, hostKey, host := locatorIdentitiesWithHost(entry.Address)
+		if baseKey == "" {
+			continue
+		}
+		identities[i] = entryIdentity{baseKey: baseKey, legacyKey: legacyKey, hostKey: hostKey, host: host}
+		if host == "" {
+			continue
+		}
+		if first, ok := hostByBase[baseKey]; !ok {
+			hostByBase[baseKey] = host
+		} else if first != host {
+			multiHost[baseKey] = true
+		}
+	}
+
 	seen := map[string]int{}
-	for _, entry := range entries {
+	for i, entry := range entries {
 		name := strings.TrimSpace(entry.Name)
 		switch {
 		case entry.Address.IsZero():
@@ -109,7 +140,7 @@ func ChannelKeys(entries []PlaylistEntry) (channels []LineupChannel, rejected ma
 			rejected[RejectNoName]++
 			continue
 		}
-		key, method, legacy := channelKey(entry)
+		key, method, legacy, baseKey, hostKey := channelKey(entry, identities[i].baseKey, identities[i].legacyKey, identities[i].hostKey, multiHost)
 		guideID := BoundKey(strings.TrimSpace(entry.GuideID))
 		if previous, ok := seen[key]; ok || key == "" {
 			if ok && method == KeyLocator {
@@ -124,7 +155,7 @@ func ChannelKeys(entries []PlaylistEntry) (channels []LineupChannel, rejected ma
 		}
 		seen[key] = len(channels)
 		channels = append(channels, LineupChannel{
-			Key: key, KeyMethod: method, GuideID: guideID, LegacyKey: legacy,
+			Key: key, KeyMethod: method, GuideID: guideID, LegacyKey: legacy, BaseKey: baseKey, HostKey: hostKey,
 			Name: cutRunes(name, MaxImportedNameRunes), Number: cutRunes(strings.TrimSpace(entry.Number), MaxImportedNumberRunes),
 			Group: cutRunes(strings.TrimSpace(entry.Group), MaxImportedGroupRunes),
 			Logo:  entry.Logo, Locator: entry.Address,
@@ -133,17 +164,20 @@ func ChannelKeys(entries []PlaylistEntry) (channels []LineupChannel, rejected ma
 	return channels, rejected
 }
 
-func channelKey(entry PlaylistEntry) (key string, method KeyMethod, legacy string) {
+func channelKey(entry PlaylistEntry, baseKey, legacyKey, hostKey string, multiHost map[string]bool) (key string, method KeyMethod, legacy, base, host string) {
 	if id := prefixed("id:", entry.ChannelID); id != "" {
-		return BoundKey(id), KeyChannelID, ""
+		return BoundKey(id), KeyChannelID, "", "", ""
 	}
-	if key, legacy := LocatorKeys(entry.Address); key != "" {
-		return key, KeyLocator, legacy
+	if baseKey != "" {
+		if multiHost[baseKey] && hostKey != "" {
+			return hostKey, KeyLocator, legacyKey, baseKey, hostKey
+		}
+		return baseKey, KeyLocator, legacyKey, "", hostKey
 	}
 	if number := prefixed("num:", entry.Number); number != "" {
-		return BoundKey(number), KeyNumber, ""
+		return BoundKey(number), KeyNumber, "", "", ""
 	}
-	return BoundKey(prefixed("guide:", entry.GuideID)), KeyGuideID, ""
+	return BoundKey(prefixed("guide:", entry.GuideID)), KeyGuideID, "", "", ""
 }
 
 // cutRunes cuts s to at most limit runes.
@@ -219,10 +253,16 @@ var streamSelectors = map[string]bool{
 // legacy is the query-only identity previous imports gave to every generic
 // file with the same parameters, regardless of its folder.
 func streamIDs(address Secret) (id, legacy string) {
+	id, legacy, _ = streamIdentity(address)
+	return id, legacy
+}
+
+func streamIdentity(address Secret) (id, legacy, host string) {
 	parsed, err := url.Parse(address.Reveal())
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
+	host = normalizeLocatorHost(parsed.Hostname())
 	var params []string
 	var selected bool
 	for name, values := range parsed.Query() {
@@ -254,13 +294,27 @@ func streamIDs(address Secret) (id, legacy string) {
 		}
 	}
 	if len(params) == 0 {
-		return last, ""
+		return last, "", host
 	}
 	query := "?" + strings.Join(params, "&")
 	if !selected && (generic || last == "") {
 		legacy = query
 	}
-	return last + query, legacy
+	return last + query, legacy, host
+}
+
+// normalizeLocatorHost normalizes a parsed URL hostname (never userinfo or
+// port): IP literals use their canonical unmapped spelling without a zone,
+// and DNS names are lowercased without a trailing root dot.
+func normalizeLocatorHost(host string) string {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return ""
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		return addr.Unmap().WithZone("").String()
+	}
+	return strings.TrimSuffix(strings.ToLower(host), ".")
 }
 
 // LocatorKeys returns the current key and any legacy query-only key to
@@ -270,10 +324,77 @@ func LocatorKeys(address Secret) (key, legacy string) {
 	return locatorKey(id), locatorKey(old)
 }
 
+// LocatorIdentities returns the unqualified locator key, any legacy
+// query-only key, and the host-qualified locator key for address. Only the
+// digests leave the parser.
+func LocatorIdentities(address Secret) (key, legacy, hostKey string) {
+	key, legacy, hostKey, _ = locatorIdentitiesWithHost(address)
+	return key, legacy, hostKey
+}
+
+func locatorIdentitiesWithHost(address Secret) (key, legacy, hostKey, host string) {
+	id, old, host := streamIdentity(address)
+	return locatorKey(id), locatorKey(old), locatorHostKey(host, id, old), host
+}
+
+// ParseHostLocatorKey extracts the unqualified base locator key and any
+// superseded legacy query-only key encoded in a host-qualified locator key.
+// Unqualified keys and non-locator keys return ok=false.
+func ParseHostLocatorKey(key string) (baseKey, legacyKey string, ok bool) {
+	rest, found := strings.CutPrefix(key, "loc:")
+	if !found {
+		return "", "", false
+	}
+	parts := strings.Split(rest, ":")
+	switch len(parts) {
+	case 2:
+		if !isLocatorDigest(parts[0]) || !isLocatorDigest(parts[1]) {
+			return "", "", false
+		}
+		return "loc:" + parts[0], "", true
+	case 3:
+		if !isLocatorDigest(parts[0]) || !isLocatorDigest(parts[1]) || !isLocatorDigest(parts[2]) {
+			return "", "", false
+		}
+		return "loc:" + parts[0], "loc:" + parts[2], true
+	default:
+		return "", "", false
+	}
+}
+
+func isLocatorDigest(s string) bool {
+	if len(s) != 16 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func locatorHostKey(host, id, legacy string) string {
+	if host == "" || id == "" {
+		return ""
+	}
+	baseHash := locatorHash(id)
+	hostHash := locatorHash("//" + host + "\x00" + id)
+	if legacy != "" && legacy != id {
+		return "loc:" + baseHash + ":" + hostHash + ":" + locatorHash(legacy)
+	}
+	return "loc:" + baseHash + ":" + hostHash
+}
+
 func locatorKey(id string) string {
 	if id == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(id))
-	return "loc:" + hex.EncodeToString(sum[:8])
+	return "loc:" + locatorHash(id)
+}
+
+func locatorHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:8])
 }

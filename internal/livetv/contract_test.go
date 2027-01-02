@@ -552,3 +552,147 @@ func TestABlockedAddressIsItsOwnRefusal(t *testing.T) {
 		t.Fatal("a source that said no comes back as a blocked address")
 	}
 }
+
+// TestChannelKeysDisambiguateMatchingPathsAcrossHosts pins that channels on
+// different hosts sharing the same stream path or selector stay distinct
+// instead of colliding or dropping, while explicit IDs, non-colliding keys,
+// genuine same-host duplicates, same-host conflicts, and credential secrecy
+// keep their existing behavior.
+func TestChannelKeysDisambiguateMatchingPathsAcrossHosts(t *testing.T) {
+	base := []PlaylistEntry{
+		{Name: "Station One", GuideID: "one.example", Address: NewSecret("http://one.example:8080/hls/livestream/index.m3u8")},
+		{Name: "Station Two", GuideID: "two.example", Address: NewSecret("http://two.example:8080/hls/livestream/index.m3u8")},
+		{Name: "Unique", GuideID: "unique.example", Address: NewSecret("https://three.example/hls/other/index.m3u8")},
+	}
+	channels, rejected := ChannelKeys(base)
+	if len(channels) != 3 || len(rejected) != 0 {
+		t.Fatalf("different hosts with same path: %d channels, rejected %v; want 3 and empty", len(channels), rejected)
+	}
+	want := keysByName(t, base)
+	if want["Station One"] == want["Station Two"] {
+		t.Fatalf("colliding hosts got the same key %q", want["Station One"])
+	}
+	for name, key := range want {
+		if !strings.HasPrefix(key, "loc:") || len(key) > MaxKeyBytes {
+			t.Errorf("%s: unexpected key %q", name, key)
+		}
+		for _, leaked := range []string{"one.example", "two.example", "three.example", "livestream"} {
+			if strings.Contains(key, leaked) {
+				t.Errorf("%s: key %q leaks %q", name, key, leaked)
+			}
+		}
+	}
+
+	// Non-colliding channels keep the exact key they get alone.
+	alone, _ := ChannelKeys([]PlaylistEntry{base[2]})
+	if alone[0].Key != want["Unique"] {
+		t.Errorf("non-colliding channel changed key from %q to %q", alone[0].Key, want["Unique"])
+	}
+
+	// Reordering preserves every key.
+	reordered := slices.Clone(base)
+	slices.Reverse(reordered)
+	if got := keysByName(t, reordered); got["Station One"] != want["Station One"] || got["Station Two"] != want["Station Two"] || got["Unique"] != want["Unique"] {
+		t.Errorf("reordering changed keys: got %v, want %v", got, want)
+	}
+
+	// Changing scheme, port, host case/trailing dot, credentials, and earlier
+	// account path segments on the same host preserves every key and leaks no
+	// credentials.
+	rewritten := []PlaylistEntry{
+		{Name: "Station One", GuideID: "one.example", Address: NewSecret("https://user1:secret1@ONE.EXAMPLE.:8443/acct1/hls/livestream/index.m3u8?token=tok1")},
+		{Name: "Station Two", GuideID: "two.example", Address: NewSecret("https://user2:secret2@two.example./acct2/hls/livestream/index.m3u8?sig=sig2")},
+		{Name: "Unique", GuideID: "unique.example", Address: NewSecret("https://three.example/acct3/hls/other/index.m3u8?password=pw3")},
+	}
+	if got := keysByName(t, rewritten); got["Station One"] != want["Station One"] || got["Station Two"] != want["Station Two"] || got["Unique"] != want["Unique"] {
+		t.Errorf("rewriting host case/port/credentials changed keys: got %v, want %v", got, want)
+	}
+	for _, key := range keysByName(t, rewritten) {
+		for _, secretPart := range []string{"user1", "secret1", "tok1", "user2", "secret2", "sig2", "pw3"} {
+			if strings.Contains(key, secretPart) {
+				t.Fatalf("key %q leaks credential %q", key, secretPart)
+			}
+		}
+	}
+
+	// Without guide IDs (or with matching guide IDs), different hosts with the
+	// same path are still kept as distinct channels rather than dropped as duplicates.
+	noGuide, noGuideRejected := ChannelKeys([]PlaylistEntry{
+		{Name: "Station One", Address: NewSecret("https://one.example/hls/livestream/index.m3u8")},
+		{Name: "Station Two", Address: NewSecret("https://two.example/hls/livestream/index.m3u8")},
+	})
+	if len(noGuide) != 2 || len(noGuideRejected) != 0 || noGuide[0].Key != want["Station One"] || noGuide[1].Key != want["Station Two"] {
+		t.Errorf("without tvg-id: %d channels (%+v), rejected %v; want both kept with matching keys", len(noGuide), noGuide, noGuideRejected)
+	}
+
+	// Adjacent path shapes: non-generic filename, query selector, and IPv6
+	// normalization across hosts.
+	adjacent, adjRejected := ChannelKeys([]PlaylistEntry{
+		{Name: "File A", GuideID: "fa", Address: NewSecret("https://one.example/ch1/main.m3u8")},
+		{Name: "File B", GuideID: "fb", Address: NewSecret("https://two.example/ch2/main.m3u8")},
+		{Name: "Sel A", GuideID: "sa", Address: NewSecret("https://one.example/play?id=7")},
+		{Name: "Sel B", GuideID: "sb", Address: NewSecret("https://two.example/play?id=7")},
+		{Name: "IPv6 A", GuideID: "v6a", Address: NewSecret("http://[2001:db8:0:0::1]:8080/hls/livestream/index.m3u8")},
+		{Name: "IPv6 A Dup", GuideID: "v6a", Address: NewSecret("http://[2001:db8::1]/hls/livestream/index.m3u8")},
+		{Name: "IPv6 B", GuideID: "v6b", Address: NewSecret("http://[2001:db8::2]:8080/hls/livestream/index.m3u8")},
+	})
+	if len(adjacent) != 6 || adjRejected[RejectDuplicate] != 1 || adjRejected[RejectConflictingID] != 0 {
+		t.Errorf("adjacent shapes: %d channels, rejected %v; want 6 channels and 1 duplicate", len(adjacent), adjRejected)
+	}
+
+	// Genuine same-host duplicate alongside another host stays duplicate, and
+	// same-host conflicting guide IDs alongside another host still conflict.
+	dupMixed, dupMixedRej := ChannelKeys([]PlaylistEntry{
+		{Name: "One", GuideID: "one.example", Group: "News", Address: NewSecret("http://one.example:8080/hls/livestream/index.m3u8")},
+		{Name: "One Again", GuideID: "one.example", Group: "All", Address: NewSecret("https://ONE.EXAMPLE./hls/livestream/index.m3u8?token=abc")},
+		{Name: "Two", GuideID: "two.example", Address: NewSecret("http://two.example:8080/hls/livestream/index.m3u8")},
+	})
+	if len(dupMixed) != 2 || dupMixedRej[RejectDuplicate] != 1 || dupMixedRej[RejectConflictingID] != 0 {
+		t.Errorf("same-host duplicate with another host: %d channels, rejected %v; want 2 and 1 duplicate", len(dupMixed), dupMixedRej)
+	}
+
+	_, conflictMixedRej := ChannelKeys([]PlaylistEntry{
+		{Name: "One A", GuideID: "one-a.example", Address: NewSecret("https://one.example/a/play?channel=4")},
+		{Name: "One B", GuideID: "one-b.example", Address: NewSecret("https://one.example/b/play?channel=4")},
+		{Name: "Two", GuideID: "two.example", Address: NewSecret("https://two.example/play?channel=4")},
+	})
+	if conflictMixedRej[RejectConflictingID] != 1 {
+		t.Errorf("same-host conflicting guide IDs alongside another host: rejected %v; want 1 conflicting_id", conflictMixedRej)
+	}
+
+	// Explicit channel-id keeps id: and does not force another host onto a
+	// host-qualified locator key; dropped entries do not either.
+	unqualified, _ := ChannelKeys([]PlaylistEntry{
+		{Name: "Station Two", GuideID: "two.example", Address: NewSecret("http://two.example:8080/hls/livestream/index.m3u8")},
+	})
+	explicitAndJunk, ejRej := ChannelKeys([]PlaylistEntry{
+		{Name: "Station One", ChannelID: "explicit-1", GuideID: "one.example", Address: NewSecret("http://one.example:8080/hls/livestream/index.m3u8")},
+		{Name: "", Address: NewSecret("http://three.example:8080/hls/livestream/index.m3u8")},
+		{Name: "Station Two", GuideID: "two.example", Address: NewSecret("http://two.example:8080/hls/livestream/index.m3u8")},
+	})
+	if len(explicitAndJunk) != 2 || ejRej[RejectNoName] != 1 {
+		t.Fatalf("explicit + junk: %d channels, rejected %v", len(explicitAndJunk), ejRej)
+	}
+	if explicitAndJunk[0].Key != "id:explicit-1" || explicitAndJunk[0].KeyMethod != KeyChannelID {
+		t.Errorf("explicit channel-id changed: %+v", explicitAndJunk[0])
+	}
+	if explicitAndJunk[1].Key != unqualified[0].Key {
+		t.Errorf("explicit/dropped sibling altered locator key: got %q, want %q", explicitAndJunk[1].Key, unqualified[0].Key)
+	}
+
+	// ParseHostLocatorKey extracts base and optional legacy query-only keys
+	// from host-qualified keys while rejecting unqualified and non-locator keys.
+	baseOnlyKey, _, hostPathKey := LocatorIdentities(NewSecret("https://one.example/hls/livestream/index.m3u8"))
+	if gotBase, gotLegacy, ok := ParseHostLocatorKey(hostPathKey); !ok || gotBase != baseOnlyKey || gotLegacy != "" {
+		t.Errorf("ParseHostLocatorKey(path-only %q) = (%q, %q, %t), want (%q, \"\", true)", hostPathKey, gotBase, gotLegacy, ok, baseOnlyKey)
+	}
+	baseQueryKey, legacyQueryKey, hostQueryKey := LocatorIdentities(NewSecret("https://one.example/hls/sample/index.m3u8?quality=hd"))
+	if gotBase, gotLegacy, ok := ParseHostLocatorKey(hostQueryKey); !ok || gotBase != baseQueryKey || gotLegacy != legacyQueryKey {
+		t.Errorf("ParseHostLocatorKey(folder+query %q) = (%q, %q, %t), want (%q, %q, true)", hostQueryKey, gotBase, gotLegacy, ok, baseQueryKey, legacyQueryKey)
+	}
+	for _, nonHost := range []string{baseOnlyKey, "loc:sha256:" + strings.Repeat("a", 64), "id:explicit-1", "loc:short:hex"} {
+		if b, l, ok := ParseHostLocatorKey(nonHost); ok {
+			t.Errorf("ParseHostLocatorKey(%q) = (%q, %q, true), want false", nonHost, b, l)
+		}
+	}
+}
