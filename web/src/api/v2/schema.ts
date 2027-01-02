@@ -42570,7 +42570,7 @@ export interface components {
        * @description This build accepts enabled and auto_translate_metadata in createLibrary; an older build rejects them
        * @example true
        */
-      create_disabled?: boolean;
+      create_with_enabled?: boolean;
       /**
        * @description This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)
        * @example true

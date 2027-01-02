@@ -57862,7 +57862,7 @@
             ],
             "type": "boolean"
           },
-          "create_disabled": {
+          "create_with_enabled": {
             "description": "This build accepts enabled and auto_translate_metadata in createLibrary; an older build rejects them",
             "examples": [
               true

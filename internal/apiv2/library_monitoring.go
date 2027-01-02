@@ -81,7 +81,7 @@ type LibraryCapabilities struct {
 	BatchIgnoreUnmatched bool `json:"batch_ignore_unmatched,omitempty" required:"false" doc:"This build supports patchUnmatchedItemsIgnore (PATCH /api/v2/libraries/unmatched-items/ignore) for atomic batch ignore/unignore updates" example:"true"`
 	BoxSets              bool `json:"box_sets" doc:"This build supports the per-library box set settings (box_sets_enabled, box_set_min_movies, box_sets_in_search) and the box set reads" example:"true"`
 	UnlinkedEpisodeFiles bool `json:"unlinked_episode_files,omitempty" required:"false" doc:"This build supports listUnlinkedEpisodeFiles (GET /api/v2/libraries/unlinked-episode-files)" example:"true"`
-	CreateDisabled       bool `json:"create_disabled,omitempty" required:"false" doc:"This build accepts enabled and auto_translate_metadata in createLibrary; an older build rejects them" example:"true"`
+	CreateWithEnabled    bool `json:"create_with_enabled,omitempty" required:"false" doc:"This build accepts enabled and auto_translate_metadata in createLibrary; an older build rejects them" example:"true"`
 	EpisodeOrdering      bool `json:"episode_ordering" doc:"This build supports the library episode_order_provider setting and the series episode order and custom season operations (getAdminEpisodeOrder, getAdminCustomSeasons)" example:"true"`
 }
 
@@ -151,7 +151,7 @@ func registerLibraryMonitoring(reg *Registry) {
 			"Discover library features supported by this build."),
 		Class: ClassActingAdmin,
 	}, func(context.Context, *CapabilityInput) (*LibraryCapabilitiesOutput, error) {
-		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, FolderCheck: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, UnlinkedEpisodeFiles: true, CreateDisabled: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
+		return &LibraryCapabilitiesOutput{Body: LibraryCapabilities{RealtimeMonitoring: true, FolderCheck: true, Trickplay: true, TrickplaySidecars: true, TrickplaySupported: reg.deps.ArtworkStore != nil, IgnoreUnmatched: true, BatchIgnoreUnmatched: true, BoxSets: true, UnlinkedEpisodeFiles: true, CreateWithEnabled: true, EpisodeOrdering: reg.deps.AdminEpisodeOrders != nil}}, nil
 	})
 }
 

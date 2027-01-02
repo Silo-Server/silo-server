@@ -16,7 +16,7 @@ no scan for changed folders; turning it on queues one, also when no folder
 changed. Queueing is best effort: if it fails, the update still succeeds and the
 next scheduled or manual scan covers the library. A client that omits both
 fields gets what it got before. A server that predates them rejects them as
-unknown members, so check `create_disabled` in `getLibraryCapabilities` first.
+unknown members, so check `create_with_enabled` in `getLibraryCapabilities` first.
 
 Every entry of `paths` must be an absolute path; `createLibrary` and `updateLibrary`
 answer a relative one with a validation problem at `body.paths`. `updateLibrary` still

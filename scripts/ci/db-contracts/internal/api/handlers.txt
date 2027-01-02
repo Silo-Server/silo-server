@@ -7,6 +7,9 @@
 # A library created disabled must not be scanned until it is enabled, and enabling it must scan it.
 ./internal/api/handlers TestCreateLibraryDisabledDB
 
+# A library turned off and on again must be scanned, even while the scan that turning it off stopped is still ending.
+./internal/api/handlers TestLibraryTurnedOnWhileOldScanStopsDB
+
 # A relative library folder is refused, but a library that already has one can still be edited.
 ./internal/api/handlers TestLibraryRelativePathsDB
 

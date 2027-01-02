@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/scanqueue"
 )
 
 // TestCreateLibraryDisabledDB: a library created disabled is stored that way.
@@ -54,6 +55,46 @@ func TestCreateLibraryDisabledDB(t *testing.T) {
 			t.Fatal(err)
 		}
 		update(LibraryUpdateRequest{Enabled: new(false)})
+	}
+}
+
+// TestLibraryTurnedOnWhileOldScanStopsDB: a library turned off and on again
+// gets its scan even if the scan that turning it off stopped has not returned
+// yet. That scan drops any follow-up it owes when it ends as canceled.
+func TestLibraryTurnedOnWhileOldScanStopsDB(t *testing.T) {
+	pool := matchTestPool(t)
+	ctx := t.Context()
+	folders := catalog.NewFolderRepository(pool)
+	runs := scanqueue.NewRepository(pool)
+	h := &LibraryHandler{folderRepo: folders, ScanQueue: scanqueue.NewService(runs, folders, nil, nil, ctx, 1, 1)}
+
+	view, err := h.CreateLibrary(ctx, LibraryCreateRequest{Name: "Off and on", Type: "movies", Paths: []string{t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.WithoutCancel(ctx), `DELETE FROM media_folders WHERE id = $1`, view.ID)
+	})
+	old, err := runs.ClaimNextAccepted(ctx, 1, 1)
+	if err != nil || old.MediaFolderID != view.ID {
+		t.Fatalf("claim the first scan: %+v, %v", old, err)
+	}
+
+	for _, enabled := range []bool{false, true} {
+		if _, err := h.UpdateLibrary(ctx, view.ID, 0, LibraryUpdateRequest{Enabled: &enabled}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The old scan's worker returns now. Its claim may already be gone.
+	if _, err := runs.CancelClaim(ctx, old.ID, old.StartedAt); err != nil && !errors.Is(err, scanqueue.ErrScanRunNotFound) {
+		t.Fatal(err)
+	}
+	var queued int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM scan_runs WHERE media_folder_id = $1 AND status = 'accepted'`, view.ID).Scan(&queued); err != nil {
+		t.Fatal(err)
+	}
+	if queued != 1 {
+		t.Fatalf("%d scans queued after turning the library on, want 1", queued)
 	}
 }
 
