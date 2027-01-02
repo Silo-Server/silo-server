@@ -3,6 +3,7 @@ package channellogo
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,9 @@ func TestProgramStoreReadsWhatThePublisherSealedDB(t *testing.T) {
 	programs := []livetv.GuideProgram{
 		{ChannelKey: "g1", StartAt: start, EndAt: start.Add(time.Hour), Title: "With an image", Icon: livetv.NewSecret("http://img.example/still.jpg")},
 		{ChannelKey: "g1", StartAt: start.Add(time.Hour), EndAt: start.Add(2 * time.Hour), Title: "Without"},
+		{ChannelKey: "g1", StartAt: start.Add(2 * time.Hour), EndAt: start.Add(3 * time.Hour), Title: "With typed images",
+			Icon: livetv.NewSecret("http://img.example/icon.jpg"), Images: livetv.GuideImages{Still: livetv.NewSecret("http://img.example/still.jpg"),
+				Backdrop: livetv.NewSecret("http://img.example/backdrop.jpg"), Poster: livetv.NewSecret("http://img.example/poster.jpg")}},
 	}
 	publish := func(generation int64) {
 		t.Helper()
@@ -77,6 +81,24 @@ func TestProgramStoreReadsWhatThePublisherSealedDB(t *testing.T) {
 	}
 	if len(got[without]) != 0 || len(got[hidden]) != 0 {
 		t.Errorf("a program without an image, or on a channel turned off, answered %+v and %+v", got[without], got[hidden])
+	}
+
+	// A program's own id names its wide images, best first, and its poster
+	// has an id of its own, so neither stands in for the other.
+	typed := ids[f.ids["id:both"]]["With typed images"]
+	got, err = NewProgramStore(f.pool, f.cipher).Candidates(ctx, []string{typed, PosterID(typed), PosterID(withImage)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := func(id string) (out []string) {
+		for _, c := range got[id] {
+			out = append(out, strings.TrimPrefix(c.Address.Reveal(), "http://img.example/"))
+		}
+		return out
+	}
+	if wide, poster := named(typed), named(PosterID(typed)); !slices.Equal(wide, []string{"still.jpg", "backdrop.jpg", "icon.jpg"}) ||
+		!slices.Equal(poster, []string{"poster.jpg"}) || len(got[PosterID(withImage)]) != 0 {
+		t.Errorf("wide %v, poster %v, a poster no guide named %v", wide, poster, got[PosterID(withImage)])
 	}
 
 	other, err := secret.New([]byte(strings.Repeat("o", 32)))

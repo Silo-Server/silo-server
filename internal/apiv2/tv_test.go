@@ -126,7 +126,23 @@ func fixtureTVViewer() *fakeTVViewer {
 			{Collection: tv.Collection{ID: "col-1", Name: "Everything"}, ChannelIDs: []string{channels[0].ID, channels[1].ID}},
 			{Collection: tv.Collection{ID: "col-2", Name: "Kids"}, ChannelIDs: []string{channels[1].ID}, Hidden: true},
 		},
-		programs: map[string]tv.VisibleProgram{onAir.ID: {Program: onAir, MediaItemID: "episode:the-long-voyage-s02e05"}},
+		programs: map[string]tv.VisibleProgram{
+			onAir.ID: {Program: onAir, MediaItemID: "episode:the-long-voyage-s02e05"},
+			"prog-live": {Program: tv.Program{
+				ID: "prog-live", ChannelID: channels[1].ID, StartAt: start, EndAt: start.Add(time.Hour), Origin: tv.ProgramOriginXMLTV,
+				Title: "Harbor Lights", Subtitle: "The Storm", SeasonNumber: &season, EpisodeNumber: &episode, Categories: []string{"Drama"}, Rating: "TV-PG",
+				Description: "A storm reaches the harbor.", Year: 2008, Date: "2008-01-20", PreviouslyShown: true, StarRating: "7.5/10", Language: "en",
+				ImageURL:  "/api/v2/tv/program-images/prog-live/0123456789abcdef0123456789abcdef?exp=1767412800&sig=c2lnbmF0dXJl",
+				PosterURL: "/api/v2/tv/program-images/prog-live.poster/fedcba9876543210fedcba9876543210?exp=1767412800&sig=c2lnbmF0dXJl",
+				Credits:   []tv.Credit{{Role: "director", Name: "Dee Rector"}, {Role: "actor", Name: "Ann Actor", Character: "Captain Rowe"}},
+			}, Channel: channels[1].Channel},
+		},
+		summaries: map[string]tv.ProgramSummary{"episode:the-long-voyage-s02e05": {
+			MediaItemID: "episode:the-long-voyage-s02e05", Type: "episode", Title: "Landfall", SeriesID: "series:the-long-voyage", SeriesTitle: "The Long Voyage",
+			SeasonNumber: &season, EpisodeNumber: &episode, Year: 2024, Runtime: 52, ContentRating: "TV-14", Genres: []string{"Drama"},
+			Overview: "The crew sights land.", Date: "2025-03-14", StarRating: "8.1/10",
+		}},
+		credits: map[string][]tv.Credit{"episode:the-long-voyage-s02e05": {{Role: "director", Name: "Dee Rector"}, {Role: "actor", Name: "Bo Sample", Character: "The Navigator"}}},
 		cells: func(channel tv.VisibleChannel, from, to time.Time) []tv.GuideCell {
 			if channel.ID != onAir.ChannelID {
 				return []tv.GuideCell{{StartAt: from, EndAt: to, Unavailable: tv.UnavailableNoProgram}}
@@ -168,6 +184,8 @@ func tvViewerFixtureCases(viewer map[string]string) []fixtureCase {
 	none := read("tv_channels_none_allowed", "listTVChannels", "/tv/channels", http.StatusOK, "TVChannelList",
 		"A profile that is allowed no channel, such as a child profile no collection was granted to: an empty list, not an error.")
 	none.deps = on(&fakeTVViewer{revision: "9d2b7c4e1f0a4b6d8c3e5a7f90123456", timezone: "UTC"})
+	liveProgram := read("tv_program_read_live", "getTVProgram", "/tv/programs/prog-live", http.StatusOK, "TVProgram",
+		"One program of a live channel in full: everything its guide says, with its characters, air date and poster.")
 	disabled := read("tv_guide_disabled", "getTVGuide", "/tv/guide", http.StatusConflict, "Problem",
 		"TV channels are turned off: every TV read answers the capability problem and says nothing else.")
 	disabled.deps = nil
@@ -186,7 +204,8 @@ func tvViewerFixtureCases(viewer map[string]string) []fixtureCase {
 			"A window longer than six hours is a validation failure naming end."),
 		disabled,
 		read("tv_program_read", "getTVProgram", "/tv/programs/prog-1", http.StatusOK, "TVProgram",
-			"One program in full: a scheduled channel's slot names the catalog item it plays."),
+			"One program in full: a scheduled channel's slot with what the library says of the episode it plays."),
+		liveProgram,
 		read("tv_program_not_found", "getTVProgram", "/tv/programs/prog-999", http.StatusNotFound, "Problem",
 			"A program the acting profile may not play, on a channel it does not see, or that does not exist: one not-found answer for all three."),
 		tune("tv_tune_on_air", "ch-000", http.StatusOK, "TVTune",

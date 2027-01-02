@@ -31,6 +31,7 @@ type TVCapabilityService interface {
 type TVCapabilities struct {
 	Capability
 	SupportedModes         []string `json:"supported_modes" enum:"scheduled,live" doc:"The kinds of channel this server can play. scheduled: the server lays library files on a timeline and tuning starts ordinary playback partway through a file. live: a channel ingested from a source. Empty, never null"`
+	ProgramDetails         bool     `json:"program_details,omitempty" doc:"Whether getTVProgram answers a program's full details for both kinds of channel: release_date, air_date, is_repeat, poster_url, an actor's character, and for a scheduled channel's slot description, year, star_rating, credits and summary, read from the library. Absent on an older server, which answers a live channel's credits without characters and nothing of a scheduled slot's item but its id"`
 	TimeshiftWindowSeconds int      `json:"timeshift_window_seconds" minimum:"0" doc:"How far behind live the acting profile may seek on a live channel; 0 means no timeshift, which is what a child profile and a profile with a maturity limit get whatever the server allows. It does not apply to scheduled channels"`
 	HomeRows               bool     `json:"home_rows" doc:"Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it"`
 	LiveStallReports       bool     `json:"live_stall_reports" doc:"Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes"`
@@ -74,6 +75,7 @@ func registerTVCapabilities(reg *Registry) {
 			}
 			doc := TVCapabilities{
 				HomeRows:               homeRows,
+				ProgramDetails:         true,
 				Capability:             Capability{State: enabledCapabilityState(capability.Enabled), Allowed: &profile.Allowed},
 				SupportedModes:         make([]string, 0, len(capability.SupportedModes)),
 				TimeshiftWindowSeconds: profile.TimeshiftWindowSeconds,

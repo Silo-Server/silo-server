@@ -347,8 +347,11 @@ func (p *parse) start(t xml.StartElement) error {
 	case depth == 4 && p.program != nil && p.stack[2] == "credits" && creditRoles[t.Name.Local] &&
 		len(p.program.credits) < livetv.MaxGuideCredits:
 		// Credits past the bound are not read at all.
-		program, role := p.program, t.Name.Local
-		p.field = &fieldBuild{depth: depth, done: func(s string) { program.credit(role, s) }}
+		program, role, character := p.program, t.Name.Local, ""
+		if role == "actor" {
+			character = attr(t, "role")
+		}
+		p.field = &fieldBuild{depth: depth, done: func(s string) { program.credit(role, s, character) }}
 	}
 	return nil
 }
@@ -534,6 +537,48 @@ type programBuild struct {
 	premiere, previouslyShown    bool
 	credits                      []livetv.GuideCredit
 	externalIDs                  []livetv.GuideExternalID
+	still, backdrop, poster      imageBuild
+}
+
+// imageBuild is the best picture of one type read so far.
+type imageBuild struct {
+	address string
+	rank    int
+}
+
+// offer keeps address when it ranks above what is kept: the first of equals
+// stays.
+func (i *imageBuild) offer(address string, rank int) {
+	if address != "" && (i.address == "" || rank > i.rank) {
+		i.address, i.rank = address, rank
+	}
+}
+
+// image starts reading an <image>, whose text is its address. Of several
+// pictures of a type, one of the type's own orientation is kept before one
+// turned the other way, then the largest (size 1 to 3). A picture of
+// another type, or of none, is not read: nothing says what it shows.
+func (b *programBuild) image(t xml.StartElement, depth int) *fieldBuild {
+	var target *imageBuild
+	sideways := "P"
+	switch strings.ToLower(strings.TrimSpace(attr(t, "type"))) {
+	case "still":
+		target = &b.still
+	case "backdrop":
+		target = &b.backdrop
+	case "poster":
+		target, sideways = &b.poster, "L"
+	default:
+		return nil
+	}
+	rank := 0
+	if size := strings.TrimSpace(attr(t, "size")); size == "1" || size == "2" || size == "3" {
+		rank = int(size[0] - '0')
+	}
+	if !strings.EqualFold(strings.TrimSpace(attr(t, "orient")), sideways) {
+		rank += 10
+	}
+	return &fieldBuild{depth: depth, done: func(s string) { target.offer(imageAddress(s), rank) }}
 }
 
 // creditRoles are the people a guide's <credits> names, by element.
@@ -544,13 +589,13 @@ var creditRoles = map[string]bool{
 
 // credit keeps one credit, the first MaxGuideCredits, each person in a
 // role once.
-func (b *programBuild) credit(role, name string) {
+func (b *programBuild) credit(role, name, character string) {
 	name = shownText(name, livetv.MaxGuideCreditRunes)
-	c := livetv.GuideCredit{Role: role, Name: name}
-	if name == "" || len(b.credits) >= livetv.MaxGuideCredits || slices.Contains(b.credits, c) {
+	if name == "" || len(b.credits) >= livetv.MaxGuideCredits ||
+		slices.ContainsFunc(b.credits, func(c livetv.GuideCredit) bool { return c.Role == role && c.Name == name }) {
 		return
 	}
-	b.credits = append(b.credits, c)
+	b.credits = append(b.credits, livetv.GuideCredit{Role: role, Name: name, Character: shownText(character, livetv.MaxGuideCreditRunes)})
 }
 
 // externalID keeps the first id of each system, MaxGuideExternalIDs in
@@ -615,6 +660,8 @@ func (b *programBuild) field(t xml.StartElement, depth int) *fieldBuild {
 		if b.icon == "" {
 			b.icon = imageAddress(attr(t, "src"))
 		}
+	case "image":
+		return b.image(t, depth)
 	}
 	return nil
 }
@@ -671,16 +718,19 @@ func imageAddress(src string) string {
 func (b *programBuild) program(key string, start time.Time) livetv.GuideProgram {
 	title, live, isNew := withoutRaisedMarks(b.title)
 	program := livetv.GuideProgram{
-		ChannelKey:      key,
-		StartAt:         start,
-		Title:           cutText(title, livetv.MaxGuideTitleRunes),
-		Subtitle:        cutText(b.subtitle, livetv.MaxGuideTitleRunes),
-		Description:     cutText(b.description, livetv.MaxGuideDescriptionRunes),
-		Categories:      b.categories,
-		Rating:          shownText(b.rating, livetv.MaxGuideRatingRunes),
-		IsNew:           b.isNew || isNew,
-		IsLive:          b.isLive || live,
-		Icon:            livetv.NewSecret(strings.TrimSpace(b.icon)),
+		ChannelKey:  key,
+		StartAt:     start,
+		Title:       cutText(title, livetv.MaxGuideTitleRunes),
+		Subtitle:    cutText(b.subtitle, livetv.MaxGuideTitleRunes),
+		Description: cutText(b.description, livetv.MaxGuideDescriptionRunes),
+		Categories:  b.categories,
+		Rating:      shownText(b.rating, livetv.MaxGuideRatingRunes),
+		IsNew:       b.isNew || isNew,
+		IsLive:      b.isLive || live,
+		Icon:        livetv.NewSecret(strings.TrimSpace(b.icon)),
+		Images: livetv.GuideImages{Still: livetv.NewSecret(b.still.address), Backdrop: livetv.NewSecret(b.backdrop.address),
+			Poster: livetv.NewSecret(b.poster.address)},
+		Date:            guideDate(b.date),
 		Year:            guideYear(b.date),
 		IsPremiere:      b.premiere,
 		PreviouslyShown: b.previouslyShown,
@@ -737,6 +787,29 @@ func guideYear(date string) int {
 		return 0
 	}
 	return year
+}
+
+// guideDate is the day a guide's <date> names in full ("19950601",
+// "1995-06-01", either with a time after it), as YYYY-MM-DD; "" for less
+// than a day, a day that does not exist, or a year guideYear refuses.
+func guideDate(date string) string {
+	date = strings.TrimSpace(date)
+	if guideYear(date) == 0 {
+		return ""
+	}
+	for _, layout := range []string{"20060102", time.DateOnly} {
+		if len(date) < len(layout) {
+			continue
+		}
+		day, err := time.Parse(layout, date[:len(layout)])
+		if err != nil {
+			continue
+		}
+		if rest := date[len(layout):]; rest == "" || rest[0] == ' ' || rest[0] == 'T' || layout == "20060102" && rest[0] >= '0' && rest[0] <= '9' {
+			return day.Format(time.DateOnly)
+		}
+	}
+	return ""
 }
 
 // shownText is text as a viewer may see it: characters that do not show

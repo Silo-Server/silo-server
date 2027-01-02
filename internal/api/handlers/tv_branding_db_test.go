@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/blobstore"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/imagesize"
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/tv"
 )
@@ -113,6 +114,18 @@ func newTVSummaryFixture(t *testing.T, pool *pgxpool.Pool) *tvSummaryFixture {
 	return f
 }
 
+// credit has the catalog credit a new person on item.
+func (f *tvSummaryFixture) credit(item string, kind models.PersonKind, name, character string, order int) {
+	f.t.Helper()
+	var person int64
+	if err := f.pool.QueryRow(context.Background(), `INSERT INTO people (id, name) SELECT COALESCE(max(id), 0) + 1, $1 FROM people RETURNING id`, name).Scan(&person); err != nil {
+		f.t.Fatalf("seed person: %v", err)
+	}
+	f.t.Cleanup(func() { _, _ = f.pool.Exec(context.Background(), `DELETE FROM people WHERE id = $1`, person) })
+	f.exec(`INSERT INTO item_people (id, content_id, person_id, kind, character, sort_order)
+		SELECT COALESCE(max(id), 0) + 1, $1, $2, $3, $4, $5 FROM item_people`, item, person, int(kind), character, order)
+}
+
 // guideItems lists the catalog items the cells of a guide page name, and
 // fails when a cell names an item without holding a program or the reverse.
 func guideItems(t *testing.T, page tv.GuidePage) []string {
@@ -145,6 +158,10 @@ func guideItems(t *testing.T, page tv.GuidePage) []string {
 func TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB(t *testing.T) {
 	f := newTVSummaryFixture(t, nil)
 	ctx := context.Background()
+	credited := map[string]string{f.open: f.open, f.elsewhere: f.elsewhere, f.mature: f.mature, f.still: f.prefix + "near", f.plain: f.prefix + "near", f.far: f.prefix + "distant"}
+	for _, item := range []string{f.open, f.elsewhere, f.mature, f.prefix + "near", f.prefix + "distant"} {
+		f.credit(item, models.PersonKindActor, "Star of "+item, "Lead", 0)
+	}
 	account := f.account()
 	adult, restricted, capped := f.profile(account, "adult", false), f.profile(account, "restricted", false), f.profile(account, "capped", false)
 	restricted.AllowedLibraryIDs = []int{f.main}
@@ -195,6 +212,18 @@ func TestTVProgramSummariesSayOnlyWhatTheCatalogShowsDB(t *testing.T) {
 				t.Errorf("%s: %s is summarized as %q, the catalog item read says %q", name, id, summary.Title, detail.Title)
 			case ok != slices.Contains(c.want, id):
 				t.Errorf("%s: %s has a summary = %v; the guide shows its slot = %v", name, id, ok, !ok)
+			}
+			// Its details are under the same rule, credits included.
+			details, err := f.viewer.TVProgramDetails(ctx, c.profile, id, imagesize.Request{})
+			if err != nil {
+				t.Fatalf("%s: details: %v", name, err)
+			}
+			want := tv.ProgramDetails{}
+			if ok {
+				want = tv.ProgramDetails{ProgramSummary: summary, Credits: []tv.Credit{{Role: "actor", Name: "Star of " + credited[id], Character: "Lead"}}}
+			}
+			if !reflect.DeepEqual(details, want) {
+				t.Errorf("%s: details of %s = %+v\nwant %+v", name, id, details, want)
 			}
 		}
 	}
@@ -253,6 +282,36 @@ func TestTVProgramSummariesCarryTheCatalogsCardDB(t *testing.T) {
 	}
 	if rated := summaries[f.mature]; rated.ContentRating != "R" {
 		t.Errorf("the rated film's summary carries rating %q, want R", rated.ContentRating)
+	}
+}
+
+// TestTVProgramDetailsCarryDatesRatingsAndCreditsDB pins what an opened
+// program adds to its summary: a film's release date and rating, an
+// episode's own, and the credits of the film or the series, directors
+// before the cast and ten in all.
+func TestTVProgramDetailsCarryDatesRatingsAndCreditsDB(t *testing.T) {
+	f := newTVSummaryFixture(t, nil)
+	ctx := context.Background()
+	adult := f.profile(f.account(), "adult", false)
+	f.exec(`UPDATE media_items SET release_date = '1995-06-30', rating_imdb = 8.14 WHERE content_id = $1`, f.open)
+	f.exec(`UPDATE episodes SET air_date = '2008-01-20', rating_tmdb = 7 WHERE content_id = $1`, f.still)
+	f.credit(f.open, models.PersonKindWriter, "Wren Writer", "", 0)
+	for i := range 12 {
+		f.credit(f.open, models.PersonKindActor, fmt.Sprintf("Actor %d", i), fmt.Sprintf("Part %d", i), i)
+	}
+	f.credit(f.open, models.PersonKindDirector, "Dee Rector", "", 0)
+
+	film, err := f.viewer.TVProgramDetails(ctx, adult, f.open, imagesize.Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if film.Date != "1995-06-30" || film.StarRating != "8.1/10" || len(film.Credits) != 10 || film.Credits[0] != (tv.Credit{Role: "director", Name: "Dee Rector"}) ||
+		film.Credits[1] != (tv.Credit{Role: "actor", Name: "Actor 0", Character: "Part 0"}) || film.Credits[9].Name != "Actor 8" {
+		t.Errorf("film: date %q, rating %q, credits %+v", film.Date, film.StarRating, film.Credits)
+	}
+	episode, err := f.viewer.TVProgramDetails(ctx, adult, f.still, imagesize.Request{})
+	if err != nil || episode.Date != "2008-01-20" || episode.StarRating != "7/10" || len(episode.Credits) != 0 {
+		t.Errorf("episode: %+v, %v", episode, err)
 	}
 }
 

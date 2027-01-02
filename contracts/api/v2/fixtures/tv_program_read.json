@@ -12,7 +12,38 @@
     "Drama"
   ],
   "rating": "TV-14",
+  "year": 2024,
   "is_live": false,
   "is_new": false,
-  "media_item_id": "episode:the-long-voyage-s02e05"
+  "star_rating": "8.1/10",
+  "air_date": "2025-03-14",
+  "credits": [
+    {
+      "role": "director",
+      "name": "Dee Rector"
+    },
+    {
+      "role": "actor",
+      "name": "Bo Sample",
+      "character": "The Navigator"
+    }
+  ],
+  "description": "The crew sights land.",
+  "media_item_id": "episode:the-long-voyage-s02e05",
+  "summary": {
+    "media_item_id": "episode:the-long-voyage-s02e05",
+    "type": "episode",
+    "title": "Landfall",
+    "series_id": "series:the-long-voyage",
+    "series_title": "The Long Voyage",
+    "season_number": 2,
+    "episode_number": 5,
+    "year": 2024,
+    "runtime": 52,
+    "content_rating": "TV-14",
+    "genres": [
+      "Drama"
+    ],
+    "overview": "The crew sights land."
+  }
 }

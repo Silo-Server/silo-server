@@ -57,6 +57,10 @@ a profile switch.
   `live` when `live_enabled` is true and the live playback service is ready.
   The list describes support independently of the main TV switch and the
   profile's permissions.
+- `program_details` tells the client that the
+  [program read](#program-details) answers full details for both kinds of
+  channel and takes the artwork size parameters. It is absent on an older
+  server. Draw whatever details are present either way.
 - `timeshift_window_seconds` gives the profile's rewind window on live
   channels. It is zero for a child profile or a profile with a maturity limit.
 - `live_hevc` tells the client that it may declare HEVC and HDR when it starts a
@@ -1125,8 +1129,9 @@ moves what it answers.
 | Hero for the selected cell | the same summary: `logo_url` or title, `year`, `runtime`, `genres`, `overview`, `backdrop_url` |
 | Now-line | the page's `server_time` |
 
-Cast, full overviews, trailers and versions are not in a summary: read
-`getCatalogItem` when a viewer opens the details.
+Cast and full overviews are not in a summary: read
+[the program](#program-details) when a viewer opens it. Trailers and versions
+are the catalog item's: read `getCatalogItem`.
 
 ## Programs
 
@@ -1172,23 +1177,58 @@ about order.
 `GET /api/v2/tv/programs/{program_id}` adds `media_item_id`: the catalog item
 the slot plays, an episode or a movie. A [tune](#tune) answers the same value
 for the slot on air, and so do on-now and a guide read with
-`include=summary`. A scheduled slot stores no description
-and no artwork, so `description` is absent: take a
-[program summary](#program-summaries) from the guide or on-now, or read the
-item from the [catalog](catalog-api.md) for everything the acting profile
-gets. A program the profile may not play answers `404`.
+`include=summary`. A program the profile may not play answers `404`.
 
-For a live channel's program, `GET /api/v2/tv/programs/{program_id}` also
-answers `description`, `credits` (at most ten `{role, name}`, `role` one of
-director, actor, writer, adapter, producer, composer, editor, presenter,
-commentator and guest, in the guide's order) and `language` as the guide
-writes it (usually an ISO 639-1 code or a BCP 47 tag). All of it is the
-guide's text, cleaned of characters that do not show and bounded in length;
-none of it is translated.
+### Program details
+
+`GET /api/v2/tv/programs/{program_id}` answers the details a client shows when
+a viewer selects, opens or plays a program. They are the same members for a
+live and a scheduled channel, so a client draws them one way. The guide,
+on-now and a tune never carry the members marked *new here*. Every member is
+absent when its source has nothing to say.
+
+| Member | Live channel | Scheduled channel |
+| --- | --- | --- |
+| `description` (new here) | the guide's, whole | the movie's or episode's, whole, in the profile's metadata language |
+| `credits` (new here) | the guide's, in its order | the movie's or the episode's series': directors, then the cast in billing order |
+| `air_date` (new here) | an episode's full date | the episode's |
+| `release_date` (new here) | the full date of anything else | the movie's |
+| `year` | the guide's | the movie's or the series' |
+| `star_rating` | the guide's | the movie's or the episode's own, out of ten |
+| `is_repeat` (new here) | whether the guide says it was shown before | absent |
+| `language` (new here) | as the guide writes it, usually an ISO 639-1 code or a BCP 47 tag | absent |
+| `image_url`, `poster_url` (`poster_url` new here) | see [Program images](#program-images) | absent |
+| `summary` (new here) | absent | the item's [summary](#program-summaries), with its artwork |
+
+- `credits` has at most ten `{role, name, character}`. `role` is one of
+  director, actor, writer, adapter, producer, composer, editor, presenter,
+  commentator and guest. `character` is an actor's alone, where it is known.
+  The library credits a series and not its episodes, so an episode's guest
+  actors can be missing.
+- A program has `air_date` or `release_date`, never both. Show `air_date` in
+  place of `year`. A guide does not say what happened on a `release_date`, so
+  show `year` unless the program is a movie.
+- A scheduled slot's details are read from the catalog under the acting
+  profile's own library and rating limits. Where the catalog does not show the
+  profile the item, all of them are left out. They are left out too when that
+  read fails; the program is answered all the same.
+- `image_size`, `poster_width`, `backdrop_width` and `logo_width` size the
+  artwork in `summary`, as on the guide.
+
+A guide's text is cleaned of characters that do not show and bounded in
+length; none of it is translated. After an update, a guide's new details
+appear with its next refresh.
 
 ### Program images
 
-A guide can name an image for each program, a still or a poster. As with
+A guide can name several images for each program. `image_url` is the wide one:
+a still, else a backdrop, else the image the guide names without saying what
+it shows (its `icon`), which can be a poster. When the first cannot be
+fetched, the next read names the one after it. `poster_url` is the image the
+guide names as a poster. A poster-shaped space draws `poster_url`, else
+`image_url`; with neither, draw the channel's logo or initials. Of several
+images of one type the server takes one of the type's own orientation, then
+the largest. As with
 [channel logos](#channel-logos), the server fetches it itself and serves it
 from its own route, and a client never gets the guide's address:
 
@@ -1197,9 +1237,11 @@ from its own route, and a client never gets the guide's address:
 ```
 
 `image_url` is signed in each read that shows the program (the guide, on-now
-and the program's own read); treat it as opaque and do not store it. Add `w`
-with the width in device pixels the image is drawn at: the server answers the
-smallest of 320, 640 and 1280 at least that wide, or 1280; without `w`, 640.
+and the program's own read) and `poster_url` in the program's own read; treat
+both as opaque and do not store it. Add `w`
+with the longest edge in device pixels the image is drawn at, which is the
+width of a wide image and the height of an upright poster: the server answers
+the smallest of 320, 640 and 1280 at least that long, or 1280; without `w`, 640.
 The web gives the browser all three in a `srcset` and the box's width in
 `sizes`. The answer is WebP, fitted without distortion and never enlarged,
 with the logo route's caching, `304`, `Range`, `503` with `Retry-After` while
@@ -1210,8 +1252,8 @@ or `404`; the catalog's artwork for the program, where it has any, comes
 first. The server accepts images of up to 8 MiB and 16 million pixels, keeps
 them in a cache of their own, and otherwise fetches them as it fetches logos.
 On a server whose artwork is in object storage, a stored program image's
-`image_url` is the address the storage gives, as for logos: draw it as it is,
-with no `srcset` (it is the 1280 width).
+`image_url` or `poster_url` is the address the storage gives, as for logos:
+draw it as it is, with no `srcset` (its longest edge is 1280).
 
 ## Tune
 

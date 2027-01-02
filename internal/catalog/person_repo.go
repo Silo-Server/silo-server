@@ -1756,6 +1756,29 @@ func (r *PersonRepository) ListForItem(ctx context.Context, contentID string) ([
 	return scanItemPeople(rows)
 }
 
+// ListCreditsForItem returns the name, kind, character and order of the people
+// credited on a media item in one of kinds, and nothing else of them: a
+// reader that only names them does not load a long series' biographies.
+func (r *PersonRepository) ListCreditsForItem(ctx context.Context, contentID string, kinds []models.PersonKind) ([]models.ItemPerson, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT p.id, p.name, ip.kind, ip.character, ip.sort_order
+		FROM item_people ip
+		JOIN people p ON p.id = ip.person_id
+		WHERE ip.content_id = $1 AND ip.kind = ANY($2)
+		ORDER BY ip.kind, ip.sort_order, ip.id`, contentID, kinds)
+	if err != nil {
+		return nil, fmt.Errorf("list credits for item %s: %w", contentID, err)
+	}
+	people, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (models.ItemPerson, error) {
+		var p models.ItemPerson
+		return p, row.Scan(&p.ID, &p.Name, &p.Kind, &p.Character, &p.SortOrder)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list credits for item %s: %w", contentID, err)
+	}
+	return people, nil
+}
+
 // ListForItems returns people credited on any of the given media items, grouped
 // by content ID. This is the batch equivalent of ListForItem.
 func (r *PersonRepository) ListForItems(ctx context.Context, contentIDs []string) (map[string][]models.ItemPerson, error) {

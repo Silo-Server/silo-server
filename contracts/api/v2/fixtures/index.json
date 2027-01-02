@@ -19212,7 +19212,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"6d4700d08c0734eab421739a45bc35e70243d9acf3e0a16de77915acb6c352c3\""
+        "ETag": "W/\"e3d1b4a585ba8fb677f603a65618ca83ef32010c921cad2e9e875b9a449888cd\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19234,7 +19234,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"f7c2050be44b9238a92cf90d208964c1b9500794907a99361be6f0d212804319\""
+        "ETag": "W/\"4867860acbc54ba7dced28907477676e2f9280abd237824d852421b2fa84d209\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -20068,7 +20068,7 @@
     {
       "name": "tv_program_read",
       "operation_id": "getTVProgram",
-      "scenario": "One program in full: a scheduled channel's slot names the catalog item it plays.",
+      "scenario": "One program in full: a scheduled channel's slot with what the library says of the episode it plays.",
       "request": {
         "method": "GET",
         "path": "/api/v2/tv/programs/prog-1",
@@ -20084,6 +20084,26 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVProgram",
       "body_file": "tv_program_read.json"
+    },
+    {
+      "name": "tv_program_read_live",
+      "operation_id": "getTVProgram",
+      "scenario": "One program of a live channel in full: everything its guide says, with its characters, air date and poster.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/tv/programs/prog-live",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/TVProgram",
+      "body_file": "tv_program_read_live.json"
     },
     {
       "name": "tv_tune_not_found",
