@@ -53,9 +53,10 @@ type Request struct {
 	// a probed depth through VideoBitDepthHint so an implausible probe value
 	// becomes unknown instead of invalidating the request.
 	VideoBitDepth int `json:"video_bit_depth,omitempty"`
-	// Background marks work nobody is waiting on. On Linux its ffmpeg runs at
-	// the lowest CPU priority (nice 19) and in the idle I/O class; elsewhere it
-	// runs like any other request.
+	// Background marks work that should yield CPU and disk I/O to playback. On
+	// Linux its ffmpeg runs at the lowest CPU priority (nice 19) and in the
+	// idle I/O class; elsewhere it runs like any other request. This is
+	// independent of WithInteractive, which controls limiter slot reservation.
 	Background bool `json:"background,omitempty"`
 	// skipFrame replaces the keyframe -skip_frame value for a Sheets run
 	// once the input is probed, and lowDelay adds the decoder's low-delay

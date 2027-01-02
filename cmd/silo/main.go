@@ -1376,7 +1376,7 @@ func main() {
 		case cache.EventScanComplete:
 			sections.InvalidateResolvedListCache()
 		case cache.EventMetadataUpdated:
-			sections.NoteResolvedListCatalogChange()
+			sections.EvictResolvedLists()
 		case cache.EventCatalogItemChanged:
 			sections.EvictResolvedListItems(event.Payload)
 		}

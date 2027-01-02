@@ -13,7 +13,6 @@ import (
 	"github.com/Silo-Server/silo-server/internal/libraryingest"
 	"github.com/Silo-Server/silo-server/internal/librarykind"
 	"github.com/Silo-Server/silo-server/internal/models"
-	"github.com/Silo-Server/silo-server/internal/notifications"
 	"github.com/Silo-Server/silo-server/internal/scanbatch"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 	"github.com/Silo-Server/silo-server/internal/scanqueue"
@@ -137,20 +136,11 @@ func (e *LibraryRefreshExecutor) refreshAudiobookLibrary(
 	return result, true, nil
 }
 
-// publishAudiobookLibraryRefreshed invalidates the library's cached rails and
-// notifies clients after its refresh scan, on a context that outlives a
-// canceled job.
+// publishAudiobookLibraryRefreshed is publishLibraryRefreshed for a refresh
+// that ran as a scan, which can also have added books to Recently Added.
 func (e *LibraryRefreshExecutor) publishAudiobookLibraryRefreshed(ctx context.Context, libraryID int) {
 	e.publish(cache.EventScanComplete, strconv.Itoa(libraryID))
-	e.publish(cache.EventMetadataUpdated, strconv.Itoa(libraryID))
-	if e.realtimeHub != nil {
-		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), directScanFinishTimeout)
-		defer cancel()
-		_ = e.realtimeHub.PublishCatalogItemChanged(publishCtx, notifications.MetadataUpdateEvent{
-			LibraryID: libraryID,
-			Change:    metadataUpdatedChange,
-		})
-	}
+	e.publishLibraryRefreshed(ctx, libraryID)
 }
 
 // requeueUnmatchedAudiobooks hands the library's unmatched audiobooks back to

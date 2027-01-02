@@ -2,16 +2,20 @@ package backup
 
 import (
 	"bytes"
+	"context"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/activitylog"
 	"github.com/Silo-Server/silo-server/internal/auth"
 	"github.com/Silo-Server/silo-server/internal/branding"
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/diagnostics"
 	"github.com/Silo-Server/silo-server/internal/mail"
+	"github.com/Silo-Server/silo-server/internal/opslog"
 	"github.com/Silo-Server/silo-server/internal/plugins"
 	"github.com/Silo-Server/silo-server/internal/ratelimit"
 	"github.com/Silo-Server/silo-server/internal/serveridentity"
@@ -41,11 +45,43 @@ func settingRegistry() []string {
 		config.MediaImageSweepCheckpointKey, config.ChapterThumbnailOriginalsCleanupKey, config.DashboardHiddenAttentionSettingKey,
 		mail.SettingSMTPHost, mail.SettingSMTPPassword,
 		"playback.hw_device", "download.artifact_dir", "recommendations.embedding_lock",
-		"recommendations.policy_marked_generation", "ui.admin_theme_vars", "defaults.card_overlays",
+		"recommendations.policy_marked_generation", "defaults.card_overlays",
 		// The legacy subtitle model the AI settings still read.
 		"subtitle_ai.chat_model")
 	slices.Sort(keys)
 	return slices.Compact(keys)
+}
+
+// settingsTheServerTouches are the settings seeded by the packages that keep
+// their own defaults and the ones branding loads, so a key added there is
+// checked without being listed here.
+func settingsTheServerTouches() []string {
+	ctx, store := context.Background(), touchedSettings{}
+	for _, seed := range []func() error{
+		func() error { return activitylog.SeedDefaults(ctx, store) },
+		func() error { return diagnostics.SeedDefaults(ctx, store) },
+		func() error { return opslog.SeedDefaults(ctx, store) },
+	} {
+		if err := seed(); err != nil {
+			panic(err)
+		}
+	}
+	branding.NewService(store, nil).Load(ctx)
+	return slices.Collect(maps.Keys(store))
+}
+
+// touchedSettings is an empty settings store that records every key read or
+// written.
+type touchedSettings map[string]bool
+
+func (s touchedSettings) Get(_ context.Context, key string) (string, error) {
+	s[key] = true
+	return "", nil
+}
+
+func (s touchedSettings) Set(_ context.Context, key, _ string) error {
+	s[key] = true
+	return nil
 }
 
 // TestEverySettingIsClassified: every registered setting has a kind, and
@@ -56,6 +92,23 @@ func TestEverySettingIsClassified(t *testing.T) {
 	for _, key := range registry {
 		if _, ok := SettingKindOf(key); !ok {
 			t.Errorf("setting %s has no kind: add it to settings_classes.go", key)
+		}
+		// A selective restore and the settings API both refuse a key the
+		// config package does not know.
+		own := strings.HasPrefix(key, "ratelimit.") || strings.HasPrefix(key, tv.SettingPrefix)
+		dead := strings.HasPrefix(key, "s3.user_db_") || key == "redis.sentinel_password" ||
+			key == "requests.radarr.api_key" || key == "requests.sonarr.api_key"
+		// The endpoint keys AI providers replaced are refused by name.
+		if _, err := config.NormalizeAdminSetting(key, ""); err != nil && strings.Contains(err.Error(), "was replaced by AI providers") {
+			dead = true
+		}
+		if !own && !dead && !config.KnownAdminSetting(key) {
+			t.Errorf("setting %s is unknown: add it to settingsWithoutDefault", key)
+		}
+	}
+	for _, key := range settingsTheServerTouches() {
+		if !config.KnownAdminSetting(key) {
+			t.Errorf("setting %s is unknown: add it to settingsWithoutDefault", key)
 		}
 	}
 	for _, entry := range slices.Concat(serverSpecificSettings, restoredSettings) {
@@ -71,6 +124,22 @@ func TestEverySettingIsClassified(t *testing.T) {
 			if kind, _ := SettingKindOf(key); key != "" && kind != SettingKindStricter {
 				t.Errorf("route switch %s is %s, want stricter", key, kind)
 			}
+		}
+	}
+}
+
+// TestSelectiveRestoreLeavesOutSettingsTheWriteRefuses: one refused key fails
+// the whole settings page, so a restore must not offer any.
+func TestSelectiveRestoreLeavesOutSettingsTheWriteRefuses(t *testing.T) {
+	for key, want := range map[string]bool{
+		"ai.base_url":             false, // replaced by AI providers
+		"opslog.enabled":          false, // retired
+		"requests.radarr.api_key": false, // each integration stores its own key
+		"jellyfin_compat.listen":  false, // set by the environment
+		"opslog.retention_days":   true,
+	} {
+		if _, offered := RestorableSetting(key); offered != want {
+			t.Errorf("%s offered = %v, want %v", key, offered, want)
 		}
 	}
 }

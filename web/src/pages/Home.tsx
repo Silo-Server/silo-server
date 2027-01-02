@@ -34,6 +34,7 @@ import {
 } from "@/lib/uiCustomization";
 import { visibleCarouselSlideCount } from "@/lib/carouselWindow";
 import { sectionRowHeight, sectionRowShape } from "@/lib/sectionRowShape";
+import { titledWithItems } from "@/lib/sectionTypes";
 import { isFirefoxEngine, isWebKitEngine } from "@/hooks/useImmediateSidebarCollapse";
 import { prefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { SIDEBAR_DETAILS_REVEAL_DEADLINE_MS } from "@/components/sidebarItemNavigation";
@@ -495,7 +496,7 @@ export default function Home({
             <SectionLoadingRow
               key={slot.layout.id}
               layout={slot.layout}
-              title={sectionTitle(slot.layout)}
+              title={titledWithItems(slot.layout) ? undefined : sectionTitle(slot.layout)}
               posterSize={posterSize}
             />
           );
@@ -781,6 +782,7 @@ function SectionLoadingRow({
 }: {
   /** Absent while the layout itself loads. */
   layout?: ResolvedSectionLayout;
+  /** Absent while the row's final heading isn't known. */
   title?: string;
   posterSize: PosterSize;
 }) {

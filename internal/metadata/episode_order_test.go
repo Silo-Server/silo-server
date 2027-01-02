@@ -191,21 +191,30 @@ func TestUnseasonedAbsoluteNumbers(t *testing.T) {
 	episodes := []*models.Episode{
 		ep("a", 1, 1, 1, 1), ep("b", 1, 2, 1, 2), ep("c", 1, 3, 2, 1), ep("d", 1, 4, 2, 2), ep("sp", 0, 1),
 	}
+	// A title of punctuation alone is no title: files without one aren't its.
+	episodes[1].Title = "…"
 	counted := newUnseasonedEpisodeIndex(episodes, true)
 	for number, want := range map[int]string{1: "a", 3: "c", 4: "d"} {
-		got, ok := counted.resolve(number, "")
+		got, ok := counted.resolve(number, "", showNameSeries)
 		if !ok || got.ContentID != want {
 			t.Fatalf("absolute %d = %v, %v; want %s", number, got, ok, want)
 		}
 	}
-	if _, ok := counted.resolve(5, ""); ok {
+	if _, ok := counted.resolve(5, "", showNameSeries); ok {
 		t.Fatal("absolute 5 resolved past the last episode")
 	}
+	// A sequel or an extra doesn't count through the show, and another
+	// episode's title says the files count differently.
+	for title, show := range map[string]showName{"": showNameOther, "Title d": showNameSeries} {
+		if got, ok := counted.resolve(3, title, show); ok {
+			t.Fatalf("absolute 3 titled %q resolved to %s", title, got.ContentID)
+		}
+	}
 	perSeason := newUnseasonedEpisodeIndex([]*models.Episode{ep("x", 1, 1), ep("y", 2, 2)}, false)
-	if got, ok := perSeason.resolve(1, ""); !ok || got.ContentID != "x" {
+	if got, ok := perSeason.resolve(1, "", showNameSeries); !ok || got.ContentID != "x" {
 		t.Fatalf("season 1 number = %v, %v; want x", got, ok)
 	}
-	if got, ok := perSeason.resolve(2, ""); ok {
+	if got, ok := perSeason.resolve(2, "", showNameSeries); ok {
 		t.Fatalf("a number only season 2 has resolved to %s", got.ContentID)
 	}
 }

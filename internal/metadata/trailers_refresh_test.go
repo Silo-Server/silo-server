@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -76,7 +77,7 @@ func failTrailersRefresh(h *testHarness) {
 // unless it succeeds with status want.
 func requestTrailers(t *testing.T, h *testHarness, want, what string) TrailerRefreshOutcome {
 	t.Helper()
-	outcome, err := h.service.RequestTrailersRefresh(context.Background(), "movie-1")
+	outcome, err := h.service.RequestTrailersRefresh(context.Background(), "movie-1", catalog.AccessFilter{})
 	if err != nil || outcome.Status != want {
 		t.Fatalf("%s = %+v, err = %v; want status %q", what, outcome, err, want)
 	}
@@ -221,4 +222,38 @@ func TestRequestTrailersRefreshLockedVideosDoesNotConsumeCooldownSlot(t *testing
 	started := succeedTrailersRefresh(h)
 	requestTrailers(t, h, TrailerRefreshStatusQueued, "request after unlocking")
 	waitForProcess(t, started)
+}
+
+// Item detail hides videos the viewer's libraries turned off, so a viewer who
+// can open only such a library is told trailers are disabled instead of
+// spending the item's weekly slot on videos they will not see.
+func TestRequestTrailersRefreshCountsOnlyTheViewersLibraries(t *testing.T) {
+	h := newTrailersHarness()
+	h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+		1: {ID: 1, Enabled: true},
+		2: {ID: 2, Enabled: true, TrailerKinds: []string{"trailer"}},
+	}}
+	for id := 1; id <= 2; id++ {
+		if err := h.libraryRepo.Upsert(context.Background(), "movie-1", id, time.Now()); err != nil {
+			t.Fatalf("seed library: %v", err)
+		}
+	}
+	forbidTrailersRefresh(t, h, "a viewer whose libraries turned videos off")
+	for name, viewer := range map[string]catalog.AccessFilter{
+		"library with videos off": {AllowedLibraryIDs: []int{1}},
+		"none of the libraries":   {AllowedLibraryIDs: []int{3}},
+	} {
+		outcome, err := h.service.RequestTrailersRefresh(context.Background(), "movie-1", viewer)
+		if err != nil || outcome.Status != TrailerRefreshStatusDisabled {
+			t.Fatalf("viewer of %s = %+v, err = %v; want disabled", name, outcome, err)
+		}
+	}
+	if got := h.itemRepo.trailersClaimCount(); got != 0 {
+		t.Fatalf("slot claimed %d times, want 0", got)
+	}
+
+	started := succeedTrailersRefresh(h)
+	requestTrailers(t, h, TrailerRefreshStatusQueued, "unrestricted viewer")
+	waitForProcess(t, started)
+	waitForOnDemandIdle(t, h.service)
 }

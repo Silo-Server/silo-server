@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,27 +172,26 @@ func MergeGlobalMetadata(source, target *MetadataResult, locked []MetadataField,
 }
 
 // mergeVideos accumulates source videos into target, skipping entries the
-// target already has from the same provider (same provider video id) or that
-// point at the same hosted video (same site/site_key). Unlike scalar fields
-// this ignores MergeMode: the set is replaced wholesale at persist time each
-// refresh, so within one refresh pass accumulation is always correct.
+// target already has from the same provider (same provider video id). A hosted
+// video that several providers list stays once per provider, so the persist step
+// knows what each of them returned; reads return it once. Unlike scalar fields
+// this ignores MergeMode: the set is replaced at persist time each refresh, so
+// within one refresh pass accumulation is always correct.
 func mergeVideos(target *[]RemoteVideo, source []RemoteVideo) {
 	if len(source) == 0 {
 		return
 	}
-	seen := make(map[string]bool, len(*target)*2)
+	type videoKey struct{ provider, key string }
+	seen := make(map[videoKey]bool, len(*target)+len(source))
 	for _, v := range *target {
-		seen["p|"+v.Provider+"|"+v.ProviderKey] = true
-		seen["s|"+strings.ToLower(v.Site)+"|"+v.SiteKey] = true
+		seen[videoKey{v.Provider, v.ProviderKey}] = true
 	}
 	for _, v := range source {
-		providerKey := "p|" + v.Provider + "|" + v.ProviderKey
-		siteKey := "s|" + strings.ToLower(v.Site) + "|" + v.SiteKey
-		if seen[providerKey] || (v.SiteKey != "" && seen[siteKey]) {
+		key := videoKey{v.Provider, v.ProviderKey}
+		if seen[key] {
 			continue
 		}
-		seen[providerKey] = true
-		seen[siteKey] = true
+		seen[key] = true
 		*target = append(*target, v)
 	}
 }
@@ -220,6 +220,12 @@ func MergeEpisodeResult(source, target *EpisodeResult, mode MergeMode) {
 		return
 	}
 
+	if len(source.customIDs) > 0 {
+		// Keep the first answer per source without mutating a provider's result.
+		ids := maps.Clone(source.customIDs)
+		maps.Copy(ids, target.customIDs)
+		target.customIDs = ids
+	}
 	mergeScalar(&target.ContentID, source.ContentID, mode)
 	mergeInt(&target.SeasonNumber, source.SeasonNumber, mode)
 	mergeInt(&target.EpisodeNumber, source.EpisodeNumber, mode)

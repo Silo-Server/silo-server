@@ -21,8 +21,8 @@ the events and their payloads are built in `internal/audiobooks/abs`
   (account, profile, admin flag, audiobook libraries, access filter), as ABS
   keeps `client.user`.
 - Unlike ABS, the server checks each signed-in socket again every 30 seconds
-  (`RecheckSocket`): a token or key revoked since (sign-out everywhere, a
-  disabled account) or a profile whose PIN changed answers `auth_failed` and
+  (`RecheckSocket`): a token or key revoked since (sign-out everywhere, its
+  login session ended, a disabled account) or a profile whose PIN changed answers `auth_failed` and
   drops the socket, and a role or library change replaces the kept user, so a
   demoted administrator stops receiving administrators' events (which name
   playback sessions) and loses `cancel_scan` and `message_all_users`. An access

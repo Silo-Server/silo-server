@@ -617,6 +617,10 @@ func (a *runApplier) matchEach(ctx context.Context, records []Record) ([]*Match,
 func (a *runApplier) recordUnmatched(record Record, reason string) {
 	summary := a.summary
 	summary.Unmatched++
+	// The samples and the log queue keep these after the page is gone.
+	record.Kind = keptText(record.Kind, maxKeptTitleBytes)
+	record.Title = keptText(record.Title, maxKeptTitleBytes)
+	record.SeriesTitle = keptText(record.SeriesTitle, maxKeptTitleBytes)
 	if reason != "" {
 		if summary.UnmatchedReasonCounts == nil {
 			summary.UnmatchedReasonCounts = make(map[string]int)
