@@ -143,21 +143,23 @@ func TestPersonRefreshPhotoCachingFollowsTheSetting(t *testing.T) {
 }
 
 // With caching off nothing replaces a stored copy, so a photo the provider
-// changed is served from the provider. A copy that is still current stays.
+// changed is served from the provider. A copy of the same photo stays, and so
+// does one an admin uploaded, which the switch would delete.
 func TestPersonRefreshServesAChangedPhotoWhileCachingIsOff(t *testing.T) {
-	const stored, photo = "tmdb/people/700/profile", "https://images.example/new.jpg"
-	for source, want := range map[string]string{
-		"https://images.example/old.jpg": photo,
-		photo:                            stored,
+	const stored, photo, upload = "tmdb/people/700/profile", "https://images.example/new.jpg", "upload://sha256:ab"
+	for _, tc := range []struct{ source, wantPath, wantSource string }{
+		{"https://images.example/old.jpg", photo, photo},
+		{photo, stored, photo},
+		{upload, stored, upload},
 	} {
-		repo := newFakePersonRefreshRepo(models.Person{ID: 7, Name: "Seven", TmdbID: "700", PhotoPath: stored, PhotoSourcePath: source})
+		repo := newFakePersonRefreshRepo(models.Person{ID: 7, Name: "Seven", TmdbID: "700", PhotoPath: stored, PhotoSourcePath: tc.source})
 		provider := hookPersonProvider{hook: func() {}, detail: &PersonDetailResult{PhotoPath: photo}}
 		people := &PersonRefreshService{repo: repo}
 		if _, err := people.refreshPersonWithProviders(context.Background(), 7, []Provider{provider}); err != nil {
 			t.Fatal(err)
 		}
-		if got := repo.persons[7]; got.PhotoPath != want || got.PhotoSourcePath != photo {
-			t.Errorf("stored from %s: serves %q from %q, want %q from %q", source, got.PhotoPath, got.PhotoSourcePath, want, photo)
+		if got := repo.persons[7]; got.PhotoPath != tc.wantPath || got.PhotoSourcePath != tc.wantSource {
+			t.Errorf("stored from %s: serves %q from %q, want %q from %q", tc.source, got.PhotoPath, got.PhotoSourcePath, tc.wantPath, tc.wantSource)
 		}
 	}
 }

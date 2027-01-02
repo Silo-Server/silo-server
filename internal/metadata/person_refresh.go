@@ -318,9 +318,9 @@ func (s *PersonRefreshService) refreshPerson(
 	// from the provider, never kept with nothing queued.
 	cachePhotos := s.photoCaching.ArtworkCachingEnabled()
 	accumulator.PhotoSourcePath = providerImageSourcePath(accumulator.PhotoPath)
-	if keepsLocalPhoto(*person) {
+	if keepsLocalPhoto(*person) || !cachePhotos && IsUploadedImageSource(person.PhotoSourcePath) {
 		// A cached photo a title's NFO named outranks a provider's, as local
-		// artwork does on titles.
+		// artwork does on titles. With caching off an uploaded one also stays.
 		accumulator.PhotoPath = person.PhotoPath
 		accumulator.PhotoSourcePath = person.PhotoSourcePath
 		accumulator.PhotoThumbhash = person.PhotoThumbhash
