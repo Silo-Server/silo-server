@@ -299,14 +299,17 @@ RUN groupadd -r -g 999 postgres && \
 # stack uses. create_main_cluster is turned off before postgresql-${PG_MAJOR} installs so
 # the package does not create a cluster under /var/lib/postgresql; the data
 # directory lives under /config/postgres instead. The cluster uses
-# en_US.UTF-8, as that stack's does, so sorting matches.
+# en_US.UTF-8, as that stack's does, so sorting matches. Debian trixie moved
+# legacy IANA timezone links (such as Asia/Calcutta) into tzdata-legacy, which
+# --no-install-recommends omits; PGDG PostgreSQL reads /usr/share/zoneinfo, so
+# install tzdata-legacy alongside it so valid aliases resolve without error.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends locales xz-utils postgresql-common && \
     sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && \
     locale-gen && \
     sed -ri 's/^#?(create_main_cluster)\s*=.*/\1 = false/' /etc/postgresql-common/createcluster.conf && \
     apt-get install -y --no-install-recommends \
-      "postgresql-${PG_MAJOR}" "postgresql-${PG_MAJOR}-pgvector" redis-server && \
+      "postgresql-${PG_MAJOR}" "postgresql-${PG_MAJOR}-pgvector" redis-server tzdata-legacy && \
     rm -rf /var/lib/apt/lists/* /var/lib/postgresql /etc/postgresql
 
 # s6-overlay
@@ -347,6 +350,12 @@ RUN rm -rf /var/lib/silo && \
 # as the service account and keep the fixtures out of the image layers.
 RUN --network=none --mount=type=bind,source=omnibus,target=/mnt/omnibus \
     /bin/bash /mnt/omnibus/tests/redis-aof.sh
+
+# Check the packaged PostgreSQL resolves legacy IANA timezone aliases (such as
+# Asia/Calcutta) from /usr/share/zoneinfo. Run offline as the service account
+# and keep the temporary cluster out of the image layers.
+RUN --network=none --mount=type=bind,source=omnibus,target=/mnt/omnibus \
+    /bin/bash /mnt/omnibus/tests/postgres-tzdata.sh
 
 # The published image (docs/architecture/omnibus-image.md).
 FROM omnibus_deps AS omnibus

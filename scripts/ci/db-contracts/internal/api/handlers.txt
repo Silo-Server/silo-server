@@ -1,3 +1,6 @@
+# Admin Insights Activity and Problems preserve the requested IANA timezone and bucket UTC-midnight-crossing IST sessions on the local IST date (and verify Asia/Calcutta parity when PostgreSQL carries legacy timezone aliases).
+./internal/api/handlers TestAdminInsightsTimezoneBucketingDB
+
 # A paused session its app left behind ends once the device plays something else, and a session still in use stays.
 ./internal/api/handlers TestLeftBehindSweepEndsPausedSessionsDB
 
