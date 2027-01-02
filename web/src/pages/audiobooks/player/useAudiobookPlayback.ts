@@ -388,7 +388,18 @@ export function useAudiobookPlayback({
       const playbackAttemptId = playbackAttemptIdRef.current;
       if (!plan || !sessionId || !playbackAttemptId || replanInFlightPlanKeyRef.current) return;
       if (failedPlanKeyRef.current === plan.plan_attempt_key) return;
+      // Without a new plan the controls must not show a book that plays without
+      // sound. A failed element still counts as playing until it is paused, and
+      // one that a new source already reset sends no pause event.
+      const settleFailedRecovery = () => {
+        autoPlayPendingRef.current = false;
+        playAfterSourceSwitchRef.current = false;
+        playingRef.current = false;
+        setPlaying(false);
+        audioRef.current?.pause();
+      };
       if (attemptCountRef.current > MAX_ATTEMPT_COUNT_V3) {
+        settleFailedRecovery();
         toast.error(t("web.audiobooks.player.playbackFailed"), {
           description: t("web.audiobooks.player.playbackFailedDetail"),
         });
@@ -470,6 +481,7 @@ export function useAudiobookPlayback({
               ...(decision.terminal ? { fallbackReason: decision.terminal.reason } : {}),
             }),
           );
+          settleFailedRecovery();
           toast.error(terminal.title, { description: terminal.message });
           return;
         }
@@ -485,6 +497,7 @@ export function useAudiobookPlayback({
           failedPlanKeyRef.current === expectedPlanKey
         ) {
           failedPlanKeyRef.current = null;
+          settleFailedRecovery();
         }
         console.error("audiobook playback recovery failed", err);
         toast.error(err instanceof Error ? err.message : t("web.audiobooks.player.recoveryFailed"));

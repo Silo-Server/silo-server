@@ -949,6 +949,14 @@ HEVC claim offer the original first, and the player rejects it. With older serve
 claim. Otherwise it limits all paths to 8 bits when any active H.264
 delivery requires it. Older servers cannot express both limits at once.
 
+`aac` in `audio_decode_codecs` covers every AAC profile, including xHE-AAC
+(`mp4a.40.42`), which many AAC decoders cannot play. On a delivery with
+`aac_without_xhe_v1`, a track ffprobe reports as xHE-AAC is never copied. The
+planner converts it instead, and ordinary AAC is copied as before. The web
+player probes the media element and MSE separately and marks each delivery
+that needs it. A client that sends nothing keeps the old meaning of `aac`.
+Servers advertise the restriction under the same feature name.
+
 Both booleans must be true for the class to be eligible; they are separate
 because "the user turned HLS off" and "this device has no HLS player" call for
 different degradation warnings and different diagnostics. A class the client
@@ -1557,6 +1565,16 @@ the server will not hand back a plan whose key is in that list. `attempt_count`
 (1–8) bounds the whole recovery chain. Together they mean a device that fails
 every route reaches a terminal instead of cycling forever.
 
+A plan key does not stop another container from carrying the same audio. When a
+client reports `decoder_error` or `decoder_failure` on a plan that copied an xHE-AAC track, in a `failure_recovery` or a
+`seek_failure_recovery`, the server treats every delivery as if it sent
+`aac_without_xhe_v1`, also when the replan ends in a terminal and the current
+plan stays. That lasts for the rest of the attempt or until a replan
+sends a different `output_context_id`, when the new request's own features apply
+again. A failure reported in the same request as a different ID belongs to the
+old output and does not restrict the new one. An `output_change` with the same
+ID, or with none before or after, keeps the restriction.
+
 Failure, seek, and quality replans may omit unchanged track identities. The
 server overlays only identities present in those requests and preserves the
 durable selected subtitle otherwise. Only `operation: "track_change"` gives an
@@ -1993,7 +2011,40 @@ help. Delivered inside a `201` (start) or `200` (replan), never a 4xx.
 the administrator's local or remote per-stream bitrate limit). `audio_conversion_unsupported` is not
 retryable when the selected audio track has no codec FFmpeg can name, and so
 no decoder: the planner refuses it before any route is tried, and choosing
-another track is the remedy. `source_metadata_incomplete` is retryable:
+another track is the remedy. The same applies to an xHE-AAC track the client
+cannot play when FFmpeg lacks a decoder for part of it. FFmpeg decodes some
+xHE-AAC files and not others, so before converting one the server decodes ten
+seconds from its start, its middle, and the position playback starts from. A
+server process decodes for four plans at once. A plan that has no result within
+six seconds, waiting included, converts the track without one. A
+conversion that still reaches a part FFmpeg cannot decode stops there: the
+progressive response breaks off, and HLS segments from that point on fail,
+while the earlier ones stay playable. Segments finished while the server checks
+FFmpeg's message wait for the outcome, for ten seconds at most. If the check gets
+no answer, it is repeated without holding anything back, until it has one or the
+conversion ends. Later messages are checked meanwhile. The server process that ran the conversion remembers the track
+as it was when FFmpeg opened it. While it does, a repeated request there fails at
+once without another conversion, and a file that replaces it is checked afresh. It forgets the track when it restarts, and can
+forget it earlier because it keeps a limited number of results. The next request
+then converts up to the same part again. For an Audiobookshelf book that joins
+several files, it remembers that list, the length played of each file, and the
+file that failed. It refuses a start before the end of that file, still converts
+from a later one, and refuses none of them alone. FFmpeg decodes a joined book
+with the setup of the file it starts in, so audio that failed can still decode
+with the setup of its own file. The server then refuses only starts in the file
+where the failed conversion started.
+
+The next plan gives this refusal only when the process that plans also ran the
+conversion. The finding is not sent to other processes. When a transcode node or
+another replica ran it, the planner has only its own samples, which can all
+decode, and can offer a conversion again. That node then refuses it at once while
+it remembers the failure, and a node that has not met it converts up to the same
+part. Within an attempt, `attempted_plan_keys` and `attempt_count` bound the
+recovery: a plan that failed is not offered again, and the attempt ends in a
+terminal, which can be another one than `audio_conversion_unsupported`. A new
+attempt can start the conversion once more.
+
+`source_metadata_incomplete` is retryable:
 the file has not been probed yet or lacks a field a route needs.
 `source_unreadable` is not: ffprobe rejected the effective file (empty,
 corrupt, truncated) and it carries no stream metadata. The scanner and the

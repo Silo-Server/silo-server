@@ -141,6 +141,9 @@ export const FEATURE_HLS_CLIENT_CACHE_V3 = "hls_client_cache_v1";
 /** This delivery can copy only 8-bit H.264, even if another decoder accepts High 10. */
 export const FEATURE_H264_8BIT_ONLY_V3 = "h264_8bit_only_v1";
 
+/** This delivery's `aac` does not cover xHE-AAC, which needs its own decoder. */
+export const FEATURE_AAC_WITHOUT_XHE_V3 = "aac_without_xhe_v1";
+
 /**
  * `original_http` validated claim: the client maps `selected_tracks.audio.index`
  * onto the file's own audio tracks, so a non-default track needs no remux.

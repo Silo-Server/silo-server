@@ -435,6 +435,7 @@ type TranscodeSession struct {
 	outputDir            string
 	running              bool
 	restarting           *restartFlight
+	restartAttempts      uint64 // includes attempts rejected before the segment generation changes
 	waitErr              error
 	stderr               *boundedTailBuffer
 	mu                   sync.Mutex
@@ -474,8 +475,12 @@ type TranscodeSession struct {
 	stderrCapLogged    bool
 	restartCount       int
 	stderrLineIndex    int
+	stderrLines        ffmpegLineQueue
 	stderrWriter       *ffmpegStderrWriter
-	restartHook        func(context.Context)
+	// damaged are the segments openSegment refuses because a failed run left
+	// them and they could not be deleted (removeWithheldSegments).
+	damaged     damagedSegments
+	restartHook func(context.Context)
 	// generationStartedAt is when the currently-owning ffmpeg process was
 	// spawned. Output in the shared directory older than this timestamp was
 	// written by a previous generation (or a previous session sharing the
@@ -704,6 +709,10 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 	if err := validateToneMapOpts(opts); err != nil {
 		return nil, err
 	}
+	audioSource := transcodeConversionSource(ctx, opts)
+	if audioSource.knownUndecodable() {
+		return nil, errConversionRefused
+	}
 	// Resolve a multi-device hw_device list to one concrete GPU. Restarts reuse
 	// the selected device, but each ffmpeg process owns its own reservation.
 	// hwWorkloadDevice is whatever the allocator counted this workload under, so
@@ -877,7 +886,7 @@ func StartTranscode(ctx context.Context, opts TranscodeOpts) (*TranscodeSession,
 		cmd.Stdout = high10FrameWriter{s.high10Frame, sync.OnceFunc(func() { close(s.high10Ready) })}
 	}
 	cmd.Dir = opts.OutputDir
-	cmd.Stderr = s.newStderrWriter(ctx, cmd)
+	cmd.Stderr = s.newStderrWriter(ctx, cmd, opts, audioSource)
 	cmd.WaitDelay = 3 * time.Second
 
 	// Stamp the generation before the process can write anything, so every file
@@ -935,6 +944,15 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}()
 	}
 	waitErr := cmd.Wait()
+	// The decoder verdict can block after FFmpeg has released the device.
+	// Keep the run's segment guard active without counting an exited encoder.
+	releaseHWDevice()
+	audioGuard := s.currentAudioGuard()
+	audioUndecodable := audioGuard.verdict()
+	if audioUndecodable {
+		// The guard killed FFmpeg, or it finished first and exited 0.
+		waitErr = errAudioUndecodable
+	}
 	if groups := s.copyGroups; groups != nil {
 		// A short read can exit zero. A later seek that cancels this
 		// run must not make its incomplete last segment reusable.
@@ -947,19 +965,16 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 			groups.processFailed.Store(true)
 		}
 	}
-	// The child no longer owns the device once Wait returns. Release before
-	// flushing/logging so slow diagnostics cannot make the allocator count a
-	// process that has already exited.
-	releaseHWDevice()
 	if processExited != nil {
 		// The final groups remain to be assembled after FFmpeg exits. Keep
 		// waiters alive and prevent another run from replacing these groups
 		// until the watcher has finished its final scan and stopped.
 		close(processExited)
 		<-assemblyFinished
-		if assemblyErr != nil {
+		if assemblyErr != nil && !audioUndecodable {
 			// The session failed even if FFmpeg was only stopped for it, so
-			// waiters get the transcode error rather than wait on.
+			// waiters get the transcode error rather than wait on. Audio that
+			// cannot be decoded stays the reason: it is no crash to retry.
 			waitErr = fmt.Errorf("keyframe playlist: %w", assemblyErr)
 		}
 	}
@@ -971,11 +986,15 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		}
 		groups.finishRun()
 	}
+	if audioUndecodable {
+		s.removeWithheldSegments(audioGuard)
+	}
 	processmetrics.Record(processmetrics.Transcode, cmd.ProcessState, waitErr, ctx.Err())
 	// Record the exit before delivering the last log line. A slow
 	// diagnostic sink must not hold up a completed short movie.
 	s.mu.Lock()
-	lastLine, demuxError := s.stderrWriter.finish()
+	stderr := s.stderrWriter
+	lastLine, demuxError := stderr.finish()
 	s.stderrWriter = nil
 	// FFmpeg that exits 0 without a demux error read its input to the end:
 	// being stopped or replaced kills it, and a failed read logs
@@ -991,9 +1010,11 @@ func (s *TranscodeSession) monitorFFmpeg(ctx context.Context, cmd *exec.Cmd, don
 		s.learnStreamEndLocked(run, inherited, startedAt)
 	}
 	s.mu.Unlock()
-	if lastLine != "" {
-		s.logFFmpegLine(ctx, lastLine)
+	if stderr != nil {
+		stderr.line(lastLine)
 	}
+	// Log the exit after the lines before it, unless the sink is that slow.
+	s.awaitFFmpegLines(cmd.WaitDelay)
 	s.logWaitResult(ctx, waitErr)
 	close(done)
 }
@@ -5594,7 +5615,7 @@ func (s *TranscodeSession) SegmentProgress(time.Time) SegmentProgress {
 	for i := len(timeline.entries) - 1; i >= 0; i-- {
 		number := timeline.entries[i].number
 		info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(number, opts)))
-		if err != nil || info.Size() <= 0 {
+		if err != nil || info.Size() <= 0 || s.leftDamaged(info) {
 			continue
 		}
 		progress.ProducedHead = max(progress.ProducedHead, number)
@@ -5642,6 +5663,11 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 		WaitTimeout:      segmentWaitTimeout(progress.SegmentDuration),
 		RestartOnTimeout: true,
 		Progress:         progress,
+	}
+	if !progress.Restarting && s.awaitsAudioCheck(segmentFilename(segNum, s.Opts())) {
+		decision.Wait = true
+		decision.Reason = "audio_decode_check"
+		return decision
 	}
 	if s.copyPlan != nil {
 		return s.plannedSegmentRecoveryDecision(segNum, decision)
@@ -5981,6 +6007,11 @@ func (s *TranscodeSession) openSegment(name string) (lease *SegmentLease, dv81 b
 		return nil, false, "", fmt.Errorf("stat segment: %w", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() <= 0 {
+		_ = segment.Close()
+		return nil, false, "", ErrSegmentNotFound
+	}
+	if _, err := ParseSegmentNumber(name); err == nil && s.withholdsLocked(info) {
+		// A lease outlives the file, so deleting it later is too late.
 		_ = segment.Close()
 		return nil, false, "", ErrSegmentNotFound
 	}
@@ -6502,11 +6533,13 @@ func (s *TranscodeSession) gpuSubtitleScaleFailedLocked() bool {
 
 // crashState reports, in one read, whether FFmpeg exited with an error and has
 // not been restarted, and whether the next restart can recover by changing
-// the decoder, subtitle compositor or scaler.
+// the decoder, subtitle compositor or scaler. A conversion stopped at audio
+// FFmpeg cannot decode is no crash: no rebuild gets further, and the segments
+// before that part stay playable.
 func (s *TranscodeSession) crashState() (crashed, restartsOnCPU bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || s.waitErr == nil {
+	if s.running || s.waitErr == nil || errors.Is(s.waitErr, errAudioUndecodable) {
 		return false, false
 	}
 	return true, s.gpuDecodeFailedFilterSetupLocked() || s.gpuCompositeFailedLocked() || s.gpuSubtitleScaleFailedLocked()
@@ -6546,6 +6579,7 @@ func (s *TranscodeSession) restart(
 		return errSessionClosing
 	}
 	flight := &restartFlight{done: make(chan struct{}), startSegment: startSegment}
+	s.restartAttempts++
 	s.restarting = flight
 	opts := s.opts
 	scaleFailed := s.gpuSubtitleScaleFailedLocked()
@@ -6574,6 +6608,12 @@ func (s *TranscodeSession) restart(
 		flight.err = s.copyPlan.checkSource(validationCtx, opts.InputPath)
 	} else if err := validateToneMapSource(validationCtx, opts); err != nil {
 		flight.err = fmt.Errorf("validate tone-map source before restart: %w", err)
+	}
+	next := opts
+	next.SeekSeconds, next.StartSegmentNumber = seekSeconds, startSegment
+	audioSource := transcodeConversionSource(validationCtx, next)
+	if flight.err == nil && audioSource.knownUndecodable() {
+		flight.err = errConversionRefused
 	}
 	cancelValidation()
 	if flight.err != nil {
@@ -6623,6 +6663,15 @@ func (s *TranscodeSession) restart(
 		return flight.err
 	}
 	s.running = false
+	if audioSource.knownUndecodable() {
+		// The run stopped just now found out. Another would end there too.
+		flight.err = errConversionRefused
+		s.waitErr = errAudioUndecodable
+		s.restarting = nil
+		s.mu.Unlock()
+		close(flight.done)
+		return flight.err
+	}
 	s.waitErr = nil
 	if s.stderr != nil {
 		s.stderr.Reset()
@@ -6672,6 +6721,8 @@ func (s *TranscodeSession) restart(
 		opts.subtitleCueFile = subtitleCueFileName(s.subtitleCueBase + s.segmentGeneration)
 		s.mu.Unlock()
 	}
+
+	s.settleDamagedSegments()
 
 	// Old segments are only reusable when this generation emits the same recipe
 	// as the previous one; otherwise they, and the manifest describing them,
@@ -6737,7 +6788,7 @@ func (s *TranscodeSession) restart(
 		return fmt.Errorf("create stdin pipe: %w", err)
 	}
 	cmd.Dir = opts.OutputDir
-	cmd.Stderr = s.newStderrWriter(ctx, cmd)
+	cmd.Stderr = s.newStderrWriter(ctx, cmd, opts, audioSource)
 	cmd.WaitDelay = 3 * time.Second
 
 	// As in StartTranscode, stamp the generation before the process can write.
@@ -6887,10 +6938,19 @@ func (s *TranscodeSession) WaitForSegment(name string, timeout time.Duration) (s
 // It closes the stat-to-open race for HTTP serving while preserving the same
 // restart and ffmpeg-exit error contract. It returns ctx.Err() as soon as ctx
 // ends, so a request the client abandoned stops polling, and does not stop
-// FFmpeg.
+// FFmpeg. A segment held back while its audio is checked extends the wait: it is
+// written, and a restart would only write it again.
 func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name string, timeout time.Duration) (*SegmentLease, error) {
 	deadline := time.After(timeout)
-	for {
+	for expired := false; ; {
+		// Read before the try: a run can write or let go its last segment and
+		// end during it. Only a try after the end proves the segment missing.
+		s.mu.Lock()
+		running := s.running
+		restarting := s.restarting != nil
+		attempts := s.restartAttempts
+		s.mu.Unlock()
+
 		segment, err := s.OpenSegment(name)
 		if err == nil {
 			return segment, nil
@@ -6899,13 +6959,21 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 			return nil, err
 		}
 
-		s.mu.Lock()
-		running := s.running
-		restarting := s.restarting != nil
-		waitErr := s.waitErr
-		closing := s.closing
-		s.mu.Unlock()
-
+		if !running && !restarting {
+			// Even a restart rejected during validation hides the old run's
+			// segments while it is in flight, without changing their generation.
+			s.mu.Lock()
+			restarting = s.restarting != nil || attempts != s.restartAttempts
+			waitErr, closing := s.waitErr, s.closing
+			s.mu.Unlock()
+			if !restarting {
+				// A session being stopped killed its own FFmpeg.
+				if !closing && waitErr != nil {
+					return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
+				}
+				return nil, ErrSegmentNotFound
+			}
+		}
 		if restarting {
 			select {
 			case <-ctx.Done():
@@ -6916,15 +6984,7 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 				continue
 			}
 		}
-		// A session being stopped killed its own FFmpeg: the segment won't
-		// come, but nothing failed.
-		if !running && closing {
-			return nil, ErrSegmentNotFound
-		}
-		if !running && waitErr != nil {
-			return nil, fmt.Errorf("%w: %w", ErrTranscodeFailed, waitErr)
-		}
-		if !running {
+		if expired {
 			return nil, ErrSegmentNotFound
 		}
 
@@ -6932,7 +6992,10 @@ func (s *TranscodeSession) WaitForOpenSegmentContext(ctx context.Context, name s
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline:
-			return nil, ErrSegmentNotFound
+			// It can have been let go, or the run have failed, since the last
+			// try: go round once more.
+			expired = !s.awaitsAudioCheck(name)
+			deadline = time.After(outputPollInterval)
 		case <-time.After(outputPollInterval):
 		}
 	}
@@ -7440,22 +7503,28 @@ type ffmpegStderrWriter struct {
 	// sessionID is the playback session the writer's lines are filed under;
 	// transportID names a node process within it (TranscodeOpts.logTransportID).
 	sessionID, transportID string
-	stopped                bool
+	// attrs describe the run in the session's log.
+	attrs   *FFmpegLogAttrs
+	stopped bool
 	// demuxError records that this FFmpeg's demuxer stopped on a read
 	// error (ffmpegDemuxErrorLine), after which it still exits 0.
 	demuxError bool
+	// audioGuard watches the same run's stderr; nil when it copies the audio.
+	audioGuard *audioConversionGuard
+	// repeats comes before this writer when FFmpeg logs repeated lines.
+	repeats *repeatedLines
 }
 
 func (w *ffmpegStderrWriter) line(line string) {
-	w.session.logFFmpegLine(w.ctx, line)
+	w.session.queueFFmpegLine(w.ctx, w.attrs, line)
 }
 
 func (w *ffmpegStderrWriter) Write(p []byte) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	// The sink can block while the copy assembler serves a playlist.
-	// Check the new bytes first, including a marker split across writes.
+	// Check the new bytes first, including a marker split across writes, so
+	// the copy assembler knows before it serves another playlist.
 	start := max(0, len(w.partial)-len(ffmpegDemuxErrorLine)+1)
 	w.partial = append(w.partial, p...)
 	if !w.demuxError && bytes.Contains(w.partial[start:], []byte(ffmpegDemuxErrorLine)) {
@@ -7497,17 +7566,7 @@ func (w *ffmpegStderrWriter) stopOnHardwareDecodeUnavailable(line string) {
 		return
 	}
 	w.stopped = true
-	// Wait reaps FFmpeg before it finishes copying stderr, so this line can
-	// arrive after FFmpeg exited on its own. Its group id may then belong to
-	// another process, which procgroup.Kill must not signal. The process
-	// handle knows whether it was reaped. The kill follows at once, so the
-	// window between the check and the signal stays as short as it can be.
-	if errors.Is(w.cmd.Process.Signal(syscall.Signal(0)), os.ErrProcessDone) {
-		return
-	}
-	// The whole group: a configured FFmpeg path may be a wrapper script whose
-	// real FFmpeg would otherwise read on, outside the device allocator.
-	if errors.Is(procgroup.Kill(w.cmd), os.ErrProcessDone) {
+	if !killUnreapedFFmpeg(w.cmd) {
 		return
 	}
 	logger := slog.Default()
@@ -7525,67 +7584,70 @@ func (w *ffmpegStderrWriter) finish() (string, bool) {
 	if w == nil {
 		return "", false
 	}
+	w.repeats.finish()
 	line := strings.TrimRight(string(w.partial), "\r")
 	w.partial = nil
 	return line, w.demuxError || strings.Contains(line, ffmpegDemuxErrorLine)
 }
 
-func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd) io.Writer {
+// newStderrWriter returns the stderr of the FFmpeg run cmd. run and source are
+// its options and the audio it converts, nil when it copies it. They are the
+// run's own: during a restart s.opts still describe the run being replaced.
+func (s *TranscodeSession) newStderrWriter(ctx context.Context, cmd *exec.Cmd, run TranscodeOpts, source *conversionSource) io.Writer {
+	source.noteInherited()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lineWriter := &ffmpegStderrWriter{session: s, ctx: ctx, cmd: cmd, sessionID: s.opts.LogSessionID(), transportID: s.opts.logTransportID()}
+	attrs := run.ffmpegLogAttrs(s.restartCount)
+	lineWriter := &ffmpegStderrWriter{session: s, ctx: ctx, cmd: cmd, sessionID: s.opts.LogSessionID(), transportID: s.opts.logTransportID(), attrs: &attrs}
 	if s.stderr == nil {
 		s.stderr = newBoundedTailBuffer(stderrTailMaxBytes)
 	}
 	s.stderrWriter = lineWriter
-	return io.MultiWriter(s.stderr, lineWriter)
+	stderr := io.MultiWriter(s.stderr, lineWriter)
+	if audiobookHLS(run) {
+		lineWriter.repeats = &repeatedLines{next: stderr}
+		stderr = lineWriter.repeats
+	}
+	if source != nil {
+		lineWriter.audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source, next: stderr}
+		return lineWriter.audioGuard
+	}
+	return stderr
 }
 
-func (s *TranscodeSession) logFFmpegLine(ctx context.Context, line string) {
-	if s == nil {
-		return
-	}
-
-	line = strings.ToValidUTF8(line, "\uFFFD")
-	if strings.TrimSpace(line) == "" {
-		return
-	}
-	trimmed, truncated := truncateUTF8String(line, maxPersistedFFmpegChars)
-	if truncated {
-		trimmed += "...[truncated]"
-	}
-
-	// Capture the process identity and counters together, then let the
-	// sink run without blocking session state or segment requests.
+// logFFmpegLine gives one line to the log sink, within the session's caps, and
+// can block as long as the sink does (see queueFFmpegLine). dropped is how many
+// lines the queue gave up since the last call.
+func (s *TranscodeSession) logFFmpegLine(line ffmpegLine, dropped int) {
+	// Read the counters under the lock, then let the sink run without
+	// blocking session state or segment requests.
 	s.mu.Lock()
+	s.stderrDroppedLines += dropped
 	sink := s.opts.FFmpegLogSink
 	if sink == nil {
 		s.mu.Unlock()
 		return
 	}
-	if s.stderrLinesLogged >= maxPersistedFFmpegLines || s.stderrBytesLogged+len(trimmed) > maxPersistedFFmpegBytes {
+	sessionID, attrs := s.opts.LogSessionID(), *line.attrs
+	if s.stderrLinesLogged >= maxPersistedFFmpegLines || s.stderrBytesLogged+len(line.text) > maxPersistedFFmpegBytes {
 		s.stderrDroppedLines++
 		if s.stderrCapLogged {
 			s.mu.Unlock()
 			return
 		}
 		s.stderrCapLogged = true
-		sessionID := s.opts.LogSessionID()
-		attrs := s.ffmpegAttrsLocked()
 		attrs.DroppedLines = s.stderrDroppedLines
 		s.mu.Unlock()
-		sink.WriteEvent(ctx, sessionID, attrs, "ffmpeg stderr logging capped")
+		sink.WriteEvent(line.ctx, sessionID, attrs, "ffmpeg stderr logging capped")
 		return
 	}
 
 	s.stderrLinesLogged++
-	s.stderrBytesLogged += len(trimmed)
+	s.stderrBytesLogged += len(line.text)
 	s.stderrLineIndex++
-	sessionID := s.opts.LogSessionID()
-	attrs := s.ffmpegAttrsLocked()
-	attrs.LineIndex = s.stderrLineIndex
+	attrs.LineIndex, attrs.DroppedLines = s.stderrLineIndex, s.stderrDroppedLines
 	s.mu.Unlock()
-	sink.WriteLine(ctx, sessionID, attrs, trimmed)
+	sink.WriteLine(line.ctx, sessionID, attrs, line.text)
 }
 
 func (s *TranscodeSession) logFFmpegEvent(ctx context.Context, message, exitError string) {
@@ -7611,20 +7673,26 @@ func (s *TranscodeSession) logWaitResult(ctx context.Context, waitErr error) {
 }
 
 func (s *TranscodeSession) ffmpegAttrsLocked() FFmpegLogAttrs {
+	attrs := s.opts.ffmpegLogAttrs(s.restartCount)
+	attrs.DroppedLines = s.stderrDroppedLines
+	return attrs
+}
+
+// ffmpegLogAttrs describes a session's run of o in its log.
+func (o TranscodeOpts) ffmpegLogAttrs(restartCount int) FFmpegLogAttrs {
 	return FFmpegLogAttrs{
-		NodeType:           s.opts.NodeType,
-		ExecutionMode:      s.opts.ExecutionMode,
-		InputPath:          s.opts.InputPath,
-		OutputDir:          s.opts.OutputDir,
-		TransportID:        s.opts.logTransportID(),
-		TargetResolution:   s.opts.TargetResolution,
-		TargetVideoCodec:   s.opts.TargetCodecVideo,
-		TargetAudioCodec:   s.opts.TargetCodecAudio,
-		HWAccel:            s.opts.HWAccel,
-		SeekSeconds:        s.opts.SeekSeconds,
-		StartSegmentNumber: s.opts.StartSegmentNumber,
-		RestartCount:       s.restartCount,
-		DroppedLines:       s.stderrDroppedLines,
+		NodeType:           o.NodeType,
+		ExecutionMode:      o.ExecutionMode,
+		InputPath:          o.InputPath,
+		OutputDir:          o.OutputDir,
+		TransportID:        o.logTransportID(),
+		TargetResolution:   o.TargetResolution,
+		TargetVideoCodec:   o.TargetCodecVideo,
+		TargetAudioCodec:   o.TargetCodecAudio,
+		HWAccel:            o.HWAccel,
+		SeekSeconds:        o.SeekSeconds,
+		StartSegmentNumber: o.StartSegmentNumber,
+		RestartCount:       restartCount,
 	}
 }
 

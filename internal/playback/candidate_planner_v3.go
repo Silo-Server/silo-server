@@ -237,6 +237,7 @@ func memoizeLookupsV3(input PlannerInputV3) PlannerInputV3 {
 	input.HLSRegistry = memoV3(input.HLSRegistry)
 	input.HLSToneMapCapabilities = memoV3(input.HLSToneMapCapabilities)
 	input.DVRPUStrippable = memoV3(input.DVRPUStrippable)
+	input.AudioDecodable = memoV3(input.AudioDecodable)
 	input.SubtitleRenditionExecutable = memoV3(input.SubtitleRenditionExecutable)
 	input.RemuxSubtitleRenditionExecutable = memoV3(input.RemuxSubtitleRenditionExecutable)
 	input.OnDemandSubtitleRenditionsExecutable = memoV3(input.OnDemandSubtitleRenditionsExecutable)
@@ -262,15 +263,23 @@ func memoV3[T any](lookup func() T) func() T {
 // may not convert audio, since admission would refuse it. When no later
 // candidate plays, that is the refusal: the passed-over candidate would have
 // played but for the account's audio permission.
+//
+// A candidate that converts xHE-AAC the server cannot fully decode is passed
+// over the same way, since the viewer would get a damaged stream and no error.
 func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter func(candidateRouteV3) *PlannerResultV3,
 	evaluate func(candidateV3) (*PlannerResultV3, *PlannerResultV3), exhausted PlannerResultV3) PlannerResultV3 {
 	output := p.input.Request.ClientPlaybackContext.Output.OutputContextID
 	end := candidateTranscodeV3 + 1
 	next := candidateSurroundBitstreamV3
-	audioRefused := false
+	audioRefused, undecodable := false, false
 	refuse := func(refusal PlannerResultV3) PlannerResultV3 {
-		if audioRefused {
+		switch {
+		case audioRefused:
 			return terminalPlannerResultV3(TerminalAudioTranscodingDisabledV3, TerminalAudioTranscodingDisabledMessageV3, false)
+		case undecodable && len(p.file.AudioTracks) > 1:
+			return terminalPlannerResultV3(TerminalAudioConversionUnsupportedV3, TerminalAudioTrackUndecodableMessageV3, false)
+		case undecodable:
+			return terminalPlannerResultV3(TerminalAudioConversionUnsupportedV3, TerminalNoDecodableAudioMessageV3, false)
 		}
 		return refusal
 	}
@@ -287,11 +296,21 @@ func (p *candidatePlannerV3) selectCandidateV3(candidates []candidateV3, enter f
 		if stop != nil {
 			return refuse(*stop)
 		}
-		if result != nil && !planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys) {
-			if result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
-				audioRefused = true
-				continue
-			}
+		if result == nil {
+			continue
+		}
+		attempted := planAttemptedV3(*result.Plan, output, p.input.AttemptedKeys)
+		if !attempted && result.TranscodeAudio && p.input.Settings.ViewerAudioTranscodeDisabled {
+			audioRefused = true
+			continue
+		}
+		// Asked even for an attempted conversion: when that attempt is how the
+		// server learned the answer, the answer is the refusal to give.
+		if result.TranscodeAudio && p.source.xheAAC && p.input.AudioDecodable != nil && !p.input.AudioDecodable() {
+			undecodable = true
+			continue
+		}
+		if !attempted {
 			return *result
 		}
 	}

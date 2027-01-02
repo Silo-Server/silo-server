@@ -36,6 +36,8 @@ The engine adds to the existing `declared`-tier capability block
   marks each H.264 delivery that supports only 8 bits with
   `h264_8bit_only_v1`. An original can use either the media element or
   WebCodecs. The player checks the selected decoder's depth before loading it.
+- xHE-AAC also has its own probe. A delivery that lists `aac` without that
+  decoder carries `aac_without_xhe_v1`.
 
 The probe (`web/src/player/engine/capabilities.ts`) asks WebCodecs
 `isConfigSupported` and checks the HDR presenter: a hardware (non-fallback)

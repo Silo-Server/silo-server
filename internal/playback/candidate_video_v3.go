@@ -281,11 +281,13 @@ func (p *candidatePlannerV3) remuxAudioFacts() {
 	a := &f.remuxAudio
 	a.progressiveChannelLimited = !f.noAudioTrack && deliveryExceedsMaxChannelsV3(request, DeliveryClassProgressiveV3, source.AudioCodec, source.AudioChannels)
 	a.hlsChannelLimited = !f.noAudioTrack && deliveryExceedsMaxChannelsV3(request, DeliveryClassHLSV3, source.AudioCodec, source.AudioChannels)
-	progressiveDecodes := deliverySupportsAudioClaimV3(request, DeliveryClassProgressiveV3, source.AudioCodec, f.audioClaims, f.audioOK)
+	progressiveDecodes := deliverySupportsAudioClaimV3(request, DeliveryClassProgressiveV3, source.AudioCodec, f.audioClaims, f.audioOK) &&
+		!deliveryRefusesSourceAudioV3(request, DeliveryClassProgressiveV3, source)
 	progressiveFitsMP4 := progressiveCopyFitsMP4V3(source.AudioCodec)
 	progressiveCodecOK := f.noAudioTrack || progressiveFitsMP4 && progressiveDecodes
 	hlsCodecOK := f.noAudioTrack || hlsNativeAudioCodecV3(source.AudioCodec) &&
-		deliverySupportsAudioClaimV3(request, DeliveryClassHLSV3, source.AudioCodec, f.audioClaims, f.audioOK)
+		deliverySupportsAudioClaimV3(request, DeliveryClassHLSV3, source.AudioCodec, f.audioClaims, f.audioOK) &&
+		!deliveryRefusesSourceAudioV3(request, DeliveryClassHLSV3, source)
 	// Matroska AAC timestamps break Firefox once copied into MP4, so both
 	// remux deliveries re-encode it.
 	a.firefoxAAC, _ = firefoxMatroskaAACTimingQuirkV3(source, request)

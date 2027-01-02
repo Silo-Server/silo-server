@@ -38,8 +38,9 @@ server instance UUID that diagnostics also report. `protocol_versions` is
 The v3 features `explicit_codec_lists_v1` and `codec_managed_dynamic_range_v1`
 indicate support for authoritative per-delivery codec lists and codec-specific
 presentation claims on original files. With `h264_8bit_only_v1`, a web
-delivery can exclude High 10 copies while another plays them. The start and
-replan requests keep their existing shape. See [delivery capabilities](architecture/playback-protocol-v3.md#4-deliveries).
+delivery can exclude High 10 copies while another plays them. With
+`aac_without_xhe_v1`, a delivery that lists `aac` can exclude copies of xHE-AAC
+tracks. The start and replan requests keep their existing shape. See [delivery capabilities](architecture/playback-protocol-v3.md#4-deliveries).
 
 With `connection_speed_v1` the
 response adds `bandwidth_probe_url`, the media-path probe below, on the origin

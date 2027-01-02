@@ -18,6 +18,10 @@ const VIDEO_CODEC_MAP: Record<string, string> = {
 // from each playback path, including for SDR sources.
 const H264_HIGH_10 = 'video/mp4; codecs="avc1.6e0028"';
 
+// The ordinary AAC probe covers AAC-LC. The server names xHE-AAC "aac" too,
+// but it needs its own decoder, which Chromium on Linux does not have.
+const XHE_AAC = 'audio/mp4; codecs="mp4a.40.42"';
+
 // Silo's native Dolby Vision remux recipe preserves the DOVI configuration
 // record under a dvh1 sample entry — the one Apple's HLS authoring spec calls
 // for, and the only one Safari answers "probably" for. Probe exactly that
@@ -463,6 +467,8 @@ export function probeWebCapabilities(): WebCapabilityProbe {
     progressiveCodecsVideo,
     h264High10: codecsVideo.includes("h264") && testMediaType(H264_HIGH_10),
     mseH264High10: mseCodecsVideo.includes("h264") && testMediaSourceType(H264_HIGH_10),
+    xheAAC: testMediaType(XHE_AAC),
+    mseXHEAAC: testMediaSourceType(XHE_AAC),
     codecsAudio,
     progressiveCodecsAudio,
     mseCodecsAudio,

@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
@@ -47,9 +46,6 @@ const (
 	// The rejection markers appear in the first few lines; a broken source
 	// killed at the timeout can otherwise pile up hundreds of thousands more.
 	maxDVRPUProbeOutput = 64 << 10
-	// Same reasoning as the letterbox cache: bounded so a long-lived server
-	// with a large library cannot accumulate an entry per file forever.
-	maxDVRPUProbeEntries = 4096
 )
 
 // dvRPUVerdict separates "this source rejects the strip" from "the probe did
@@ -65,27 +61,10 @@ const (
 )
 
 // DVRPUProbe records, per source file, whether the Dolby Vision RPU strip
-// works. The zero value is not usable; call NewDVRPUProbe.
-type DVRPUProbe struct {
-	mu       sync.Mutex
-	results  map[string]bool
-	order    []string
-	inflight map[string]*dvRPUCall
-}
+// works.
+type DVRPUProbe struct{ sourceProbeCache }
 
-// dvRPUCall is one in-flight probe that concurrent callers for the same source
-// share instead of each spawning their own ffmpeg.
-type dvRPUCall struct {
-	done       chan struct{}
-	strippable bool
-}
-
-func NewDVRPUProbe() *DVRPUProbe {
-	return &DVRPUProbe{
-		results:  make(map[string]bool),
-		inflight: make(map[string]*dvRPUCall),
-	}
-}
+func NewDVRPUProbe() *DVRPUProbe { return &DVRPUProbe{} }
 
 // sharedDVRPUProbe backs DVRPUStrippable. One cache per process, like
 // doviRPUCache: the planner, the progressive remux and the restart endpoints
@@ -114,87 +93,26 @@ func (p *DVRPUProbe) CanStrip(ctx context.Context, bin, inputPath string) bool {
 	if p == nil || strings.TrimSpace(inputPath) == "" {
 		return true
 	}
-	key, ok := dvRPUProbeKey(bin, inputPath)
-	if !ok {
+	key, err := sourceProbeKey(ctx, bin, inputPath)
+	if err != nil {
 		// The file cannot even be stat'd; leave the verdict to whatever
 		// actually tries to open it.
 		return true
 	}
-
-	p.mu.Lock()
-	if strippable, cached := p.results[key]; cached {
-		p.mu.Unlock()
-		return strippable
-	}
-	if call, running := p.inflight[key]; running {
-		p.mu.Unlock()
-		select {
-		case <-call.done:
-			return call.strippable
-		case <-ctx.Done():
-			return true
+	return p.ask(ctx, key, func(probeCtx context.Context) (strippable, conclusive bool, report func()) {
+		started := time.Now()
+		verdict := runDVRPUProbe(probeCtx, bin, inputPath)
+		took := time.Since(started)
+		return verdict != dvRPUBroken, verdict != dvRPUUnknown, func() {
+			slog.InfoContext(ctx, "dolby vision rpu strip probed",
+				"component", "playback",
+				"input", inputPath,
+				"can_strip", verdict != dvRPUBroken,
+				"conclusive", verdict != dvRPUUnknown,
+				"took_ms", took.Milliseconds(),
+			)
 		}
-	}
-	call := &dvRPUCall{done: make(chan struct{}), strippable: true}
-	p.inflight[key] = call
-	p.mu.Unlock()
-
-	// Detached from the caller: the leader is probing on behalf of every
-	// follower queued behind it, so its own client giving up must not turn a
-	// verdict the others are waiting on into an inconclusive fail-open — that
-	// would hand a live session the strip this source cannot survive. The
-	// probe stays bounded by dvRPUProbeTimeout, and a verdict reached after
-	// the leader has left is still worth caching for the next start.
-	started := time.Now()
-	verdict := runDVRPUProbe(context.WithoutCancel(ctx), bin, inputPath)
-	call.strippable = verdict != dvRPUBroken
-
-	p.mu.Lock()
-	delete(p.inflight, key)
-	if verdict != dvRPUUnknown {
-		if _, exists := p.results[key]; !exists {
-			p.order = append(p.order, key)
-		}
-		p.results[key] = call.strippable
-		p.trimLocked()
-	}
-	p.mu.Unlock()
-	close(call.done)
-
-	slog.InfoContext(ctx, "dolby vision rpu strip probed",
-		"component", "playback",
-		"input", inputPath,
-		"can_strip", call.strippable,
-		"conclusive", verdict != dvRPUUnknown,
-		"took_ms", time.Since(started).Milliseconds(),
-	)
-	return call.strippable
-}
-
-// dvRPUProbeKey identifies a probe result. Keyed on size and modification time
-// as well as path so a file replaced in place is re-probed rather than
-// inheriting the old verdict, and on the binary because a different ffmpeg
-// build can parse a different set of RPUs.
-func dvRPUProbeKey(bin, inputPath string) (string, bool) {
-	info, err := fspath.Stat(inputPath)
-	if err != nil {
-		return "", false
-	}
-	return strings.Join([]string{
-		bin,
-		inputPath,
-		strconv.FormatInt(info.Size(), 10),
-		strconv.FormatInt(info.ModTime().UnixNano(), 10),
-	}, "|"), true
-}
-
-// trimLocked bounds the cache, oldest first. A wrong eviction costs one extra
-// probe of a file nobody has played in a long time.
-func (p *DVRPUProbe) trimLocked() {
-	for len(p.order) > maxDVRPUProbeEntries {
-		delete(p.results, p.order[0])
-		p.order = p.order[1:]
-	}
+	})
 }
 
 // runDVRPUProbe strips a short head of the file to the null muxer.

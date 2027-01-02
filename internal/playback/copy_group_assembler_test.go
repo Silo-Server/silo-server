@@ -87,7 +87,7 @@ func TestCopyGroupAssemblerRequiresTheEndOfThePlan(t *testing.T) {
 			if tc.demux {
 				// A seek can stop this run before the logger finishes
 				// handling a split line with no trailing newline.
-				stderr := s.newStderrWriter(t.Context(), cmd)
+				stderr := s.newStderrWriter(t.Context(), cmd, s.opts, nil)
 				_, _ = stderr.Write([]byte("Error during de"))
 				if a.failed() {
 					t.Fatal("incomplete diagnostic marked a healthy run as failed")

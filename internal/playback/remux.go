@@ -249,6 +249,8 @@ type RemuxSession struct {
 	cancel     context.CancelFunc
 	outputPipe io.ReadCloser
 	stderr     *remuxStderr
+	// audioGuard is nil when the remux copies the audio.
+	audioGuard *audioConversionGuard
 	closeOnce  sync.Once
 	closeErr   error
 	// contextEnded records that the session's context ended before it was
@@ -627,6 +629,17 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	ctx, cancel := context.WithCancel(ctx)
 
 	bin := ResolveFFmpegPath(ffmpegPath)
+	// A player whose stream broke off at undecodable audio asks for it again,
+	// Chromium 30 times. Each would convert the file from the start to break
+	// off at the same place.
+	var source *conversionSource
+	if transcodeAudio {
+		source = newConversionSource(ctx, bin, filePath, audioTrackIndex)
+		if source.knownUndecodable() {
+			cancel()
+			return nil, errAudioUndecodable
+		}
+	}
 	effectiveProfile := dvProfile
 	tagSampleEntry := false
 	switch mode {
@@ -695,6 +708,11 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	}
 	stderr := &remuxStderr{}
 	cmd.Stderr = stderr
+	var audioGuard *audioConversionGuard
+	if source != nil {
+		audioGuard = &audioConversionGuard{ctx: ctx, cmd: cmd, source: source, next: stderr}
+		cmd.Stderr = audioGuard
+	}
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -714,6 +732,7 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 		cancel:     cancel,
 		outputPipe: stdout,
 		stderr:     stderr,
+		audioGuard: audioGuard,
 	}, nil
 }
 
@@ -744,8 +763,9 @@ func (s *RemuxSession) Close() error {
 
 // finishOutput reaps an FFmpeg whose output stopped with readErr and reports
 // whether that output ends before the source does: reading it failed with
-// anything other than EOF, FFmpeg exited non-zero or was killed, or it logged
-// a demux error and then exited 0. It does not cancel first, so an exit
+// anything other than EOF, FFmpeg exited non-zero or was killed, it logged
+// a demux error and then exited 0, or it could not decode part of the audio.
+// It does not cancel first, so an exit
 // status is FFmpeg's own and not this cleanup's. A session whose context
 // ended first, because the request went away or Abort withdrew the stream,
 // reports nil: that end was the caller's choice.
@@ -753,6 +773,9 @@ func (s *RemuxSession) finishOutput(readErr error) error {
 	err := s.close(false)
 	if s.contextEnded {
 		return nil
+	}
+	if s.audioGuard.verdict() {
+		return errAudioUndecodable
 	}
 	if readErr != nil && !errors.Is(readErr, io.EOF) {
 		return fmt.Errorf("reading ffmpeg remux output: %w", readErr)
@@ -968,6 +991,11 @@ func ServeRemuxWithOptions(w http.ResponseWriter, r *http.Request, filePath, out
 	buf := make([]byte, 32*1024) // 32 KB buffer
 	for {
 		n, readErr := session.Read(buf)
+		if session.audioGuard.failed() {
+			// What FFmpeg wrote from here on holds damaged sound.
+			finishRemuxResponse(r, filePath, session, streamWriter, readErr)
+			return nil
+		}
 		if n > 0 {
 			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
 				return nil // Client disconnected.

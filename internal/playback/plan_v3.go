@@ -94,6 +94,11 @@ type PlannerInputV3 struct {
 	// RPU strip, which no capability probe can answer. Nil means it does. Lazy
 	// because it runs ffmpeg.
 	DVRPUStrippable func() bool
+	// AudioDecodable reports whether the server can decode the selected audio
+	// track (AudioTrackDecodes). The planner asks only before it converts an
+	// xHE-AAC track, which FFmpeg decodes in part. Nil means it can. Lazy
+	// because it runs ffmpeg.
+	AudioDecodable func() bool
 	// SubtitleRenditionExecutable reports whether some policy-eligible HLS
 	// video executor can emit an HLS subtitle rendition. Nil means none can.
 	SubtitleRenditionExecutable func() bool
@@ -1945,6 +1950,9 @@ func deliverySupportsPlanV3(request StartRequestV3, deliveryClass string, plan P
 	}
 	if codec := strings.TrimSpace(plan.EffectiveRecipe.AudioCodec); codec != "" &&
 		!deliverySupportsAudioClaimV3(request, deliveryClass, codec, plan.Claims.Audio, true) {
+		return false
+	}
+	if planCopiesAACV3(plan) && deliveryRefusesSourceAudioV3(request, deliveryClass, plan.Source) {
 		return false
 	}
 	if plan.EffectiveRecipe.AudioChannels != nil && deliveryExceedsMaxChannelsV3(request, deliveryClass, plan.EffectiveRecipe.AudioCodec, *plan.EffectiveRecipe.AudioChannels) {
