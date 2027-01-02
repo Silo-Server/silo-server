@@ -9,6 +9,7 @@ import (
 const (
 	mediaBaseTypeAudiobook = "audiobook"
 	mediaBaseTypePodcast   = "podcast"
+	mediaBaseTypeEbook     = "ebook"
 	mediaCodecMJPEG        = "mjpeg"
 	mediaCodecH264         = "h264"
 )
@@ -357,6 +358,12 @@ func (f *MediaFile) ProbeRejected() bool {
 	}
 	return strings.TrimSpace(f.CodecVideo) == "" && strings.TrimSpace(f.CodecAudio) == "" &&
 		len(f.VideoTracks) == 0 && len(f.AudioTracks) == 0
+}
+
+// IsEbook reports whether f is a book file (EPUB, PDF, comic archive and
+// the like) that the ebook scanner recorded. It has no streams to play.
+func (f *MediaFile) IsEbook() bool {
+	return f != nil && f.BaseType == mediaBaseTypeEbook
 }
 
 // IsAudioOnly reports whether a probed file carries no playable video stream —

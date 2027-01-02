@@ -131,3 +131,19 @@ func TestResolveDirectFileHonorsOverrideQualityCeiling(t *testing.T) {
 		t.Fatalf("target = %+v, want file %d at %s", target, hd.ID, hd.FilePath)
 	}
 }
+
+// A device sends its video capabilities with every download, and a book's
+// container is never among them, so without its own rule the book is sent to a
+// video transcode that fails (#5917).
+func TestResolveDownloadsAnEbookAsItIs(t *testing.T) {
+	user := &PolicyUser{ID: 9, Policy: access.EffectiveUserPolicy{DownloadAllowed: true, DownloadTranscodeAllowed: true}}
+	cfg := config.DownloadConfig{Enabled: true, TranscodeEnabled: true}
+	book := &models.MediaFile{ID: 5, FilePath: "/media/books/novel.epub", Container: "epub", BaseType: "ebook"}
+	phone := playback.ClientCapabilities{CodecsVideo: []string{"h264"}, CodecsAudio: []string{"aac"}, Containers: []string{"mp4"}}
+	for _, quality := range []string{QualityOriginal, Quality5Mbps} {
+		decision, err := (DownloadQualityResolver{}).Resolve(t.Context(), quality, user, cfg, book, phone, true, "device-9")
+		if err != nil || decision.RequiresArtifact || decision.DeliveryFormat != FormatOriginal {
+			t.Fatalf("Resolve(%s) = %+v, %v; want the book downloaded as it is", quality, decision, err)
+		}
+	}
+}

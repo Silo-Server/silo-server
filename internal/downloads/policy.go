@@ -68,6 +68,12 @@ func (r DownloadQualityResolver) Resolve(
 	if !ValidQuality(quality) {
 		return QualityDecision{}, ErrInvalidQuality
 	}
+	if file.IsEbook() {
+		// A book has no streams to encode, and a device's video
+		// capabilities never list its format, so every quality downloads
+		// the file as it is for the device's reader.
+		return r.sourceDecision(ctx, quality, playback.PlayDirect, user, cfg, file, caps, artifactsAvailable, deviceID)
+	}
 
 	if quality != QualityOriginal {
 		ceiling, err := r.ensureTranscodeAvailable(ctx, user, cfg, artifactsAvailable, quality, deviceID)
