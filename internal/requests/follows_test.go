@@ -43,6 +43,39 @@ func TestFollowSameProfileIDOnAnotherAccount(t *testing.T) {
 	}
 }
 
+// The title can disappear before the next poll. A history write failure
+// must not cost the requester or followers their only chance at a notice.
+func TestNotifyFulfilledDespiteHistoryWriteFailure(t *testing.T) {
+	store := newFakeStore()
+	store.requests["ready"] = completedRequestFixture("ready", 42)
+	store.requests["missing"] = completedRequestFixture("missing", 43)
+	store.unnotified = []string{"ready", "missing"}
+	store.seedFollowForLocked(MediaTypeMovie, 42, testViewer(8), "ready")
+	store.saveErr = errors.New("history unavailable")
+	presence := presentMovie(42)
+	svc := NewService(store, nil, presence)
+	notifier := &fakeNotifier{err: errors.New("dispatch unavailable")}
+	svc.SetFulfillmentNotifier(notifier)
+
+	svc.notifyFulfilledPending(t.Context())
+	if len(store.notified) != 0 || len(notifier.announced) != 0 || len(store.follows) != 1 {
+		t.Fatal("failed dispatch should leave the request and follower pending")
+	}
+	notifier.err = nil
+	svc.notifyFulfilledPending(t.Context())
+	delete(presence.available, MediaTypeMovie)
+	store.saveErr = nil
+	svc.notifyFulfilledPending(t.Context())
+
+	want := []string{"ready"}
+	if !slices.Equal(notifier.requestIDs, want) || !slices.Equal(notifier.announced, want) || !slices.Equal(store.notified, want) {
+		t.Fatalf("delivered %v, announced %v, stamped %v, want only ready once", notifier.requestIDs, notifier.announced, store.notified)
+	}
+	if !slices.Equal(notifier.followers[0], []Follower{{UserID: 8, ProfileID: "profile-1"}}) || len(store.follows) != 0 {
+		t.Fatalf("followers delivered %v, left %v", notifier.followers, store.follows)
+	}
+}
+
 // The server-wide announcement has no per-recipient dedupe, so it goes out
 // once, from the pass whose stamp took, and not from a pass whose stamp failed
 // and is retried.
@@ -56,6 +89,9 @@ func TestNotifyFulfilledAnnouncesOnceAfterTheStamp(t *testing.T) {
 	svc.SetFulfillmentNotifier(notifier)
 
 	svc.notifyFulfilledPending(context.Background())
+	if !store.requests["req1"].WasAvailable {
+		t.Fatal("a failed notification stamp lost the confirmed library match")
+	}
 	if len(notifier.requestIDs) != 1 || len(notifier.announced) != 0 {
 		t.Fatalf("after a failed stamp: delivered %v, announced %v; want delivered and not announced", notifier.requestIDs, notifier.announced)
 	}

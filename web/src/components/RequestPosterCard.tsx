@@ -6,6 +6,7 @@ import {
   formatMediaType,
   formatSeasonList,
   formatSeasonProgress,
+  mediaRequestDisplayState,
   requestDetailHref,
   requestDisplayState,
   tmdbImageURL,
@@ -130,7 +131,7 @@ function DiscoverCard({
 
 function MineCard({ request, fluid, onCancel, isCancelling }: Omit<MineProps, "variant">) {
   const t = useT();
-  const state = requestDisplayState(request.status, request.outcome, request.state);
+  const state = mediaRequestDisplayState(request);
   const isClosed =
     request.outcome === "failed" ||
     request.outcome === "declined" ||

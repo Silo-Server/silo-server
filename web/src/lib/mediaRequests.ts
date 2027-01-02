@@ -51,13 +51,19 @@ export function formatRequestOutcome(outcome?: MediaRequestOutcome): string {
 }
 
 /**
- * The request states the user-facing request pages show. Admin views keep the
- * raw status and outcome. The server derives this state (v2 `state`), and its
- * value wins; the fallback for older servers collapses status and outcome the
- * same way: queued and downloading read as Processing, completed as
- * Available, and a closed outcome wins over the status it closed at.
+ * The user and admin pages share one display state. Keep unavailable local
+ * to the web app so older clients can still render the server's state.
  */
-export type RequestDisplayState = RequestUserState;
+export type RequestDisplayState = RequestUserState | "unavailable";
+
+/** A past match distinguishes removal from a download awaiting its first scan. */
+export function mediaRequestDisplayState(request: MediaRequest): RequestDisplayState | undefined {
+  const { status, outcome, state } = request;
+  if (status === "completed" && state === "processing" && request.was_available) {
+    return "unavailable";
+  }
+  return requestDisplayState(status, outcome, state);
+}
 
 export function requestDisplayState(
   status?: MediaRequestStatus,
@@ -91,6 +97,8 @@ export function formatRequestDisplayState(state: RequestDisplayState): string {
       return t("web.requests.status.partiallyAvailable");
     case "available":
       return t("web.requests.status.available");
+    case "unavailable":
+      return t("web.requests.status.reason.unavailable");
     default:
       return formatRequestOutcome(state);
   }

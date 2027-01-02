@@ -40,9 +40,9 @@ import {
   formatRequestDate,
   formatSeasonList,
   formatSeasonProgress,
+  mediaRequestDisplayState,
   requestDetailHref,
   requestDiscoverSectionHref,
-  requestDisplayState,
   requestSearchHref,
   tmdbImageURL,
   type RequestDisplayState,
@@ -53,7 +53,7 @@ import { cn } from "@/lib/utils";
 import { numberText, useT, type MessageKey } from "@/i18n";
 
 type RequestTab = "discover" | "yours";
-type RequestGroupKey = "attention" | "on_the_way" | "in_library" | "cancelled";
+type RequestGroupKey = "attention" | "on_the_way" | "in_library" | "completed" | "cancelled";
 
 const REQUEST_TABS = ["discover", "yours"] as const;
 const PAGE_GUTTER = "px-4 sm:px-6 lg:px-10 xl:px-12";
@@ -64,6 +64,7 @@ const REQUEST_GROUPS: Array<{ key: RequestGroupKey; titleKey: MessageKey }> = [
   { key: "attention", titleKey: "web.requests.hub.needsAttention" },
   { key: "on_the_way", titleKey: "web.requests.hub.onTheWay" },
   { key: "in_library", titleKey: "web.requests.hub.inLibrary" },
+  { key: "completed", titleKey: "web.requests.status.completed" },
   { key: "cancelled", titleKey: "web.requests.hub.cancelled" },
 ];
 
@@ -75,6 +76,7 @@ const STATUS_HELP: Array<{ state: RequestDisplayState; descriptionKey: MessageKe
   { state: "processing", descriptionKey: "web.requests.hub.statusProcessing" },
   { state: "partially_available", descriptionKey: "web.requests.hub.statusPartial" },
   { state: "available", descriptionKey: "web.requests.hub.statusAvailable" },
+  { state: "unavailable", descriptionKey: "web.requests.toAdd.headerNoHits" },
   { state: "declined", descriptionKey: "web.requests.hub.statusDeclined" },
   { state: "cancelled", descriptionKey: "web.requests.hub.statusCancelled" },
   { state: "failed", descriptionKey: "web.requests.hub.statusFailed" },
@@ -458,7 +460,7 @@ function RequestRow({
   isRemoving: boolean;
 }) {
   const t = useT();
-  const state = requestDisplayState(request.status, request.outcome, request.state);
+  const state = mediaRequestDisplayState(request);
   const href = requestDetailHref(request.media_type, request.tmdb_id);
   const poster = tmdbImageURL(request.poster_path, "w154");
   const MediaIcon = request.media_type === "series" ? Tv : Film;
@@ -678,7 +680,7 @@ function normalizeRequestTab(value: string | null): RequestTab {
 }
 
 function requestGroup(request: MediaRequest): RequestGroupKey {
-  switch (requestDisplayState(request.status, request.outcome, request.state)) {
+  switch (mediaRequestDisplayState(request)) {
     case "declined":
     case "failed":
       return "attention";
@@ -688,6 +690,8 @@ function requestGroup(request: MediaRequest): RequestGroupKey {
     // season request lands only when all of its seasons have.
     case "available":
       return "in_library";
+    case "unavailable":
+      return "completed";
     default:
       return "on_the_way";
   }
@@ -698,6 +702,7 @@ function groupRequests(requests: MediaRequest[]): Record<RequestGroupKey, MediaR
     attention: [],
     on_the_way: [],
     in_library: [],
+    completed: [],
     cancelled: [],
   };
   // The server's order (newest request first) holds within each group, so a

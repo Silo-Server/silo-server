@@ -20,6 +20,7 @@ const STATE_STYLES: Record<RequestDisplayState, { variant: BadgeVariant; classNa
   processing: { variant: "secondary" },
   partially_available: { variant: "secondary" },
   available: { variant: "secondary" },
+  unavailable: { variant: "outline", className: "text-muted-foreground" },
   declined: { variant: "outline", className: "text-muted-foreground" },
   cancelled: { variant: "outline", className: "text-muted-foreground" },
   failed: { variant: "destructive" },

@@ -60557,6 +60557,10 @@
             "patternDescription": "a non-zero RFC 3339 instant",
             "type": "string"
           },
+          "was_available": {
+            "description": "The completed request has matched the library before. When status is completed and state is processing, true means the media is no longer available.",
+            "type": "boolean"
+          },
           "year": {
             "examples": [
               1995

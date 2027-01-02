@@ -1,0 +1,8 @@
+# A fulfilled request stays closed if a later scan removes the movie.
+./internal/requests TestCompletedRequestAfterLibraryRemovalDatabase
+
+# Refresh keeps confirmed seasons and earlier presence-confirmed qualities.
+./internal/requests TestDownloadRefreshRemembersLibraryMatchesDatabase
+
+# Removing a failed quality must preserve only verified season history.
+./internal/requests TestSeasonRetryAfterDroppingFailedQualityDatabase

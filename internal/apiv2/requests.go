@@ -226,6 +226,7 @@ type MediaRequest struct {
 	Status               string                  `json:"status" doc:"pending, approved, queued, downloading, completed" example:"pending"`
 	Outcome              string                  `json:"outcome" doc:"active, declined, cancelled, failed" example:"active"`                                                                                                                                                    //nolint:misspell // the store's spelling
 	State                string                  `json:"state" doc:"The one state to show a user: pending, approved, processing, partially_available (some requested seasons are in the library), available (in the library), declined, cancelled or failed" example:"pending"` //nolint:misspell // the store's spelling
+	WasAvailable         bool                    `json:"was_available,omitempty" required:"false" doc:"The completed request has matched the library before. When status is completed and state is processing, true means the media is no longer available."`
 	Seasons              []int                   `json:"seasons" doc:"Series: the requested season numbers; empty means the whole series (requests made through v1 or before season requests)"`
 	SeasonProgress       []RequestSeasonProgress `json:"season_progress" doc:"Series season requests: each requested season's episodes, once the series is in the library; empty otherwise"`
 	OutcomeReason        string                  `json:"outcome_reason,omitempty" doc:"Why the request was declined or withdrawn, when a reason was given"`
@@ -897,6 +898,7 @@ func mediaRequestOf(r *mediarequests.Request, viewer mediarequests.Viewer) Media
 		Status:           string(r.Status),
 		Outcome:          string(r.Outcome),
 		State:            string(r.State()),
+		WasAvailable:     r.WasAvailable,
 		Seasons:          NonNil(r.Seasons),
 		SeasonProgress:   requestSeasonProgressOf(r.SeasonProgress),
 		OutcomeReason:    r.OutcomeReason,

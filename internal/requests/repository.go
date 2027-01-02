@@ -683,6 +683,16 @@ func (r *Repository) ListFulfilledUnnotified(ctx context.Context, limit int) ([]
 	return out, nil
 }
 
+// MarkWasAvailable records the first library match without moving the
+// request's update time or taking it out of the notification queue.
+func (r *Repository) MarkWasAvailable(ctx context.Context, ids []string) error {
+	_, err := r.pool.Exec(ctx, `
+		UPDATE media_requests SET was_available = true
+		WHERE id = ANY($1) AND status = 'completed' AND outcome = 'active'
+		  AND NOT was_available`, ids)
+	return err
+}
+
 // MarkFulfilledNotified stamps the fulfillment-notification marker. Idempotent;
 // stamped reports whether this call set it.
 func (r *Repository) MarkFulfilledNotified(ctx context.Context, id string) (bool, error) {
@@ -1039,6 +1049,7 @@ func (r *Repository) MarkAvailable(ctx context.Context, id string, actor Viewer)
 		    outcome = 'active',
 		    last_error = '',
 		    completed_at = COALESCE(completed_at, now()),
+		    was_available = true,
 		    updated_at = now()
 		WHERE id = $1
 		  AND (
@@ -1077,8 +1088,12 @@ func (r *Repository) MarkAvailable(ctx context.Context, id string, actor Viewer)
 	return req, nil
 }
 
-func (r *Repository) MarkReconciled(ctx context.Context, id string) error {
-	if _, err := r.pool.Exec(ctx, `UPDATE media_requests SET last_reconciled_at = now() WHERE id = $1`, id); err != nil {
+func (r *Repository) MarkReconciled(ctx context.Context, id string, present bool) error {
+	if _, err := r.pool.Exec(ctx, `
+		UPDATE media_requests
+		SET last_reconciled_at = now(),
+		    was_available = was_available OR ($2 AND status = 'completed' AND outcome = 'active')
+		WHERE id = $1`, id, present); err != nil {
 		return fmt.Errorf("mark request reconciled: %w", err)
 	}
 	return nil
@@ -1704,10 +1719,14 @@ func requestSelectSQL() string {
 }
 
 func requestColumns() string {
+	// The notification migration stamped old requests with completed_at
+	// (or now() if it was null) to suppress a flood. Only a later stamp
+	// proves a previous server actually confirmed the media.
 	return `id, provider, media_type, tmdb_id, tvdb_id, imdb_id, title, year,
 	        overview, poster_path, backdrop_path, status, outcome,
 	        requested_by_user_id, requested_by_profile_id, is_anime,
 	        last_error, created_at, updated_at, approved_at, completed_at,
+	        (was_available OR COALESCE(fulfilled_notified_at > completed_at, false)),
 	        submit_attempts, submit_lease_until, next_submit_at, outcome_reason, routing_facts, seasons, source, season_details, granted_app_key_id, granted_app_name`
 }
 
@@ -1742,6 +1761,7 @@ func scanRequest(row requestScanner) (*Request, error) {
 		&req.UpdatedAt,
 		&approvedAt,
 		&completedAt,
+		&req.WasAvailable,
 		&req.SubmitAttempts,
 		&submitLeaseUntil,
 		&nextSubmitAt,

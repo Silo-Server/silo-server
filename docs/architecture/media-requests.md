@@ -18,6 +18,49 @@ A request row carries two fields:
 - `status`: `pending → approved → queued → downloading → completed`.
 - `outcome`: `active`, or the terminal `declined`, `cancelled`, `failed`.
 
+For a completed request, `was_available` records whether Silo has seen
+the requested media in the library. A request page can confirm an import
+even after the notification polling window ends. If the write fails, the
+page still shows the current match and the next read can retry. The
+notification pass tries to record the match before delivery. If that write
+fails, delivery still proceeds while the title is present. When download
+refresh completes a season request, it saves the match with the request status.
+A router can complete a movie or whole series before a scan finds it.
+If a library check already closed one quality, Silo remembers that match
+when the last quality finishes downloading. Silo records that closure in
+`media_request_targets.completed_by_presence`. A router can send the same
+`presence_confirmed` text in its external status. For router completions
+that passed the named-season check, Silo records `seasons_verified` on
+the target. Dropping a failed quality on retry preserves that evidence.
+
+On upgrade, Silo recovers past matches from library events, fulfillment
+deliveries and notification stamps later than completion. It can also
+recover a stalled target's closure from a retained server warning for
+that request, target and quality. Before #4183, a late router update
+could reopen a target and leave its old status text intact. Silo uses a
+warning only if the target was created after the server installed the
+fix, with the same time zone allowance described below.
+
+Silo ignores warnings from nodes whose names end in `#` followed by digits
+because it cannot distinguish a local name like `api#2` from a remote
+node ID. Without a usable warning, the router status alone cannot prove
+that Silo found the title. A stalled download at another quality then
+needs its own completion report.
+
+Silo also counts a completed target for specific seasons if the server
+had already installed the migration following the season check in #3676.
+Older builds accepted the router's word alone. Goose stored local time
+without the zone, so Silo uses the recorded time as UTC plus 16 hours
+to avoid counting an earlier completion after a time zone change. Silo
+ignores ambiguous target status text and stamps copied from the completion
+time to suppress old notifications.
+
+The web app shows a completed request with `state: processing` and
+`was_available: true` as Unavailable. Restoring the title makes it Available
+again. A completed season request stays Available while every requested
+season has at least one episode. If only some seasons have episodes, it
+shows Partially available.
+
 It also records its `source`: `direct` when someone requested the title, or
 `watchlist` when a watchlist add made the request (see
 [Watchlist requests](#watchlist-requests)). The source never changes.

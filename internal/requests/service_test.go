@@ -253,7 +253,9 @@ func TestReconcileRequestsPresenceRetiresStalledDownloadingTargets(t *testing.T)
 	uhd.Quality = Quality2160p
 	hdDone := Target{Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: "5", UpdatedAt: stale}
 	uhdFailed := Target{Quality: Quality2160p, Status: StatusFailed, LastError: msgNoTargetForQuality, UpdatedAt: stale}
-	uhdByPresence := Target{Quality: Quality2160p, Status: StatusCompleted, ExternalStatus: ExternalStatusPresenceConfirmed, UpdatedAt: stale}
+	uhdRouterMarker := Target{Quality: Quality2160p, Status: StatusCompleted, ExternalStatus: ExternalStatusPresenceConfirmed, UpdatedAt: stale}
+	uhdByPresence := uhdRouterMarker
+	uhdByPresence.completedByPresence = true
 
 	for _, tc := range []struct {
 		name    string
@@ -272,6 +274,7 @@ func TestReconcileRequestsPresenceRetiresStalledDownloadingTargets(t *testing.T)
 		{"2160p alone", movie, nil, []Target{uhd}, true, StatusCompleted, OutcomeActive},
 		{"1080p beside a failed 2160p target", movie, nil, []Target{uhdFailed, downloading}, true, StatusQueued, OutcomeFailed},
 		{"1080p beside a 2160p target completed by presence", movie, nil, []Target{uhdByPresence, downloading}, true, StatusCompleted, OutcomeActive},
+		{"1080p beside a router marker", movie, nil, []Target{uhdRouterMarker, downloading}, false, StatusDownloading, OutcomeActive},
 		{"whole series", wholeSeries, nil, []Target{downloading}, false, StatusDownloading, OutcomeActive},
 		{"seasons all complete", seasons, complete, []Target{downloading}, true, StatusCompleted, OutcomeActive},
 		{"a season incomplete", seasons, partial, []Target{downloading}, false, StatusDownloading, OutcomeActive},
@@ -507,6 +510,7 @@ type fakeStore struct {
 	follows      map[string]Follower // key: media_type/tmdb_id/user_id/profile_id
 	followFor    map[string]string   // follow key -> the request it waits for
 	markErr      error               // returned by MarkFulfilledNotified when set
+	saveErr      error               // returned by MarkWasAvailable when set
 	routes       []Route
 	groupLimits  map[int64]*GroupLimit
 	// trackActive makes CreateRequest record the new request as the title's
@@ -658,6 +662,43 @@ func (f *fakeStore) ListFulfilledUnnotified(context.Context, int) ([]*Request, e
 		}
 	}
 	return out, nil
+}
+
+func TestRequestReadRetriesFailedAvailabilityWrite(t *testing.T) {
+	store := newFakeStore()
+	store.requests["req"] = &Request{ID: "req", MediaType: MediaTypeMovie, TMDBID: 550, Status: StatusCompleted, Outcome: OutcomeActive}
+	presence := &fakePresence{available: map[MediaType]map[int]bool{MediaTypeMovie: {550: true}}}
+	svc := NewService(store, nil, presence)
+	check := func(state State, saved bool) {
+		t.Helper()
+		got, err := svc.GetRequest(t.Context(), Viewer{IsAdmin: true}, "req")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.State() != state || got.WasAvailable != saved {
+			t.Errorf("got (%s, %t), want (%s, %t)", got.State(), got.WasAvailable, state, saved)
+		}
+	}
+	store.saveErr = errors.New("write failed")
+	check(StateAvailable, false)
+	store.saveErr = nil
+	check(StateAvailable, true)
+	delete(presence.available, MediaTypeMovie)
+	check(StateProcessing, true)
+}
+
+func (f *fakeStore) MarkWasAvailable(_ context.Context, ids []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	for _, id := range ids {
+		if req := f.lookupLocked(id); req != nil {
+			req.WasAvailable = true
+		}
+	}
+	return nil
 }
 
 func (f *fakeStore) MarkFulfilledNotified(_ context.Context, id string) (bool, error) {
@@ -871,15 +912,19 @@ func (f *fakeStore) MarkAvailable(_ context.Context, id string, _ Viewer) (*Requ
 		return nil, ErrInvalidState
 	}
 	req.Status = StatusCompleted
+	req.WasAvailable = true
 	req.Outcome = OutcomeActive
 	req.LastError = ""
 	copy := *req
 	return &copy, nil
 }
 
-func (f *fakeStore) MarkReconciled(_ context.Context, id string) error {
+func (f *fakeStore) MarkReconciled(_ context.Context, id string, present bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if req := f.requests[id]; present && req != nil && req.Status == StatusCompleted && req.Outcome == OutcomeActive {
+		req.WasAvailable = true
+	}
 	return nil
 }
 
@@ -1087,17 +1132,22 @@ func (f *fakeStore) DeleteUnwantedTargets(_ context.Context, requestID string, i
 
 // UpdateTargetStatus mirrors the repository: it writes only a queued or
 // downloading target and answers ErrInvalidState for a finished one.
-func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, _ Viewer) (*Request, error) {
+func (f *fakeStore) UpdateTargetStatus(_ context.Context, targetID int64, update TargetStatusUpdate, _ Viewer) (*Request, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, ts := range f.targets {
-		for _, t := range ts {
-			if t.ID == targetID && t.Status != StatusQueued && t.Status != StatusDownloading {
+		for i, t := range ts {
+			if t.ID != targetID {
+				continue
+			}
+			if t.Status != StatusQueued && t.Status != StatusDownloading {
 				return nil, ErrInvalidState
 			}
+			ts[i].completedByPresence = update.completedByPresence
+			ts[i].seasonsVerified = update.seasonsVerified
 		}
 	}
-	return f.updateTargetLocked(targetID, status, externalID, externalStatus, lastErr)
+	return f.updateTargetLocked(targetID, update.Status, update.ExternalID, update.ExternalStatus, update.LastError)
 }
 
 // RecordSubmission mirrors the repository's lease fence and its replacement of

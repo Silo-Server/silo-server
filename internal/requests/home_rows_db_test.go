@@ -57,6 +57,207 @@ func newRequestRowsDB(t *testing.T) (pool *pgxpool.Pool, prefix string, account,
 	return pool, prefix, account, other, library
 }
 
+// Read the request back after each catalog change so the test covers both
+// the stored fulfillment marker and the current library match.
+func TestCompletedRequestAfterLibraryRemovalDatabase(t *testing.T) {
+	pool, prefix, account, _, library := newRequestRowsDB(t)
+	ctx := t.Context()
+	repo := NewRepository(pool, nil)
+	svc := NewService(requestsOnStore{repo}, nil,
+		NewCatalogPresence(catalog.NewItemRepository(pool), catalog.NewProviderIDRepository(pool)))
+	id, contentID := prefix+"request", prefix+"movie"
+	tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addMovie := func() {
+		t.Helper()
+		exec(`INSERT INTO media_items (content_id, type, title, tmdb_id) VALUES ($1, 'movie', $1, $2)`, contentID, strconv.Itoa(tmdbID))
+		exec(`INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, contentID, library)
+	}
+	check := func(stage string, want State, wasAvailable bool) {
+		t.Helper()
+		rows, err := svc.ListMine(ctx, Viewer{UserID: account, ProfileID: "p1"}, ListFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("%s: got %d requests, want 1", stage, len(rows))
+		}
+		if got := rows[0]; got.State() != want || got.WasAvailable != wasAvailable {
+			t.Errorf("%s: got (%s, %t), want (%s, %t)", stage, got.State(), got.WasAvailable, want, wasAvailable)
+		}
+	}
+
+	exec(`INSERT INTO media_requests (id, media_type, tmdb_id, title, status, completed_at, requested_by_user_id, requested_by_profile_id)
+		VALUES ($1, 'movie', $2, $1, 'completed', now() - interval '31 days', $3, 'p1')`, id, tmdbID, account)
+	check("waiting for first scan", StateProcessing, false)
+	// The original notification migration marked historical completions
+	// with their completion time, or now() if that time was missing.
+	exec(`UPDATE media_requests SET fulfilled_notified_at = completed_at WHERE id = $1`, id)
+	check("historical suppression stamp", StateProcessing, false)
+	exec(`UPDATE media_requests SET completed_at = NULL, fulfilled_notified_at = now() WHERE id = $1`, id)
+	check("historical suppression without completion time", StateProcessing, false)
+	exec(`UPDATE media_requests SET completed_at = now() - interval '31 days', fulfilled_notified_at = now() WHERE id = $1`, id)
+	check("previous notification after completion", StateProcessing, true)
+	exec(`UPDATE media_requests SET fulfilled_notified_at = NULL WHERE id = $1`, id)
+	// This import arrives after the notification poller's 30-day cutoff.
+	addMovie()
+	check("imported", StateAvailable, true)
+	exec(`DELETE FROM media_items WHERE content_id = $1`, contentID)
+	check("removed", StateProcessing, true)
+	addMovie()
+	check("restored", StateAvailable, true)
+}
+
+// Refresh can finish the last target between reconcile passes. Remove the
+// media before a notification or request read can observe the match.
+func TestDownloadRefreshRemembersLibraryMatchesDatabase(t *testing.T) {
+	pool, prefix, account, _, _ := newRequestRowsDB(t)
+	ctx := t.Context()
+	repo := NewRepository(pool, nil)
+	installation := 1
+	fc := &fulfillContext{
+		integrations: []Integration{{ID: "router", Enabled: true, InstallationID: &installation, CapabilityID: "check"}},
+		features:     map[routerCapabilityKey]RouterFeatures{{installation, "check"}: {APIKeyOptional: true, ReportsDownloadProgress: true}},
+	}
+	for _, tc := range []struct {
+		name      string
+		mediaType MediaType
+		seasons   []int
+		stalled4K bool
+		rawStatus string
+		confirmed bool
+	}{
+		{"season", MediaTypeSeries, []int{1}, false, "imported", true},
+		{"movie", MediaTypeMovie, []int{}, false, "imported", false},
+		{"movie-with-confirmed-sibling", MediaTypeMovie, []int{}, true, "imported", true},
+		{"movie-router-marker", MediaTypeMovie, []int{}, false, ExternalStatusPresenceConfirmed, false},
+		{"whole-series-router-marker", MediaTypeSeries, []int{}, false, ExternalStatusPresenceConfirmed, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := prefix + tc.name
+			tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
+			if _, err := pool.Exec(ctx, `INSERT INTO media_requests
+				(id, media_type, tmdb_id, title, status, seasons, requested_by_user_id, requested_by_profile_id)
+				VALUES ($1, $2, $3, $1, 'downloading', $4, $5, 'p1')`, id, tc.mediaType, tmdbID, tc.seasons, account); err != nil {
+				t.Fatal(err)
+			}
+			req, err := repo.GetRequest(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target, err := repo.CreateTarget(ctx, Target{RequestID: id, Quality: Quality1080p, Status: StatusDownloading})
+			if err != nil {
+				t.Fatal(err)
+			}
+			target.IntegrationID, target.Download = "router", &DownloadProgress{}
+			presence := &fakePresence{
+				available: map[MediaType]map[int]bool{MediaTypeSeries: {tmdbID: len(tc.seasons) > 0}},
+				seasons:   map[string]map[int]SeasonCounts{fakePresenceContentID(MediaTypeSeries, tmdbID): {1: {Aired: 2, Have: 2}}},
+			}
+			svc := NewService(requestsOnStore{repo}, nil, presence)
+			svc.SetRouterProvider(&fakeRouterProvider{statuses: []RouterTargetStatus{{
+				Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: tc.rawStatus,
+			}}})
+			if tc.stalled4K {
+				presence.available[MediaTypeMovie] = map[int]bool{tmdbID: true}
+				stalled, err := repo.CreateTarget(ctx, Target{RequestID: id, Quality: Quality2160p, Status: StatusQueued})
+				if err != nil {
+					t.Fatal(err)
+				}
+				stalled.UpdatedAt = svc.now().Add(-2 * stalledTargetHorizon)
+				next, retired, err := svc.retireStalledTargets(ctx, *req, []Target{stalled, target})
+				if err != nil || !retired || next == nil || next.Status != StatusDownloading {
+					t.Fatalf("retire 2160p = %v, %t, %v, want 1080p still downloading", next, retired, err)
+				}
+				if err := repo.MarkReconciled(ctx, id, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			change, _, err := svc.refreshRequestDownloads(ctx, ctx, fc, *req, []Target{target})
+			if err != nil || change != reconcileCompleted {
+				t.Fatalf("refresh = %v, %v, want completed", change, err)
+			}
+			presence.seasons = nil
+			delete(presence.available, MediaTypeMovie)
+			got, err := svc.GetRequest(ctx, Viewer{UserID: account, ProfileID: "p1"}, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status != StatusCompleted || got.State() != StateProcessing || got.WasAvailable != tc.confirmed {
+				t.Errorf("after refresh = (%s, %s, %t), want (completed, processing, %t)", got.Status, got.State(), got.WasAvailable, tc.confirmed)
+			}
+			for _, target := range got.Targets {
+				if target.completedByPresence != (target.Quality == Quality2160p) {
+					t.Errorf("unexpected completion source for %s: by presence = %t", target.Quality, target.completedByPresence)
+				}
+			}
+		})
+	}
+}
+
+// A retry after 4K is disabled can finish a season request without a
+// new router call or library check. Only the surviving target can vouch
+// for a match, and older servers accepted the router's word alone.
+func TestSeasonRetryAfterDroppingFailedQualityDatabase(t *testing.T) {
+	pool, prefix, account, _, _ := newRequestRowsDB(t)
+	ctx := t.Context()
+	repo := NewRepository(pool, nil)
+	for _, verified := range []bool{false, true} {
+		t.Run(fmt.Sprintf("verified=%t", verified), func(t *testing.T) {
+			id := prefix + strconv.FormatBool(verified)
+			tmdbID := 1_500_000_000 + rand.IntN(100_000_000)
+			if _, err := pool.Exec(ctx, `INSERT INTO media_requests
+				(id, media_type, tmdb_id, title, status, seasons, requested_by_user_id, requested_by_profile_id)
+				VALUES ($1, 'series', $2, $1, 'approved', '{1}', $3, 'p1')`, id, tmdbID, account); err != nil {
+				t.Fatal(err)
+			}
+			claim := func() *Request {
+				t.Helper()
+				req, ok, err := repo.ClaimSubmission(ctx, id, time.Minute)
+				if err != nil || !ok {
+					t.Fatalf("claim = %t, %v", ok, err)
+				}
+				return req
+			}
+			presence := &fakePresence{}
+			svc := NewService(requestsOnStore{repo}, nil, presence)
+			req := claim()
+			var failed *Request
+			var err error
+			if verified {
+				presence.available = map[MediaType]map[int]bool{MediaTypeSeries: {tmdbID: true}}
+				presence.seasons = map[string]map[int]SeasonCounts{fakePresenceContentID(MediaTypeSeries, tmdbID): {1: {Aired: 2, Have: 2}}}
+				failed, err = svc.recordTargets(ctx, *req, Viewer{}, submissionPlan{}, []RouterTarget{
+					{Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: "imported"},
+					{Quality: Quality2160p, Status: StatusFailed},
+				}, nil, nil, nil)
+				presence.available, presence.seasons = nil, nil
+			} else {
+				// Seed the pre-#3676 result without running today's completion check.
+				failed, err = repo.RecordSubmission(ctx, id, claimLease(*req), []Target{
+					{Quality: Quality1080p, Status: StatusCompleted, ExternalStatus: "imported"},
+					{Quality: Quality2160p, Status: StatusFailed},
+				}, Viewer{})
+			}
+			if err != nil || failed.Outcome != OutcomeFailed {
+				t.Fatalf("submission = %v, %v, want failed", failed, err)
+			}
+			if _, err := repo.ReopenFailed(ctx, id, Viewer{}); err != nil {
+				t.Fatal(err)
+			}
+			_, done, err := svc.planSubmission(ctx, *claim(), Viewer{}, []Quality{Quality1080p}, true)
+			if err != nil || done == nil || done.Status != StatusCompleted || done.WasAvailable != verified {
+				t.Fatalf("retry = %+v, %v, want completed with was_available=%t", done, err, verified)
+			}
+		})
+	}
+}
+
 // The request rows list the titles a profile requested that are in the
 // library: not a sibling profile's on the same account, not another
 // account's, not a request still waiting for the library or one that was

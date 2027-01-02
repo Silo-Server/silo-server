@@ -2014,6 +2014,8 @@ export interface MediaRequest {
   outcome: MediaRequestOutcome;
   /** The one state to show users; derived by the server from status, outcome and library presence. */
   state?: RequestUserState;
+  /** The completed request has matched the library at least once. */
+  was_available?: boolean;
   /** Why the request was declined or cancelled, when a reason was given. */
   outcome_reason?: string;
   requested_by_app?: string;

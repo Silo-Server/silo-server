@@ -212,6 +212,12 @@ func (c *completionCheck) reported(ctx context.Context, s *Service, current, rep
 	return reported
 }
 
+// verifiedSeasons records the result only on the target whose completion
+// stood. A movie or whole series can complete on the router's word alone.
+func (c *completionCheck) verifiedSeasons(status Status) bool {
+	return status == StatusCompleted && isSeasonRequest(c.req) && c.known && c.stands && c.err == nil
+}
+
 func isSeasonRequest(req Request) bool {
 	return req.MediaType == MediaTypeSeries && len(req.Seasons) > 0
 }

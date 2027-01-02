@@ -16,7 +16,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAppLanguage, useT } from "@/i18n";
-import { requestDisplayState, tmdbImageURL } from "@/lib/mediaRequests";
+import { mediaRequestDisplayState, tmdbImageURL } from "@/lib/mediaRequests";
 import { cn } from "@/lib/utils";
 import { formatTargetStatus, requestProblemText } from "./requestQueueModel";
 
@@ -77,7 +77,7 @@ export function RequestPoster({
 
 /** The state a user sees, with the reason it closed or the error that stopped it. */
 export function RequestStateSummary({ request }: { request: MediaRequest }) {
-  const state = requestDisplayState(request.status, request.outcome, request.state);
+  const state = mediaRequestDisplayState(request);
   const problem = requestProblemText(request);
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">

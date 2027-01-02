@@ -73,6 +73,10 @@ type Target struct {
 	// Download is how far the target's downloads are, while its plugin reports
 	// any (v2 only).
 	Download *DownloadProgress `json:"-"`
+	// Only Silo's stalled-target check sets this. Routers control ExternalStatus.
+	completedByPresence bool
+	// A router completion passed Silo's check for the requested seasons.
+	seasonsVerified bool
 }
 
 // DownloadPhase is where a target's downloads are, as its router plugin
@@ -293,6 +297,9 @@ type Request struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 	ApprovedAt       *time.Time `json:"approved_at,omitempty"`
 	CompletedAt      *time.Time `json:"completed_at,omitempty"`
+	// WasAvailable records that the completed request has matched the
+	// library, independent of whether its notifications were delivered.
+	WasAvailable bool `json:"-"`
 	// SubmitAttempts counts router submissions claimed for the current
 	// approval. SubmitLeaseUntil is set while a claimed submission is in
 	// flight; NextSubmitAt is the backoff after a failed attempt.
@@ -373,12 +380,10 @@ const (
 	StateFailed             State = "failed"
 )
 
-// State derives the request's user-facing state. A completed request is
-// available once its title is in the library (LibraryContentID attached);
-// until the scan finds it, it is still processing. A season request is
-// available when every requested season is complete (SeasonProgress
-// attached), and partially available while only some of their episodes are
-// in.
+// State preserves the original wire states. A completed request without
+// its media reports processing. WasAvailable distinguishes a past fulfillment
+// from a download awaiting its first scan. For completed season requests,
+// one episode per requested season suffices (see seasonDelivered).
 func (r *Request) State() State {
 	switch r.Outcome {
 	case OutcomeDeclined:

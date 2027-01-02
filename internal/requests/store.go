@@ -33,6 +33,8 @@ type Store interface {
 	// ListFulfilledUnnotified returns completed requests whose fulfillment
 	// notification has not fired yet (presence-gated notify pass).
 	ListFulfilledUnnotified(ctx context.Context, limit int) ([]*Request, error)
+	// MarkWasAvailable remembers completed requests confirmed in the library.
+	MarkWasAvailable(ctx context.Context, ids []string) error
 	// MarkFulfilledNotified stamps a request's fulfillment-notification
 	// marker so the notify pass stops considering it. Idempotent; stamped
 	// reports whether this call set it.
@@ -79,8 +81,9 @@ type Store interface {
 	// writes nothing.
 	RecordSubmission(ctx context.Context, id string, leaseUntil time.Time, targets []Target, actor Viewer) (*Request, error)
 	// MarkReconciled stamps last_reconciled_at so the reconcile pass rotates
-	// through every candidate.
-	MarkReconciled(ctx context.Context, id string) error
+	// through every candidate. If a router completed a request this pass,
+	// remember whether the library already has its media.
+	MarkReconciled(ctx context.Context, id string, present bool) error
 	// MarkAvailable completes a request whose media is already in the library:
 	// a pending one (no approval needed once the title exists), an in-flight
 	// one, or a failed one none of whose targets completed. It refuses
@@ -137,7 +140,7 @@ type Store interface {
 	// UpdateTargetStatus writes only a queued or downloading target, and
 	// answers ErrInvalidState for one that already completed or failed. It
 	// also clears the target's download progress when it completes or fails.
-	UpdateTargetStatus(ctx context.Context, targetID int64, status Status, externalID, externalStatus, lastErr string, actor Viewer) (*Request, error)
+	UpdateTargetStatus(ctx context.Context, targetID int64, update TargetStatusUpdate, actor Viewer) (*Request, error)
 	// UpdateTargetDownload stores a target's download progress, or clears it
 	// when progress is nil, only while the target is queued or downloading. It
 	// leaves updated_at, the request aggregate and the request's history alone.
@@ -158,6 +161,17 @@ type Store interface {
 	// creates (isCreate) or updates the instance atomically in one transaction.
 	SaveIntegrationWithDefaults(ctx context.Context, integration Integration, isCreate bool) (*Integration, error)
 	DeleteIntegration(ctx context.Context, id string) error
+}
+
+// TargetStatusUpdate keeps the source of a library match separate from
+// the router's display text, in the same transaction as the status change.
+type TargetStatusUpdate struct {
+	Status              Status
+	ExternalID          string
+	ExternalStatus      string
+	LastError           string
+	completedByPresence bool
+	seasonsVerified     bool
 }
 
 type CreateRequestRecord struct {

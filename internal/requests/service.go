@@ -1093,16 +1093,36 @@ func (s *Service) attachLibraryContent(ctx context.Context, reqs ...*Request) er
 		}
 	}
 	resolver, ok := s.presence.(SeasonPresenceResolver)
-	if !ok || len(seasonRequests) == 0 {
-		return nil
+	if ok && len(seasonRequests) > 0 {
+		bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
+		if err != nil {
+			return err
+		}
+		for series, reqs := range seasonRequests {
+			for _, req := range reqs {
+				req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+			}
+		}
 	}
-	bySeries, err := resolver.SeasonAvailability(ctx, slices.Collect(maps.Keys(seasonRequests)))
-	if err != nil {
-		return err
-	}
-	for series, reqs := range seasonRequests {
+	// A request page may see an import before the notification pass or
+	// after its 30-day cutoff. Keep Home reads free of backfill writes.
+	if presenceBackfillAllowed(ctx) {
+		var ids []string
+		var matches []*Request
 		for _, req := range reqs {
-			req.SeasonProgress = seasonProgress(req.Seasons, bySeries[series])
+			if req != nil && req.Status == StatusCompleted && !req.WasAvailable && req.State() == StateAvailable {
+				ids = append(ids, req.ID)
+				matches = append(matches, req)
+			}
+		}
+		if len(ids) > 0 {
+			if err := s.store.MarkWasAvailable(ctx, ids); err != nil {
+				slog.WarnContext(ctx, "requests: record library matches failed", "component", "requests", "err", err)
+				return nil
+			}
+			for _, req := range matches {
+				req.WasAvailable = true
+			}
 		}
 	}
 	return nil
@@ -1307,7 +1327,7 @@ func (s *Service) ReconcileRequests(ctx context.Context, limit int) (ReconcileRe
 		change, err := s.reconcileRequest(ctx, *req, fc, present[req.ID])
 		// Stamp every candidate, including ones that errored, so the next pass
 		// starts with the requests this one did not reach.
-		if markErr := s.store.MarkReconciled(ctx, req.ID); markErr != nil {
+		if markErr := s.store.MarkReconciled(ctx, req.ID, present[req.ID]); markErr != nil {
 			slog.WarnContext(ctx, "request reconcile stamp failed", "component", "requests", "request_id", req.ID, "err", markErr)
 		}
 		if err != nil {
@@ -2824,6 +2844,7 @@ func (s *Service) recordTargets(ctx context.Context, req Request, actor Viewer, 
 			Quality: rt.Quality, IsAnime: req.IsAnime, Status: status,
 			ExternalID: rt.ExternalID, ExternalStatus: rt.ExternalStatus, LastError: message,
 			RouteID: decision.RouteID, RouteName: decision.RouteName,
+			seasonsVerified: completion.verifiedSeasons(status),
 		})
 	}
 	if completion.err != nil {
@@ -2983,7 +3004,7 @@ func (s *Service) completeWaitingFromLibrary(ctx context.Context, limit int, res
 				result.Errors++
 			}
 		}
-		if err := s.store.MarkReconciled(ctx, req.ID); err != nil {
+		if err := s.store.MarkReconciled(ctx, req.ID, present[req.ID]); err != nil {
 			slog.WarnContext(ctx, "request reconcile stamp failed", "component", "requests", "request_id", req.ID, "err", err)
 		}
 	}
@@ -3257,7 +3278,10 @@ func (s *Service) applyTargetStatuses(ctx context.Context, check *completionChec
 		}
 		status := target.Status
 		if newStatus := check.reported(ctx, s, target.Status, st.Status); newStatus != "" && newStatus != target.Status {
-			_, err := s.store.UpdateTargetStatus(ctx, target.ID, newStatus, "", st.ExternalStatus, st.Message, Viewer{})
+			_, err := s.store.UpdateTargetStatus(ctx, target.ID, TargetStatusUpdate{
+				Status: newStatus, ExternalStatus: st.ExternalStatus, LastError: st.Message,
+				seasonsVerified: check.verifiedSeasons(newStatus),
+			}, Viewer{})
 			if errors.Is(err, ErrInvalidState) {
 				// Another pass finished the target since it was read.
 				continue
@@ -3503,9 +3527,8 @@ const stalledTargetHorizon = 24 * time.Hour
 // the file is imported.
 const stalledDownloadHorizon = 72 * time.Hour
 
-// ExternalStatusPresenceConfirmed marks a target closed out by the presence
-// backstop rather than by a router-reported completion. Exported so clients can
-// distinguish "the arr said it finished" from "we found the media ourselves".
+// ExternalStatusPresenceConfirmed is the display status for a target closed
+// by the presence backstop. A router can report the same text.
 const ExternalStatusPresenceConfirmed = "presence_confirmed"
 
 // retireStalledTargets is the backstop for a router that never reports
@@ -3551,7 +3574,9 @@ func (s *Service) retireStalledTargets(ctx context.Context, req Request, targets
 		default:
 			continue
 		}
-		next, err := s.store.UpdateTargetStatus(ctx, t.ID, StatusCompleted, "", ExternalStatusPresenceConfirmed, "", Viewer{})
+		next, err := s.store.UpdateTargetStatus(ctx, t.ID, TargetStatusUpdate{
+			Status: StatusCompleted, ExternalStatus: ExternalStatusPresenceConfirmed, completedByPresence: true,
+		}, Viewer{})
 		if errors.Is(err, ErrInvalidState) {
 			// Another pass finished the target since it was read.
 			continue
@@ -3591,7 +3616,7 @@ func downloadRetirable(req Request, t Target, all []Target, cutoff time.Time) bo
 		// quality no server could take is recorded as one (recordTargets).
 		// A target this backstop completed proved no file of its own either:
 		// presence closed it out on the title alone.
-		if other.Quality == t.Quality || other.Status == StatusFailed || other.ExternalStatus == ExternalStatusPresenceConfirmed {
+		if other.Quality == t.Quality || other.Status == StatusFailed || other.completedByPresence {
 			continue
 		}
 		return false
