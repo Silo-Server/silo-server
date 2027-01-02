@@ -54,24 +54,3 @@ func Run(ctx context.Context, tx pgx.Tx, write func() error) error {
 	}
 	return write()
 }
-
-// Check is Run in a transaction of its own that is always rolled back, for a
-// change that takes several transactions to make: write does at once what
-// they will come to.
-func Check(ctx context.Context, db interface {
-	Begin(ctx context.Context) (pgx.Tx, error)
-}, write func(tx pgx.Tx) error) error {
-	guard, ok := ctx.Value(contextKey{}).(Guard)
-	if !ok {
-		return nil
-	}
-	tx, err := db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := guard.Lock(ctx, tx); err != nil {
-		return err
-	}
-	return guard.Run(ctx, tx, func() error { return write(tx) })
-}

@@ -2,6 +2,7 @@ package apiv2
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"reflect"
@@ -37,7 +38,10 @@ type LiveAccessReviewer interface {
 	ReviewLiveAccess(ctx context.Context, token string, preview bool) context.Context
 }
 
-type liveAccessHeaderKey struct{}
+type liveAccessRequestKey struct{}
+
+// liveAccessRequest is what a review needs of a request.
+type liveAccessRequest struct{ header, uri string }
 
 // reviewLiveAccess completes the declaration of an operation that can change
 // who has which channels.
@@ -47,7 +51,8 @@ func reviewLiveAccess(op *Operation) {
 		Schema:      &huma.Schema{Type: huma.TypeString, MaxLength: ptr(64)}})
 	op.Errors = append(op.Errors, http.StatusConflict)
 	op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
-		next(huma.WithValue(ctx, liveAccessHeaderKey{}, ctx.Header(liveAccessReviewHeader)))
+		uri := ctx.URL()
+		next(huma.WithValue(ctx, liveAccessRequestKey{}, liveAccessRequest{header: ctx.Header(liveAccessReviewHeader), uri: ctx.Method() + " " + uri.RequestURI()}))
 	})
 }
 
@@ -57,8 +62,9 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 		if reg.deps.LiveAccessReviewer == nil {
 			return handler(ctx, in)
 		}
-		token, _ := ctx.Value(liveAccessHeaderKey{}).(string)
-		refused := new(tv.AccessReviewHolder)
+		request, _ := ctx.Value(liveAccessRequestKey{}).(liveAccessRequest)
+		token := request.header
+		refused := &tv.AccessReviewHolder{Request: request.uri + "\n" + requestBody(in)}
 		ctx = tv.HoldAccessReview(reg.deps.LiveAccessReviewer.ReviewLiveAccess(ctx, token, token == liveAccessPreview), refused)
 		out, err := handler(ctx, in)
 		if review := refused.Review(); err != nil && review != nil {
@@ -68,6 +74,21 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 		}
 		return out, err
 	}
+}
+
+// requestBody is the body of an operation's input as text: two writes can do
+// the same to everyone's access today and differ in what they store, such as a
+// playlist group that has no channel yet.
+func requestBody(in any) string {
+	body := reflect.ValueOf(in).Elem().FieldByName("Body")
+	if !body.IsValid() {
+		return ""
+	}
+	data, err := json.Marshal(body.Interface())
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // documentLiveAccessReview gives an operation's 409 a schema of its own: the
@@ -221,7 +242,9 @@ func liveAccessLimitsOf(l liveaccess.ProgramLimits) *LiveAccessLimits {
 // changes nobody's access; and deleting channels by filter, which only takes
 // away and isn't one write a token could stand for. Nor are a sign-in
 // provider's group rules, saved or given accounts: they go on placing accounts
-// at every sign-in, which nobody reviews. Handing one account to them is.
+// at every sign-in, which nobody reviews. Handing one account to them is. Nor is
+// creating or deleting an account or a profile: a new one has what its group or
+// account has, which was reviewed.
 var liveAccessReviewed = map[string]bool{
 	"deleteAdminTVChannel":             true,
 	"deleteAdminTVCollection":          true,
