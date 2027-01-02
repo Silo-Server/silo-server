@@ -178,7 +178,7 @@ func openPlayableTargetPlanDB(t *testing.T) (*pgxpool.Pool, *playableTargetSQLCa
 		CREATE INDEX ON episodes (series_id, (COALESCE(file_season_number, season_number)), (COALESCE(file_episode_number, episode_number)));
 		CREATE TEMP TABLE seasons (content_id text, series_id text, season_number integer);
 		CREATE TEMP TABLE media_files (id integer PRIMARY KEY, content_id text, episode_id text, media_folder_id integer, resolution text, missing_since timestamptz,
-			multi_episode_start integer, multi_episode_end integer);
+			multi_episode_start integer, multi_episode_end integer, shared_library_ids integer[] NOT NULL DEFAULT '{}');
 		CREATE INDEX ON media_files (content_id);
 		CREATE INDEX ON media_files (episode_id);
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text,

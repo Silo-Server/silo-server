@@ -1075,8 +1075,9 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 			// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
 			// legitimate: the inventory lock, its held checks before and after the deferred missing
 			// pass and its release, which let scoped scans skip sightings while no full scan runs, and
-			// the unfinished-departure check before the trash sweep.
-			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 90},
+			// the unfinished-departure check before the trash sweep, and the read of files shared with
+			// overlapping libraries.
+			statements:  map[string]int64{"finalize": 4, "match": 12, "other": 91},
 			folderReads: 4,
 		}
 	}
@@ -1090,8 +1091,9 @@ func scanCostLibraryBudget(kind string) scanCostBudget {
 		// other includes the removed-path sweep: three batches of two statements (folder lock, delete).
 		// legitimate: the inventory lock, its held checks before and after the deferred missing
 		// pass and its release, which let scoped scans skip sightings while no full scan runs, and
-		// the unfinished-departure check before the trash sweep.
-		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 90},
+		// the unfinished-departure check before the trash sweep, and the read of files shared with
+		// overlapping libraries.
+		statements:  map[string]int64{"finalize": 4, "match": 12, "other": 91},
 		folderReads: 4,
 	}
 }

@@ -15,6 +15,12 @@
 # An admin's edit of a book and a scan of it wait for each other.
 ./internal/scanner TestBookScanWaitsForAdminEditDB
 
+# An episode whose file was unlinked stays listed in an overlapping library.
+./internal/scanner TestClearedLinksLeaveSharingLibrariesDB
+
+# An ebook moved out of a nested library's folder can no longer be opened from it.
+./internal/scanner TestEbookMoveOutOfSharingLibraryDB
+
 # A series refresh retries if an episode membership returns during the unlink.
 ./internal/scanner TestClearSeriesDuringMembershipRestoreDB
 
@@ -77,6 +83,15 @@
 
 # A book write that fails halfway is not taken for done.
 ./internal/scanner TestFailedBookWritePublishesNothingDB
+
+# A title gone from two overlapping libraries leaves the one that does not own its file too.
+./internal/scanner TestOverlappingLibrariesDropGoneTitlesDB
+
+# A title in two overlapping libraries plays for viewers of either, whichever scanned last.
+./internal/scanner TestOverlappingLibrariesKeepSharedFilesPlayableDB
+
+# A title stays playable in the inner library after the outer one starts ignoring it.
+./internal/scanner TestOverlappingLibraryKeepsFileItsOwnerIgnoresDB
 
 # Two servers reading one ebook end with one item that says what its info file says now.
 ./internal/scanner TestOverlappingEbookReadsDB

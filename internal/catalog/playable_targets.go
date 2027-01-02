@@ -179,24 +179,23 @@ func (r *PlayableTargetResolver) ResolveTargets(ctx context.Context, q PlayableT
 	}
 
 	args := []any{ids, types, seriesIDs, seasonNumbers, preferredIDs}
-	argIdx := 6
 	fileConditions := []string{
 		playableFileExists,
-		"EXISTS (SELECT 1 FROM media_folders pf WHERE pf.id = mf.media_folder_id AND pf.enabled = TRUE)",
 	}
 	if ceiling := MediaFileQualityCeilingSQL("mf", q.Access.MaxPlaybackQuality); ceiling != "" {
 		fileConditions = append(fileConditions, ceiling)
 	}
-	effectiveLibraries, none := q.Access.LibraryScope(uniquePositiveInts(q.LibraryIDs))
-	switch {
-	case none:
+	requested := uniquePositiveInts(q.LibraryIDs)
+	if _, none := q.Access.LibraryScope(requested); none {
 		return result, nil
-	case effectiveLibraries != nil:
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = ANY($%d)", argIdx))
-		args = append(args, effectiveLibraries)
-	case len(q.Access.DisabledLibraryIDs) > 0:
-		fileConditions = append(fileConditions, fmt.Sprintf("NOT (mf.media_folder_id = ANY($%d))", argIdx))
-		args = append(args, q.Access.DisabledLibraryIDs)
+	}
+	bind := func(value any) int {
+		args = append(args, value)
+		return len(args)
+	}
+	fileConditions = append(fileConditions, FileInEnabledScopeSQL("mf", q.Access, requested, bind))
+	if len(q.Access.DisabledLibraryIDs) > 0 {
+		fileConditions = append(fileConditions, fmt.Sprintf("NOT (mf.media_folder_id = ANY($%d))", bind(q.Access.DisabledLibraryIDs)))
 	}
 
 	// PostgreSQL progress lives beside the catalog, so the database can choose

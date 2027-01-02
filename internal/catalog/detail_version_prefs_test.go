@@ -7,6 +7,7 @@ import (
 
 	"testing"
 
+	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
 	"github.com/Silo-Server/silo-server/internal/settingskeys"
 	"github.com/Silo-Server/silo-server/internal/userdb"
@@ -92,5 +93,24 @@ func setScopedAudioLanguageForDevice(
 		DeviceID:  deviceID,
 	}, encoded); err != nil {
 		t.Fatalf("seeding %s: %v", settingskeys.PlaybackAudioLanguage, err)
+	}
+}
+
+// Overlapping libraries share a file, and the other one scanned it last. Someone
+// who can open only one of them gets that library's audio language.
+func TestSharedFileUsesTheViewersLibraryLanguage(t *testing.T) {
+	const owner, sharing = 9, 7
+	store := newDetailTestStore(t)
+	setScopedAudioLanguage(t, store, settingscontract.ScopeProfileLibrary, "", sharing, "kor")
+	svc := &DetailService{originalLangFn: func(context.Context, string) string { return "" }}
+	svc.SetUserStoreProvider(testDetailUserStoreProvider{store: store})
+	file := &models.MediaFile{ID: 1, ContentID: "m", MediaFolderID: owner, SharedLibraryIDs: []int{sharing},
+		AudioTracks: []models.AudioTrack{{Language: "ger", Default: true, Codec: "dts"}, {Language: "kor", Codec: "dts"}}}
+	viewer := AccessFilter{UserID: 1, ProfileID: "profile-1", AllowedLibraryIDs: []int{sharing}}
+	if got := svc.effectiveAudioSelection(t.Context(), viewer, "m", file); got.Language != "kor" {
+		t.Errorf("audio language = %q, want kor", got.Language)
+	}
+	if got := preferredPlayableLibraryID([]*models.MediaFile{file}, viewer); got != sharing {
+		t.Errorf("settings library = %d, want %d", got, sharing)
 	}
 }

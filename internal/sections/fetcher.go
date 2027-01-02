@@ -4426,7 +4426,7 @@ func (f *Fetcher) fetchReturningShows(ctx context.Context, s ResolvedSection, li
 	arrivalScopeCond, fileScopeCond := "", ""
 	if len(allowedFolders) > 0 {
 		arrivalScopeCond += fmt.Sprintf(" AND lib.id = ANY($%d)", argIdx)
-		fileScopeCond += fmt.Sprintf(" AND mf.media_folder_id = ANY($%d)", argIdx)
+		fileScopeCond += " AND " + catalog.FileInLibrariesSQL("mf", fmt.Sprintf("$%d::int[]", argIdx))
 		args = append(args, allowedFolders)
 		argIdx++
 	}

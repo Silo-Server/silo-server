@@ -690,7 +690,8 @@ version. A read without `library_id` is
 unaffected, and so is `getWatchState`, watch-together selection, and the Jellyfin
 compatibility surface: an item always plays from its full accessible version list.
 No client change is needed: the setting only changes what an existing `library_id`
-request returns.
+request returns. When library folders overlap, a file is stored in every library that
+scanned it, whichever scanned it last.
 
 A `Section` whose filter names exactly one library the viewer can open carries
 that library as `library_id` (`listHomeSections`, `getHomeLayout`'s `included_sections`,

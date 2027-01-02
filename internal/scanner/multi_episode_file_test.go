@@ -117,9 +117,9 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 		}
 		service := shuffle.NewService(pool, nil)
 		scope := shuffle.Scope{Kind: shuffle.ScopeSeason, ID: seriesID + "-S1"}
-		check := func(wantNext string) {
+		check := func(access catalog.AccessFilter, wantNext string) {
 			t.Helper()
-			got, err := service.Create(ctx, owner, catalog.AccessFilter{}, scope)
+			got, err := service.Create(ctx, owner, access, scope)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -129,13 +129,13 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 				t.Fatalf("shuffle picks = %v, want E01 and %s", picks, wantNext)
 			}
 		}
-		check(episodeIDs[0]) // The only version of E01 also plays E02.
+		check(catalog.AccessFilter{}, episodeIDs[0]) // The only version of E01 also plays E02.
 		// With a standalone E01, E02 has a row of its own even though
 		// the combined file is still its only playable version.
 		if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[0], 1, 1); err != nil {
 			t.Fatal(err)
 		}
-		check(episodeIDs[1])
+		check(catalog.AccessFilter{}, episodeIDs[1])
 		// The season list keeps that row when the standalone E01 is in a
 		// switched-off library, so the shuffle does too.
 		var offID int
@@ -156,7 +156,31 @@ func TestMultiEpisodeFileServesSpannedEpisodesDB(t *testing.T) {
 		if err := move(ctx, offID); err != nil {
 			t.Fatal(err)
 		}
-		check(episodeIDs[1])
+		check(catalog.AccessFilter{}, episodeIDs[1])
+		// A viewer who only has a library that shares both files gets the
+		// same rows.
+		var sharingID int
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`, seriesID+"-sharing").Scan(&sharingID); err != nil {
+			t.Fatal(err)
+		}
+		share := func(ctx context.Context, libraries []int) error {
+			_, err := pool.Exec(ctx, `UPDATE media_files SET shared_library_ids = $2 WHERE id = ANY($1)`, []int{direct.ID, file.ID}, libraries)
+			return err
+		}
+		t.Cleanup(func() {
+			ctx := context.WithoutCancel(ctx)
+			if err := share(ctx, []int{}); err != nil {
+				t.Error(err)
+			}
+			_, _ = pool.Exec(ctx, `DELETE FROM media_folders WHERE id = $1`, sharingID)
+		})
+		if err := share(ctx, []int{sharingID}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, seriesID, sharingID); err != nil {
+			t.Fatal(err)
+		}
+		check(catalog.AccessFilter{AllowedLibraryIDs: []int{sharingID}}, episodeIDs[1])
 	})
 
 	if err := repo.UpdateEpisodeLink(ctx, direct.ID, direct.FilePath, episodeIDs[1], 1, 2); err != nil {

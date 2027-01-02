@@ -33,7 +33,7 @@ func historyPG(t *testing.T) *pgxpool.Pool {
 		CREATE TABLE episodes (content_id text PRIMARY KEY, series_id text, season_number int, episode_number int,
 		    file_season_number int, file_episode_number int, unlisted boolean DEFAULT false, metadata_source text);
 		CREATE TABLE episode_libraries (episode_id text);
-		CREATE TABLE media_files (id int PRIMARY KEY, content_id text, episode_id text, duration bigint DEFAULT 120,
+		CREATE TABLE media_files (id int PRIMARY KEY, shared_library_ids int[] NOT NULL DEFAULT '{}', content_id text, episode_id text, duration bigint DEFAULT 120,
 		    multi_episode_start int, multi_episode_end int, missing_since timestamptz, media_folder_id int DEFAULT 3,
 		    presentation_part_index int, presentation_part_total int, resolution text);
 		INSERT INTO media_items VALUES ('series',NULL);

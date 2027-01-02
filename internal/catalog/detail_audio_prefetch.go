@@ -46,9 +46,12 @@ func (s *DetailService) prefetchAudioResolvers(
 		var libraryIDs []int
 		seen := map[int]bool{}
 		for _, file := range filesByID[item.ContentID] {
-			if file != nil && !seen[file.MediaFolderID] {
-				seen[file.MediaFolderID] = true
-				libraryIDs = append(libraryIDs, file.MediaFolderID)
+			if file == nil {
+				continue
+			}
+			if libraryID := ViewerFileLibrary(file, filter); !seen[libraryID] {
+				seen[libraryID] = true
+				libraryIDs = append(libraryIDs, libraryID)
 			}
 		}
 		if len(libraryIDs) > 0 {
@@ -126,11 +129,15 @@ func (s *DetailService) prefetchMoviePlaybackDefaults(
 	var libraryIDs []int
 	contexts := []settingsresolve.Context{}
 	for _, file := range files {
-		if file == nil || slices.Contains(libraryIDs, file.MediaFolderID) {
+		if file == nil {
 			continue
 		}
-		libraryIDs = append(libraryIDs, file.MediaFolderID)
-		contexts = append(contexts, r.audioLanguageContext(file.MediaFolderID))
+		libraryID := ViewerFileLibrary(file, filter)
+		if slices.Contains(libraryIDs, libraryID) {
+			continue
+		}
+		libraryIDs = append(libraryIDs, libraryID)
+		contexts = append(contexts, r.audioLanguageContext(libraryID))
 	}
 	contexts = append(contexts, subtitleSettingsContext(filter, item.ContentID, files))
 	keys := append([]string{settingskeys.PlaybackAudioLanguage}, subtitleSettingKeys...)

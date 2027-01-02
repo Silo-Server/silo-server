@@ -9,6 +9,12 @@
 ./internal/catalog TestCatalogPeopleFacetsDB
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
+# A dropped mount or a moved file takes titles away from an overlapping library.
+./internal/catalog TestDropExcludedSharedFilesNeedsProofDB
+# A movie's poster shows a frame of a file some of its viewers may not open.
+./internal/catalog TestFramePosterSkipsPartlySharedMovieDB
+# A show in two overlapping libraries loses its episode counts, badges or Recently Added entry in one of them.
+./internal/catalog TestSharedFilesCountForTheSharingLibraryDB
 # Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.
 ./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
 ./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres

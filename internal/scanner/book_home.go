@@ -497,7 +497,7 @@ func moveEbookRowTx(ctx context.Context, tx pgx.Tx, id int, path string) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM media_files WHERE file_path = $1 AND id <> $2 AND missing_since IS NOT NULL`, path, id); err != nil {
 		return fmt.Errorf("clear path of moved ebook: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE media_files SET file_path = $2 WHERE id = $1`, id, path); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE media_files SET file_path = $2, `+sharedAfterMoveTo("$2::text")+` WHERE id = $1`, id, path); err != nil {
 		return fmt.Errorf("move ebook row: %w", err)
 	}
 	return nil

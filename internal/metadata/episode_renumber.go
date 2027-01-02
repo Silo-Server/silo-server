@@ -775,8 +775,9 @@ func applyFileRelinks(ctx context.Context, tx pgx.Tx, seriesID string, relinks [
 		if relink.To != "" {
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO episode_libraries (episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id)
-				SELECT episode_id, media_folder_id, created_at, first_seen_scan_run_id
-				FROM media_files WHERE id = $1 AND missing_since IS NULL
+				SELECT mf.episode_id, lib.id, mf.created_at, mf.first_seen_scan_run_id
+				FROM media_files mf`+catalog.JoinFileLibrariesSQL("mf")+`
+				WHERE mf.id = $1 AND mf.missing_since IS NULL
 				ON CONFLICT (episode_id, media_folder_id) DO NOTHING`, relink.FileID); err != nil {
 				return fmt.Errorf("relink file %d: library membership: %w", relink.FileID, err)
 			}

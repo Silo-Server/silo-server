@@ -53,9 +53,12 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 	// must pass the same access rules, or a 2160p-only episode would count
 	// for a 1080p viewer.
 	fileConditions := mediaFileAccessConditions("mf", filter, bind)
+	var requested []int
 	if filter.ScopeFilesToLibrary && filter.PresentationLibraryID != nil {
-		fileConditions = append(fileConditions, fmt.Sprintf("mf.media_folder_id = $%d", bind(*filter.PresentationLibraryID)))
+		requested = []int{*filter.PresentationLibraryID}
+		fileConditions = append(fileConditions, FileInLibrariesSQL("mf", fmt.Sprintf("ARRAY[$%d]::int[]", bind(*filter.PresentationLibraryID))))
 	}
+	enabledScope := FileInEnabledScopeSQL("mf", filter, requested, bind)
 	fileExtra := ""
 	if len(fileConditions) > 0 {
 		fileExtra = " AND " + strings.Join(fileConditions, " AND ")
@@ -99,7 +102,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 				       ) AS linked
 				FROM media_files mf
 				WHERE mf.episode_id = e.content_id AND mf.missing_since IS NULL
-				  AND mf.media_folder_id = ANY(ARRAY(SELECT id FROM media_folders WHERE enabled))%[1]s
+				  AND %[7]s%[1]s
 				OFFSET 0
 			) mf
 		), spanned AS MATERIALIZED (
@@ -137,7 +140,7 @@ func (r *ItemRepository) SeriesSeasonAvailability(ctx context.Context, seriesCon
 		  AND (NOT e.unlisted OR p.content_id IS NOT NULL)
 		GROUP BY e.series_id, e.season_number
 	`, fileExtra, MaxEpisodeSpan, EpisodeFileSeasonSQL("e"), EpisodeFileEpisodeSQL("e"),
-		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed")), args...)
+		EpisodeFileSeasonSQL("listed"), EpisodeFileEpisodeSQL("listed"), enabledScope), args...)
 	if err != nil {
 		return nil, fmt.Errorf("series season availability: %w", err)
 	}

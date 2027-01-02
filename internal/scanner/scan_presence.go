@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/database/pglock"
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
@@ -46,12 +47,13 @@ func retryPresentState(ctx context.Context, repair func() error) error {
 // target_episode selects the episodes in scope; candidate then re-joins
 // every active file of those episodes so first_seen_at and the scan-run
 // provenance aggregate over the whole episode, not just the scanned path.
-// It returns the parent series of the genuinely new links.
+// Libraries that share a file get its memberships too. It returns the parent
+// series of the genuinely new links.
 func restoreEpisodeMembershipsSQL(filePredicate string) string {
 	return `
 		WITH target_episode AS (
-			SELECT DISTINCT mf.episode_id, mf.media_folder_id
-			FROM media_files mf
+			SELECT DISTINCT mf.episode_id, mf.library_id
+			FROM ` + catalog.FilesByLibrarySQL + ` mf
 			JOIN episodes e ON e.content_id = mf.episode_id
 			WHERE mf.media_folder_id = $1` + filePredicate + `
 			  AND mf.missing_since IS NULL
@@ -59,27 +61,28 @@ func restoreEpisodeMembershipsSQL(filePredicate string) string {
 			  AND NOT EXISTS (
 				SELECT 1 FROM episode_libraries el
 				WHERE el.episode_id = mf.episode_id
-				  AND el.media_folder_id = mf.media_folder_id
+				  AND el.media_folder_id = mf.library_id
 			  )
 		),
 		candidate AS (
 			SELECT target.episode_id,
-			       target.media_folder_id,
+			       target.library_id,
 			       MIN(mf.created_at) AS first_seen_at,
 			       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1] AS first_seen_scan_run_id
 			FROM target_episode target
-			JOIN media_files mf
+			JOIN ` + catalog.FilesByLibrarySQL + ` mf
 			  ON mf.episode_id = target.episode_id
-			 AND mf.media_folder_id = target.media_folder_id
+			 AND mf.library_id = target.library_id
 			 AND mf.missing_since IS NULL
-			GROUP BY target.episode_id, target.media_folder_id
+			GROUP BY target.episode_id, target.library_id
 		),
 		inserted AS (
 			INSERT INTO episode_libraries (
 				episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
 			)
-			SELECT episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
+			SELECT episode_id, library_id, first_seen_at, first_seen_scan_run_id
 			FROM candidate
+			ORDER BY episode_id, library_id
 			ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 			RETURNING episode_id
 		)

@@ -479,6 +479,26 @@ func absFolderScope(col string, libraryID int64, access catalog.AccessFilter, ne
 		` AND NOT (` + col + ` = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
 }
 
+// absFileScope is absFolderScope for a media_files alias, whose file can belong
+// to several overlapping libraries.
+func absFileScope(alias string, libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
+	if libraryID != 0 {
+		return catalog.FileInLibrariesSQL(alias, `ARRAY[`+nextArg(int(libraryID))+`]::int[]`)
+	}
+	allowed := nextArg(access.AllowedLibraryIDs) + `::int[]`
+	return `(` + allowed + ` IS NULL OR ` + catalog.FileInLibrariesSQL(alias, allowed) + `)` +
+		` AND NOT (` + alias + `.media_folder_id = ANY(COALESCE(` + nextArg(access.DisabledLibraryIDs) + `::int[], '{}')))`
+}
+
+// absSharedFiles is the FROM and WHERE clauses selecting the active files of
+// book mi that the library shares but another one owns.
+// audiobook_item_file_stats counts a file for its owner alone.
+func absSharedFiles(libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
+	return ` FROM media_files mf_shared WHERE mf_shared.content_id = mi.content_id AND mf_shared.missing_since IS NULL
+		AND mf_shared.shared_library_ids <> '{}' AND ` + absFileScope("mf_shared", libraryID, access, nextArg) +
+		` AND NOT (` + absFolderScope("mf_shared.media_folder_id", libraryID, access, nextArg) + `)`
+}
+
 // audiobookItemsOrder renders the ORDER BY (and any join it needs) for an ABS
 // sort key, following libraryItemsBookFilters.getOrder. Keys ABS runs on
 // SQLite sort NULL first ascending and last descending, as SQLite does. A
@@ -521,7 +541,7 @@ func audiobookItemsOrder(q abs.ItemsQuery, collapse bool, libraryID int64, viewe
 			agg = "MIN"
 		}
 		join += ` LEFT JOIN (SELECT mf_time.content_id, ` + agg + `(mf_time.file_modified_at) AS file_time FROM media_files mf_time
-			WHERE mf_time.missing_since IS NULL AND ` + absFolderScope("mf_time.media_folder_id", libraryID, access, nextArg) + `
+			WHERE mf_time.missing_since IS NULL AND ` + absFileScope("mf_time", libraryID, access, nextArg) + `
 			GROUP BY mf_time.content_id) time_sort ON time_sort.content_id = mi.content_id`
 		keys = append(keys, `time_sort.file_time `+dir+` `+nulls)
 	case abs.SortAddedAt:
@@ -537,7 +557,7 @@ func audiobookItemsOrder(q abs.ItemsQuery, collapse bool, libraryID int64, viewe
 	case abs.SortSize:
 		// Every book's active file sizes, summed once and hash-joined.
 		join += ` LEFT JOIN (SELECT mf_sort.content_id, SUM(mf_sort.file_size) AS size FROM media_files mf_sort
-			WHERE mf_sort.missing_since IS NULL AND ` + absFolderScope("mf_sort.media_folder_id", libraryID, access, nextArg) + `
+			WHERE mf_sort.missing_since IS NULL AND ` + absFileScope("mf_sort", libraryID, access, nextArg) + `
 			GROUP BY mf_sort.content_id) sz_sort ON sz_sort.content_id = mi.content_id`
 		keys = append(keys, `COALESCE(sz_sort.size, 0) `+dir)
 	case abs.SortDuration:
@@ -726,7 +746,7 @@ func (s *ABSMediaStore) hydrateAudiobookRuntime(ctx context.Context, items []*mo
 			       COALESCE(presentation_part_index, 2147483647) AS part_order
 			FROM media_files
 			WHERE content_id = ANY($1) AND missing_since IS NULL
-			  AND ($2::int[] IS NULL OR media_folder_id = ANY($2))
+			  AND ($2::int[] IS NULL OR `+catalog.FileInLibrariesSQL("media_files", "$2::int[]")+`)
 			  AND (COALESCE(cardinality($3::int[]), 0) = 0 OR NOT (media_folder_id = ANY($3)))
 		), presentations AS (
 			SELECT content_id, media_folder_id, presentation_key,
@@ -896,7 +916,8 @@ func appendAudiobookFilterConditions(q abs.ItemsQuery, viewer absViewer, library
 		// ABS lists books whose files are missing or that have none. Silo
 		// keeps a book's file stats only while it has an active file.
 		add(`NOT EXISTS (SELECT 1 FROM audiobook_item_file_stats fs_issue WHERE fs_issue.content_id = mi.content_id AND ` +
-			absFolderScope("fs_issue.media_folder_id", libraryID, access, nextArg) + `)`)
+			absFolderScope("fs_issue.media_folder_id", libraryID, access, nextArg) + `) AND NOT EXISTS (SELECT 1` +
+			absSharedFiles(libraryID, access, nextArg) + `)`)
 	case abs.FilterFeedOpen:
 		add(`EXISTS (SELECT 1 FROM abs_rss_feeds feed WHERE feed.library_item_id = mi.content_id)`)
 	case abs.FilterRecent:
@@ -921,8 +942,9 @@ func audiobookCreditedSQL(kind models.PersonKind) string {
 
 // audiobookAudioFilesSQL counts a book's active files in the library.
 func audiobookAudioFilesSQL(libraryID int64, access catalog.AccessFilter, nextArg func(any) string) string {
-	return `COALESCE((SELECT SUM(fs_tracks.active_file_count) FROM audiobook_item_file_stats fs_tracks WHERE fs_tracks.content_id = mi.content_id AND ` +
-		absFolderScope("fs_tracks.media_folder_id", libraryID, access, nextArg) + `), 0)`
+	return `(COALESCE((SELECT SUM(fs_tracks.active_file_count) FROM audiobook_item_file_stats fs_tracks WHERE fs_tracks.content_id = mi.content_id AND ` +
+		absFolderScope("fs_tracks.media_folder_id", libraryID, access, nextArg) + `), 0) + (SELECT COUNT(*)` +
+		absSharedFiles(libraryID, access, nextArg) + `))`
 }
 
 // audiobookProgressCondition renders a progress filter value against the
@@ -982,7 +1004,7 @@ func audiobookMissingCondition(value string, libraryID int64, access catalog.Acc
 		// most one file without embedded chapters or chapter overrides has none.
 		return audiobookAudioFilesSQL(libraryID, access, nextArg) + ` <= 1 AND NOT EXISTS (SELECT 1 FROM media_files mf_ch
 			WHERE mf_ch.content_id = mi.content_id AND mf_ch.missing_since IS NULL AND ` +
-			absFolderScope("mf_ch.media_folder_id", libraryID, access, nextArg) +
+			absFileScope("mf_ch", libraryID, access, nextArg) +
 			` AND jsonb_typeof(mf_ch.chapters) = 'array' AND jsonb_array_length(mf_ch.chapters) > 0)
 			AND NOT EXISTS (SELECT 1 FROM audiobook_chapter_overrides aco
 			WHERE aco.content_id = mi.content_id AND jsonb_typeof(aco.chapters) = 'array' AND jsonb_array_length(aco.chapters) > 0)`

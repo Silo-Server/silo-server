@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,7 +13,8 @@ import (
 
 // A file named S01E02 split onto a series shown in another order than its
 // files are named in links to the episode whose file numbers are 1×2 (shown
-// at 1×3), not to the one shown at 1×2.
+// at 1×3), not to the one shown at 1×2. A library that shares the file lists
+// the new series and episode too, and no longer the old series.
 func TestMoveRelinksByFileNumbersDB(t *testing.T) {
 	dsn := os.Getenv("SILO_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -27,16 +29,18 @@ func TestMoveRelinksByFileNumbersDB(t *testing.T) {
 	suffix := time.Now().UnixNano()
 	from, to := fmt.Sprintf("split-from-%d", suffix), fmt.Sprintf("split-to-%d", suffix)
 	named, shown := to+"-x", to+"-y"
-	var folderID int
-	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
-		fmt.Sprintf("split relink %d", suffix)).Scan(&folderID); err != nil {
-		t.Fatal(err)
+	var folderID, sharingID int
+	for name, id := range map[string]*int{"split relink": &folderID, "split sharing": &sharingID} {
+		if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled) VALUES ('series', $1, true) RETURNING id`,
+			fmt.Sprintf("%s %d", name, suffix)).Scan(id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() {
 		bg := context.Background()
 		_, _ = pool.Exec(bg, `DELETE FROM media_files WHERE media_folder_id = $1`, folderID)
 		_, _ = pool.Exec(bg, `DELETE FROM media_items WHERE content_id = ANY($1)`, []string{from, to})
-		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = $1`, folderID)
+		_, _ = pool.Exec(bg, `DELETE FROM media_folders WHERE id = ANY($1)`, []int{folderID, sharingID})
 	})
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO media_items (content_id, type, title, status, genres)
@@ -51,8 +55,11 @@ func TestMoveRelinksByFileNumbersDB(t *testing.T) {
 	var fileID int
 	path := fmt.Sprintf("/split-%d/Show - S01E02.mkv", suffix)
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO media_files (content_id, media_folder_id, file_path, season_number, episode_number)
-		VALUES ($1, $2, $3, 1, 2) RETURNING id`, from, folderID, path).Scan(&fileID); err != nil {
+		INSERT INTO media_files (content_id, media_folder_id, shared_library_ids, file_path, season_number, episode_number)
+		VALUES ($1, $2, ARRAY[$4::int], $3, 1, 2) RETURNING id`, from, folderID, path, sharingID).Scan(&fileID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2), ($1, $3)`, from, folderID, sharingID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,6 +82,15 @@ func TestMoveRelinksByFileNumbersDB(t *testing.T) {
 	}
 	if linked != named {
 		t.Fatalf("S01E02 linked to %q, want %q (file numbers 1x2)", linked, named)
+	}
+	var listed []string
+	if err := pool.QueryRow(ctx, `SELECT array_agg(id ORDER BY id) FROM (
+		SELECT content_id AS id FROM media_item_libraries WHERE media_folder_id = $1
+		UNION ALL SELECT episode_id FROM episode_libraries WHERE media_folder_id = $1) listed`, sharingID).Scan(&listed); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{to, named}; !slices.Equal(listed, want) {
+		t.Fatalf("sharing library lists %v, want %v", listed, want)
 	}
 }
 

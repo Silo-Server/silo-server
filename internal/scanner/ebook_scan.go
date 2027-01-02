@@ -537,8 +537,9 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 		if err != nil {
 			return fmt.Errorf("listing existing ebook files for %q: %w", root, err)
 		}
+		held := s.handOffUnseenFiles(ctx, folder.ID, existing, seenPaths, protectedRoots, &inventoryAt)
 		for _, mf := range existing {
-			if seenPaths[mf.FilePath] || pathWithinAnyRoot(mf.FilePath, protectedRoots) {
+			if seenPaths[mf.FilePath] || held[mf.ID] || pathWithinAnyRoot(mf.FilePath, protectedRoots) {
 				continue
 			}
 			if mf.MissingSince == nil {
@@ -568,6 +569,11 @@ func (s *Scanner) reconcileMissingEbookFiles(ctx context.Context, folder *models
 			Full: fullScan, Roots: roots, SeenPaths: seenPaths, ProtectedRoots: protectedRoots,
 		})
 	} else {
+		if fullScan {
+			if err := catalog.DropExcludedSharedFiles(ctx, s.fileRepo.Pool(), folder.ID, protectedRoots); err != nil {
+				return err
+			}
+		}
 		trashed, removedMemberships, deletedItems, err = s.sweepMissingWithProtectedRoots(ctx, folder, protectedRoots)
 	}
 	result.FilesDeleted += trashed

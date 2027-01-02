@@ -112,7 +112,8 @@ func (r *EpisodeLibraryRepository) reconcileFolderMembershipOnce(ctx context.Con
 }
 
 // restoreFolderEpisodeMembershipSQL adds the missing memberships that the
-// present episode files in folder $1 imply and returns their series.
+// present episode files in folder $1 imply, there and in the libraries sharing
+// them, and returns their series.
 var restoreFolderEpisodeMembershipSQL = restoreEpisodeMembershipSQL("mf.media_folder_id = $1")
 
 // restoreLockedEpisodeMembershipSQL is restoreFolderEpisodeMembershipSQL
@@ -126,10 +127,10 @@ func restoreEpisodeMembershipSQL(filePredicate string) string {
 			episode_id, media_folder_id, first_seen_at, first_seen_scan_run_id
 		)
 		SELECT mf.episode_id,
-		       mf.media_folder_id,
+		       mf.library_id,
 		       MIN(mf.created_at),
 		       (array_agg(mf.first_seen_scan_run_id ORDER BY mf.created_at ASC, mf.id ASC))[1]
-		FROM media_files mf
+		FROM ` + FilesByLibrarySQL + ` mf
 		JOIN episodes e ON e.content_id = mf.episode_id
 		WHERE ` + filePredicate + `
 		  AND mf.missing_since IS NULL
@@ -137,9 +138,10 @@ func restoreEpisodeMembershipSQL(filePredicate string) string {
 		  AND NOT EXISTS (
 			SELECT 1 FROM episode_libraries el
 			WHERE el.episode_id = mf.episode_id
-			  AND el.media_folder_id = mf.media_folder_id
+			  AND el.media_folder_id = mf.library_id
 		  )
-		GROUP BY mf.episode_id, mf.media_folder_id
+		GROUP BY mf.episode_id, mf.library_id
+		ORDER BY mf.episode_id, mf.library_id
 		ON CONFLICT (episode_id, media_folder_id) DO NOTHING
 		RETURNING episode_id
 	)
@@ -149,18 +151,18 @@ func restoreEpisodeMembershipSQL(filePredicate string) string {
 }
 
 // missingFolderMembershipSeriesSQL returns the series of the present episode
-// files in folder $1 that have no membership there: the series
+// files in folder $1 that have no membership there or in a library sharing them: the series
 // restoreFolderEpisodeMembershipSQL adds memberships to.
 const missingFolderMembershipSeriesSQL = `
 	SELECT COALESCE(array_agg(DISTINCT e.series_id), ARRAY[]::text[])
-	FROM media_files mf
+	FROM ` + FilesByLibrarySQL + ` mf
 	JOIN episodes e ON e.content_id = mf.episode_id
 	WHERE mf.media_folder_id = $1
 	  AND mf.missing_since IS NULL
 	  AND NOT EXISTS (
 		SELECT 1 FROM episode_libraries el
 		WHERE el.episode_id = mf.episode_id
-		  AND el.media_folder_id = mf.media_folder_id
+		  AND el.media_folder_id = mf.library_id
 	  )`
 
 // ReconcileEpisodeMembershipsInTx brings, in tx, the episode library

@@ -63,6 +63,9 @@ type QueryExecutor struct {
 	// it. Only a restore reading an old backup sets it; it runs those rules
 	// unindexed.
 	InlineRulePredicates bool
+	// OwnedFilesOnly reads only the files a library owns, for a schema without
+	// media_files.shared_library_ids. Only a restore reading an old backup sets it.
+	OwnedFilesOnly bool
 	// historySource joins the profile's own plays, including removed titles.
 	historySource bool
 	// cursorPage is set on forCursorPage's copy.
@@ -535,6 +538,9 @@ func (e *QueryExecutor) buildPreviewPagePlan(
 	}
 	if e.InlineRulePredicates {
 		builder.WithInlineRulePredicates()
+	}
+	if e.OwnedFilesOnly {
+		builder.WithOwnedFilesOnly()
 	}
 	if e.listedTitles {
 		builder.WithListedTitles()

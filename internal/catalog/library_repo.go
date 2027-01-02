@@ -85,13 +85,14 @@ func scanLibraryItems(rows pgx.Rows) ([]*models.MediaItemLibrary, error) {
 	return items, nil
 }
 
-// Upsert inserts a junction record linking a media item to a media folder.
-// If the record already exists (same content_id and media_folder_id), the
-// operation is a no-op via ON CONFLICT DO NOTHING.
+// Upsert links a matched item to a library and to the ones that share its
+// files. Existing links keep their first-seen date.
 func (r *LibraryItemRepository) Upsert(ctx context.Context, contentID string, folderID int, firstSeenAt time.Time) error {
 	query := `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
-		VALUES ($1, $2, $3)
+		SELECT linked.content_id, linked.library_id, $3
+		FROM (` + itemLibrariesSQL + `) linked (content_id, library_id)
+		ORDER BY linked.content_id, linked.library_id
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING`
 
 	_, err := r.pool.Exec(ctx, query, contentID, folderID, firstSeenAt)
@@ -102,14 +103,16 @@ func (r *LibraryItemRepository) Upsert(ctx context.Context, contentID string, fo
 	return nil
 }
 
-// UpsertForMovieFile confirms membership only while the matched file
-// still belongs to this movie. Conversion to an extra locks the same row.
+// UpsertForMovieFile confirms membership, in every library that shares the
+// matched file, only while the file still belongs to this movie. Conversion to
+// an extra locks the same row.
 func (r *LibraryItemRepository) UpsertForMovieFile(ctx context.Context, contentID string, folderID, fileID int) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO media_item_libraries (content_id, media_folder_id, first_seen_at)
-		SELECT content_id, media_folder_id, now() FROM media_files
-		WHERE id=$1 AND media_folder_id=$2 AND content_id=$3 AND extra_id IS NULL
-		FOR SHARE
+		SELECT mf.content_id, lib.id, now() FROM media_files mf`+JoinFileLibrariesSQL("mf")+`
+		WHERE mf.id=$1 AND `+FileInLibrarySQL("mf", "$2::int")+` AND mf.content_id=$3 AND mf.extra_id IS NULL
+		ORDER BY mf.content_id, lib.id
+		FOR SHARE OF mf
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING`, fileID, folderID, contentID)
 	return err
 }
@@ -485,11 +488,12 @@ func (r *LibraryItemRepository) ReconcileItemMemberships(ctx context.Context, fo
 }
 
 // ReconcileRelinkedItems cleans up after code outside the scanner relinks
-// files away from the listed items. It removes their memberships in the folder
-// when no present file there still links to them, and deletes those left with
-// no membership and no file rows at all. An item that still has file rows is
-// kept: those files may sit under an unreachable root, which only a scan can
-// tell, and the scan's orphan check covers them. An empty list removes nothing.
+// files away from the listed items. It removes their memberships in the folder,
+// and in the libraries that overlap it, when no present file there still links
+// to them, and deletes those left with no membership and no file rows at all.
+// An item that still has file rows is kept: those files may sit under an
+// unreachable root, which only a scan can tell, and the scan's orphan check
+// covers them. An empty list removes nothing.
 func (r *LibraryItemRepository) ReconcileRelinkedItems(ctx context.Context, folderID int, contentIDs []string) (int, int, []string, error) {
 	return r.reconcileRelinkedItems(ctx, folderID, contentIDs, reconcileRelinks)
 }
@@ -575,8 +579,7 @@ func (r *LibraryItemRepository) ReconcileConvertedFileTx(ctx context.Context, tx
 }
 
 func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx pgx.Tx, folderID int, contentIDs, protectedPathPrefixes []string, scope *BookCleanupScope, mode membershipReconcileMode) (int, int, []string, error) {
-	keepAnyFile := mode == reconcileFilelessRelinks
-	removedContentIDs, err := deleteStaleFolderMemberships(ctx, tx, folderID, contentIDs, scope, keepAnyFile)
+	removedContentIDs, err := deleteStaleFolderMemberships(ctx, tx, folderID, contentIDs, scope, mode)
 	if err != nil {
 		return 0, 0, nil, err
 	}
@@ -654,17 +657,28 @@ func (r *LibraryItemRepository) reconcileMembershipsTx(ctx context.Context, tx p
 	return len(removedContentIDs), deletedItems, orphanedImageDirs, nil
 }
 
-func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, contentIDs []string, scope *BookCleanupScope, keepAnyFile bool) ([]string, error) {
+func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, contentIDs []string, scope *BookCleanupScope, mode membershipReconcileMode) ([]string, error) {
 	args := []any{folderID}
+	folders := "= $1"
+	if mode != reconcileMissingFiles {
+		// A match lists its title in every library that shares the files, so
+		// undoing it has to cover those libraries too.
+		folders = "IN (" + overlappingLibrariesSQL + ")"
+	}
 	itemPredicate := ""
 	if contentIDs != nil {
 		args = append(args, contentIDs)
 		itemPredicate = " AND mil.content_id = ANY($2::text[])"
 	}
 	keepFile := playableFileExists
-	sameFolder := " AND mf.media_folder_id = mil.media_folder_id"
-	if keepAnyFile {
-		sameFolder = ""
+	// Files the folder owns and files it shares are looked up apart. One OR over
+	// both would read every file on the server for each scan of any library.
+	sameFolder := []string{
+		" AND mf.media_folder_id = mil.media_folder_id",
+		" AND mf.shared_library_ids <> '{}' AND mil.media_folder_id = ANY(mf.shared_library_ids)",
+	}
+	if mode == reconcileFilelessRelinks {
+		sameFolder = []string{""}
 		keepFile = anyMediaFilePredicate
 	}
 	if scope != nil {
@@ -690,19 +704,24 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 		}
 	}
 
+	noKeptFile := ""
+	for _, inFolder := range sameFolder {
+		noKeptFile += `
+		  AND NOT EXISTS (
+			SELECT 1
+			FROM media_files mf
+			WHERE mf.content_id = mil.content_id` + inFolder + `
+			  AND (` + keepFile + `)
+		  )`
+	}
+
 	// Manga series items (type='manga') are virtual parents with no media_file of
 	// their own — their membership is keyed to having chapters, not files. Exclude
 	// them here so file-presence reconciliation never sweeps a live series; orphan
 	// series (no remaining chapters) are cleaned up separately by the manga scan.
 	rows, err := tx.Query(ctx, `
 		DELETE FROM media_item_libraries mil
-		WHERE mil.media_folder_id = $1`+itemPredicate+`
-		  AND NOT EXISTS (
-			SELECT 1
-			FROM media_files mf
-			WHERE mf.content_id = mil.content_id`+sameFolder+`
-			  AND (`+keepFile+`)
-		  )
+		WHERE mil.media_folder_id `+folders+itemPredicate+noKeptFile+`
 		  AND NOT EXISTS (
 			SELECT 1
 			FROM media_items mi
@@ -718,7 +737,9 @@ func deleteStaleFolderMemberships(ctx context.Context, tx pgx.Tx, folderID int, 
 	if err != nil {
 		return nil, fmt.Errorf("reading removed folder memberships: %w", err)
 	}
-	return removed, nil
+	// An item can leave several overlapping libraries at once.
+	slices.Sort(removed)
+	return slices.Compact(removed), nil
 }
 
 // deleteOrphanedItemsAndImageDirs deletes the orphanIDs that still have no

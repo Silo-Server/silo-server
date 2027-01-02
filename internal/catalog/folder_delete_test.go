@@ -203,6 +203,10 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 		t.Fatal(err)
 	}
 
+	// The child already owns this one. The deleted library only shares it.
+	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, content_id, file_path, shared_library_ids)
+		VALUES ($1,$2,$3,ARRAY[$4::int])`, child, shared, kids+"/Owned.mkv", parent)
+
 	// Both libraries list the series, but the child lists only one of its
 	// episodes. Its unreadable rules may be what excludes the other, which a
 	// two-episode file would bring along.
@@ -239,7 +243,12 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	done := make(chan error, 1)
 	go func() {
 		var deleteErr error
-		stats, deleteErr = NewFolderRepository(pool).DeleteWithStats(ctx, parent, nil)
+		stats, deleteErr = NewFolderRepository(pool).DeleteWithStats(ctx, parent, func(_, _ int, message string) {
+			// A late scan brings the claim back after the files were drained.
+			if message == "Removing library memberships" {
+				_, _ = pool.Exec(ctx, `UPDATE media_files SET shared_library_ids = ARRAY[$1::int] WHERE file_path = $2`, parent, kids+"/Owned.mkv")
+			}
+		})
 		done <- deleteErr
 	}()
 	waitForLockWaiter(t, pool, edit.Conn().PgConn().PID())
@@ -313,6 +322,12 @@ func deleteOverlappingLibrary(t *testing.T, replacePath bool) {
 	}
 	if files != 0 || titles != 0 {
 		t.Errorf("kept %d excluded files and %d parent-only titles, want neither", files, titles)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM media_files WHERE shared_library_ids && ARRAY[$1]::int[]`, parent).Scan(&files); err != nil {
+		t.Fatal(err)
+	}
+	if files != 0 {
+		t.Errorf("%d files still name the deleted library", files)
 	}
 }
 

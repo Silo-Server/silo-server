@@ -19,7 +19,7 @@ import (
 // A field the detail build starts reading must be added here; the DB test
 // TestDetailFilesMatchFullReadDB fails when the two reads disagree.
 const detailBaseFileColumns = `id, content_id, episode_id, extra_id,
-	media_folder_id, base_type,
+	media_folder_id, shared_library_ids, base_type,
 	file_path, file_size, file_modified_at, file_hash,
 	codec_video, codec_audio, resolution, audio_channels, hdr, container,
 	duration, precise_duration, bitrate,
@@ -68,7 +68,7 @@ func (s *mediaFileRowScan) detailDests(f *models.MediaFile, proj catalog.DetailF
 	dest := make([]any, 0, 64)
 	dest = append(dest,
 		&f.ID, &s.contentID, &s.episodeID, &s.extraID,
-		&f.MediaFolderID, &s.baseType,
+		&f.MediaFolderID, &f.SharedLibraryIDs, &s.baseType,
 		&f.FilePath, &f.FileSize, &f.FileModifiedAt, &s.fileHash,
 		&s.codecVideo, &s.codecAudio, &s.resolution, &s.audioChannels, &s.hdr, &s.container,
 		&s.duration, &s.preciseDuration, &s.bitrate,

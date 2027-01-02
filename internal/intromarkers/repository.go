@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -518,9 +519,8 @@ func (r *Repository) IsFileInEnabledLibrary(ctx context.Context, fileID int) (bo
 	err := r.pool.QueryRow(ctx, `
 		SELECT mf.id
 		FROM media_files mf
-		JOIN media_folders folders ON folders.id = mf.media_folder_id
 		WHERE mf.id = $1
-		  AND folders.enabled = true
+		  AND `+catalog.FileInEnabledLibrarySQL("mf")+`
 		  AND mf.missing_since IS NULL`, fileID).Scan(&id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

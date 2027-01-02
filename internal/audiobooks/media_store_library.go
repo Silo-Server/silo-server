@@ -49,7 +49,9 @@ func (s *ABSMediaStore) LibraryFilterData(ctx context.Context, libraryID int64, 
 	args := []any{}
 	argIdx := 1
 	scope := audiobookScope(libraryID, access, &args, &argIdx)
-	issueScope := absFolderScope("fs.media_folder_id", libraryID, access, sqlArgAdder(&args, &argIdx))
+	nextArg := sqlArgAdder(&args, &argIdx)
+	issueScope := absFolderScope("fs.media_folder_id", libraryID, access, nextArg)
+	sharedFiles := absSharedFiles(libraryID, access, nextArg)
 	key := scope + "\x1f" + fmt.Sprintf("%v", args)
 	if fd, ok := s.cachedFilterData(key, time.Now()); ok {
 		return fd, nil
@@ -61,7 +63,7 @@ func (s *ABSMediaStore) LibraryFilterData(ctx context.Context, libraryID int64, 
 		}
 		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		fd, err := s.loadFilterData(loadCtx, scope, issueScope, args)
+		fd, err := s.loadFilterData(loadCtx, scope, issueScope, sharedFiles, args)
 		if err != nil {
 			return abs.FilterData{}, err
 		}
@@ -129,7 +131,7 @@ func cloneFilterData(fd abs.FilterData) abs.FilterData {
 	return fd
 }
 
-func (s *ABSMediaStore) loadFilterData(ctx context.Context, scope, issueScope string, args []any) (abs.FilterData, error) {
+func (s *ABSMediaStore) loadFilterData(ctx context.Context, scope, issueScope, sharedFiles string, args []any) (abs.FilterData, error) {
 	fd := abs.FilterData{
 		Authors: []abs.NamedID{}, Genres: []string{}, Tags: []string{}, Series: []abs.NamedID{}, Narrators: []string{},
 		Languages: []string{}, Publishers: []string{}, PublishedDecades: []string{},
@@ -139,7 +141,7 @@ func (s *ABSMediaStore) loadFilterData(ctx context.Context, scope, issueScope st
 	err := s.Pool.QueryRow(ctx, `
 		WITH books AS MATERIALIZED (
 			SELECT mi.content_id, mi.genres, mi.year, `+audiobookPublisherSQL+` AS publisher, `+audiobookLanguageSQL+` AS language,
-				fs.content_id IS NULL AS has_issue
+				fs.content_id IS NULL AND NOT EXISTS (SELECT 1`+sharedFiles+`) AS has_issue
 			FROM media_items mi
 			LEFT JOIN (SELECT DISTINCT fs.content_id FROM audiobook_item_file_stats fs WHERE `+issueScope+`) fs ON fs.content_id = mi.content_id
 			WHERE `+scope+`

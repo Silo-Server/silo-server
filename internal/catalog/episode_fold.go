@@ -16,20 +16,20 @@ func SeasonSpanRows(ctx context.Context, db rowQuerier, seriesID string, season 
 	rows, err := db.Query(ctx, `
 		WITH spans AS MATERIALIZED (
 			SELECT covered.content_id, covered.episode_number, mf.id, mf.episode_id, mf.media_folder_id,
-			       mf.resolution, mf.multi_episode_start, mf.multi_episode_end
+			       mf.shared_library_ids, mf.resolution, mf.multi_episode_start, mf.multi_episode_end
 			FROM episodes covered`+spannedEpisodeJoinSQL+`
 			WHERE covered.series_id = $1 AND covered.season_number = $2
 		), served AS (
 			SELECT * FROM spans
 			UNION ALL
 			SELECT e.content_id, e.episode_number, mf.id, mf.episode_id, mf.media_folder_id,
-			       mf.resolution, mf.multi_episode_start, mf.multi_episode_end
+			       mf.shared_library_ids, mf.resolution, mf.multi_episode_start, mf.multi_episode_end
 			FROM episodes e
 			JOIN media_files mf ON mf.episode_id = e.content_id AND mf.missing_since IS NULL
 			WHERE e.series_id = $1 AND e.season_number = $2
 			  AND e.content_id IN (SELECT episode_id FROM spans UNION ALL SELECT content_id FROM spans)
 		)
-		SELECT content_id, episode_number, id, episode_id, media_folder_id,
+		SELECT content_id, episode_number, id, episode_id, media_folder_id, shared_library_ids,
 		       COALESCE(resolution, ''), COALESCE(multi_episode_start, 0), COALESCE(multi_episode_end, 0)
 		FROM served
 		ORDER BY episode_number, content_id`, seriesID, season)
@@ -43,7 +43,7 @@ func SeasonSpanRows(ctx context.Context, db rowQuerier, seriesID string, season 
 		ep := &models.Episode{SeasonNumber: season}
 		file := &models.MediaFile{}
 		if err := rows.Scan(&ep.ContentID, &ep.EpisodeNumber, &file.ID, &file.EpisodeID, &file.MediaFolderID,
-			&file.Resolution, &file.MultiEpisodeStart, &file.MultiEpisodeEnd); err != nil {
+			&file.SharedLibraryIDs, &file.Resolution, &file.MultiEpisodeStart, &file.MultiEpisodeEnd); err != nil {
 			return nil, err
 		}
 		if !FileAllowedByAccess(file, filter) {

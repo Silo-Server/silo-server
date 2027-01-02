@@ -109,9 +109,9 @@ func lowerFirstScanEnd(ctx context.Context, tx pgx.Tx, libraryID int, kinds []st
 				DELETE FROM `+k.AvailabilityTable+` a USING media_items mi
 				WHERE a.library_id = $1 AND mi.content_id = a.item_id AND mi.type = $2
 				  AND NOT EXISTS (SELECT 1 FROM release_events e WHERE e.library_id = $1 AND e.kind = $3 AND e.item_id = a.item_id)
-				  AND a.item_id IN (SELECT content_id FROM media_files
-					WHERE media_folder_id = $1 AND content_id IS NOT NULL AND episode_id IS NULL
-					GROUP BY content_id HAVING min(created_at) >= $4)`, libraryID, k.ItemType, kind, ended)
+				  AND a.item_id IN (SELECT mf.content_id FROM media_files mf
+					WHERE `+catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]")+` AND mf.content_id IS NOT NULL AND mf.episode_id IS NULL
+					GROUP BY mf.content_id HAVING min(mf.created_at) >= $4)`, libraryID, k.ItemType, kind, ended)
 		} else {
 			_, err = tx.Exec(ctx, `
 				DELETE FROM episode_availability a USING episode_libraries el
@@ -211,7 +211,7 @@ func (r *ReleaseRepository) RecordAvailabilityForPaths(ctx context.Context, libr
 		WITH scoped AS MATERIALIZED (
 			SELECT mf.id, mf.episode_id, mf.multi_episode_end > mf.multi_episode_start AS spans
 			FROM media_files mf
-			WHERE mf.media_folder_id = $1
+			WHERE ` + catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]") + `
 			  AND mf.missing_since IS NULL
 			  AND mf.episode_id IS NOT NULL
 			  AND (` + strings.Join(scopeConds, " OR ") + `)
@@ -403,10 +403,10 @@ func (r *ReleaseRepository) RecordItemAvailabilityForPaths(ctx context.Context, 
 	}
 	query := `
 		INSERT INTO ` + k.AvailabilityTable + ` ` + insertCols + `
-		SELECT DISTINCT mf.media_folder_id, mi.content_id` + selectExtra + `
+		SELECT DISTINCT $1::int, mi.content_id` + selectExtra + `
 		FROM media_files mf
 		JOIN media_items mi ON mi.content_id = mf.content_id AND mi.type = $2
-		WHERE mf.media_folder_id = $1
+		WHERE ` + catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]") + `
 		  AND mf.missing_since IS NULL
 		  AND mf.episode_id IS NULL
 		  AND mf.content_id IS NOT NULL
@@ -660,11 +660,11 @@ func episodesAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, ep
 // treated as new.
 func itemsAddedBeforeWindow(ctx context.Context, tx pgx.Tx, libraryID int, kind string, itemIDs []string) (map[string]struct{}, error) {
 	return collectIDSet(ctx, tx, `
-		SELECT content_id FROM media_files
-		WHERE media_folder_id = $1 AND content_id = ANY($2)
-		  AND episode_id IS NULL
-		GROUP BY content_id
-		HAVING COALESCE(min(created_at) FILTER (WHERE missing_since IS NULL), min(created_at))
+		SELECT mf.content_id FROM media_files mf
+		WHERE `+catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]")+` AND mf.content_id = ANY($2)
+		  AND mf.episode_id IS NULL
+		GROUP BY mf.content_id
+		HAVING COALESCE(min(mf.created_at) FILTER (WHERE mf.missing_since IS NULL), min(mf.created_at))
 			< GREATEST(now() - ($3 * interval '1 second'), `+firstScanEndedSQL("$4")+`)`,
 		libraryID, itemIDs, newReleaseWindow.Seconds(), kind)
 }

@@ -272,25 +272,27 @@ func pickFrom(ctx context.Context, q querier, p pool, access catalog.AccessFilte
 // sampled, and a uniform pick among the sampled items in the pool is a
 // uniform pick from the pool.
 func sampleCTE(libraryID, draws int, args *[]any) string {
+	drawn, library := bind(args, draws), "ARRAY["+bind(args, libraryID)+"]::int[]"
+	inLibrary, lowerInLibrary := catalog.FileInLibrariesSQL("mf", library), catalog.FileInLibrariesSQL("lower_file", library)
 	return fmt.Sprintf(`WITH shuffle_sample AS MATERIALIZED (
 		SELECT COALESCE(mf.episode_id, mf.content_id) AS content_id
 		FROM (
 			SELECT bounds.lo + floor(random() * (bounds.hi - bounds.lo + 1))::bigint AS id
-			FROM (%s) bounds, generate_series(1, %s)
+			FROM (%[1]s) bounds, generate_series(1, %[2]s)
 		) draw
 		JOIN media_files mf ON mf.id = draw.id
-		WHERE mf.media_folder_id = %s AND mf.missing_since IS NULL AND (
+		WHERE %[3]s AND mf.missing_since IS NULL AND (
 			(mf.episode_id IS NOT NULL AND NOT EXISTS (
 				SELECT 1 FROM media_files lower_file
-				WHERE lower_file.episode_id = mf.episode_id AND lower_file.media_folder_id = mf.media_folder_id
+				WHERE lower_file.episode_id = mf.episode_id AND %[4]s
 					AND lower_file.missing_since IS NULL AND lower_file.id < mf.id))
 			OR (mf.episode_id IS NULL AND NOT EXISTS (
 				SELECT 1 FROM media_files lower_file
 				WHERE lower_file.content_id = mf.content_id AND lower_file.episode_id IS NULL
-					AND lower_file.media_folder_id = mf.media_folder_id
+					AND %[4]s
 					AND lower_file.missing_since IS NULL AND lower_file.id < mf.id))
 		)
-	) `, sampleIDRange, bind(args, draws), bind(args, libraryID))
+	) `, sampleIDRange, drawn, inLibrary, lowerInLibrary)
 }
 
 // playable reports whether contentID is still in the pool for this viewer:
@@ -393,14 +395,18 @@ func appendItemAccess(alias, libraryKey string, access catalog.AccessFilter, con
 // library's files instead of testing every movie or episode on the server.
 // Otherwise it is a probe per item.
 func playableFile(key, fileKey string, libraryID int, spanIDs []string, sampled bool, access catalog.AccessFilter, args *[]any) string {
-	conditions := []string{"mf.missing_since IS NULL", "pf.enabled = TRUE"}
+	var requested []int
 	if libraryID > 0 {
-		conditions = append(conditions, fmt.Sprintf("mf.media_folder_id = %s", bind(args, libraryID)))
+		requested = []int{libraryID}
 	}
+	conditions := []string{"mf.missing_since IS NULL", catalog.FileInEnabledScopeSQL("mf", access, requested, func(value any) int {
+		*args = append(*args, value)
+		return len(*args)
+	})}
 	var fileAccess []string
 	fileAccess, *args = catalog.MediaFileAccessSQL("mf", access, *args)
 	conditions = append(conditions, fileAccess...)
-	files := ` FROM media_files mf JOIN media_folders pf ON pf.id = mf.media_folder_id WHERE ` + strings.Join(conditions, " AND ")
+	files := ` FROM media_files mf WHERE ` + strings.Join(conditions, " AND ")
 	if libraryID > 0 && !sampled {
 		return key + ` IN (SELECT ` + fileKey + files + `)`
 	}

@@ -36,8 +36,8 @@ func (h *Handler) libraryForFiles(ctx context.Context, access catalog.AccessFilt
 	return pickLibrary(libs, files)
 }
 
-// pickLibrary is the library in libs that holds files, else the first, else
-// the virtual library.
+// pickLibrary is the library in libs that holds files, else one that shares
+// them, else the first, else the virtual library.
 func pickLibrary(libs []AudiobookLibrary, files []*models.MediaFile) AudiobookLibrary {
 	if len(libs) == 0 {
 		return virtualAudiobookLibrary()
@@ -48,6 +48,13 @@ func pickLibrary(libs []AudiobookLibrary, files []*models.MediaFile) AudiobookLi
 		}
 		for _, lib := range libs {
 			if lib.ID == int64(f.MediaFolderID) {
+				return lib
+			}
+		}
+	}
+	for _, f := range files {
+		for _, lib := range libs {
+			if catalog.FileInLibraries(f, []int{int(lib.ID)}) {
 				return lib
 			}
 		}

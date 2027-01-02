@@ -45,6 +45,8 @@ type QueryBuilder struct {
 	perRowCompletion bool
 	// inlineRulePredicates is set by WithInlineRulePredicates.
 	inlineRulePredicates bool
+	// ownedFilesOnly is set by WithOwnedFilesOnly.
+	ownedFilesOnly bool
 	// listedTitles is set by WithListedTitles.
 	listedTitles bool
 	// readsFilesOnce is set while building a group whose file rules
@@ -92,6 +94,22 @@ func (qb *QueryBuilder) WithMediaItemsRelation() *QueryBuilder {
 func (qb *QueryBuilder) WithInlineRulePredicates() *QueryBuilder {
 	qb.inlineRulePredicates = true
 	return qb
+}
+
+// WithOwnedFilesOnly limits library scopes to the files a library owns, for a
+// query that runs on a schema without media_files.shared_library_ids (a restore
+// reading an old backup).
+func (qb *QueryBuilder) WithOwnedFilesOnly() *QueryBuilder {
+	qb.ownedFilesOnly = true
+	return qb
+}
+
+// fileInScope holds when alias belongs to one of libraries, an int[] expression.
+func (qb *QueryBuilder) fileInScope(alias, libraries string) string {
+	if qb.ownedFilesOnly {
+		return fmt.Sprintf("%s.media_folder_id = ANY(%s)", alias, libraries)
+	}
+	return FileInLibrariesSQL(alias, libraries)
 }
 
 // WithListedTitles is for a query that reads only listed titles
@@ -976,7 +994,7 @@ func (qb *QueryBuilder) mediaFileLibraryScopeClause(alias string) string {
 	}
 	placeholders, args := qb.consumeIntArgs(qb.libraryIDs)
 	qb.args = append(qb.args, args...)
-	return fmt.Sprintf("%s.media_folder_id IN (%s)", alias, strings.Join(placeholders, ", "))
+	return qb.fileInScope(alias, "ARRAY["+strings.Join(placeholders, ", ")+"]::int[]")
 }
 
 func (qb *QueryBuilder) mediaFileJoinCondition(mediaFileAlias string) string {
@@ -1698,26 +1716,34 @@ func (qb *QueryBuilder) resolutionRankExpr() string {
 }
 
 func (qb *QueryBuilder) mediaFileSortJoin(columnAlias, aggregateExpr string) (string, []any) {
-	whereParts := []string{"mf.missing_since IS NULL"}
+	files := "media_files"
 	var args []any
 	if len(qb.libraryIDs) > 0 {
 		placeholders, scopeArgs := qb.consumeIntArgs(qb.libraryIDs)
-		whereParts = append(whereParts, fmt.Sprintf("mf.media_folder_id IN (%s)", strings.Join(placeholders, ", ")))
 		args = append(args, scopeArgs...)
+		// Owned and shared files are read apart. An OR over both would check
+		// every owned file twice.
+		libraries := "ARRAY[" + strings.Join(placeholders, ", ") + "]::int[]"
+		files = "(SELECT * FROM media_files owned WHERE owned.media_folder_id = ANY(" + libraries + ")"
+		if !qb.ownedFilesOnly {
+			files += " UNION ALL SELECT * FROM media_files shared WHERE " + fileSharedWithSQL("shared", libraries) +
+				" AND NOT (shared.media_folder_id = ANY(" + libraries + "))"
+		}
+		files += ")"
 	}
 	groupExpr := qb.mediaFileGroupExpr("mf")
 
 	joinSQL := fmt.Sprintf(
 		`LEFT JOIN (
 			SELECT %s AS content_id, %s AS %s
-			FROM media_files mf
-			WHERE %s
+			FROM %s mf
+			WHERE mf.missing_since IS NULL
 			GROUP BY %s
 		) sort_files ON sort_files.content_id = %s.content_id`,
 		groupExpr,
 		aggregateExpr,
 		columnAlias,
-		strings.Join(whereParts, " AND "),
+		files,
 		groupExpr,
 		qb.alias,
 	)
