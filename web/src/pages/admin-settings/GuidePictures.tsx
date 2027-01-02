@@ -245,7 +245,9 @@ export function GuidePictures({
         label={t("web.admin.tv.pictures.limit")}
         htmlFor={`${id}-limit`}
         dirty={edits.picturesMB !== undefined}
-        description={t("web.admin.tv.pictures.limitHelp")}
+        description={t(
+          inBucket ? "web.admin.tv.pictures.limitBucketHelp" : "web.admin.tv.pictures.limitHelp",
+        )}
         descriptionId={`${id}-limit-help`}
         status={errorText("limit", limitError)}
         unit={t("web.admin.common.units.megabytes")}

@@ -109574,7 +109574,7 @@
   "web.admin.tv.pictures.folderHelp": [
     {
       "type": 0,
-      "value": "Leave blank for the default. In Docker, use a folder on a mapped volume to keep pictures when the container is recreated."
+      "value": "Leave blank for the default. Otherwise, choose a folder that only this Silo installation uses and only its user can write to. In Docker, put it on a mapped volume to keep pictures when the container is recreated."
     }
   ],
   "web.admin.tv.pictures.folderTemporary": [
@@ -109599,6 +109599,12 @@
     {
       "type": 0,
       "value": "Storage limit"
+    }
+  ],
+  "web.admin.tv.pictures.limitBucketHelp": [
+    {
+      "type": 0,
+      "value": "The least recently used pictures are removed first. A new limit can take about an hour to apply."
     }
   ],
   "web.admin.tv.pictures.limitHelp": [
