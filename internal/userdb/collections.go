@@ -118,10 +118,13 @@ func UpdateCollection(db *sql.DB, input userstore.UpdateCollectionInput) error {
 
 	var creatorProfileID string
 	if err := tx.QueryRow(`SELECT creator_profile_id FROM personal_collections WHERE id = ?`, input.ID).Scan(&creatorProfileID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("collection %s: %w", input.ID, userstore.ErrCollectionNotFound)
+		}
 		return err
 	}
 	if creatorProfileID != input.RequestProfileID {
-		return fmt.Errorf("only the creator can update this collection")
+		return userstore.ErrCollectionNotCreator
 	}
 
 	now := nowUTC()

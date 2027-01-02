@@ -1,3 +1,7 @@
+# Deleting a collection while an image uploads to it leaves none of the upload in storage.
+./internal/api/handlers TestImageUploadDuringCollectionDeleteLeavesNoObjectsDB
+# A creator whose collection change is cut off while it waits for the database is not told that only the creator can edit the collection.
+./internal/api/handlers TestInterruptedPersonalCollectionUpdateIsNotForbiddenDB
 # A paused session its app left behind ends once the device plays something else, and a session still in use stays.
 ./internal/api/handlers TestLeftBehindSweepEndsPausedSessionsDB
 

@@ -51,7 +51,13 @@ the same posters:
   transaction. A build that fails or dies anywhere in between leaves its objects to the
   collector. A build waits for a later read while a collector worker holds its path. Deleting a
   collection deletes its `collection-images/{collection}/poster/` and `.../backdrop/` images
-  right away. Its collage images stay for the collector.
+  right away. Its collage images stay for the collector. An image upload, to a server or a
+  personal collection, that is still writing when its collection is deleted removes the objects
+  it wrote once its update finds the collection gone. A selective restore can reuse a server
+  collection's ID and image keys, so cleanup locks the image reservation through deletion
+  and skips a busy revision or a collection that has returned. Personal collections restore
+  under new IDs. If cleanup skips a revision, fails or never runs, the reservation leaves
+  the objects to the collector.
 - The artwork reconcile sweeps the table like other artwork surfaces. A cleared row reads as a
   missing collage and is rebuilt on the next read.
 

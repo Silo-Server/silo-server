@@ -501,6 +501,27 @@ func removeDeletedCollectionArtwork(ctx context.Context, store blobstore.Store, 
 	}
 }
 
+// An upload can finish writing after collection deletion cleared its directory.
+// When its update finds the collection gone, remove that revision under the
+// same lock a selective restore takes before copying the image.
+func (h *LibraryCollectionHandler) removeAbandonedCollectionImage(ctx context.Context, id, original string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
+	defer cancel()
+	if err := h.repo.DeleteAbandonedImage(ctx, id, original, h.ArtworkStore.Delete); err != nil {
+		slog.WarnContext(ctx, "collection upload: removing a deleted collection's image failed", "component", "api", "path", original, "error", err)
+	}
+}
+
+// A personal collection restore always copies posters under a new UUID.
+// Only this deleted collection can own the upload's revision.
+func removeAbandonedPersonalPoster(ctx context.Context, store blobstore.Store, original string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectionImageCleanupTimeout)
+	defer cancel()
+	if _, err := store.Delete(ctx, artworkkey.ObjectKeys(original, collectionImagePoster)); err != nil {
+		slog.WarnContext(ctx, "collection upload: removing a deleted collection's poster failed", "component", "api", "path", original, "error", err)
+	}
+}
+
 // collectionCollageComposer composes collection collages from title posters
 // and stores them under one artwork prefix (catalog.CollageGenerator). Each
 // collage is stored in the collection's collage directory with its key as the

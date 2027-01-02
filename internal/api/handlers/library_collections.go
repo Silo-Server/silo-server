@@ -177,6 +177,9 @@ func (h *LibraryCollectionHandler) storeBundledTemplatePoster(
 		input.PosterFromTemplate = &fromTemplate
 	}
 	if err := h.repo.Update(ctx, input); err != nil {
+		if errors.Is(err, catalog.ErrLibraryCollectionNotFound) {
+			h.removeAbandonedCollectionImage(ctx, collectionID, storedPath)
+		}
 		slog.WarnContext(ctx, "failed to persist bundled template poster", "component", "api",
 			"collection_id", collectionID,
 			"poster_path", posterPath,
