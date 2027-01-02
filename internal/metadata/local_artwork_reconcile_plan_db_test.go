@@ -11,6 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 // reconcileSQLCapture keeps the last statement its pool sent.
@@ -77,6 +79,12 @@ func TestReconcileTargetsPlansEachRunDB(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run %d of the %s query: %v", run, targetType, err)
 			}
+		}
+	}
+
+	for range 7 {
+		if _, err := repo.ReconcileMayFindTargets(ctx, 1, []string{"movie-reconcile-plan-test"}); err != nil {
+			t.Fatalf("check whether there is artwork to reconcile: %v", err)
 		}
 	}
 
@@ -186,4 +194,22 @@ func explainWithNestedLoops(t *testing.T, pool *pgxpool.Pool, sent reconcileSQLC
 		t.Fatalf("decode %d query plans: %v\n%s", len(documents), err, raw)
 	}
 	return documents[0].Plan
+}
+
+// A scan of one film should not trigger reconciliation because a different
+// film, outside the scan, is shared with another library.
+func TestReconcileMayFindTargetsOnlyChecksScannedTitlesDB(t *testing.T) {
+	f := newSelectionFixture(t)
+	shared := f.id + "-shared"
+	f.seed(f.id, models.MediaItem{}, f.a)
+	f.seed(shared, models.MediaItem{}, f.a, f.b)
+
+	may, err := f.repo.ReconcileMayFindTargets(t.Context(), f.a.id, []string{f.id})
+	if err != nil || may {
+		t.Fatalf("scanned only an unshared title: may reconcile = %v, error %v", may, err)
+	}
+	may, err = f.repo.ReconcileMayFindTargets(t.Context(), f.a.id, []string{f.id, shared})
+	if err != nil || !may {
+		t.Fatalf("scanned a shared title: may reconcile = %v, error %v", may, err)
+	}
 }
