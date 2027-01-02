@@ -103,10 +103,11 @@ disables both mutation retries and authentication-refresh replay.
 
 `cleanup_operational_log` and `cleanup_client_diagnostics` run at startup and at
 the interval in `opslog.cleanup_interval_minutes` and
-`diagnostics.cleanup_interval_minutes` (at most seven days). A changed setting
-applies when the server restarts, which also changes the validator, and `GET`
-reports the interval in use until then. Saving a schedule with `PUT`, even an empty one, replaces the setting for
-that task.
+`diagnostics.cleanup_interval_minutes`. The diagnostics interval is capped at
+seven days. A changed setting applies when the server restarts, which also
+changes the validator. Until then, `GET` reports the interval in use. With
+several servers, restart them all. Saving a schedule with `PUT`, even an empty
+one, overrides the setting for that task.
 
 A trigger's `max_runtime_ms` bounds each run that trigger starts. When it
 elapses, the task runner cancels the run's context, the same signal a cancel
