@@ -68,6 +68,16 @@ type AdminTVLiveAccessSetting struct {
 	Mode     string                           `json:"mode" enum:"group,all,chosen,none" doc:"group: the account has what its access group has. all: every channel, those added later included. chosen: what targets name. none: no channel. A profile is always chosen"`
 	Targets  []AdminTVLiveAccessSettingTarget `json:"targets" doc:"Empty, never null"`
 	Channels int                              `json:"channels" doc:"How many channels this gives now, those that are off left out. For a profile, what it can watch"`
+	Group    *AdminTVLiveAccessSettingGroup   `json:"group,omitempty" doc:"For an account with an access group: the group and its setting. While the account follows it, a change to either changes the ETag"`
+}
+
+// AdminTVLiveAccessSettingGroup is the access group of an account and what is
+// set for it.
+type AdminTVLiveAccessSettingGroup struct {
+	GroupID ID                               `json:"group_id"`
+	Name    string                           `json:"name"`
+	Mode    string                           `json:"mode" enum:"all,chosen,none"`
+	Targets []AdminTVLiveAccessSettingTarget `json:"targets" doc:"Empty, never null"`
 }
 
 // AdminTVLiveAccessSettingBody replaces a setting.
@@ -407,6 +417,10 @@ func liveAccessSettingOutput(ctx context.Context, setting tv.AccessSetting, stat
 	info := tv.AccessSubjectInfo{AccessSubject: subject}
 	x := liveaccess.NewIndex(state.Channels, state.Collections)
 	on := func(set liveaccess.Set) int { return set.Without(x.Off()).Len() }
+	described := func(t liveaccess.ProfileTarget) AdminTVLiveAccessSettingTarget {
+		return AdminTVLiveAccessSettingTarget{LiveAccessTarget: liveAccessTargetOf(t.Target, state.Names), UnratedBlocked: t.Strict,
+			Channels: on(x.Reach(liveaccess.Setting{Mode: liveaccess.ModeChosen, Targets: []liveaccess.Target{t.Target}}))}
+	}
 	out := AdminTVLiveAccessSetting{Mode: string(setting.Mode), Targets: make([]AdminTVLiveAccessSettingTarget, len(setting.Targets))}
 	switch subject.Kind {
 	case tv.AccessSubjectGroup:
@@ -418,6 +432,13 @@ func liveAccessSettingOutput(ctx context.Context, setting tv.AccessSetting, stat
 			out.Mode = "group"
 		}
 		out.Channels = on(x.Reach(state.AccountSetting(subject.UserID)))
+		if id := state.Accounts[subject.UserID].GroupID; id != 0 {
+			group := state.Groups[id]
+			out.Group = &AdminTVLiveAccessSettingGroup{GroupID: IDFromInt(id), Name: state.Names.Groups[id], Mode: string(group.Mode), Targets: make([]AdminTVLiveAccessSettingTarget, len(group.Targets))}
+			for i, t := range group.Targets {
+				out.Group.Targets[i] = described(liveaccess.ProfileTarget{Target: t})
+			}
+		}
 	default:
 		key := liveaccess.ProfileKey{UserID: subject.UserID, ProfileID: subject.ProfileID}
 		p := state.Profiles[key]
@@ -427,8 +448,7 @@ func liveAccessSettingOutput(ctx context.Context, setting tv.AccessSetting, stat
 	}
 	out.Subject = adminTVAccessSubjectOf(info)
 	for i, t := range setting.Targets {
-		out.Targets[i] = AdminTVLiveAccessSettingTarget{LiveAccessTarget: liveAccessTargetOf(t.Target, state.Names), UnratedBlocked: t.Strict,
-			Channels: on(x.Reach(liveaccess.Setting{Mode: liveaccess.ModeChosen, Targets: []liveaccess.Target{t.Target}}))}
+		out.Targets[i] = described(t)
 	}
 	return &AdminTVLiveAccessSettingOutput{ETag: liveAccessSettingTag(ctx, setting).String(), Body: out}
 }

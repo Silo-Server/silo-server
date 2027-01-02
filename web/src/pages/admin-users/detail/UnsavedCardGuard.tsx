@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -10,7 +11,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { useHasPendingSave } from "@/hooks/useUnsavedChanges";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
+import { useHasPendingSave, useHasUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
 
@@ -29,10 +31,12 @@ function tabOf(search: string) {
 export function UnsavedCardGuard() {
   const t = useT();
   const { active } = useCardEditing();
+  // The live channels editor is no card: it has its own Save, in its dialog.
+  const hasUnsaved = useHasUnsavedChanges();
+  const editor = useLiveAccessActive() && hasUnsaved && active === null;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      active !== null &&
-      active.changeCount > 0 &&
+      (editor || (active !== null && active.changeCount > 0)) &&
       (currentLocation.pathname !== nextLocation.pathname ||
         tabOf(currentLocation.search) !== tabOf(nextLocation.search)),
   );
@@ -73,6 +77,20 @@ export function UnsavedCardGuard() {
     }
   }
 
+  if (active === null)
+    return (
+      <ConfirmDialog
+        open={blocker.state === "blocked" && !cardSaving}
+        onOpenChange={(next) => {
+          if (!next && !proceeding.current) stay();
+        }}
+        title={t("web.shell.unsavedChanges.title")}
+        description={t("web.shell.unsavedChanges.description")}
+        confirmLabel={t("web.shell.unsavedChanges.discard")}
+        variant="destructive"
+        onConfirm={leave}
+      />
+    );
   return (
     <AlertDialog
       open={open}

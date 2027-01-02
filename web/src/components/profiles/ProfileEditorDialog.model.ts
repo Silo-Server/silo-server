@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { ProfileRequestContextSnapshot } from "@/api/client";
 import type { Profile, UserLibrary } from "@/api/types";
 import type { ProfileCreate, ProfileUpdate } from "@/hooks/queries/profiles";
@@ -41,6 +43,11 @@ export interface ProfileEditorDialogProps {
    * field is hidden; removing an existing upload is saved with the update.
    */
   save?: ProfileEditorSave;
+  /**
+   * Shown under the kids switch, for an administrator: what the switch and the
+   * limits mean for live channels. `changed` is set while they are not as saved.
+   */
+  liveChannels?: (draft: { kids: boolean; rating: string; changed: boolean }) => ReactNode;
   onOpenChange: (open: boolean) => void;
   /** Extra classes for the dialog's content, e.g. a page's touch-target sizing. */
   className?: string;

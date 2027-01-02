@@ -7,9 +7,12 @@ import {
 } from "@/components/UserPolicyFields";
 import { useAccessGroups } from "@/hooks/queries/admin/accessGroups";
 import { useAdminLibraries } from "@/hooks/queries/admin/libraries";
+import { useLiveAccessActive, useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
+import { useAdminUserProfileActivity } from "@/hooks/queries/admin/userActivity";
 import { useAdminPolicyDefaults } from "@/hooks/queries/admin/users";
 import { useT } from "@/i18n";
 import { SubjectCard } from "@/pages/admin-tv/access/SubjectCard";
+import { LiveAccessCard } from "@/pages/admin-tv/liveAccess/LiveAccessCard";
 
 import { DownloadsPolicyCard } from "./DownloadsPolicyCard";
 import type { AccessCardProps } from "./EditableCard";
@@ -59,6 +62,9 @@ export function AccessTab({
   };
 
   const policy = { ...props, manageable: policyManageable };
+  const liveAccess = useLiveAccessActive();
+  const noLiveStreams =
+    user.reserved_live_streams === 0 && user.effective_policy.conditional_live_streams === 0;
 
   return (
     <div className="space-y-4">
@@ -78,14 +84,15 @@ export function AccessTab({
           <RequestsCard {...policy} />
           {user.role === "admin" ? (
             <p role="note" className="text-muted-foreground text-sm">
-              {t("web.admin.tv.access.card.administrator", { label: t("web.tv.title") })}
+              {liveAccess
+                ? t("web.admin.tv.liveAccess.card.administrator")
+                : t("web.admin.tv.access.card.administrator", { label: t("web.tv.title") })}
             </p>
+          ) : liveAccess ? (
+            <UserLiveCard key={user.id} user={user} noLiveStreams={noLiveStreams} />
           ) : (
             <SubjectCard
-              noLiveStreams={
-                user.reserved_live_streams === 0 &&
-                user.effective_policy.conditional_live_streams === 0
-              }
+              noLiveStreams={noLiveStreams}
               subject={{ kind: "user", userId: String(user.id) }}
               group={group && { id: String(group.id), name: group.name }}
             />
@@ -93,5 +100,29 @@ export function AccessTab({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The user's live channels, and the list of what their main profile can watch. */
+function UserLiveCard({ user, noLiveStreams }: { user: AdminUser; noLiveStreams: boolean }) {
+  const primary = useAdminUserProfileActivity(user.id).data?.find((p) => p.is_primary);
+  const live = useLiveAccessProfiles(String(user.id), true).data?.find(
+    (summary) => summary.profile_id === primary?.id,
+  );
+  return (
+    <LiveAccessCard
+      subject={{ kind: "user", userId: String(user.id) }}
+      name={user.username}
+      noLiveStreams={noLiveStreams}
+      mainProfile={
+        primary &&
+        live && {
+          id: primary.id,
+          name: primary.name,
+          limited: live.limited,
+          contentRating: live.content_rating,
+        }
+      }
+    />
   );
 }

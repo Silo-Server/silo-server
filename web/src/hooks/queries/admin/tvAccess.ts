@@ -174,13 +174,36 @@ export function useAccessSourceGroups(sourceId: string, search: string, enabled:
 }
 
 /** The channels whose name or number holds `search`, twenty at a time, in lineup order. */
-export function useAccessChannels(search: string, enabled: boolean) {
+export function useAccessChannels(
+  search: string,
+  enabled: boolean,
+  /** Only the channels of a collection, or of a source's group. */
+  inside?: { collectionId: string } | { sourceId: string; group: string },
+) {
   const context = captureProfileRequestContext();
   return useInfiniteQuery({
-    queryKey: ["admin", "tv", adminTvScope(context), "picker", "channels", search] as const,
+    queryKey: [
+      "admin",
+      "tv",
+      adminTvScope(context),
+      "picker",
+      "channels",
+      search,
+      inside ?? null,
+    ] as const,
     queryFn: ({ pageParam, signal }) =>
       listAdminTvChannelPage(
-        { q: search || undefined, sort: "number", limit: 20, cursor: pageParam },
+        {
+          q: search || undefined,
+          sort: "number",
+          limit: 20,
+          cursor: pageParam,
+          ...(inside === undefined
+            ? {}
+            : "collectionId" in inside
+              ? { collection_id: inside.collectionId }
+              : { source_id: inside.sourceId, source_group: inside.group }),
+        },
         context ?? captureAdminTvAuthority(),
         signal,
       ),

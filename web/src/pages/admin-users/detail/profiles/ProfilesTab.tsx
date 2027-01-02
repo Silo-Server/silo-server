@@ -1,3 +1,7 @@
+import type { LiveAccessProfileSummary } from "@/api/v2/adminTvLiveAccess";
+import { useLiveAccessActive, useLiveAccessProfiles } from "@/hooks/queries/admin/liveAccess";
+import { EditorLiveChannels } from "@/pages/admin-tv/liveAccess/EditorLiveChannels";
+import { EditProfileChannels, ProfileLiveLine } from "@/pages/admin-tv/liveAccess/ProfileLiveLine";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -79,6 +83,8 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
   const watching = new Set((liveQuery.data ?? []).map((session) => session.profile_id));
   const setEditsServed = capabilities?.profile_set_edits === true;
   const setEdits = useAdminUserProfileSetEdits(user.id, setEditsServed);
+  const liveAccess = useLiveAccessActive();
+  const live = useLiveAccessProfiles(String(user.id), liveAccess).data;
   const changedHere = new Set(
     (setEdits.data ?? [])
       .filter((e) => e.kind === "override" && e.field !== "pin")
@@ -151,9 +157,11 @@ export function ProfilesTab({ user, manageable }: { user: AdminUser; manageable:
               watching={watching.has(profile.id)}
               changedHere={changedHere.has(profile.id)}
               manage={manage}
+              live={live?.find((summary) => summary.profile_id === profile.id)}
+              user={{ id: String(user.id), name: user.username }}
               onEdit={() => setEditing({ mode: "edit", id: profile.id })}
               onSetPin={() => setPinTarget(profile)}
-              onTvAccess={() => setTvTarget(profile)}
+              onTvAccess={liveAccess ? undefined : () => setTvTarget(profile)}
               onRemovePin={() => setRemovePinTarget(profile)}
               onDelete={() => setDeleteTarget(profile)}
             />
@@ -216,6 +224,8 @@ function ProfileRow({
   watching,
   changedHere,
   manage,
+  live,
+  user,
   onEdit,
   onSetPin,
   onTvAccess,
@@ -228,9 +238,13 @@ function ProfileRow({
   /** The administrator changed a field of this profile from the person's app. */
   changedHere: boolean;
   manage: boolean;
+  /** Its live channels, once live access settings decide. */
+  live?: LiveAccessProfileSummary;
+  user: { id: string; name: string };
   onEdit: () => void;
   onSetPin: () => void;
-  onTvAccess: () => void;
+  /** Opens the profile's permissions; absent once live access settings decide. */
+  onTvAccess?: () => void;
   onRemovePin: () => void;
   onDelete: () => void;
 }) {
@@ -253,6 +267,9 @@ function ProfileRow({
           {profile.is_child ? (
             <Badge variant="secondary">{t("web.admin.users.detail.profiles.badge.kids")}</Badge>
           ) : null}
+          {live?.limited && live.content_rating ? (
+            <Badge variant="outline">{live.content_rating}</Badge>
+          ) : null}
           {profile.has_pin ? (
             <Badge variant="outline">{t("web.admin.users.detail.profiles.badge.pin")}</Badge>
           ) : null}
@@ -269,7 +286,11 @@ function ProfileRow({
               ? formatLastSeen(profile.last_seen_at)
               : t("web.admin.users.detail.common.noDeviceActivity")}
         </div>
+        {live ? <ProfileLiveLine summary={live} name={profile.name} user={user} /> : null}
       </div>
+      {live?.limited ? (
+        <EditProfileChannels profileId={profile.id} name={profile.name} user={user} />
+      ) : null}
       {manage ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -301,9 +322,11 @@ function ProfileRow({
                 ) : null}
               </>
             ) : null}
-            <DropdownMenuItem onSelect={onTvAccess}>
-              {t("web.admin.tv.access.settings.mode", { label: t("web.tv.title") })}
-            </DropdownMenuItem>
+            {onTvAccess ? (
+              <DropdownMenuItem onSelect={onTvAccess}>
+                {t("web.admin.tv.access.settings.mode", { label: t("web.tv.title") })}
+              </DropdownMenuItem>
+            ) : null}
             {profile.is_primary ? null : (
               <>
                 <DropdownMenuSeparator />
@@ -359,6 +382,10 @@ function ProfileEditor({
     pending: create.isPending || update.isPending,
   };
   const failed = editId !== null && full.isError;
+  const liveAccess = useLiveAccessActive();
+  const live = useLiveAccessProfiles(String(user.id), liveAccess && editId !== null).data?.find(
+    (summary) => summary.profile_id === editId,
+  );
 
   useEffect(() => {
     if (failed) {
@@ -396,6 +423,17 @@ function ProfileEditor({
         requestsAllowedSupported={server.requestsAllowedSupported}
         excludedTagsSupported={server.excludedTagsSupported}
         save={save}
+        liveChannels={
+          live &&
+          ((draft) => (
+            <EditorLiveChannels
+              summary={live}
+              name={full.data?.name ?? ""}
+              user={{ id: String(user.id), name: user.username }}
+              {...draft}
+            />
+          ))
+        }
         className={TOUCH_TARGETS}
         onOpenChange={(next) => {
           if (!next) onClose();

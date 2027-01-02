@@ -15,6 +15,7 @@ import { adminKeys, profileKeys } from "@/hooks/queries/keys";
 import { profileFromV2, type ProfileCreate, type ProfileUpdate } from "@/hooks/queries/profiles";
 
 import { adminUsersKey } from "./users";
+import { invalidateLiveAccess } from "@/hooks/queries/admin/liveAccess";
 
 // An administrator's reads and writes of one account's profiles, through
 // /api/v2/admin/users/{id}/profiles. The bodies are the profile's own
@@ -66,6 +67,7 @@ function invalidateAccountProfiles(
     }),
     client.invalidateQueries({ queryKey: adminKeys.userProfiles(userId) }),
     client.invalidateQueries({ queryKey: profileKeys.list() }),
+    invalidateLiveAccess(client),
   ]);
 }
 

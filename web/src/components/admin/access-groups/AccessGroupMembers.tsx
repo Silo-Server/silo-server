@@ -1,3 +1,6 @@
+import { LiveAccessReviewDeclined, type LiveAccessReview } from "@/api/v2/liveAccessReview";
+import { useLiveAccessActive } from "@/hooks/queries/admin/liveAccess";
+import { MoveReviews, useMoveReviews } from "./MoveReviews";
 import { useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useId, useMemo, useState } from "react";
@@ -148,7 +151,7 @@ export function AccessGroupMembers({
     });
   }
 
-  async function applyMove(move: GroupMove) {
+  async function applyMove(move: GroupMove, reviews: ReadonlyMap<number, LiveAccessReview>) {
     const isAdd = String(move.target.id) === String(group.id);
     setSaving(true);
     setFailures([]);
@@ -167,9 +170,15 @@ export function AccessGroupMembers({
         ) {
           throw new Error(t("web.admin.access.groups.members.groupChanged"));
         }
-        await updateAdminUser(editor, { access_group_id: move.target.id });
+        await updateAdminUser(
+          editor,
+          { access_group_id: move.target.id },
+          reviews.get(user.id)?.token,
+        );
         moved++;
       } catch (err) {
+        // Read the review and chose not to: nothing failed.
+        if (err instanceof LiveAccessReviewDeclined) continue;
         failedIds.add(user.id);
         failed.push(
           t("web.admin.access.groups.members.failure", {
@@ -435,7 +444,7 @@ export function AccessGroupMembers({
           }
           saving={saving}
           onCancel={() => setPending(null)}
-          onConfirm={() => void applyMove(pendingMove)}
+          onConfirm={(reviews) => void applyMove(pendingMove, reviews)}
         />
       )}
     </section>
@@ -590,9 +599,15 @@ function ConfirmMoveDialog({
   libraryNames: ReadonlyMap<number, string>;
   saving: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** Told the live channel reviews shown here, by user. */
+  onConfirm: (reviews: ReadonlyMap<number, LiveAccessReview>) => void;
 }) {
   const t = useT();
+  const liveAccess = useLiveAccessActive();
+  const reviews = useMoveReviews(
+    liveAccess ? move.users.map((user) => user.id) : [],
+    Number(move.target.id),
+  );
   // Summarize per current group: each source group changes different policies.
   const bySource = new Map<string, AdminUser[]>();
   for (const user of move.users) {
@@ -699,14 +714,15 @@ function ConfirmMoveDialog({
               </div>
             );
           })}
+          {liveAccess ? <MoveReviews reviews={reviews} /> : null}
         </div>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={saving}>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction
-            disabled={saving || unresolved || termsLoading || termsFailed}
+            disabled={saving || unresolved || termsLoading || termsFailed || reviews.isLoading}
             onClick={(event) => {
               event.preventDefault();
-              onConfirm();
+              onConfirm(reviews.data ?? new Map());
             }}
           >
             {saving

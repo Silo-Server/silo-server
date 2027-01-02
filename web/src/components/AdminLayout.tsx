@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import AdminSidebar from "@/components/AdminSidebar";
 import { AdminSectionCommandDialog } from "@/components/AdminSectionCommandDialog";
+import { LiveAccessReviewHost } from "@/pages/admin-tv/liveAccess/LiveAccessReviewHost";
 import ServerActivity from "@/components/ServerActivity";
 import { RestartBanner } from "@/components/admin/RestartBanner";
 import { SetupBanner } from "@/components/admin/SetupBanner";
@@ -118,6 +119,7 @@ function AdminLayoutContent() {
         open={commandOpen}
         onOpenChange={setCommandOpen}
       />
+      <LiveAccessReviewHost />
       <a
         href="#main-content"
         className="focus:bg-background focus:text-foreground focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-lg focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:ring-2 focus:outline-none"
