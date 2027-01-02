@@ -31,6 +31,12 @@ interface DetailHeroProps {
    */
   genreHref?: (genre: string) => string;
   overview?: string;
+  /**
+   * The item the overview belongs to, for a page that stays mounted from one
+   * item to the next. A new item starts the overview fresh, so a translation
+   * that ran on the last one isn't announced on this one.
+   */
+  overviewKey?: string;
   /** Shows the translating status while an on-view AI translation is in flight. */
   overviewTranslating?: boolean;
   /** When set, renders a small "Translate" chip under the overview. */
@@ -76,6 +82,7 @@ export default function DetailHero({
   genres,
   genreHref,
   overview,
+  overviewKey,
   overviewTranslating = false,
   onTranslateOverview,
   overviewMachineTranslated = false,
@@ -322,6 +329,7 @@ export default function DetailHero({
 
                 {overview && (
                   <DetailOverview
+                    key={overviewKey}
                     overview={overview}
                     compact={isCompact}
                     clamp={isViewportBounded}
