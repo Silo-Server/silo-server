@@ -164,25 +164,42 @@ func Convert(old Legacy) Conversion {
 		}
 		s.Profiles[key] = p
 	}
+	// Two lists that differ can have a part in common, which is then one
+	// collection for the profiles of both.
+	type part struct {
+		ids      []string
+		profiles []ProfileKey
+	}
+	parts, made := map[string]*part{}, []*part{}
 	for _, r := range order {
-		name, part := madeName(old.Profiles[r.profiles[0]].Name, len(r.profiles)), 0
 		for ids := range slices.Chunk(x.IDs(r.channels), maxMadeChannels) {
-			made := MadeCollection{Collection: Collection{ID: madeID(ids), Own: ids}, Name: name}
-			if part++; part > 1 {
-				made.Name = fmt.Sprintf("%s (%d)", name, part)
+			id := madeID(ids)
+			if parts[id] == nil {
+				parts[id] = &part{ids: ids}
+				made = append(made, parts[id])
 			}
-			// Two lists that differ can have a part in common, which is then
-			// one collection.
-			if !slices.ContainsFunc(out.Made, func(m MadeCollection) bool { return m.ID == made.ID }) {
-				out.Made = append(out.Made, made)
-				s.Collections = append(s.Collections, made.Collection)
-			}
+			parts[id].profiles = append(parts[id].profiles, r.profiles...)
 			for _, key := range r.profiles {
 				p := s.Profiles[key]
-				p.Targets = append(p.Targets, ProfileTarget{Target: Target{Kind: TargetCollection, CollectionID: made.ID}, Strict: true})
+				p.Targets = append(p.Targets, ProfileTarget{Target: Target{Kind: TargetCollection, CollectionID: id}, Strict: true})
 				s.Profiles[key] = p
 			}
 		}
+	}
+	// Those for the same profiles are numbered.
+	type holders struct {
+		first ProfileKey
+		count int
+	}
+	named := map[holders]int{}
+	for _, r := range made {
+		of := holders{r.profiles[0], len(r.profiles)}
+		c := MadeCollection{Collection: Collection{ID: madeID(r.ids), Own: r.ids}, Name: madeName(old.Profiles[of.first].Name, of.count)}
+		if named[of]++; named[of] > 1 {
+			c.Name = fmt.Sprintf("%s (%d)", c.Name, named[of])
+		}
+		out.Made = append(out.Made, c)
+		s.Collections = append(s.Collections, c.Collection)
 	}
 	for i := range s.Collections {
 		c := &s.Collections[i]

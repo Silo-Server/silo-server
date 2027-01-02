@@ -457,7 +457,7 @@ func TestConvertSharesWhatProfilesKeepAlike(t *testing.T) {
 	for _, made := range got.Made {
 		names = append(names, fmt.Sprintf("%s: %d", made.Name, len(made.Own)))
 	}
-	if want := []string{"Channels of Profile a and 1 more: 10000", "Channels of Profile a and 1 more (2): 5", "Profile c's channels (2): 6"}; !slices.Equal(names, want) {
+	if want := []string{"Channels of Profile a and 2 more: 10000", "Channels of Profile a and 1 more: 5", "Profile c's channels: 6"}; !slices.Equal(names, want) {
 		t.Fatalf("made %v, want %v", names, want)
 	}
 	a, b := got.State.Profiles[ProfileKey{1, "a"}].Targets, got.State.Profiles[ProfileKey{1, "b"}].Targets
