@@ -123,6 +123,23 @@ func TestProgramStoreReadsWhatThePublisherSealedDB(t *testing.T) {
 		t.Errorf("an image back at its first address: %+v, %v", got[withImage], err)
 	}
 
+	// Saving ahead warms the programs of the next day on a channel a viewer
+	// can see that have a wide image, soonest first, and nothing while it is
+	// off.
+	ahead := false
+	warmer := ProgramWarmer{ProgramStore: NewProgramStore(f.pool, f.cipher), Ahead: func(context.Context) (bool, error) { return ahead, nil }}
+	if stamps, err := warmer.WarmStamps(ctx); err != nil || len(stamps) != 0 {
+		t.Errorf("not saving ahead: stamps %v, %v", stamps, err)
+	}
+	ahead = true
+	guide := warmGuidePrefix + f.guide.ID
+	if stamps, err := warmer.WarmStamps(ctx); err != nil || stamps[guide] == "" {
+		t.Errorf("saving ahead: stamps %v, %v; want the guide's", stamps, err)
+	}
+	if soon, err := warmer.WarmChannels(ctx, guide); err != nil || !slices.Equal(soon, []string{withImage, typed}) {
+		t.Errorf("saving ahead: %v, %v; want %v", soon, err, []string{withImage, typed})
+	}
+
 	other, err := secret.New([]byte(strings.Repeat("o", 32)))
 	if err != nil {
 		t.Fatal(err)

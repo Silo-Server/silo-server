@@ -49,6 +49,9 @@ type TVSettingsHandler struct {
 	accessRepo *tv.Repository
 	// importDir is the server's TV import directory (livetv.ImportDirEnv).
 	importDir string
+	// programImages and checkProgramImageDir are SetProgramImages'.
+	programImages        TVProgramImageStorage
+	checkProgramImageDir func(ctx context.Context, dir string) error
 }
 
 // SetAccessRepository supplies the allowance counts for the access preview.
@@ -179,6 +182,9 @@ func (h *TVSettingsHandler) UpdateAdminTVSettings(ctx context.Context, patch tv.
 		before             tv.Settings
 		audit              *auditmutation.Entry
 	)
+	if err := h.checkProgramImages(ctx, patch); err != nil {
+		return tv.AdminSettings{}, err
+	}
 	update := func(all map[string]string, tx pgx.Tx) (map[string]string, error) {
 		// Count in the same transaction, before any changes can commit.
 		// The preview depends only on accounts and allowances.

@@ -55,7 +55,7 @@ func (m *memIndex) Stored(_ context.Context, kind, store string, digests []strin
 	return out, nil
 }
 
-func (m *memIndex) Record(_ context.Context, kind, store, digest, key, tone string, at time.Time) error {
+func (m *memIndex) Record(_ context.Context, kind, store, digest, key, tone string, at time.Time, _ int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.objects[kind+"/"+digest] = memObject{store: store, StoredImage: StoredImage{Key: key, FetchedAt: at, NamedAt: at, Tone: tone}}
@@ -106,6 +106,25 @@ func (m *memIndex) Forget(_ context.Context, kind, store string, unnamedSince, n
 	for key, f := range m.failures {
 		if strings.HasPrefix(key, kind+"/") && !f.RetryAt.After(now) {
 			delete(m.failures, key)
+		}
+	}
+	return n, nil
+}
+
+func (m *memIndex) Trim(context.Context, string, string, int64) (int, error) { return 0, nil }
+
+func (m *memIndex) Usage(context.Context, string, string) (int, int64, error) {
+	return m.count(), 0, nil
+}
+
+func (m *memIndex) Clear(_ context.Context, kind string, before time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for key, o := range m.objects {
+		if strings.HasPrefix(key, kind) && o.FetchedAt.Before(before) {
+			delete(m.objects, key)
+			n++
 		}
 	}
 	return n, nil

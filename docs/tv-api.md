@@ -1251,7 +1251,7 @@ from the logos'. Draw the program without the image while it answers `503`
 or `404`; the catalog's artwork for the program, where it has any, comes
 first. The server accepts images of up to 8 MiB and 16 million pixels, keeps
 them in a cache of their own, and otherwise fetches them as it fetches logos.
-On a server whose artwork is in object storage, a stored program image's
+Where program images are [saved in a bucket](#saved-program-pictures), a stored one's
 `image_url` or `poster_url` is the address the storage gives, as for logos:
 draw it as it is, with no `srcset` (its longest edge is 1280).
 
@@ -2040,6 +2040,8 @@ server, except the preview.
 | Operation | Method and path |
 | --- | --- |
 | `getAdminTVSettings`, `updateAdminTVSettings` | GET, PATCH `/api/v2/admin/tv/settings` |
+| `getAdminTVProgramImages` | GET `/api/v2/admin/tv/program-images` |
+| `clearAdminTVProgramImages` | POST `/api/v2/admin/tv/program-images/clear` |
 | `listAdminTVChannels`, `createAdminTVChannel` | GET, POST `/api/v2/admin/tv/channels` |
 | `getAdminTVChannel`, `updateAdminTVChannel`, `deleteAdminTVChannel` | GET, PATCH, DELETE `/api/v2/admin/tv/channels/{channel_id}` |
 | `bulkUpdateAdminTVChannels` | PATCH `/api/v2/admin/tv/channels/bulk` |
@@ -2184,6 +2186,10 @@ changes nothing.
 | `scratch_max_bytes` | 17179869184 | 1073741824 to 1099511627776 | Budget for temporary live segments on each executor. The default location is `.livetv` under its transcode directory. |
 | `lineup_cache_mib` | 256 | 16 to 4096 | Memory in MiB per server for shared channel data and profile views. Each server reads changes within 30 seconds. |
 | `live_tie_break` | `fewest_viewers` | `fewest_viewers`, `oldest` | Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest: the one with the fewest viewers and then the one that started first, or the one that started first. |
+| `program_image_storage` | `server` | `server`, `bucket` | Where the pictures guides name for programs are saved: in a folder on each server, or one copy for all servers in the bucket artwork is kept in. Applies when a server restarts. See [saved program pictures](#saved-program-pictures). |
+| `program_image_dir` | empty | a full path, or empty | The folder on each server; empty is the default one. Applies when a server restarts. |
+| `program_image_saving` | `viewed` | `viewed`, `ahead` | When a picture is saved: when someone first sees it, or also for programs in the next 24 hours. `ahead` needs `program_image_storage` `server`. |
+| `program_image_max_bytes` | 536870912 | 67108864 to 1099511627776 | How much saved pictures may take, on each server or in the bucket. The least recently used go first. A lower limit applies at once on a server, and within about an hour in the bucket. |
 | `show_source_groups` | true | true, false | Whether `listTVGroups` offers viewers the groups of live sources, beside the collections. Off, it is empty for every profile; a Home row, a filter by `group` or a collection made from a group keeps working. |
 
 The answer also carries facts of the server that no write takes.
@@ -2459,6 +2465,37 @@ live source, is `422` at `body.follows.source_id` or
 
 A collection that keeps one group in sync and holds nothing else also carries
 `follows: {source_id, group, state}`, for clients made before `groups`.
+
+### Saved program pictures
+
+`getAdminTVProgramImages` says how the server that answers saves the pictures
+guides name for programs: the `storage` and `dir` in use, where the folder comes
+from (`dir_source`), whether a bucket can be chosen (`bucket_available`), and
+`image_count` and `used_bytes`. `restart_required` is true while the settings
+name another storage or folder than the one in use.
+
+- The default folder is `/var/lib/silo/cache/tv-program-images`, in Silo's data
+  directory. Everything in it is safe to delete. When the folder cannot be
+  opened the server uses a temporary one: `dir_source` is `temporary`, and the
+  pictures are lost when it stops.
+- `SILO_TV_PROGRAM_IMAGE_CACHE_DIR` sets the folder over the setting.
+  `dir_locked` is then true, and a write of `program_image_dir` is refused.
+- A write of `program_image_dir` answers `422 validation_failed` with the reason
+  for a path that is not full, a folder that holds or is inside a library,
+  the artwork, the transcode directory or Silo's other data, or one the server
+  cannot write to. The folder must belong to the user Silo runs as, must not be
+  writable by other users, and must not be a link. Only the server that answers checks it; each server uses the
+  same path on its own disk.
+- In a folder that holds other files, Silo removes only the pictures it saved.
+  Give each Silo installation a folder of its own: two that share one remove
+  each other's pictures, and download them again.
+- Pictures are not moved when the place changes. Copies in the bucket are
+  removed, and those in a folder an administrator chose are left.
+- Pictures no program has used for a week are removed.
+
+`clearAdminTVProgramImages` removes every saved picture: at once on the server
+that answers, within half a minute on the others, and from the bucket, whose
+objects are deleted within a few days. It answers as the read does.
 
 ### Collection order
 

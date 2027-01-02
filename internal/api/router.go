@@ -3785,6 +3785,13 @@ func newChiRouter(deps Dependencies) chi.Router {
 				}
 			}
 			tvSettingsHandler.SetSettingsWritten(live.settingsWritten)
+			if part := live.programImagesPart; part != nil {
+				var checkDir func(context.Context, string) error
+				if adminHandler != nil {
+					checkDir = adminHandler.CheckTVProgramImageDir
+				}
+				tvSettingsHandler.SetProgramImages(part, checkDir)
+			}
 			liveEnder.live.Store(live)
 		}
 	}

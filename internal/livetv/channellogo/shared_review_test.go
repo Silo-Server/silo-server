@@ -355,7 +355,7 @@ func TestTheWarmingLeaseIsHeldOnlyWhileWarming(t *testing.T) {
 // held, so their rows and any copies a storage move brought are collected.
 func TestAServerWithoutASharedStoreLetsTheFormerOneGo(t *testing.T) {
 	former := newMemIndex()
-	_ = former.Record(context.Background(), LogoKind.Domain, "s3|old", randomHex32(), "k", "", time.Now())
+	_ = former.Record(context.Background(), LogoKind.Domain, "s3|old", randomHex32(), "k", "", time.Now(), 1)
 	newHarnessOf(t, func(_ *harness, cfg *Config) { cfg.Former = former })
 	waitFor(t, "the former store's images let go", func() bool { return former.count() == 0 })
 }

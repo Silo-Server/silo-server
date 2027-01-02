@@ -22,14 +22,18 @@ type AdminTVSettingsService interface {
 
 // AdminTVSettings are the server-wide TV settings, defaults included.
 type AdminTVSettings struct {
-	Enabled                bool            `json:"enabled" doc:"Whether TV channels are turned on. Off by default"`
-	LiveEnabled            bool            `json:"live_enabled" doc:"Whether live channels, ingested from a tuner or a playlist source, are turned on. Off by default, and without effect while enabled is false. While off, live channels stay out of lineups and sessions cannot start. Administrators may still refresh sources, and the server refreshes missing stream addresses"`
-	TimeshiftWindowSeconds int             `json:"timeshift_window_seconds" doc:"How far behind live a viewer may seek on a live channel; 0 turns timeshift off"`
-	ScratchMaxBytes        int64           `json:"scratch_max_bytes" doc:"Disk budget for live segments, in bytes"`
-	LineupCacheMiB         int             `json:"lineup_cache_mib,omitempty" minimum:"16" maximum:"4096" doc:"Memory each server may keep for viewers' lineups, in MiB: the channels every profile shares, read once, and each profile's own view of them. 256 by default, from 16 to 4096. Always present in this server's answers. Each server reads it within 30 seconds of a change" example:"256"`
-	AccessMode             tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted" doc:"Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers"`
-	ShowSourceGroups       *bool           `json:"show_source_groups,omitempty" doc:"Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers"`
-	LiveTieBreak           tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest" doc:"Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers"`
+	Enabled                bool                   `json:"enabled" doc:"Whether TV channels are turned on. Off by default"`
+	LiveEnabled            bool                   `json:"live_enabled" doc:"Whether live channels, ingested from a tuner or a playlist source, are turned on. Off by default, and without effect while enabled is false. While off, live channels stay out of lineups and sessions cannot start. Administrators may still refresh sources, and the server refreshes missing stream addresses"`
+	TimeshiftWindowSeconds int                    `json:"timeshift_window_seconds" doc:"How far behind live a viewer may seek on a live channel; 0 turns timeshift off"`
+	ScratchMaxBytes        int64                  `json:"scratch_max_bytes" doc:"Disk budget for live segments, in bytes"`
+	LineupCacheMiB         int                    `json:"lineup_cache_mib,omitempty" minimum:"16" maximum:"4096" doc:"Memory each server may keep for viewers' lineups, in MiB: the channels every profile shares, read once, and each profile's own view of them. 256 by default, from 16 to 4096. Always present in this server's answers. Each server reads it within 30 seconds of a change" example:"256"`
+	AccessMode             tv.AccessMode          `json:"access_mode,omitempty" enum:"everyone,restricted" doc:"Who reaches live TV channels. everyone (the default): every profile. restricted: a profile reaches a channel only through an allowance of its access group, its account or itself; an administrator's profiles reach every channel; with no allowance nobody else has Live. Ratings, advisory age and child profiles' grants apply in both. Always present in this server's answers"`
+	ShowSourceGroups       *bool                  `json:"show_source_groups,omitempty" doc:"Whether viewers are offered the groups live sources put their channels in, beside the collections (listTVGroups). On by default. Off, listTVGroups is empty for every profile; a Home row or a collection made from a group keeps working. Always present in this server's answers"`
+	LiveTieBreak           tv.LiveTieBreak        `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest" doc:"Which channel ends when a source is full, a higher-ranked stream needs a connection, and several channels rank lowest. fewest_viewers (the default): the one with the fewest viewers, then the one that started first. oldest: the one that started first. Always present in this server's answers"`
+	ProgramImageStorage    tv.ProgramImageStorage `json:"program_image_storage,omitempty" enum:"server,bucket" doc:"Where the pictures guides name for programs are saved. server (the default): a folder on each server. bucket: the bucket artwork is kept in, one copy for all servers; offered only while getAdminTVProgramImages says bucket_available. It applies when a server restarts. Saved pictures are not moved: bucket copies are removed, and files in a folder an administrator chose are left. Always present in this server's answers"`
+	ProgramImageDir        *string                `json:"program_image_dir,omitempty" doc:"The folder pictures are saved in on each server, as a full path; empty for the default, which getAdminTVProgramImages names. It applies when a server restarts. A write refuses a folder that holds or is inside a library or Silo's other data, or that the answering server cannot write to. Always present in this server's answers" example:"/var/lib/silo/cache/tv-program-images"`
+	ProgramImageSaving     tv.ProgramImageSaving  `json:"program_image_saving,omitempty" enum:"viewed,ahead" doc:"When a picture is saved. viewed (the default): when someone first sees it. ahead: also those of programs in the next 24 hours, behind viewers' requests and up to three quarters of the limit; only with program_image_storage server. Always present in this server's answers"`
+	ProgramImageMaxBytes   int64                  `json:"program_image_max_bytes,omitempty" doc:"How much the saved pictures may take, in bytes, on each server or in the bucket: 512 MiB by default, from 64 MiB to 1 TiB. The least recently used go first. Always present in this server's answers" example:"536870912"`
 	// ImportDir and the two counts of live channels are read with the
 	// settings, as RestrictedAccess is: facts of the server, which no write takes.
 	ImportDir                  string `json:"import_dir,omitempty" doc:"The server's TV import directory (SILO_TV_IMPORT_DIR), where a source's file is looked for, as the server that answers sees it. Absent when the server has none: a source cannot then be a file" example:"/tv-import"`
@@ -51,7 +55,9 @@ type AdminTVRestrictedAccess struct {
 func adminTVSettingsOf(s tv.Settings) AdminTVSettings {
 	return AdminTVSettings{Enabled: s.Enabled, LiveEnabled: s.LiveEnabled, TimeshiftWindowSeconds: s.TimeshiftWindowSeconds,
 		ScratchMaxBytes: s.ScratchMaxBytes, LineupCacheMiB: s.LineupCacheMiB, AccessMode: s.AccessMode,
-		ShowSourceGroups: new(s.ShowSourceGroups), LiveTieBreak: s.LiveTieBreak}
+		ShowSourceGroups: new(s.ShowSourceGroups), LiveTieBreak: s.LiveTieBreak,
+		ProgramImageStorage: s.ProgramImageStorage, ProgramImageDir: new(s.ProgramImageDir), ProgramImageSaving: s.ProgramImageSaving,
+		ProgramImageMaxBytes: s.ProgramImageMaxBytes}
 }
 
 // adminTVSettingsRead is the settings with the counts, and the validator
@@ -66,14 +72,18 @@ func adminTVSettingsRead(ctx context.Context, s tv.AdminSettings) (AdminTVSettin
 // AdminTVSettingsPatch changes the members it carries. A value outside the
 // server's range is a validation failure naming the member.
 type AdminTVSettingsPatch struct {
-	Enabled                *bool            `json:"enabled,omitempty"`
-	LiveEnabled            *bool            `json:"live_enabled,omitempty"`
-	TimeshiftWindowSeconds *int             `json:"timeshift_window_seconds,omitempty"`
-	ScratchMaxBytes        *int64           `json:"scratch_max_bytes,omitempty"`
-	LineupCacheMiB         *int             `json:"lineup_cache_mib,omitempty"`
-	AccessMode             *tv.AccessMode   `json:"access_mode,omitempty" enum:"everyone,restricted"`
-	ShowSourceGroups       *bool            `json:"show_source_groups,omitempty"`
-	LiveTieBreak           *tv.LiveTieBreak `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest"`
+	Enabled                *bool                   `json:"enabled,omitempty"`
+	LiveEnabled            *bool                   `json:"live_enabled,omitempty"`
+	TimeshiftWindowSeconds *int                    `json:"timeshift_window_seconds,omitempty"`
+	ScratchMaxBytes        *int64                  `json:"scratch_max_bytes,omitempty"`
+	LineupCacheMiB         *int                    `json:"lineup_cache_mib,omitempty"`
+	AccessMode             *tv.AccessMode          `json:"access_mode,omitempty" enum:"everyone,restricted"`
+	ShowSourceGroups       *bool                   `json:"show_source_groups,omitempty"`
+	LiveTieBreak           *tv.LiveTieBreak        `json:"live_tie_break,omitempty" enum:"fewest_viewers,oldest"`
+	ProgramImageStorage    *tv.ProgramImageStorage `json:"program_image_storage,omitempty" enum:"server,bucket"`
+	ProgramImageDir        *string                 `json:"program_image_dir,omitempty" maxLength:"4096"`
+	ProgramImageSaving     *tv.ProgramImageSaving  `json:"program_image_saving,omitempty" enum:"viewed,ahead"`
+	ProgramImageMaxBytes   *int64                  `json:"program_image_max_bytes,omitempty"`
 }
 
 type AdminTVSettingsReadInput struct {
@@ -196,5 +206,7 @@ func registerAdminTVSettings(reg *Registry) {
 func tvSettingsPatchOf(p AdminTVSettingsPatch) tv.SettingsPatch {
 	return tv.SettingsPatch{Enabled: p.Enabled, LiveEnabled: p.LiveEnabled, TimeshiftWindowSeconds: p.TimeshiftWindowSeconds,
 		ScratchMaxBytes: p.ScratchMaxBytes, LineupCacheMiB: p.LineupCacheMiB, AccessMode: p.AccessMode,
-		ShowSourceGroups: p.ShowSourceGroups, LiveTieBreak: p.LiveTieBreak}
+		ShowSourceGroups: p.ShowSourceGroups, LiveTieBreak: p.LiveTieBreak,
+		ProgramImageStorage: p.ProgramImageStorage, ProgramImageDir: p.ProgramImageDir, ProgramImageSaving: p.ProgramImageSaving,
+		ProgramImageMaxBytes: p.ProgramImageMaxBytes}
 }

@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -91,10 +93,14 @@ type Config struct {
 	// Kind is what the service serves: LogoKind when zero.
 	Kind Kind
 	// Dir is the cache directory, which only this process's user may
-	// control; it is made when missing. MaxBytes bounds it,
-	// DefaultMaxCacheBytes when 0.
-	Dir      string
-	MaxBytes int64
+	// control; it is made when missing. FallbackParent, when set, is called
+	// if Dir cannot be opened at Start and returns a parent directory (or ""
+	// to skip fallback) in which Start creates a fresh private directory
+	// removed on Close. MaxBytes bounds the cache, DefaultMaxCacheBytes
+	// when 0.
+	Dir            string
+	FallbackParent func() string
+	MaxBytes       int64
 	// Secret keys the URL signatures and the address digests: the server's
 	// signing secret, the same on every server of a deployment.
 	Secret     string
@@ -106,6 +112,10 @@ type Config struct {
 	// logo is served; after, a read that fails keeps the last answer. Nil is
 	// always on.
 	LiveEnabled func(context.Context) (bool, error)
+	// Tune, when set, answers what an administrator can change while the
+	// service runs. It is read when LiveEnabled is; a read that fails keeps
+	// the last answer.
+	Tune func(context.Context) (Tuning, error)
 	// Budget bounds each client address's costly requests; DefaultBudget
 	// when zero.
 	Budget Budget
@@ -132,6 +142,14 @@ type Config struct {
 	// sharedEvery is how often the shared failures are read and the shared
 	// store is kept (sharedCheck, keepEvery) when zero. Tests shorten it.
 	sharedEvery time.Duration
+}
+
+// Tuning is what can change while a service runs.
+type Tuning struct {
+	// MaxBytes bounds the cache, or the shared store's images.
+	MaxBytes int64
+	// ClearedAt, when set, lets go of every image fetched before it.
+	ClearedAt time.Time
 }
 
 // Service signs logo URLs for viewer reads and serves the route.
@@ -165,6 +183,10 @@ type Service struct {
 	storedReads singleflight.Group
 
 	storageWarned atomic.Int64
+	// tuneMu serializes tune, as liveMu does readLive.
+	tuneMu sync.Mutex
+	// tuned is the last Tuning read.
+	tuned atomic.Pointer[Tuning]
 }
 
 // channelView is what a channel named when it was last read: each logo
@@ -249,7 +271,11 @@ func (s *Service) warnStorage(err error) {
 	if last != 0 && now-last < int64(storageWarnEvery) || !s.storageWarned.CompareAndSwap(last, now) {
 		return
 	}
-	s.cfg.Log.Warn("a TV image could not be stored in its cache; it is fetched again later", "component", "tv", "kind", s.cfg.Kind.Name, "dir", s.cfg.Dir, "error", err)
+	dir := s.cfg.Dir
+	if cache := s.cache.Load(); cache != nil && cache.dir != "" {
+		dir = cache.dir
+	}
+	s.cfg.Log.Warn("a TV image could not be stored in its cache; it is fetched again later", "component", "tv", "kind", s.cfg.Kind.Name, "dir", dir, "error", err)
 }
 
 // Start opens the cache, reads the live switch and starts the fetcher and
@@ -264,6 +290,29 @@ func (s *Service) Start(ctx context.Context) error {
 		return nil
 	}
 	cache, err := openDiskCacheFor(s.cfg.Dir, s.cfg.MaxBytes, s.cfg.Now, s.cfg.Kind.Sizes)
+	if err != nil && s.cfg.FallbackParent != nil {
+		if parent := s.cfg.FallbackParent(); parent != "" {
+			prefix := filepath.Base(s.cfg.Dir)
+			if prefix == "" || prefix == "." || prefix == string(filepath.Separator) {
+				prefix = "tv-images"
+			}
+			fallbackDir, mkErr := os.MkdirTemp(parent, prefix+"-*")
+			if mkErr != nil {
+				err = fmt.Errorf("%w (fallback in %q: %w)", err, parent, mkErr)
+			} else {
+				fallbackCache, fallbackErr := openDiskCacheFor(fallbackDir, s.cfg.MaxBytes, s.cfg.Now, s.cfg.Kind.Sizes)
+				if fallbackErr == nil {
+					s.cfg.Log.WarnContext(ctx, "TV image cache directory could not be opened; using temporary fallback directory",
+						"component", "tv", "kind", s.cfg.Kind.Name, "dir", s.cfg.Dir, "fallback_dir", fallbackDir, "error", err)
+					fallbackCache.ephemeralDir = fallbackDir
+					cache, err = fallbackCache, nil
+				} else {
+					_ = os.RemoveAll(fallbackDir)
+					err = fmt.Errorf("%w (fallback %q: %w)", err, fallbackDir, fallbackErr)
+				}
+			}
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -271,6 +320,7 @@ func (s *Service) Start(ctx context.Context) error {
 	s.cancel, s.stopped, s.running = cancel, make(chan struct{}), runCtx
 	s.readLive(ctx)
 	s.cache.Store(cache)
+	s.tune(ctx)
 	var wg sync.WaitGroup
 	wg.Go(func() { s.fetcher.run(runCtx) })
 	if s.warmer != nil {
@@ -284,6 +334,8 @@ func (s *Service) Start(ctx context.Context) error {
 	wg.Go(func() {
 		ticker := time.NewTicker(liveCheckAge)
 		defer ticker.Stop()
+		unused := time.NewTicker(keepEvery)
+		defer unused.Stop()
 		for {
 			select {
 			case <-runCtx.Done():
@@ -292,6 +344,9 @@ func (s *Service) Start(ctx context.Context) error {
 				// Under the service's own context: Close ends a read that
 				// hangs.
 				s.readLiveUnder(runCtx)
+				s.tune(runCtx)
+			case <-unused.C:
+				s.forgetUnused()
 			}
 		}
 	})
@@ -322,10 +377,16 @@ func (s *Service) Close() error {
 		s.shared.urls.Close()
 	}
 	s.fetcher.closeIdle()
+	var err error
 	if cache != nil {
-		return cache.close()
+		err = cache.close()
+		if cache.ephemeralDir != "" {
+			if rmErr := os.RemoveAll(cache.ephemeralDir); err == nil {
+				err = rmErr
+			}
+		}
 	}
-	return nil
+	return err
 }
 
 // SettingsWritten reads the live switch again at once: the server calls it
@@ -337,6 +398,7 @@ func (s *Service) SettingsWritten(ctx context.Context) {
 		return
 	}
 	s.readLive(ctx)
+	s.tune(context.WithoutCancel(ctx))
 	if s.warmer != nil {
 		s.warmer.nudge()
 	}
@@ -365,6 +427,67 @@ func (s *Service) readLiveUnder(ctx context.Context) {
 	s.liveKnown.Store(true)
 }
 
+// tune reads Tuning and applies what changed: the cache's bound at once, and
+// a clearing on every server that reads it, this one's disk and the shared
+// store alike.
+func (s *Service) tune(ctx context.Context) {
+	cache := s.cache.Load()
+	if s.cfg.Tune == nil || cache == nil {
+		return
+	}
+	s.tuneMu.Lock()
+	defer s.tuneMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, liveReadTimeout)
+	defer cancel()
+	tuning, err := s.cfg.Tune(ctx)
+	if err != nil {
+		return
+	}
+	cache.setMax(tuning.MaxBytes)
+	before := s.tuned.Load()
+	if !tuning.ClearedAt.IsZero() && (before == nil || tuning.ClearedAt.After(before.ClearedAt)) {
+		cache.drop(func(e *cacheEntry) bool { return e.fetched.Before(tuning.ClearedAt) })
+		if s.shared != nil {
+			if _, err := s.shared.Index.Clear(ctx, s.shared.kind, tuning.ClearedAt); err != nil {
+				return // tried again at the next read
+			}
+		}
+	}
+	s.tuned.Store(&tuning)
+}
+
+// forgetUnused removes from this server's disk the program images nothing
+// has named or asked for since forgetAfter. Logos are few, and bounded.
+func (s *Service) forgetUnused() {
+	cache := s.cache.Load()
+	if cache == nil || s.cfg.Kind.Domain != ProgramImageKind.Domain {
+		return
+	}
+	since := s.cfg.Now().Add(-forgetAfter)
+	cache.drop(func(e *cacheEntry) bool { return e.used.Before(since) && e.named.Before(since) })
+}
+
+// Usage answers how many images are saved and the bytes they take: in the
+// shared store, or on this server's disk.
+func (s *Service) Usage(ctx context.Context) (images int, bytes int64, err error) {
+	if s.shared != nil {
+		return s.shared.Index.Usage(ctx, s.shared.kind, s.shared.identity)
+	}
+	if cache := s.cache.Load(); cache != nil {
+		images, bytes = cache.stats()
+	}
+	return images, bytes, nil
+}
+
+// Dir answers the folder this server's images are in, and whether it is a
+// temporary one that goes when the service closes.
+func (s *Service) Dir() (dir string, temporary bool) {
+	if cache := s.cache.Load(); cache != nil && cache.ephemeralDir != "" {
+		return cache.ephemeralDir, true
+	}
+	return s.cfg.Dir, false
+}
+
 // live reports whether live channels are on, from memory.
 func (s *Service) live() bool {
 	if s.cfg.LiveEnabled == nil {
@@ -378,6 +501,9 @@ func (s *Service) remember(channelID string, list []Candidate, at time.Time) cha
 	v := channelView{at: at, candidates: list, digests: make([]string, len(list))}
 	for i, c := range list {
 		v.digests[i] = s.signer.digest(c.identity())
+	}
+	if cache := s.cache.Load(); cache != nil && len(v.digests) > 0 {
+		cache.name(v.digests, at)
 	}
 	s.viewMu.Lock()
 	defer s.viewMu.Unlock()

@@ -87,11 +87,11 @@ func TestPGIndexKeepsTheSharedStoreDB(t *testing.T) {
 	kind, store := LogoKind.Domain, "s3|test-bucket"
 	t0 := time.Now().UTC().Truncate(time.Second)
 	for _, d := range []string{kept, replaced, unnamed} {
-		if err := index.Record(ctx, kind, store, d, imageKey("logos", d, "00000001"), "", t0); err != nil {
+		if err := index.Record(ctx, kind, store, d, imageKey("logos", d, "00000001"), "", t0, 1); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := index.Record(ctx, kind, "s3|old-bucket", moved, imageKey("logos", moved, "00000001"), "", t0); err != nil {
+	if err := index.Record(ctx, kind, "s3|old-bucket", moved, imageKey("logos", moved, "00000001"), "", t0, 1); err != nil {
 		t.Fatal(err)
 	}
 	got, err := index.Stored(ctx, kind, store, []string{kept, replaced, unnamed, moved, randomDigest(t)})
@@ -106,14 +106,14 @@ func TestPGIndexKeepsTheSharedStoreDB(t *testing.T) {
 	}
 
 	// A new content replaces the old, whose objects are queued.
-	if err := index.Record(ctx, kind, store, replaced, imageKey("logos", replaced, "00000002"), "", t0.Add(time.Hour)); err != nil {
+	if err := index.Record(ctx, kind, store, replaced, imageKey("logos", replaced, "00000002"), "", t0.Add(time.Hour), 1); err != nil {
 		t.Fatal(err)
 	}
 	if q := queuedFor(t, pool, replaced); !slices.Equal(q, []string{sharedRoot + "/logos/" + replaced + "/00000001/"}) {
 		t.Errorf("queued for a replaced image: %v", q)
 	}
 	// The same content again queues nothing.
-	if err := index.Record(ctx, kind, store, kept, imageKey("logos", kept, "00000001"), "", t0.Add(time.Hour)); err != nil {
+	if err := index.Record(ctx, kind, store, kept, imageKey("logos", kept, "00000001"), "", t0.Add(time.Hour), 1); err != nil {
 		t.Fatal(err)
 	}
 	if q := queuedFor(t, pool, kept); len(q) != 0 {
@@ -180,7 +180,7 @@ func TestTVImageNamespaceSaysWhatIsLiveDB(t *testing.T) {
 	ctx := context.Background()
 	live, dead := randomDigest(t), randomDigest(t)
 	cleanUpImages(t, pool, live, dead)
-	if err := (PGIndex{DB: pool}).Record(ctx, LogoKind.Domain, "s3|x", live, imageKey("logos", live, "00000002"), "", time.Now()); err != nil {
+	if err := (PGIndex{DB: pool}).Record(ctx, LogoKind.Domain, "s3|x", live, imageKey("logos", live, "00000002"), "", time.Now(), 1); err != nil {
 		t.Fatal(err)
 	}
 	ns := BlobNamespace()
@@ -204,7 +204,7 @@ func TestTVImageNamespaceSaysWhatIsLiveDB(t *testing.T) {
 	program := randomDigest(t)
 	cleanUpImages(t, pool, program)
 	programKey := sharedRoot + "/programs/" + program + "/00000003/still/original.00000003aa.webp"
-	if err := (PGIndex{DB: pool}).Record(ctx, ProgramImageKind.Domain, "s3|x", program, programKey, "", time.Now()); err != nil {
+	if err := (PGIndex{DB: pool}).Record(ctx, ProgramImageKind.Domain, "s3|x", program, programKey, "", time.Now(), 1); err != nil {
 		t.Fatal(err)
 	}
 	livePrefix := sharedRoot + "/programs/" + program + "/00000003/"
@@ -255,7 +255,7 @@ func TestReRetiringAnImagePushesItsDeletionOutDB(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO blob_gc_queue (prefix, not_before) VALUES ($1, now())`, prefix); err != nil {
 		t.Fatal(err)
 	}
-	if err := index.Record(ctx, LogoKind.Domain, "s3|x", d, key, "", time.Now()); err != nil {
+	if err := index.Record(ctx, LogoKind.Domain, "s3|x", d, key, "", time.Now(), 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := index.Forget(ctx, LogoKind.Domain, "s3|other", time.Now(), time.Now()); err != nil {
@@ -328,7 +328,7 @@ func TestPGIndexDropsClearsAndForgetsDB(t *testing.T) {
 	cleanUpImages(t, pool, gone, kept, other)
 	now := time.Now()
 	for _, d := range []string{gone, kept} {
-		if err := index.Record(ctx, kind, store, d, imageKey("logos", d, "00000001"), "", now); err != nil {
+		if err := index.Record(ctx, kind, store, d, imageKey("logos", d, "00000001"), "", now, 1); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -370,7 +370,7 @@ func TestPGIndexDropsClearsAndForgetsDB(t *testing.T) {
 		t.Errorf("%d failures after a success under one stamp", n)
 	}
 
-	if err := index.Record(ctx, kind, "s3|old", other, imageKey("logos", other, "00000001"), "", now); err != nil {
+	if err := index.Record(ctx, kind, "s3|old", other, imageKey("logos", other, "00000001"), "", now, 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := index.Forget(ctx, kind, "", time.Time{}, now); err != nil {
@@ -430,7 +430,7 @@ func TestPGIndexKeepsALogosPlateDB(t *testing.T) {
 	index := PGIndex{DB: pool}
 	d := randomDigest(t)
 	cleanUpImages(t, pool, d)
-	if err := index.Record(ctx, LogoKind.Domain, "s3|x", d, imageKey("logos", d, "00000001"), ToneDark, time.Now()); err != nil {
+	if err := index.Record(ctx, LogoKind.Domain, "s3|x", d, imageKey("logos", d, "00000001"), ToneDark, time.Now(), 1); err != nil {
 		t.Fatal(err)
 	}
 	got, err := index.Stored(ctx, LogoKind.Domain, "s3|x", []string{d})

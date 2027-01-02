@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +24,39 @@ const (
 	SettingAccessMode             = "tv.access_mode"
 	SettingShowSourceGroups       = "tv.show_source_groups"
 	SettingLiveTieBreak           = "tv.live_tie_break"
+	SettingProgramImageStorage    = "tv.program_image_storage"
+	SettingProgramImageDir        = "tv.program_image_dir"
+	SettingProgramImageSaving     = "tv.program_image_saving"
+	SettingProgramImageMaxBytes   = "tv.program_image_max_bytes"
+	// SettingProgramImagesClearedAt is when an administrator last cleared
+	// the saved program images, in Unix milliseconds: every server lets go of
+	// what it had from before. It is no setting of the admin operations.
+	SettingProgramImagesClearedAt = "tv.program_images_cleared_at"
+)
+
+// ProgramImageStorage is where the pictures guides name for programs are
+// saved.
+type ProgramImageStorage string
+
+const (
+	// ProgramImagesOnServer saves them in a folder on each server. It is the
+	// default.
+	ProgramImagesOnServer ProgramImageStorage = "server"
+	// ProgramImagesInBucket saves one copy for all servers in the bucket
+	// artwork is kept in.
+	ProgramImagesInBucket ProgramImageStorage = "bucket"
+)
+
+// ProgramImageSaving is when a program's picture is saved.
+type ProgramImageSaving string
+
+const (
+	// ProgramImagesWhenViewed saves a picture when someone first sees it. It
+	// is the default.
+	ProgramImagesWhenViewed ProgramImageSaving = "viewed"
+	// ProgramImagesAhead also saves those of the next day's programs. It
+	// works on the server alone: a bucket can charge for every write.
+	ProgramImagesAhead ProgramImageSaving = "ahead"
 )
 
 // LiveTieBreak is which of several channels ends when a source is full, a stream
@@ -76,6 +110,10 @@ const (
 	// logs what the base takes); or of 100,000 channels with the views of a
 	// few thousand.
 	DefaultLineupCacheMiB = 256
+
+	MinProgramImageBytes     int64 = 64 << 20
+	MaxProgramImageBytes     int64 = 1 << 40
+	DefaultProgramImageBytes int64 = 512 << 20
 )
 
 // Settings control TV access, live ingest and the lineup cache.
@@ -106,6 +144,15 @@ type Settings struct {
 	ShowSourceGroups bool
 	// LiveTieBreak decides between channels that rank the same.
 	LiveTieBreak LiveTieBreak
+	// Where the pictures guides name for programs are saved, in which folder
+	// of each server ("" for the default one), when, and how much they may
+	// take. Storage and folder apply when a server starts.
+	ProgramImageStorage  ProgramImageStorage
+	ProgramImageDir      string
+	ProgramImageSaving   ProgramImageSaving
+	ProgramImageMaxBytes int64
+	// ProgramImagesClearedAt is SettingProgramImagesClearedAt, 0 for never.
+	ProgramImagesClearedAt int64
 }
 
 // DefaultSettings are the settings of a server that has stored none.
@@ -117,6 +164,9 @@ func DefaultSettings() Settings {
 		AccessMode:             AccessEveryone,
 		ShowSourceGroups:       true,
 		LiveTieBreak:           TieFewestViewers,
+		ProgramImageStorage:    ProgramImagesOnServer,
+		ProgramImageSaving:     ProgramImagesWhenViewed,
+		ProgramImageMaxBytes:   DefaultProgramImageBytes,
 	}
 }
 
@@ -130,6 +180,10 @@ type SettingsPatch struct {
 	AccessMode             *AccessMode
 	ShowSourceGroups       *bool
 	LiveTieBreak           *LiveTieBreak
+	ProgramImageStorage    *ProgramImageStorage
+	ProgramImageDir        *string
+	ProgramImageSaving     *ProgramImageSaving
+	ProgramImageMaxBytes   *int64
 }
 
 // SettingsFieldError says a setting is outside its bounds, or, with Allowed,
@@ -190,6 +244,26 @@ func (s Settings) Apply(patch SettingsPatch) (Settings, error) {
 		}
 		s.LiveTieBreak = *patch.LiveTieBreak
 	}
+	if patch.ProgramImageStorage != nil {
+		if *patch.ProgramImageStorage != ProgramImagesOnServer && *patch.ProgramImageStorage != ProgramImagesInBucket {
+			return Settings{}, &SettingsFieldError{Setting: SettingProgramImageStorage[len(SettingPrefix):],
+				Allowed: []string{string(ProgramImagesOnServer), string(ProgramImagesInBucket)}}
+		}
+		s.ProgramImageStorage = *patch.ProgramImageStorage
+	}
+	if patch.ProgramImageSaving != nil {
+		if *patch.ProgramImageSaving != ProgramImagesWhenViewed && *patch.ProgramImageSaving != ProgramImagesAhead {
+			return Settings{}, &SettingsFieldError{Setting: SettingProgramImageSaving[len(SettingPrefix):],
+				Allowed: []string{string(ProgramImagesWhenViewed), string(ProgramImagesAhead)}}
+		}
+		s.ProgramImageSaving = *patch.ProgramImageSaving
+	}
+	if patch.ProgramImageDir != nil {
+		s.ProgramImageDir = strings.TrimSpace(*patch.ProgramImageDir)
+	}
+	if patch.ProgramImageMaxBytes != nil {
+		s.ProgramImageMaxBytes = *patch.ProgramImageMaxBytes
+	}
 	for _, v := range s.numbers() {
 		if r := settingRanges[v.key]; v.value < r.min || v.value > r.max {
 			return Settings{}, &SettingsFieldError{Setting: v.key[len(SettingPrefix):], Min: r.min, Max: r.max}
@@ -202,6 +276,8 @@ var settingRanges = map[string]struct{ min, max int64 }{
 	SettingTimeshiftWindowSeconds: {0, MaxTimeshiftWindowSeconds},
 	SettingScratchMaxBytes:        {MinScratchBytes, MaxScratchBytes},
 	SettingLineupCacheMiB:         {MinLineupCacheMiB, MaxLineupCacheMiB},
+	SettingProgramImageMaxBytes:   {MinProgramImageBytes, MaxProgramImageBytes},
+	SettingProgramImagesClearedAt: {0, math.MaxInt64},
 }
 
 type settingNumber struct {
@@ -215,6 +291,7 @@ func (s Settings) numbers() []settingNumber {
 		{SettingTimeshiftWindowSeconds, int64(s.TimeshiftWindowSeconds)},
 		{SettingScratchMaxBytes, s.ScratchMaxBytes},
 		{SettingLineupCacheMiB, int64(s.LineupCacheMiB)},
+		{SettingProgramImageMaxBytes, s.ProgramImageMaxBytes},
 	}
 }
 
@@ -229,6 +306,11 @@ func (s Settings) Stored() map[string]string {
 		SettingAccessMode:             string(s.AccessMode),
 		SettingShowSourceGroups:       strconv.FormatBool(s.ShowSourceGroups),
 		SettingLiveTieBreak:           string(s.LiveTieBreak),
+		SettingProgramImageStorage:    string(s.ProgramImageStorage),
+		SettingProgramImageDir:        s.ProgramImageDir,
+		SettingProgramImageSaving:     string(s.ProgramImageSaving),
+		SettingProgramImageMaxBytes:   strconv.FormatInt(s.ProgramImageMaxBytes, 10),
+		SettingProgramImagesClearedAt: strconv.FormatInt(s.ProgramImagesClearedAt, 10),
 	}
 }
 
@@ -244,6 +326,10 @@ func (p SettingsPatch) Names() []string {
 		SettingAccessMode:             p.AccessMode != nil,
 		SettingShowSourceGroups:       p.ShowSourceGroups != nil,
 		SettingLiveTieBreak:           p.LiveTieBreak != nil,
+		SettingProgramImageStorage:    p.ProgramImageStorage != nil,
+		SettingProgramImageDir:        p.ProgramImageDir != nil,
+		SettingProgramImageSaving:     p.ProgramImageSaving != nil,
+		SettingProgramImageMaxBytes:   p.ProgramImageMaxBytes != nil,
 	} {
 		if set {
 			names = append(names, name)
@@ -262,6 +348,13 @@ func SettingsFromStored(stored map[string]string) Settings {
 	if stored[SettingLiveTieBreak] == string(TieOldest) {
 		tie = TieOldest
 	}
+	storage, saving := defaults.ProgramImageStorage, defaults.ProgramImageSaving
+	if stored[SettingProgramImageStorage] == string(ProgramImagesInBucket) {
+		storage = ProgramImagesInBucket
+	}
+	if stored[SettingProgramImageSaving] == string(ProgramImagesAhead) {
+		saving = ProgramImagesAhead
+	}
 	return Settings{
 		Enabled:                stored[SettingEnabled] == "true",
 		LiveEnabled:            stored[SettingLiveEnabled] == "true",
@@ -271,6 +364,11 @@ func SettingsFromStored(stored map[string]string) Settings {
 		AccessMode:             accessModeOf(mode, present),
 		ShowSourceGroups:       stored[SettingShowSourceGroups] != "false",
 		LiveTieBreak:           tie,
+		ProgramImageStorage:    storage,
+		ProgramImageDir:        stored[SettingProgramImageDir],
+		ProgramImageSaving:     saving,
+		ProgramImageMaxBytes:   storedNumber(stored, SettingProgramImageMaxBytes, defaults.ProgramImageMaxBytes),
+		ProgramImagesClearedAt: storedNumber(stored, SettingProgramImagesClearedAt, 0),
 	}
 }
 

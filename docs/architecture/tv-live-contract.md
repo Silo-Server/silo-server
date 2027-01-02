@@ -2424,6 +2424,17 @@ source, and configuration generation, and a local fetcher runs one writer per
 digest at a time. The route can serve a stale
 image while an enabled source refreshes it after `RefreshAfter` (a week).
 
+Program images are kept by setting (`tv.program_image_storage`), not as
+artwork is: in `tv.program_image_dir` on each server, or in the shared store
+below when artwork is in object storage too. A server keeps what its settings
+said when it started; the limit, saving ahead (`ProgramWarmer`) and a clearing
+(`tv.program_images_cleared_at`) apply while it runs (`Config.Tune`). Logos
+follow artwork. The cache removes only files it could have written, since an
+administrator can choose a folder with files of their own. Saving ahead
+fills three quarters of the limit, and removes the images of programs that are
+over to make room for the next day's (`makeRoom`). What the server kept beside
+the transcode directory before the setting is removed at start.
+
 On disk, identical pictures share their files as hard links and count once
 towards the cache's bound.
 

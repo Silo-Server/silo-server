@@ -54,6 +54,7 @@ type liveTV struct {
 	sourcesPart          liveSourcesPart
 	stopHLS              func(context.Context) error
 	logos, programImages *channellogo.Service
+	programImagesPart    *programImagesPart
 	coordinator          *liveCoordinator
 	// fetchLimiter counts each session's delivery requests (admitFetch); nil
 	// on a server without a rate limiter.

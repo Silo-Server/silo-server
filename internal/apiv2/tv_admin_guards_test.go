@@ -95,7 +95,7 @@ func TestAdminTVMutationsAreRefusedOnADemoServer(t *testing.T) {
 	// The live routes that reach out (a test, a discovery, a refresh) are
 	// refused too: a demo server's visitors must not make it connect
 	// anywhere.
-	want := []string{"bulkCreateAdminTVChannels", "bulkUpdateAdminTVChannels", "createAdminTVChannel", "createAdminTVCollection",
+	want := []string{"bulkCreateAdminTVChannels", "bulkUpdateAdminTVChannels", "clearAdminTVProgramImages", "createAdminTVChannel", "createAdminTVCollection",
 		"createAdminTVGuideSource", "createAdminTVSource", "deleteAdminTVChannel",
 		"deleteAdminTVChannelLogo", "deleteAdminTVChannelOnScreenLogo", "deleteAdminTVChannels", "deleteAdminTVCollection", "deleteAdminTVGuideSource", "deleteAdminTVSource", "discoverAdminTVTuners",
 		"duplicateAdminTVChannel", "lookupAdminTVGuideSourceAddress", "lookupAdminTVSourceAddress", "numberAdminTVChannels", "putAdminTVChannelDelay", "putAdminTVChannelGuide", "putAdminTVChannelLogo", "putAdminTVChannelOnScreenLogo", "putAdminTVScheduleRule",

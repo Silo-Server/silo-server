@@ -626,6 +626,8 @@ GET /api/v2/admin/tv/jobs/{job_id}	non-media
 GET /api/v2/admin/tv/live/history	non-media
 GET /api/v2/admin/tv/live/insights	non-media
 GET /api/v2/admin/tv/live/performance	non-media
+GET /api/v2/admin/tv/program-images	non-media
+POST /api/v2/admin/tv/program-images/clear	non-media
 POST /api/v2/admin/tv/schedule-rule-preview	non-media
 GET /api/v2/admin/tv/settings	non-media
 PATCH /api/v2/admin/tv/settings	non-media
@@ -2039,6 +2041,8 @@ GET /api/v2/admin/tv/jobs/{job_id}	non-media
 GET /api/v2/admin/tv/live/history	non-media
 GET /api/v2/admin/tv/live/insights	non-media
 GET /api/v2/admin/tv/live/performance	non-media
+GET /api/v2/admin/tv/program-images	non-media
+POST /api/v2/admin/tv/program-images/clear	non-media
 POST /api/v2/admin/tv/schedule-rule-preview	non-media
 GET /api/v2/admin/tv/settings	non-media
 PATCH /api/v2/admin/tv/settings	non-media
