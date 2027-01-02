@@ -361,8 +361,8 @@ func activeQualityV3(request StartRequestV3, plan PlanV3) string {
 		}
 		if rung, ok := ladderRungForLabelV3(quality.Label); ok {
 			// A decoder bound fits the frame in a smaller class's box. The
-			// rung's own frame never fits one, but keeping the source aspect
-			// can class it higher: 1728x720 from a 2.4:1 film is 1080p.
+			// rung's own frame never fits one, but a conversion at the
+			// source's size can class it higher: 2560x1080 is 2160p.
 			if !encodes || class == 0 || class >= rung.Height {
 				return quality.Label
 			}
@@ -640,11 +640,6 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 		return false
 	}
 	outputClass := ladderClassForSize(quality.Width, quality.Height)
-	if quality.ExplicitRung && quality.Class > 0 {
-		// A wide film can exceed the ladder box without changing the
-		// requested class. The level check still uses the actual frame.
-		outputClass = min(outputClass, quality.Class)
-	}
 	if quality.PreservesSource {
 		// A source-size conversion keeps the class its height earned on the
 		// preserving route: a 2560x1080 film is 1080p here, not 2160p.
@@ -666,11 +661,7 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 				width, height = fitH264FloorV3(source, min(height, quality.Height), class.Height, anyTakes)
 			}
 			if last || anyTakes(width, height, class.Height) {
-				// Fitting a High rung in its own box must not turn it into
-				// Medium. Apply the selected decoder's rate limit below.
-				if !quality.ExplicitRung || quality.Class != class.Height {
-					quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
-				}
+				quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
 				quality.Label, quality.Width, quality.Height, quality.Class = heightLabel(height), width, height, class.Height
 				quality.PreservesSource = false
 				break
@@ -1335,16 +1326,10 @@ func estimateLimitV3(estimateKbps, targetHeight, classLimit int, source SourceDe
 }
 
 // compoundRungQualityResultV3 resolves one explicit menu step. Its resolution
-// class never changes under a bandwidth cap; only the bitrate is clamped. For
-// cinema-aspect sources (for example 3840x1540 UHD), a same-class rung keeps
-// the probed dimensions instead of upscaling to the class's nominal height.
+// class never changes under a bandwidth cap; only the bitrate is clamped. The
+// frame fits the class's 16:9 box, as a plain label's does.
 func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, capKbps int, warnings []DegradationWarningV3) QualityResultV3 {
 	sourceClassHeight := sourceLadderHeightV3(source)
-	height := rung.Height
-	sameResolutionClass := sourceClassHeight == rung.Height
-	if source.Height > 0 && (sameResolutionClass || source.Height < height) {
-		height = source.Height
-	}
 	bitrate := rung.BitrateKbps
 	if source.BitrateKbps > 0 && source.BitrateKbps < bitrate {
 		bitrate = source.BitrateKbps
@@ -1372,18 +1357,12 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 			Warnings:        warnings,
 		}
 	}
-	// The encoder needs an even height for 4:2:0. Match scale=-2 at that
-	// height so the capability check sees the frame the client receives.
-	width := 0
-	if top := bitrateLadder[0]; height > top.Height {
-		// Fit an oversized source before rounding can hide the excess.
-		width, height = FitLadderBox(source.Width, source.Height, top.Height)
-	} else {
-		height &^= 1
-		if source.Width > 0 && source.Height > 0 {
-			width = scaledEvenWidth(source.Width, source.Height, height)
-		}
+	width, height := FitLadderBox(source.Width, source.Height, rung.Height)
+	if height == 0 {
+		height = rung.Height
 	}
+	// A fit that keeps an odd source frame still encodes an even one.
+	width, height = encodedFrame(source.Width, source.Height, width, height)
 	if width == 0 {
 		width, _ = dimensionsFromResolutionV3(resolutionLabelV3(height))
 	}
@@ -1791,7 +1770,7 @@ func ladderRungForLabelV3(label string) (ladderRungV3, bool) {
 // contain both dimensions, the scanner's buckets for a file's resolution label
 // (scanner.ResolutionLabel). Cropped and cinema-aspect encodes therefore land in
 // the class the catalog shows: 1918x872 is 1080p and 3840x1540 is 2160p. An 8K
-// source is 4320p, above every rung, so its 4K rungs scale down to 2160 lines.
+// source is 4320p, above every rung, so its 4K rungs scale it down.
 func sourceLadderHeightV3(source SourceDescriptorV3) int {
 	switch {
 	case source.Width <= 0 && source.Height <= 0:
