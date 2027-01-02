@@ -37,10 +37,12 @@ type SourcePreflightRequest struct {
 	Backend             string
 	Filter              string
 	Kind                SourceKind
-	RecipeVersion       string
-	HardwareDevice      string
-	DriverFingerprint   string
-	SourceRevision      SourceRevision
+	// Profile81RPU says the graph may apply a Profile 8.1 RPU; see GraphSource.
+	Profile81RPU      bool
+	RecipeVersion     string
+	HardwareDevice    string
+	DriverFingerprint string
+	SourceRevision    SourceRevision
 }
 
 // sourcePreflightCacheEntry stores a permanent success or a short-lived failure
@@ -232,7 +234,7 @@ func sourcePreflightKey(ctx context.Context, request SourcePreflightRequest, run
 		strings.TrimSpace(request.HardwareDevice),
 		driver,
 		string(request.Mode), string(request.Kind), request.Filter, request.RecipeVersion,
-		strconv.FormatBool(request.SoftwareVideoDecode),
+		strconv.FormatBool(request.SoftwareVideoDecode), strconv.FormatBool(request.Profile81RPU),
 	}, "\x00")
 	return request.SourceRevision.Fingerprint() + "\x00" + hashRevisionValue(executor), true
 }
@@ -738,6 +740,7 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 // including the download path needed for legacy CUDA color conversion of SDR
 // bases and scale_vt's CPU download.
 func sourceConversionPreflightFilter(request SourcePreflightRequest) string {
+	request.Kind = GraphSource(request.Kind, request.Filter, request.Profile81RPU)
 	if request.Mode == ModeSoftware {
 		return SoftwareFilter(request.Kind, request.Filter)
 	}

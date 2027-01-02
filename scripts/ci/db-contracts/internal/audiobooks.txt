@@ -1,3 +1,6 @@
+# Renaming an author through the Audiobookshelf API moves books onto a different
+# person who shares the name.
+./internal/audiobooks TestABSAuthorRenameMergesOnlyCompatiblePeopleDB
 # An app being signed out can still create an API key or revive its expired session.
 ./internal/audiobooks TestABSLoginSessionCheckedAtItsUseDB
 # A refused Audiobookshelf sign-in is listed as a signed-in app.

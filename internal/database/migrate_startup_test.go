@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Silo-Server/silo-server/migrations"
 )
 
 // startupTestDatabase is an empty database of its own: the bootstrap and the
@@ -312,4 +314,52 @@ func TestStartupMigrationsStopWhenALockSessionEndsDB(t *testing.T) {
 			t.Error("the guard was not released")
 		}
 	})
+}
+
+// Upgrade the two real migrations in an isolated database. Holding a writer
+// through startup must leave both pending, while holding an index build
+// must leave just that version pending. The next startup finishes the work.
+func TestBusyEpisodeSortStartupDB(t *testing.T) {
+	ctx := t.Context()
+	pool := startupTestDatabase(t)
+	p, err := newMigrationProvider(pool, migrations.FS, "sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = p.Close() }()
+	if _, err := p.UpTo(ctx, 20261227083827); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(migrationTimeoutEnv, "5s")
+	boot := func(lock string, want int64, opts StartupOptions) {
+		t.Helper()
+		if lock != "" {
+			tx, err := pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.Background()) }()
+			if _, err := tx.Exec(ctx, lock); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := MigrateAtStartup(ctx, pool, migrations.FS, "sql", opts); err != nil {
+			t.Fatal(err)
+		}
+		var got int64
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM goose_db_version
+			WHERE is_applied AND version_id IN (20261228094857, 20261229182459)`).Scan(&got); err != nil || got != want {
+			t.Fatalf("applied %d episode sort migrations, want %d, err = %v", got, want, err)
+		}
+	}
+	const writer = "LOCK media_files IN ROW EXCLUSIVE MODE"
+	boot(writer, 0, StartupOptions{})
+	// On another busy boot, avoid a redundant pre-upgrade backup.
+	boot(writer, 0, StartupOptions{BeforeMigrate: noBackupExpected(t)})
+	boot("", 2, StartupOptions{})
+	if _, err := p.ApplyVersion(ctx, 20261229182459, false); err != nil {
+		t.Fatal(err)
+	}
+	boot("LOCK episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE", 1, StartupOptions{})
+	boot("", 2, StartupOptions{})
 }

@@ -230,7 +230,7 @@ func RestoreSwap(ctx context.Context, src *Source, loader DatabaseLoader, ctl Co
 	// A subtitle the backup left out may still be in the live storage the
 	// restored server keeps using.
 	if !opts.DatabaseOnly {
-		if err := post.step(stepSubtitles, dropOmittedSubtitles(ctx, loader, restoredURL, m, storedIn(opened.Assets), out)); err != nil {
+		if err := post.step(stepSubtitles, src.dropOmittedSubtitles(ctx, loader, restoredURL, storedIn(opened.Assets), out)); err != nil {
 			return discard(err)
 		}
 	}

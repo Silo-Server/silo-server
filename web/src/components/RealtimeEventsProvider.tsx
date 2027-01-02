@@ -13,6 +13,7 @@ import type {
   EventsSnapshotMessage,
   EventsStreamMessage,
   HistoryImportRun,
+  HomeLayoutResponse,
   JellyfinCompatOperationStatus,
   JellyfinCompatStatus,
   NotificationReadEventPayload,
@@ -208,6 +209,31 @@ function parseEventsMessage(value: unknown): EventsStreamMessage | null {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+// Home and the socket start together. A matching marker covers only this
+// first subscription. A reconnect or dropped events always require catch-up.
+function checkOpeningHome(client: QueryClient, marker: string | undefined, catchUp: () => void) {
+  const queryKey = sectionKeys.homeLayout();
+  const layout = client.getQueryCache().find<HomeLayoutResponse>({ queryKey });
+  const matches = (data?: HomeLayoutResponse) => !!marker && data?.userStateMarker === marker;
+  if (matches(layout?.state.data)) return;
+  if (
+    client.getQueriesData({ queryKey: sectionKeys.home() }).some(([, data]) => data !== undefined)
+  ) {
+    catchUp();
+    return;
+  }
+  // The socket can win while the first read is outstanding. Check its
+  // answer for a change during that read, unless another read replaced it.
+  if (layout?.state.fetchStatus === "fetching") {
+    void layout.promise?.then(
+      (data) => {
+        if (!matches(data) && client.getQueryData(queryKey) === data) catchUp();
+      },
+      () => {}, // A failed or cancelled layout has no rows to refresh.
+    );
   }
 }
 
@@ -1375,13 +1401,18 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
               const priorScope = watchStateScopeRef.current;
               watchStateScopeRef.current = authority;
               const firstSubscription = !priorScope || !isEventsAuthorityActive(priorScope);
-              const cachedHome = queryClient
-                .getQueriesData({ queryKey: sectionKeys.home() })
-                .some(([, data]) => data !== undefined);
-              if (watchStateMissedFramesRef.current || (firstSubscription && cachedHome)) {
-                watchStateMissedFramesRef.current = false;
+              const catchUp = () => {
+                // The first layout can finish after a socket replacement.
+                // The refresh belongs to this viewer, even on a new socket.
+                if (!authorityActive()) return;
                 watchStateCatchUpRef.current = authority;
                 setCatchUpSignal((signal) => signal + 1);
+              };
+              if (watchStateMissedFramesRef.current) {
+                watchStateMissedFramesRef.current = false;
+                catchUp();
+              } else if (firstSubscription) {
+                checkOpeningHome(queryClient, message.user_state_marker, catchUp);
               }
             }
             // A profile_required rejection means the profile binding was lost

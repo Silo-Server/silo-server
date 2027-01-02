@@ -142,8 +142,10 @@ records each one that stops on the cancellation the same way; a task that
 returns its own error keeps it. It waits up to five seconds for those writes. The admin API
 reports these as ordinary failures. A task's interval counts from its last run
 that wasn't interrupted, so a run cut off by a restart runs again once due.
-Plugin tasks and `sync_watch_providers` run each firing on at most one server,
-so an overdue rerun of theirs can wait a full interval after the restart (see
+Plugin tasks, `sync_watch_providers` and `scan_libraries` run each firing on at
+most one server, so an overdue rerun of theirs can wait for the next scheduled
+time after the restart. Startup triggers of `scan_libraries` run on every server
+that starts (see
 [one run per firing](architecture/plugin-scheduled-tasks.md#one-run-per-firing)).
 At startup, a task that has never run counts its first interval from when
 its schedule was saved. For an unsaved plugin interval, the current binding

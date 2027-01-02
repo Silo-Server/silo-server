@@ -4,9 +4,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 
+import { GuideFilterField } from "./GuideFilterField";
 import type { useNewCollection } from "./useNewCollection";
 
-/** The name of a new collection and who sees it. */
+/** The name and guide filter setting for a new collection. */
 export function NewCollectionFields({
   draft,
   disabled = false,
@@ -16,20 +17,7 @@ export function NewCollectionFields({
 }) {
   const t = useT();
   const errorId = useId();
-  const visibilityId = useId();
   const { nameId, error } = draft;
-  const choices = [
-    {
-      value: true,
-      label: t("web.admin.tv.collections.create.visibility.everyone"),
-      help: t("web.admin.tv.collections.create.visibility.everyoneHelp"),
-    },
-    {
-      value: false,
-      label: t("web.admin.tv.collections.create.visibility.grantedOnly"),
-      help: t("web.admin.tv.collections.create.visibility.grantedOnlyHelp"),
-    },
-  ];
   return (
     <>
       <div className="space-y-1.5">
@@ -54,33 +42,11 @@ export function NewCollectionFields({
           {error}
         </p>
       ) : null}
-      <fieldset className="space-y-2" disabled={disabled}>
-        <legend className="text-sm font-medium">
-          {t("web.admin.tv.collections.create.visibility.legend")}
-        </legend>
-        {choices.map((choice, index) => (
-          <label key={String(choice.value)} className="flex items-start gap-2.5 text-sm">
-            <input
-              type="radio"
-              name={visibilityId}
-              className="accent-primary mt-0.5 size-4 shrink-0"
-              checked={draft.everyone === choice.value}
-              // Named by its label alone; the sentence under it is its description.
-              aria-labelledby={`${visibilityId}-${index}-label`}
-              aria-describedby={`${visibilityId}-${index}`}
-              onChange={() => draft.setEveryone(choice.value)}
-            />
-            <span className="min-w-0">
-              <span id={`${visibilityId}-${index}-label`} className="font-medium">
-                {choice.label}
-              </span>
-              <span id={`${visibilityId}-${index}`} className="text-muted-foreground block text-xs">
-                {choice.help}
-              </span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <GuideFilterField
+        defaultVisible={draft.defaultVisible}
+        onChange={draft.setDefaultVisible}
+        disabled={disabled}
+      />
     </>
   );
 }

@@ -9,8 +9,6 @@ import { settingUnsetLabel } from "@/lib/settingsText";
 
 export const INHERIT_VALUE = "inherit";
 export const NONE_VALUE = "none";
-export const DEFAULT_SUBTITLE_MODE = "auto";
-export const DEFAULT_SHOW_FORCED_SUBTITLES = true;
 
 /**
  * Behavior modes, from the contract rather than a parallel literal list, with
@@ -31,9 +29,13 @@ function noSubtitleLanguageLabel() {
 }
 
 /**
- * The four playback preferences a library can override. All four are declared
+ * The playback preferences a library can override. All are declared
  * at profile_library in the manifest, resolving above the device and profile
  * rows and below a per-series choice.
+ *
+ * The fallback subtitle language is overridable too, but it is newer than the
+ * others and an older server rejects it, so useWithFallbackSubtitleLanguage
+ * reads it separately.
  */
 export const LIBRARY_PLAYBACK_KEYS: SettingKey[] = [
   SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE,
@@ -50,6 +52,7 @@ export function libraryScope(libraryId: number): SettingIdentity {
 export type LibraryPlaybackEditorState = {
   audioLanguage: string;
   subtitleLanguage: string;
+  fallbackSubtitleLanguage: string;
   subtitleMode: string;
   showForcedSubtitles: string;
 };
@@ -102,6 +105,16 @@ export function buildLibraryPlaybackSummaryFromState(state: LibraryPlaybackEdito
       }),
     );
   }
+  if (state.fallbackSubtitleLanguage !== INHERIT_VALUE) {
+    parts.push(
+      t("web.settings.library.summary.fallbackSubtitles", {
+        language:
+          state.fallbackSubtitleLanguage === NONE_VALUE
+            ? noSubtitleLanguageLabel()
+            : getLanguageLabel(state.fallbackSubtitleLanguage),
+      }),
+    );
+  }
   if (state.subtitleMode !== INHERIT_VALUE) {
     parts.push(
       t("web.settings.library.summary.behavior", {
@@ -126,7 +139,7 @@ export function buildLibraryPlaybackSummaryFromState(state: LibraryPlaybackEdito
  * The distinction the editor needs — "this library overrides the value" versus
  * "it inherits" — is the resolved source, not the value: a library row holding
  * the same value as the profile is still an override, and a library row holding
- * null is an explicit "no subtitles" (or, for audio, "Original language")
+ * null is an explicit "no preferred language" (or, for audio, "Original language")
  * rather than an absent choice. Reading
  * source rather than comparing values is what keeps those three cases apart.
  */
@@ -143,6 +156,7 @@ export function createLibraryPlaybackEditorState(
     audio?.value as string | null | undefined,
   );
   const subtitleLanguage = overridden(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
+  const fallbackLanguage = overridden(SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE);
   const subtitleMode = overridden(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE);
   const forced = overridden(SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES);
 
@@ -150,6 +164,8 @@ export function createLibraryPlaybackEditorState(
     audioLanguage: audioValue ?? (audio ? NONE_VALUE : INHERIT_VALUE),
     subtitleLanguage:
       (subtitleLanguage?.value as string | null) ?? (subtitleLanguage ? NONE_VALUE : INHERIT_VALUE),
+    fallbackSubtitleLanguage:
+      (fallbackLanguage?.value as string | null) ?? (fallbackLanguage ? NONE_VALUE : INHERIT_VALUE),
     subtitleMode: (subtitleMode?.value as string | undefined) ?? INHERIT_VALUE,
     showForcedSubtitles:
       forced === undefined ? INHERIT_VALUE : (forced.value as boolean) ? "on" : "off",
@@ -160,6 +176,7 @@ export function hasLibraryPlaybackOverride(state: LibraryPlaybackEditorState) {
   return (
     state.audioLanguage !== INHERIT_VALUE ||
     state.subtitleLanguage !== INHERIT_VALUE ||
+    state.fallbackSubtitleLanguage !== INHERIT_VALUE ||
     state.subtitleMode !== INHERIT_VALUE ||
     state.showForcedSubtitles !== INHERIT_VALUE
   );
@@ -179,6 +196,14 @@ export function buildLibraryPlaybackMutations(
   }
   if (state.subtitleLanguage !== previous.subtitleLanguage) {
     mutations.push(planLanguage(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE, state.subtitleLanguage));
+  }
+  if (state.fallbackSubtitleLanguage !== previous.fallbackSubtitleLanguage) {
+    mutations.push(
+      planLanguage(
+        SETTING_KEYS.PLAYBACK_SUBTITLE_FALLBACK_LANGUAGE,
+        state.fallbackSubtitleLanguage,
+      ),
+    );
   }
   if (state.subtitleMode !== previous.subtitleMode) {
     mutations.push({
@@ -207,43 +232,20 @@ function planLanguage(key: SettingKey, value: string): LibraryPlaybackMutation {
   return { key, value };
 }
 
-export function buildInheritedLanguageLabel(_value: string) {
-  return t("web.settings.library.profileDefault");
-}
-
-export function buildInheritedSubtitleLanguageLabel(_value: string) {
-  return t("web.settings.library.profileDefault");
-}
-
-export function buildInheritedSubtitleModeLabel(_value: string) {
-  return t("web.settings.library.profileDefault");
-}
-
-export function buildInheritedShowForcedSubtitlesLabel(_value: boolean | undefined) {
-  return t("web.settings.library.profileDefault");
-}
-
-export function getProfileDefaultLanguageHint(value: string | null | undefined) {
-  const language = languagePickerValue(SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE, value);
-  return t("web.settings.library.defaultHint", {
-    value: getAudioLanguageLabel(language ?? ""),
-  });
-}
-
-export function getProfileDefaultSubtitleLanguageHint(value: string | null | undefined) {
-  return t("web.settings.library.defaultHint", {
-    value: value ? getLanguageLabel(value) : noSubtitleLanguageLabel(),
-  });
-}
-
-export function getProfileDefaultSubtitleModeHint(value: string | null | undefined) {
-  return t("web.settings.library.defaultHint", {
-    value: getSubtitleModeLabel(value || DEFAULT_SUBTITLE_MODE),
-  });
-}
-
-export function getProfileDefaultForcedSubtitlesHint(value: boolean | undefined) {
-  return t("web.settings.library.defaultHint", {
-    value: getForcedSubtitlesLabel((value ?? DEFAULT_SHOW_FORCED_SUBTITLES) ? "on" : "off"),
-  });
+/**
+ * Names the value a library follows for one of its playback settings, or
+ * undefined when that value isn't known.
+ */
+export function inheritedValueLabel(key: SettingKey, value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  switch (key) {
+    case SETTING_KEYS.PLAYBACK_AUDIO_LANGUAGE:
+      return getAudioLanguageLabel(languagePickerValue(key, value as string | null) ?? "");
+    case SETTING_KEYS.PLAYBACK_SUBTITLE_MODE:
+      return getSubtitleModeLabel(value as string);
+    case SETTING_KEYS.PLAYBACK_SHOW_FORCED_SUBTITLES:
+      return getForcedSubtitlesLabel(value ? "on" : "off");
+    default:
+      return value ? getLanguageLabel(value as string) : noSubtitleLanguageLabel();
+  }
 }

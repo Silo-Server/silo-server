@@ -459,8 +459,8 @@ func pinProxyEgressV3(h *PlaybackHandler, r *http.Request) *http.Request {
 }
 
 // selectMediaHostV3 names the host the route resolver would serve result's
-// media from, without keeping the reservation it takes. False when no route
-// resolves.
+// media from, as a dry run without recording routing decision metrics or
+// keeping the reservation it takes. False when no route resolves.
 func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV3, result playback.PlannerResultV3) (mediaHostV3, bool) {
 	if result.Plan == nil || result.Terminal != nil {
 		return mediaHostAPI, false
@@ -470,14 +470,15 @@ func (h *PlaybackHandler) selectMediaHostV3(r *http.Request, mode mediaAuthModeV
 		defer releaser.ReleaseSession(probeID)
 	}
 	policy := h.playbackRoutingPolicyForContextV3(r.Context())
+	const dryRun = true
 	var decision noderouting.Decision
 	switch result.Plan.Delivery {
 	case playback.DeliveryTranscodeHLSV3, playback.DeliveryRemuxHLSV3:
 		proxyAllowed := mode.proxyEgress || (!mode.headerAuth && h.JWTSecret != "")
-		decision = h.resolveHLSRouteWithPolicyV3(r.Context(), &playback.Session{ID: probeID}, result, policy, proxyAllowed, nil, nil)
+		decision = h.resolveHLSRouteWithPolicyV3(r.Context(), &playback.Session{ID: probeID}, result, policy, proxyAllowed, nil, nil, dryRun)
 	default:
 		var routeErr *transportErrorV3
-		decision, routeErr = h.resolveIdentityRouteV3(r, probeID, result, mode, policy, nil)
+		decision, routeErr = h.resolveIdentityRouteV3(r, probeID, result, mode, policy, nil, dryRun)
 		if routeErr != nil {
 			return mediaHostAPI, false
 		}

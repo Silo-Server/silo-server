@@ -60,12 +60,13 @@
 
 # What a TV projection gives away and holds together: slot ids carry no
 # schedule order; a profile's lineup revision does not move for a channel it
-# cannot see; a child profile is allowed TV only while it sees a channel; a
-# hidden collection unlists its channels and a collection the profile is not
+# cannot see, nor when a collection it is not shown is dragged; a child
+# profile is allowed TV only while it sees a channel; a hidden collection unlists its channels and a collection the profile is not
 # shown lists none; and a projection reads one snapshot, so a grant taken back
 # while a collection is refilled shows no channel that was never granted.
 ./internal/tv TestChannelListFollowsTheProfilesCollectionsDB
 ./internal/tv TestChildWithNothingToSeeIsNotAllowedDB
+./internal/tv TestLineupRevisionFollowsOnlyShownMovesDB
 ./internal/tv TestLineupRevisionIgnoresUnseenChannelsDB
 ./internal/tv TestProjectionReadsOneSnapshotDB
 ./internal/tv TestSlotIDsCarryNoOrderDB

@@ -85,8 +85,9 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 		t.Fatal(err)
 	}
 	for key, value := range map[string]string{
-		settingskeys.PlaybackSubtitleMode:     "always",
-		settingskeys.PlaybackSubtitleLanguage: "en",
+		settingskeys.PlaybackSubtitleMode:             "always",
+		settingskeys.PlaybackSubtitleLanguage:         "en",
+		settingskeys.PlaybackSubtitleFallbackLanguage: "nl",
 	} {
 		encoded, _ := json.Marshal(value)
 		if _, err := store.UpsertSettingValue(t.Context(), userstore.SettingIdentity{Key: key, Scope: settingscontract.ScopeProfile, ProfileID: "profile-1"}, encoded); err != nil {
@@ -114,8 +115,8 @@ func TestCompatDetailServiceResolvesViewerSubtitleDefaultsPostgres(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !detail.HasEffectiveSubtitleMode || detail.EffectiveSubtitleMode != "always" || detail.EffectiveSubtitleLanguage != "en" {
-		t.Fatalf("subtitle defaults = mode %q (set %t), language %q; want always, en",
-			detail.EffectiveSubtitleMode, detail.HasEffectiveSubtitleMode, detail.EffectiveSubtitleLanguage)
+	if !detail.HasEffectiveSubtitleMode || detail.EffectiveSubtitleMode != "always" || detail.EffectiveSubtitleLanguage != "en" || detail.EffectiveSubtitleFallbackLanguage != "nl" {
+		t.Fatalf("subtitle defaults = mode %q (set %t), language %q, fallback %q; want always, en, nl",
+			detail.EffectiveSubtitleMode, detail.HasEffectiveSubtitleMode, detail.EffectiveSubtitleLanguage, detail.EffectiveSubtitleFallbackLanguage)
 	}
 }

@@ -284,6 +284,25 @@ extensions. The `.tmp-` and `.probe-` filename prefixes are reserved. Listings
 reclaim abandoned temporary files older than 24 hours; readiness also cleans
 temporary files in the root. Cleanup preserves files locked by active writers.
 
+On Linux, a local `Get` or `Stat` uses `openat2` (`openRegular`) to open the
+object's directory and then the object, refusing symlinks and paths outside the
+root during the open. Walking the key one directory at a time costs an NFS share
+about ten times as many round trips. Three choices are deliberate:
+
+- Opening the directory separately for reading makes NFS ask the file server
+  whether the directory changed, so one Silo server sees what another just
+  wrote. A single `openat2` of the whole key kept reporting "missing" for up to
+  30 seconds. NFS rechecks only that directory, so after a manual rename above
+  it Silo keeps reading the old directory until the client's attribute cache
+  expires (30 seconds by default); this relies on Silo never renaming
+  directories inside its storage.
+- Each read opens the root fresh so Silo picks up a remount or a replaced root.
+  A held descriptor keeps reading the old directory.
+- Except when storage stops answering, any failure falls back to the directory
+  walk, which decides the result. The walk is also the only path where `openat2`
+  is absent or blocked: other platforms, Linux before 5.6, and some container
+  syscall filters.
+
 ## Storage identity
 
 Every store reports an `Identity()`: `local|<absolute root>` or
@@ -313,11 +332,18 @@ sweep scopes its cursor to it. Once recorded, the admin settings API rejects
 any write that would resolve to a different identity with `409 conflict`: a
 different backend, `artwork.local_path` for a
 local store, or the public endpoint, bucket, or key prefix for an S3 store. The
-saved settings can already name another location than the recorded one, when a
-location was saved without a restart and the running store then made the first
-write. A write that leaves those settings as they are still saves, and a write
-that changes them is accepted only when it names the recorded location, so the
-pending change can be put back before a restart. When
+first write itself waits while the saved settings name another location than the
+one the process opened: recording the old location then would make the next start
+refuse the saved one. Until the restart, or until the change is put back, writes
+through Assets fail with `ErrLocationPending`. Artwork jobs stay queued and the
+next start copies them. The check runs before the write and again when the row is
+recorded, under the settings lock, so a location saved during the first write is
+seen too. A server still running on the old location after another one restarted
+and recorded the new location waits the same way (`ErrLocationMoved`). Settings
+saved before this check existed can still name another
+location than the recorded one. A write that leaves those settings as they are
+still saves, and a write that changes them is accepted only when it names the
+recorded location, so the pending change can be put back before a restart. When
 only `storage.operational_identity` is recorded, the private location locks and
 the assets location stays free until the first write through Assets. The
 private bucket is locked on either backend, because it owns the operational
@@ -332,7 +358,9 @@ for the operational location. Endpoint scheme and host and bucket names compare
 case-insensitively, and prefixes ignore slashes, so an edit that only restyles
 a value saves directly. For a locked location, the admin settings page opens a
 managed transition when the backend, local path, public S3 location, or private
-S3 location changes. The setup wizard keeps locked location fields read-only.
+S3 location changes. First-run setup has no storage fields: it links to that page
+until the location locks, and holds its Add button while a saved change waits for
+a restart or the lock state is unknown.
 Independently of the lock, an explicit `s3` backend without a public bucket is
 rejected as invalid, since the store could not open on restart.
 

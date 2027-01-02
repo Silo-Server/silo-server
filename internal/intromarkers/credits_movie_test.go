@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/mediasample"
@@ -72,5 +73,19 @@ func TestPlaceMovieCredits(t *testing.T) {
 				t.Fatalf("silence windows %+v, want one around the video start", asked)
 			}
 		})
+	}
+}
+
+// ffmpeg's HEVC decoder hands out the keyframes of a keyframes-only read in an
+// order that is not their time order. Walked as they came, they split one roll
+// into runs and placed the credits at a later part of it.
+func TestClassifyKeyframesPutsThemInTimeOrder(t *testing.T) {
+	frame := func(at float64, brightest float32) mediasample.FrameStats {
+		return mediasample.FrameStats{Seconds: at, PBlack: []uint8{95, 95, 95}, YLow: 16, YHigh: 16, YMax: brightest}
+	}
+	frames := []mediasample.FrameStats{frame(9, 235), frame(0, 16), frame(6, 16), frame(3, 235)}
+	want := []creditsKeyframe{{0, keyframeBlack}, {3, keyframeLettered}, {6, keyframeBlack}, {9, keyframeLettered}}
+	if got := classifyKeyframes(frames, false); !slices.Equal(got, want) {
+		t.Fatalf("keyframes %+v, want %+v", got, want)
 	}
 }

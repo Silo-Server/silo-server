@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -309,14 +310,28 @@ func podcastShowFolder(path string, libraryRoots []string) string {
 	return filepath.Join(root, show)
 }
 
+type podcastRereadKey struct{}
+
+// WithPodcastReread marks a scan as an admin's or metadata curator's explicit
+// refresh: the podcast shows it reaches are read from their tags again even
+// when no file changed. Scheduled and library scans never set it.
+func WithPodcastReread(ctx context.Context) context.Context {
+	return context.WithValue(ctx, podcastRereadKey{}, true)
+}
+
 // indexPodcastShow reconciles one show folder and records its episode files
 // in seenPaths. The files are recorded before the show is parsed, so a show
 // that fails to parse keeps its catalog rows instead of having them marked
-// missing.
+// missing. A show whose files are as they were when it was last written is left
+// as it is, unless the scan carries WithPodcastReread.
 func (s *Scanner) indexPodcastShow(ctx context.Context, folder *models.MediaFolder, showPath string, rootIgnoreRules []ignoreRules, seenPaths map[string]bool) error {
 	if paths, err := listPodcastShowAudioFiles(showPath, rootIgnoreRules); err == nil {
 		for _, path := range paths {
 			seenPaths[path] = true
+		}
+		reread, _ := ctx.Value(podcastRereadKey{}).(bool)
+		if !reread && s.podcastShowUnchanged(ctx, folder.ID, showPath, paths) {
+			return nil
 		}
 	}
 	episodePaths, err := s.reconcilePodcastShow(ctx, folder, showPath, rootIgnoreRules)
@@ -327,6 +342,33 @@ func (s *Scanner) indexPodcastShow(ctx context.Context, folder *models.MediaFold
 		seenPaths[path] = true
 	}
 	return nil
+}
+
+// podcastShowUnchanged reports whether the show was last written from exactly
+// these files, and each still has a present, probed row linked to an episode of
+// the show.
+func (s *Scanner) podcastShowUnchanged(ctx context.Context, folderID int, showPath string, paths []string) bool {
+	if s.fileRepo == nil {
+		return false
+	}
+	files := make([]os.FileInfo, 0, len(paths))
+	for _, path := range paths {
+		info, err := fspath.Stat(path)
+		if err != nil {
+			return false
+		}
+		files = append(files, info)
+	}
+	var indexed int
+	err := s.fileRepo.Pool().QueryRow(ctx, `
+		SELECT count(*) FROM book_info_files b
+		JOIN media_files mf ON mf.media_folder_id = b.media_folder_id AND mf.content_id = b.content_id
+		JOIN episodes e ON e.content_id = mf.episode_id AND e.series_id = mf.content_id
+		WHERE b.media_folder_id = $1 AND b.root_path = $2 AND b.fingerprint = $3
+		  AND mf.file_path = ANY($4) AND mf.missing_since IS NULL
+		  AND mf.probe_source IS NOT NULL AND mf.probe_updated_at IS NOT NULL
+	`, folderID, showPath, podcastFingerprint(files), paths).Scan(&indexed)
+	return err == nil && indexed == len(paths)
 }
 
 func (s *Scanner) reconcilePodcastShow(ctx context.Context, folder *models.MediaFolder, folderPath string, rootIgnoreRules []ignoreRules) ([]string, error) {
@@ -696,6 +738,22 @@ func (s *Scanner) upsertPodcastEpisodesAndFiles(
 		ON CONFLICT (content_id, media_folder_id) DO NOTHING
 	`, showContentID, folder.ID); err != nil {
 		return fmt.Errorf("upsert podcast library membership: %w", err)
+	}
+	// The files the show was written from, stored where book scans keep theirs.
+	// An overlapping scan that read an older listing stores that one, so the
+	// next scan reads the show again, as it does when an episode was left out
+	// above. The other columns are a book's, from before the library held podcasts.
+	fingerprint := show.Fingerprint
+	if len(files) < len(show.Episodes) {
+		fingerprint = ""
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO book_info_files (media_folder_id, root_path, content_id, fingerprint) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (media_folder_id, root_path) DO UPDATE
+		SET content_id = EXCLUDED.content_id, fingerprint = EXCLUDED.fingerprint, updated_at = NOW(),
+			info = NULL, tags = NULL, applied = NULL, isbn = NULL, work_ids = '{}'
+	`, folder.ID, folderPath, showContentID, fingerprint); err != nil {
+		return fmt.Errorf("store podcast show fingerprint: %w", err)
 	}
 	return nil
 }

@@ -456,6 +456,9 @@ type Dependencies struct {
 	// HomeSections answers the home page to viewers
 	// (*handlers.SectionHandler).
 	HomeSections HomeSectionService
+	// UserStateMarker identifies the local event stream position and the
+	// viewer's access before a Home read (*handlers.EventsHandler).
+	UserStateMarker func(ctx context.Context, userID int, profileID string) string
 	// Recipes answers the section recipe gallery (*handlers.RecipeHandler).
 	Recipes RecipeService
 	// SeasonalThemes is the holiday catalog listSeasonalThemes serves; nil
@@ -1319,6 +1322,8 @@ type MediaRequestService interface {
 	DiscoverRow(ctx context.Context, viewer mediarequests.Viewer, rowID string, page int) (*mediarequests.DiscoverySection, error)
 	GetDetail(ctx context.Context, viewer mediarequests.Viewer, mediaType mediarequests.MediaType, tmdbID int) (*mediarequests.MediaDetail, error)
 	CreateRequest(ctx context.Context, viewer mediarequests.Viewer, input mediarequests.CreateRequestInput) (*mediarequests.Request, error)
+	EnsurePersonMissingTitlesAllowed(ctx context.Context, viewer mediarequests.Viewer) error
+	PersonMissingTitles(ctx context.Context, viewer mediarequests.Viewer, query mediarequests.PersonTitlesQuery) (mediarequests.PersonTitlesPage, error)
 	ListMine(ctx context.Context, viewer mediarequests.Viewer, filter mediarequests.ListFilter) ([]*mediarequests.Request, error)
 	GetRequest(ctx context.Context, viewer mediarequests.Viewer, id string) (*mediarequests.Request, error)
 	ListStudios(ctx context.Context, viewer mediarequests.Viewer) ([]mediarequests.DiscoverBrandCard, error)
