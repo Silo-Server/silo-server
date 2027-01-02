@@ -425,9 +425,10 @@ session rows: the pixel height of the source's primary video track.
 (`1600p`). A client compares the target height with `source_video_height` to
 tell a full-resolution transcode from a downscale.
 
-`silo_playback_routing_decisions_total` counts routing outcomes with bounded
-`workload`, `execution`, `egress`, `outcome`, and `reason` labels. It never
-labels observations with playback-session or node identity.
+`silo_playback_routing_decisions_total` counts non-dry-run routing resolutions
+with bounded `workload`, `execution`, `egress`, `outcome`, and `reason` labels
+(see [observability](architecture/observability.md)). It never labels
+observations with playback-session or node identity.
 
 ## `GET /api/v2/admin/nodes`
 
