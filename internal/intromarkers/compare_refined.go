@@ -39,6 +39,9 @@ const (
 	introLogoMinAdvantageSec    = 8.0
 	introShortQualitySeconds    = 9.5
 	introMinimumShortQuality    = 3.0
+	// Recovery allows more variation at the edges than the 1.5 seconds
+	// required for high confidence.
+	introRecoveryToleranceSeconds = 5.0
 )
 
 type pairMatch struct {
@@ -287,6 +290,40 @@ func mergePairMatch(all []pairMatch, run pairMatch) []pairMatch {
 // (counting each partner episode once) and prefers a confirmed theme over a
 // short near-zero studio bumper.
 func tightConsensusSegment(byPartner map[string][]pairVote) (Segment, int, float64) {
+	var best Segment
+	var votes int
+	var quality float64
+	visitIntroClusters(byPartner, func(seg Segment, count int, quals []float64) {
+		if votes == 0 || betterIntroCluster(seg, count, best, votes) {
+			best, votes, quality = seg, count, medianSeconds(quals)
+		}
+	})
+	return best, votes, quality
+}
+
+// recoverSeasonIntro looks for the season's theme after the first choice
+// failed validation. Rank by partner count alone: preferring a longer run
+// with the same start can discard the best supported theme a second time.
+// Ties keep the first cluster in start and end order.
+func recoverSeasonIntro(byPartner map[string][]pairVote, input fingerprintInput, profile matchProfile, usual float64) (Segment, int) {
+	var best Segment
+	var votes int
+	visitIntroClusters(byPartner, func(seg Segment, count int, quals []float64) {
+		if count <= votes {
+			return
+		}
+		seg, ok := refineAndValidateIntro(seg, count, medianSeconds(quals), input, profile)
+		duration := seg.End - seg.Start
+		if ok && duration >= profile.ShortSeconds && math.Abs(duration-usual) <= introRecoveryToleranceSeconds {
+			best, votes = seg, count
+		}
+	})
+	return best, votes
+}
+
+// visitIntroClusters visits one median per center in stable order. The
+// visitor may sort the scores in place. The next center reuses their storage.
+func visitIntroClusters(byPartner map[string][]pairVote, visit func(Segment, int, []float64)) {
 	type item struct {
 		partner string
 		vote    pairVote
@@ -298,7 +335,7 @@ func tightConsensusSegment(byPartner map[string][]pairVote) (Segment, int, float
 		}
 	}
 	if len(all) == 0 {
-		return Segment{}, 0, 0
+		return
 	}
 	sort.SliceStable(all, func(i, j int) bool {
 		if all[i].vote.Segment.Start != all[j].vote.Segment.Start {
@@ -310,9 +347,6 @@ func tightConsensusSegment(byPartner map[string][]pairVote) (Segment, int, float
 		return all[i].partner < all[j].partner
 	})
 
-	var best Segment
-	var votes int
-	var quality float64
 	seen := make(map[string]struct{}, len(byPartner))
 	starts := make([]float64, 0, len(byPartner))
 	ends := make([]float64, 0, len(byPartner))
@@ -335,11 +369,8 @@ func tightConsensusSegment(byPartner map[string][]pairVote) (Segment, int, float
 			quals = append(quals, other.vote.Quality)
 		}
 		seg := Segment{Start: medianSeconds(starts), End: medianSeconds(ends)}
-		if votes == 0 || betterIntroCluster(seg, len(starts), best, votes) {
-			best, votes, quality = seg, len(starts), medianSeconds(quals)
-		}
+		visit(seg, len(starts), quals)
 	}
-	return best, votes, quality
 }
 
 func betterIntroCluster(a Segment, aVotes int, b Segment, bVotes int) bool {

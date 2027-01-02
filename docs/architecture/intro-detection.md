@@ -141,6 +141,14 @@ for a single item does not take the lock.
    - **Bounds.** A match lasts 8 seconds to 3 minutes. One shorter than 20
      seconds needs two partner episodes, and one shorter than 9.5 seconds
      also needs a clean pair score.
+   - **Rejected matches.** If at least half the episodes share an intro
+     duration of 20 seconds or more, a file whose winning cluster failed
+     validation gets another chance. The detector checks its other clusters
+     with the same edge and validation rules. Among matches of at least 20
+     seconds within 5 seconds of the usual duration, the one confirmed by
+     the most partners wins. Accepted short intros stay in place. Recovered
+     matches do not change the season's usual duration or the 1.5-second
+     tolerance for high confidence.
 
    A fingerprint cached before silences were stored is still used. Its file
    is matched the same way without the silence steps, and the opening is not
