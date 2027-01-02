@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Silo-Server/silo-server/internal/branding"
+	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/secret"
 )
 
@@ -477,7 +478,7 @@ func readCollections(ctx context.Context, tx pgx.Tx) ([]collectionRow, error) {
 		return nil, err
 	}
 	rows, err = tx.Query(ctx, `
-		SELECT l.collection_id, l.library_id, COALESCE(g.slug, ''), COALESCE(g.name, ''), COALESCE(g.default_sort_mode, '')
+		SELECT l.collection_id, l.library_id, COALESCE(g.slug, ''), COALESCE(`+catalog.LibraryCollectionGroupNameSQL+`, ''), COALESCE(g.default_sort_mode, '')
 		FROM library_collection_libraries l LEFT JOIN library_collection_groups g ON g.id = l.group_id AND g.kind = 'regular'
 		ORDER BY l.collection_id, l.library_id`)
 	if err != nil {

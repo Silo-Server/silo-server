@@ -68,7 +68,9 @@ type selectiveSeed struct {
 	library2Path string
 	// groups are the collection's group slugs in the first and second
 	// library.
-	groups       [2]string
+	groups [2]string
+	// groupNames are the names those groups show.
+	groupNames   [2]string
 	collectionID string
 	collection   string
 	items        []string
@@ -82,7 +84,7 @@ func seedSelective(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 	ctx := t.Context()
 	suffix := randomHex(t, 4)
 	seed := selectiveSeed{libraryPath: filepath.Join(t.TempDir(), "movies-"+suffix), library2Path: filepath.Join(t.TempDir(), "films-"+suffix),
-		groups: [2]string{"one-" + suffix, "two-" + suffix}, collection: "Restore test " + suffix,
+		groups: [2]string{"one-" + suffix, "two-" + suffix}, groupNames: [2]string{"Group One", "Group Two"}, collection: "Restore test " + suffix,
 		items: []string{"bkrs-" + suffix + "-1", "bkrs-" + suffix + "-2"}, settingKey: "taskmanager.history_keep_per_task", secretKey: "watchsync.simkl.client_secret"}
 	for _, dir := range []string{seed.libraryPath, seed.library2Path} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -130,11 +132,15 @@ func seedSelective(t *testing.T, pool *pgxpool.Pool, settings *serversettings.En
 		t.Fatal(err)
 	}
 	groups := catalog.NewLibraryCollectionGroupRepository(pool)
+	// The first group's stored name is its slug, so it shows its title. The
+	// second has a name of its own, which wins over an outdated title.
+	stored := [2]struct{ name, title string }{{seed.groups[0], seed.groupNames[0]}, {seed.groupNames[1], "Outdated title"}}
 	for i, libraryID := range []int{folder.ID, folder2.ID} {
-		group, err := groups.Create(ctx, catalog.CreateLibraryCollectionGroupInput{LibraryID: libraryID, Name: seed.groups[i], Slug: seed.groups[i]})
+		group, err := groups.Create(ctx, catalog.CreateLibraryCollectionGroupInput{LibraryID: libraryID, Name: stored[i].name, Slug: seed.groups[i]})
 		if err != nil {
 			t.Fatal(err)
 		}
+		exec(`UPDATE library_collection_groups SET title = $2 WHERE id = $1`, group.ID, stored[i].title)
 		exec(`UPDATE library_collection_libraries SET group_id = $3 WHERE collection_id = $1 AND library_id = $2`, cid, libraryID, group.ID)
 	}
 	seed.collectionID = cid
@@ -383,12 +389,20 @@ func (f *selectiveFixture) checkRestored(t *testing.T, seed selectiveSeed, repor
 		t.Fatalf("restored artwork has %d revision registrations with its manifest, want 1", n)
 	}
 	// Each library membership is back in its own group, through its mapped
-	// library.
+	// library, with the slug and the name it showed.
+	groups := catalog.NewLibraryCollectionGroupRepository(f.pool)
 	for i, libraryID := range []int{newLibrary, newLibrary2} {
-		var slug string
-		if err := f.pool.QueryRow(ctx, `SELECT COALESCE(g.slug, '') FROM library_collection_libraries l
-			LEFT JOIN library_collection_groups g ON g.id = l.group_id WHERE l.collection_id = $1 AND l.library_id = $2`, collection, libraryID).Scan(&slug); err != nil || slug != seed.groups[i] {
-			t.Fatalf("collection group in library %d = %q, %v; want %q", libraryID, slug, err, seed.groups[i])
+		var groupID string
+		if err := f.pool.QueryRow(ctx, `SELECT COALESCE(group_id, '') FROM library_collection_libraries
+			WHERE collection_id = $1 AND library_id = $2`, collection, libraryID).Scan(&groupID); err != nil {
+			t.Fatal(err)
+		}
+		group, err := groups.GetByID(ctx, groupID)
+		if err != nil {
+			t.Fatalf("collection group %q in library %d: %v", groupID, libraryID, err)
+		}
+		if group.Slug != seed.groups[i] || group.Name != seed.groupNames[i] {
+			t.Fatalf("collection group in library %d = %q named %q, want %q named %q", libraryID, group.Slug, group.Name, seed.groups[i], seed.groupNames[i])
 		}
 	}
 	for _, key := range []string{poster, newPrefix + "w300.abcd.jpg"} {
