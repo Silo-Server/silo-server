@@ -999,8 +999,10 @@ inherited directory) and `download_artifact_max_bytes_override` (bytes, `0` for 
 budget; `null` or `-1` restores `download.artifact_max_bytes`) are writable here too.
 A new budget applies at the next storage maintenance pass. A new directory applies
 when the node restarts; files in the old directory are not moved, so in-use files are
-prepared again and cached ones are dropped. See
-[prepared download storage](architecture/download-storage.md).
+prepared again and cached ones are dropped. Silo does not delete the old directory or
+its files, including the default `download-artifacts` directory inside the node's
+transcode directory. Delete the old directory by hand after the node restarts on the
+new one. See [prepared download storage](architecture/download-storage.md).
 
 `source_access` (`local` or `core`) is writable here for a transcode node; a
 proxy accepts only `local`, and anything else is `422 validation_failed`. See

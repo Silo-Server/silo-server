@@ -38,7 +38,7 @@ be read from the file its `_FILE` variant names, such as `REDIS_URL_FILE` or
 - Stored: an API server that starts with the variable set checks the value the
   way an admin save does (per-key normalization, the cross-field validation
   over the settings it will run on, the artwork root check, and the recorded
-  storage location guard), writes the values that differ to `server_settings`
+  storage location guard, but not the transcode directory's overlap check), writes the values that differ to `server_settings`
   in one batch, and publishes a settings-changed event for each. Stored
   and effective settings then show the value; secrets are stored encrypted and,
   like every secret, only appear in `configured`. An invalid value stops
@@ -124,8 +124,15 @@ keys listed in `managed_by_env` and endpoint keys replaced by AI providers
 cleared with an empty value; set `postgres` instead. A selective restore
 leaves out keys the server does not use.
 
-The batch PUT checks `If-Match` before the
-keys, so a stale validator still answers 412. Turning
+A change to `playback.transcode_dir` is refused with `422 validation_failed`
+when the new value is not an absolute path, is `/`, or contains or sits inside a
+library folder, the local artwork folder, the Jellyfin Web install, the per-user
+databases, the plugin cache named by `SILO_PLUGIN_CACHE_DIR`, or the all-in-one
+image's PostgreSQL, Redis or Meilisearch data. A folder that already holds other
+files is accepted. A value from `SILO_TRANSCODE_DIR` is not checked this way.
+
+The batch PUT checks `If-Match` before the keys, so a stale validator still
+answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
 sign in with a password is `409 break_glass_required`, and while no OIDC or
 LDAP provider people can sign in with is on it is
