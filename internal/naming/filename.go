@@ -33,6 +33,10 @@ var (
 	// separators: yyyy-MM-dd, yyyy.MM.dd, yyyy_MM_dd, or yyyy MM dd.
 	airDateRe = regexp.MustCompile(`(?:^|[^0-9])((?:19|20)\d{2})[-._ ]([01]\d)[-._ ]([0-3]\d)(?:[^0-9]|$)`)
 
+	// dashedNumberEndRe matches a number that ends a name by itself or after a
+	// spaced dash: Show - 05.
+	dashedNumberEndRe = regexp.MustCompile(`(?:^|\s-\s)(\d{1,5})\s*$`)
+
 	// specialsDirRe matches common specials/extras folders.
 	specialsDirRe = regexp.MustCompile(`(?i)^(?:specials?|extras?)$`)
 
@@ -128,10 +132,18 @@ func resolvePathContext(filePath string, libraryType string, libraryRoots ...str
 			ctx.SeasonNum = episode.season
 			ctx.SeasonKnown = episode.seasonKnown
 			ctx.EpisodeNum = episode.episode
-			if !ctx.SeasonKnown && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
-				ctx.SeasonNum, ctx.SeasonKnown = rootSeason, true
+			ctx.SeasonFromTitle = episode.titleSeason
+			if (!ctx.SeasonKnown || ctx.SeasonFromTitle) && rootSeasonKnown && path.Dir(normalized) == ctx.RootPath {
+				ctx.SeasonNum, ctx.SeasonKnown, ctx.SeasonFromTitle = rootSeason, true, false
 			}
+			folderYear := ctx.Year // the file name can fill in a missing one
 			applyFilenameSeriesIdentity(normalized, episode.seriesTitle, libraryRoot, ctx)
+			if !ctx.SeasonKnown {
+				ctx.EpisodeShowTitle = showNameWithoutYear(episodeShowName(nameNoExt, episode), folderYear)
+				if ctx.RootPath != normalized && filepath.Clean(ctx.RootPath) != libraryRoot {
+					ctx.ShowFolderTitle = showNameWithoutYear(path.Base(ctx.RootPath), folderYear)
+				}
+			}
 		} else if numbered {
 			ctx.SeasonNum = seasonNum
 			ctx.SeasonKnown = true
@@ -172,6 +184,27 @@ func ParseFilename(filePath string, folderType string, libraryRoots ...string) *
 		EpisodeNum:  ctx.EpisodeNum,
 		AirDate:     ctx.AirDate,
 	}
+}
+
+// episodeShowName is the show title before token, without the episode number a
+// name such as Show - 05 - Episode 5 gives a second time.
+func episodeShowName(name string, token episodeToken) string {
+	if prefix, ok := strings.CutSuffix(strings.TrimRight(name[:token.start], " "), "-"); ok {
+		if match := dashedNumberEndRe.FindStringSubmatchIndex(prefix); match != nil && parseEpisodeNumber(prefix[match[2]:match[3]]) == token.episode {
+			return cleanEpisodeSeriesTitle(prefix[:match[0]])
+		}
+	}
+	return token.seriesTitle
+}
+
+// showNameWithoutYear drops year, the show folder's, from the end of a show
+// name. Another year, or anything after the year, can tell a different work
+// apart.
+func showNameWithoutYear(name string, year int) string {
+	if title, nameYear, rest := parseTitleYearSuffix(name); nameYear != 0 && nameYear == year && strings.Trim(rest, " ._-") == "" {
+		return title
+	}
+	return cleanEpisodeSeriesTitle(stripFolderTags(name))
 }
 
 // applyFilenameSeriesIdentity lets named episodes identify loose series files.

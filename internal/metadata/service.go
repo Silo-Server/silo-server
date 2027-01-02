@@ -190,6 +190,7 @@ type metadataEpisodeRepo interface {
 	ListBySeriesAndAirDates(ctx context.Context, seriesID string, airDates []string) (map[string][]*models.Episode, error)
 	ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasonNumbers, episodeNumbers []int32) ([]*models.Episode, error)
 	ListBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error)
+	ListAllBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error)
 	ListBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error)
 	Upsert(ctx context.Context, ep *models.Episode) error
 	BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error
@@ -8929,7 +8930,10 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 
 	var unseasonedEpisodes unseasonedEpisodeIndex
 	if needsUnseasonedLookup {
-		seriesEpisodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
+		// Every stored episode, not just those holding a file: this link is
+		// what gives an episode its first one, and an absolute number counts
+		// through episodes the library lacks too.
+		seriesEpisodes, err := s.episodeRepo.ListAllBySeries(ctx, seriesID)
 		if err != nil {
 			return fmt.Errorf("loading episodes for unseasoned file matching: %w", err)
 		}
@@ -8939,16 +8943,10 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		if err != nil {
 			return err
 		}
-		if order.Override {
-			if seriesEpisodes, err = s.episodesOfCurrentNumbering(ctx, seriesID, seriesEpisodes); err != nil {
-				return err
-			}
-		}
 		unseasonedEpisodes = newUnseasonedEpisodeIndex(seriesEpisodes, order.Override)
 	}
 
 	episodesByAirDate := map[string][]*models.Episode{}
-	var seriesItem *models.MediaItem
 	if len(airDateSet) > 0 {
 		airDates := make([]string, 0, len(airDateSet))
 		for airDate := range airDateSet {
@@ -8960,14 +8958,17 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		if lookupErr != nil {
 			return fmt.Errorf("loading episodes by air date: %w", lookupErr)
 		}
-		if s.itemRepo != nil {
-			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
-				seriesItem = item
-			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
-				slog.WarnContext(ctx, "metadata: failed to load series item for air-date episode preference", "component", "metadata",
-					"series_id", seriesID,
-					"error", itemErr)
-			}
+	}
+	// The series item narrows same-day air-date candidates and says which
+	// show titles an unseasoned filename may give.
+	var seriesItem *models.MediaItem
+	if (len(airDateSet) > 0 || needsUnseasonedLookup) && s.itemRepo != nil {
+		if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
+			seriesItem = item
+		} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
+			slog.WarnContext(ctx, "metadata: failed to load series item for episode linking", "component", "metadata",
+				"series_id", seriesID,
+				"error", itemErr)
 		}
 	}
 
@@ -9009,8 +9010,11 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			seasonNum = episode.SeasonNumber
 			episodeNum = episode.EpisodeNumber
 		} else if !hint.seasonKnown {
-			selected, ok := unseasonedEpisodes.resolve(hint.episodeNum, extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...))
-			if !ok {
+			selected, ok := unseasonedEpisodes.resolve(hint.episodeNum, extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...), unseasonedShowName(hint, seriesItem))
+			// A multi-episode file serves the later episodes its range names in
+			// its first one's season. An absolute range (Show - 13-14) names
+			// others there.
+			if !ok || unseasonedEpisodes.byAbsolute != nil && file.MultiEpisodeEnd > file.MultiEpisodeStart {
 				continue
 			}
 			episode = selected
@@ -9245,7 +9249,12 @@ type episodeLinkHint struct {
 	airDate     string
 	// title is the episode title a by-date filename carries after its date.
 	title string
-	ok    bool
+	// showTitle, folderTitle and extra say how a file with no season names its
+	// show (unseasonedShowName): the titles its name and show folder give, and
+	// whether the text after its number marks an extra.
+	showTitle, folderTitle string
+	extra                  bool
+	ok                     bool
 }
 
 // episodeMetadataStateWriter stores only a series' episode-metadata state.
@@ -9593,12 +9602,17 @@ func parseEpisodeLinkHint(file *models.MediaFile, libraryRoots ...string) episod
 		return episodeLinkHint{seasonNum: file.SeasonNumber, seasonKnown: true, episodeNum: file.EpisodeNumber, ok: true}
 	}
 
-	fnh := naming.ParseFilename(file.FilePath, "series", libraryRoots...)
+	fnh := naming.ResolvePathContext(file.FilePath, "series", libraryRoots...)
 	if fnh == nil {
 		return episodeLinkHint{}
 	}
 	if fnh.EpisodeNum != 0 {
-		return episodeLinkHint{seasonNum: fnh.SeasonNum, seasonKnown: fnh.SeasonKnown, episodeNum: fnh.EpisodeNum, ok: true}
+		hint := episodeLinkHint{seasonNum: fnh.SeasonNum, seasonKnown: fnh.SeasonKnown, episodeNum: fnh.EpisodeNum, ok: true}
+		if !fnh.SeasonKnown {
+			hint.showTitle, hint.folderTitle = fnh.EpisodeShowTitle, fnh.ShowFolderTitle
+			hint.extra = marksExtra(naming.EpisodeTitleSuffix(file.FilePath, libraryRoots...))
+		}
+		return hint
 	}
 	if fnh.AirDate != "" {
 		// A by-date name has no episode number, but its season folder and
