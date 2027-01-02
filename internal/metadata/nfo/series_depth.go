@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -212,6 +213,9 @@ func (p *Provider) GetEpisodes(ctx context.Context, req metadata.EpisodesRequest
 			}
 		}
 	}
+	for i := range episodes {
+		episodes[i].SetLocalEpisodeIDs(p.Slug())
+	}
 	return episodes, readErr
 }
 
@@ -288,7 +292,9 @@ func episodeProviderIDs(nfoPath string, parsed *parsedNFO, seasonNumber, episode
 		(parsed.EpisodeSet && parsed.Episode != episodeNumber) {
 		return nil
 	}
-	if ids := parsed.providerIDs(); len(ids) > 0 {
+	ids := parsed.providerIDs()
+	maps.Copy(ids, parsed.episodeIDs)
+	if len(ids) > 0 {
 		return ids
 	}
 	return nil

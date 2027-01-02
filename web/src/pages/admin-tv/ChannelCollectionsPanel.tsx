@@ -143,8 +143,8 @@ export function ChannelCollectionsPanel({
                         ) : null}
                         <Badge variant={collection.default_visible ? "secondary" : "outline"}>
                           {collection.default_visible
-                            ? t("web.admin.tv.collections.card.visible")
-                            : t("web.admin.tv.collections.card.grantedOnly")}
+                            ? t("web.admin.tv.collections.filter.shown")
+                            : t("web.admin.tv.collections.filter.limited")}
                         </Badge>
                       </span>
                     </span>

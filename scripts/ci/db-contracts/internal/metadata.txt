@@ -9,6 +9,9 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# A plugin's own episode ID is lost on refresh, leaving complete episodes
+# and their series in debt.
+./internal/metadata TestCustomEpisodeMatchClearsDebtDB
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB
@@ -29,6 +32,12 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# A provider ID shared by two matched titles blocks every refresh or moves
+# one title into the other library.
+./internal/metadata TestRefreshKeepsMatchedItemsSeparateDB
+# A refresh erases an ID an admin typed or ignores one in an NFO, or a film's
+# second copy stays in the catalog without IDs for good.
+./internal/metadata TestRefreshKeepsNamedSharedIDsDB
 # A library in a language the provider has no description in shows English ones
 # that AI translation never picks up.
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
@@ -48,6 +57,15 @@
 # A folder override that names a matched show's ID wipes the show's title,
 # overview and match when no provider answers.
 ./internal/metadata TestSeriesQueueGroupOverrideKeepsTheMatchedShowPostgres
+# A file named only by episode number (Show - 01) never links to an episode the
+# library lacks, or plays as a later season's in a show with a chosen order.
+./internal/metadata TestUnseasonedFilesCountMissingEpisodesDB
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A series root job that stops or fails after it gives a file its series still
+# links the file's episode later, and leaves no queue row behind.
+./internal/metadata TestUnfinishedSeriesRootJobLinksLaterDB
+
+# A canceled library scan takes connections meant for the people browsing.
+./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB

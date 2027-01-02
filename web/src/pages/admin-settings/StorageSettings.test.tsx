@@ -110,7 +110,7 @@ function mockForm(overrides: FormOverrides = {}) {
     envVar: () => undefined,
     sensitiveStatusReady: true,
     sensitiveStatusError: false,
-    buildConnectionCheckRequest: vi.fn(),
+    buildConnectionCheckRequest: vi.fn(() => ({ values: {}, dirty_keys: [] })),
     ...overrides,
   };
   settingsFormMock.mockReturnValue(form);

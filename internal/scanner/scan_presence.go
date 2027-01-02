@@ -245,10 +245,11 @@ func scanPresenceRows(rows pgx.Rows) (*scanInventory, error) {
 }
 
 // unseenScanPresence consumes the snapshot, preserving its count, and returns
-// cataloged files the walk missed in query order.
+// cataloged files the walk missed in query order, and the walked paths with no
+// present cataloged file, sorted.
 // Both sides are sorted bytewise, so try the next entry first. Search the
 // entire walk on a mismatch, which a missing or a new file causes.
-func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPresence {
+func unseenScanPresence(existing *scanInventory, walkedPaths []string) (unseen []scanPresence, added []string) {
 	if !slices.IsSorted(walkedPaths) {
 		// Multiple walk roots are sorted individually. Preserve their
 		// original ordering for file processing.
@@ -256,19 +257,28 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 		slices.Sort(walkedPaths)
 	}
 	var path []byte
-	unseen := make([]scanPresence, 0, max(0, existing.count-len(walkedPaths)))
+	unseen = make([]scanPresence, 0, max(0, existing.count-len(walkedPaths)))
 	next := 0
+	seen := func(i int, missing bool) {
+		if i > next {
+			added = append(added, walkedPaths[next:i]...)
+		}
+		if missing {
+			added = append(added, walkedPaths[i])
+		}
+		next = i + 1
+	}
 	for i, block := range existing.blocks {
 		start := 0
 		for _, row := range block.rows {
 			path = append(path[:row.shared], block.suffixes[start:row.end]...)
 			start = row.end
 			if next < len(walkedPaths) && walkedPaths[next] == string(path) {
-				next++
+				seen(next, row.missingSince != nil)
 				continue
 			}
 			if i, ok := slices.BinarySearchFunc(walkedPaths, path, compareWalkPath); ok {
-				next = i + 1
+				seen(i, row.missingSince != nil)
 				continue
 			}
 			unseen = append(unseen, scanPresence{ID: row.id, FilePath: string(path), MissingSince: row.missingSince})
@@ -278,7 +288,7 @@ func unseenScanPresence(existing *scanInventory, walkedPaths []string) []scanPre
 		existing.blocks[i] = presenceBlock{}
 	}
 	existing.blocks = nil
-	return unseen
+	return unseen, append(added, walkedPaths[next:]...)
 }
 
 // Compare directly so a mismatch doesn't allocate a string per row.
@@ -321,38 +331,45 @@ func (s *Scanner) confirmUnchangedFilesAt(ctx context.Context, folderID int, pat
 	return s.confirmSightings(ctx, folderID, paths, observedAt, observedAt == nil || s.fullScanInProgress(ctx, folderID))
 }
 
-// confirmAfterFailedProbe records that a scoped scan saw a file whose row it
-// left alone because the probe failed. A full scan that missed the file
-// earlier would otherwise mark it missing. The probe can have run for a while,
-// so look at the file again: an older sighting would hide a deletion.
-func (s *Scanner) confirmAfterFailedProbe(ctx context.Context, folderID int, path string, size int64, modifiedAt time.Time) {
-	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped {
+// confirmLeftAlone records that a scoped scan saw files whose rows it left as
+// they are: a probe failed, or an extra needed no write. A full scan that missed
+// such a file earlier would otherwise mark it missing. Getting here can have
+// taken a while, so look at the files again: an older sighting would hide a
+// deletion.
+func (s *Scanner) confirmLeftAlone(ctx context.Context, folderID int, files []*scanStateFile) {
+	if scoped, _ := ctx.Value(scopedScanKey{}).(bool); !scoped || len(files) == 0 || ctx.Err() != nil {
 		return
 	}
 	// Take the time before checking for a full scan, so that one starting in
-	// between, which walks the file itself, has a later inventory time.
+	// between, which walks the files itself, has a later inventory time.
 	observedAt, err := s.scanInventoryTime(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "scanner: recording a file after a failed probe failed", "component", "scanner", "path", path, "error", err)
+		slog.WarnContext(ctx, "scanner: recording files a scan left alone failed", "component", "scanner", "folder_id", folderID, "files", len(files), "error", err)
 		return
 	}
 	if !s.fullScanInProgress(ctx, folderID) {
 		return
 	}
-	// The storage may be why the probe failed, so a stat that hangs must not
-	// hold up a canceled scan. StatContext could join a stat from before a
-	// deletion.
-	unchanged := make(chan bool, 1)
+	// The storage may be why a probe failed, so a stat that hangs must not hold
+	// up a canceled scan. StatContext could join a stat from before a deletion.
+	unchanged := make(chan []string, 1)
 	go func() {
-		info, err := fspath.Stat(path)
-		unchanged <- err == nil && info.Size() == size && normalizeFileModifiedAt(info.ModTime()).Equal(modifiedAt)
+		var paths []string
+		for _, file := range files {
+			if ctx.Err() != nil {
+				break
+			}
+			info, err := fspath.Stat(file.FilePath)
+			if err == nil && info.Size() == file.FileSize && sameFileModifiedAt(file.FileModifiedAt, info.ModTime()) {
+				paths = append(paths, file.FilePath)
+			}
+		}
+		unchanged <- paths
 	}()
 	select {
 	case <-ctx.Done():
-	case ok := <-unchanged:
-		if ok {
-			s.confirmSightings(ctx, folderID, []string{path}, &observedAt, true)
-		}
+	case paths := <-unchanged:
+		s.confirmSightings(ctx, folderID, paths, &observedAt, true)
 	}
 }
 

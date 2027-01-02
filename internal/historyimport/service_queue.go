@@ -171,12 +171,12 @@ func logRunFailure(ctx context.Context, logger *slog.Logger, claim RunClaim, cau
 }
 
 // runFailureCause returns the error text with request URL queries removed and
-// credential assignments masked.
+// credential assignments masked, cut because it can quote a whole response.
 func runFailureCause(cause error) string {
 	if cause == nil {
 		return ""
 	}
-	return logredact.SanitizeText(logredact.SanitizeURLError(cause).Error())
+	return keptText(logredact.SanitizeText(logredact.SanitizeURLError(cause).Error()), maxKeptTextBytes)
 }
 
 func (s *Service) ListAdminRunsPage(ctx context.Context, sourceID *int, after *RunKey, limit int) ([]Run, bool, error) {

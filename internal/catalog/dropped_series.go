@@ -36,7 +36,7 @@ import (
 // episodes, as an ID in the range need not be an episode of the series.
 // Every other episode of the series (a generated ID, one kept from before the
 // series matched, a legacy series' episodes) comes from
-// idx_episodes_series_unanchored, whose predicate is the NOT starts_with
+// idx_episodes_series_unanchored_id, whose predicate is the NOT starts_with
 // below and must stay identical to it, and is looked up by key. The two sets
 // cover every episode of any series, anchored or not.
 //

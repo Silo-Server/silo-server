@@ -2,8 +2,10 @@ package scanner
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -527,6 +529,160 @@ func TestDelayedSubtreeConfirmationDoesNotHideDeletionDB(t *testing.T) {
 				t.Fatalf("older scoped sighting hid a deletion from a newer inventory: %v", err)
 			}
 		})
+	}
+}
+
+// An unchanged extra needs no write, but a scoped scan that saw it must still
+// keep it from a full scan that missed it while it was away, also when its owner
+// is unknown. One deleted again after the scan looked must still go missing.
+func TestScopedScanKeepsExtraFromFullScanDB(t *testing.T) {
+	const film = "Film (2020)/Film (2020)"
+	// The extras pass looks the trailer's owner up after it saw the file.
+	const ownerLookup = "WITH candidates AS ("
+	for _, full := range []string{"missed it before", "missed one without an owner", "missed it before and it is deleted again", "started meanwhile"} {
+		for _, scope := range []string{"file", "folder"} {
+			t.Run(full+"/"+scope, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				pool := newScannerTestPool(t)
+				lib := newBatchedScanLibrary(t, pool, "movies", []string{film + ".mkv", film + "-trailer.mkv"}, 1)
+				lib.scanner.ffprobePath = writeNoVideoTestProbe(t).path
+				lib.scan("first scan")
+				item := fmt.Sprintf("extra-sighting-%d", lib.folder.ID)
+				t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
+				exec := func(query string, args ...any) {
+					t.Helper()
+					if _, err := pool.Exec(ctx, query, args...); err != nil {
+						t.Error(err)
+					}
+				}
+				exec(`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Film', 'matched')`, item)
+				exec(`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1 AND extra_id IS NULL`, lib.folder.ID, item)
+				exec(`DELETE FROM movie_match_queue WHERE media_folder_id = $1`, lib.folder.ID)
+				lib.scan("attach the trailer")
+
+				trailer, away := filepath.Join(lib.root, film+"-trailer.mkv"), filepath.Join(t.TempDir(), "trailer.mkv")
+				move := func(from, to string) {
+					t.Helper()
+					if err := os.Rename(from, to); err != nil {
+						t.Error(err)
+					}
+				}
+				scoped := func(scan *Scanner) {
+					t.Helper()
+					var err error
+					if scope == "file" {
+						err = scan.ScanFile(ctx, trailer, lib.folder)
+					} else {
+						_, err = scan.ScanSubtree(ctx, lib.folder, filepath.Dir(trailer))
+					}
+					if err != nil {
+						t.Error(err)
+					}
+				}
+				// marking runs before the full scan marks what it missed.
+				fullScan := func(marking func()) {
+					t.Helper()
+					if _, err := newHookedScanner(t, lib.scanner.ffprobePath, "SET missing_since = $", marking).ScanFolder(ctx, lib.folder); err != nil {
+						t.Error(err)
+					}
+				}
+				ran, gone := false, false
+				if strings.HasSuffix(full, "without an owner") {
+					exec(`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1 AND extra_id IS NULL`, lib.folder.ID)
+				}
+				switch full {
+				case "missed it before", "missed one without an owner":
+					move(trailer, away)
+					fullScan(func() {
+						ran = true
+						move(away, trailer)
+						scoped(lib.scanner)
+					})
+				case "missed it before and it is deleted again":
+					gone = true
+					move(trailer, away)
+					fullScan(func() {
+						move(away, trailer)
+						scoped(newHookedScanner(t, lib.scanner.ffprobePath, ownerLookup, func() {
+							ran = true
+							move(trailer, away)
+						}))
+					})
+				case "started meanwhile":
+					walked, proceed, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+					scoped(newHookedScanner(t, lib.scanner.ffprobePath, ownerLookup, func() {
+						move(trailer, away)
+						go func() {
+							defer close(done)
+							fullScan(func() {
+								close(walked)
+								<-proceed
+							})
+						}()
+						select {
+						case <-walked:
+							ran = true
+						case <-done:
+						}
+						move(away, trailer)
+					}))
+					close(proceed)
+					<-done
+				}
+				row, err := lib.scanner.fileRepo.GetByPath(ctx, trailer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !ran || (row.MissingSince != nil) != gone {
+					t.Fatalf("hook ran = %v, trailer marked missing = %v; want missing = %v", ran, row.MissingSince != nil, gone)
+				}
+			})
+		}
+	}
+}
+
+// Without a full scan there is nothing to keep an extra from, so a scoped scan
+// must not write the row of an unchanged one, also when another extra beside it
+// stays missing.
+func TestScopedScanLeavesUnchangedExtraAloneDB(t *testing.T) {
+	pool := newScannerTestPool(t)
+	lib := newBatchedScanLibrary(t, pool, "movies", []string{"Film (2020)/Film (2020).mkv", "Film (2020)/One-trailer.mkv", "Film (2020)/Two-trailer.mkv"}, 500)
+	lib.scanner.ffprobePath = writeNoVideoTestProbe(t).path
+	lib.scan("first scan")
+	item := fmt.Sprintf("extra-alone-%d", lib.folder.ID)
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, item) })
+	for _, step := range []struct {
+		statement string
+		args      []any
+	}{
+		{`INSERT INTO media_items (content_id, type, title, status) VALUES ($1, 'movie', 'Film', 'matched')`, []any{item}},
+		{`UPDATE media_files SET content_id = $2 WHERE media_folder_id = $1 AND extra_id IS NULL`, []any{lib.folder.ID, item}},
+	} {
+		if _, err := pool.Exec(t.Context(), step.statement, step.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lib.scan("attach the trailers")
+	// Without an owner, neither trailer is handled any further. The missing one
+	// has another file on disk than its row describes.
+	for _, statement := range []string{
+		`UPDATE media_files SET content_id = NULL WHERE media_folder_id = $1 AND extra_id IS NULL`,
+		`UPDATE media_files SET missing_since = now(), file_size = file_size + 1 WHERE media_folder_id = $1 AND file_path LIKE '%/Two-trailer.mkv'`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement, lib.folder.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	version := func() []string {
+		return lib.lines("row version", `SELECT xmin::text FROM media_files WHERE media_folder_id = $1 AND file_path LIKE '%/One-trailer.mkv'`)
+	}
+	before := version()
+	if _, err := lib.scanner.ScanSubtree(t.Context(), lib.folder, filepath.Join(lib.root, "Film (2020)")); err != nil {
+		t.Fatal(err)
+	}
+	if after := version(); !slices.Equal(after, before) {
+		t.Errorf("the unchanged trailer's row was written: version %v, then %v", before, after)
 	}
 }
 

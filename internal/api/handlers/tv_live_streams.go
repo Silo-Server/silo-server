@@ -30,8 +30,8 @@ type LiveStreams struct {
 	// program on air for it. Nil leaves the names out.
 	DB *pgxpool.Pool
 	// Artwork signs the logos administrators uploaded, and LiveLogos those a
-	// live source names (asked on each read; it may answer nil), as a
-	// viewer's channel list signs them. Either may be nil.
+	// live source names (asked on each read; it may answer nil). Both answer
+	// paths on this server, never an object store's URL. Either may be nil.
 	Artwork   artworkurl.Resolver
 	LiveLogos func() TVLiveLogos
 

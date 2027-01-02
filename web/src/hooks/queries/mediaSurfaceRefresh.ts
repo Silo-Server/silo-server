@@ -468,6 +468,8 @@ function shouldInvalidateMediaSurfaceQuery(
     }
   }
 
+  // What the server supports does not change with a title.
+  if (queryKeyStartsWith(queryKey, personKeys.searchCapabilities())) return false;
   if (queryKeyStartsWith(queryKey, catalogKeys.all)) {
     return activeCatalogQueryMatchesLibrary(queryKey, options.libraryId);
   }

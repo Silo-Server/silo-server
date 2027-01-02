@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,29 @@ func TestToneMapFFmpegGraphsCoverSupportedExecutors(t *testing.T) {
 	}
 }
 
+// TestSoftwareThreadsFollowCPULimit stands in for a container CPU limit, which
+// lowers GOMAXPROCS and leaves NumCPU at the host's count.
+func TestSoftwareThreadsFollowCPULimit(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	sdr := nvencSDRBaseOpts()
+	sdr.HWAccel = transcodeHWNone
+	hevc := sdr
+	hevc.TargetCodecVideo = transcodeCodecHEVC
+	hdr := sdr
+	hdr.ToneMapPolicy, hdr.ToneMapMode = tonemap.PolicySoftwareOnly, tonemap.ModeSoftware
+	hdr.ToneMapFilter, hdr.ToneMapSourceKind = tonemap.SoftwareFilterSilo, tonemap.SourcePQ
+	for _, tc := range []struct {
+		opts TranscodeOpts
+		want []string
+	}{
+		{sdr, []string{"-threads 1 -protocol_whitelist", "-threads 1 -c:v libx264"}},
+		{hevc, []string{"-threads 1 -protocol_whitelist", ":pools=1:"}},
+		{hdr, []string{"-threads 1 -protocol_whitelist", "-threads 1 -filter_threads 1 -c:v libx264"}},
+	} {
+		assertTokens(t, strings.Join(buildFFmpegArgs(tc.opts), " "), tc.want, nil)
+	}
+}
+
 // TestVAAPIToneMapsHDROnVulkan covers the libplacebo recipe the probe freezes
 // on AMD GPUs. The graph's filter device is Vulkan, so a plain hwupload would
 // hand the VAAPI encoder Vulkan frames, and AMD's VAAPI driver has no
@@ -110,6 +134,33 @@ func TestVAAPIToneMapsHDROnVulkan(t *testing.T) {
 	if dolbyVision := argsFor(tonemap.SourceDolbyVision, false, ""); !strings.Contains(dolbyVision, ",scale_vaapi=format=p010,") ||
 		!strings.Contains(dolbyVision, "libplacebo=w=round(iw*1080/ih/2)*2:h=1080:") {
 		t.Fatalf("Dolby Vision graph scales before the RPU is applied: %s", dolbyVision)
+	}
+
+	// VAAPI counts the rows a decoder crop hides in the surface size. Taken from
+	// there, Profile 8.1 comes out squashed when scaled and shows the rows when not.
+	// A setdar in front would give the encoded stream the wrong pixel shape.
+	visible := " " + tonemap.SourceParameters(tonemap.SourcePQ) + ",scale_vaapi="
+	for _, tt := range []struct {
+		name, resolution, subtitle string
+		softwareDecode             bool
+		want                       string
+	}{
+		{name: "scaled", resolution: "1080p", want: visible + "w=2580:h=1080:format=p010,"},
+		{name: "source size", want: visible + "w=3840:h=1608:format=p010,"},
+		{name: "scaled after a bitmap subtitle", resolution: "1080p", subtitle: "dvd_subtitle", want: " [0:V:0]" + tonemap.SourceParameters(tonemap.SourcePQ) + ",scale_vaapi=w=3840:h=1608:format=p010,"},
+		{name: "cropped by CPU decoding", resolution: "1080p", softwareDecode: true, want: tonemap.VAAPIDerivedUploadFilter + "," + tonemap.SourceParameters(tonemap.SourcePQ) + ",scale_vaapi=w=-2:h=1080:format=p010,"},
+	} {
+		cropped := strings.Join(buildFFmpegArgs(TranscodeOpts{
+			InputPath: "/media/hdr.mkv", OutputDir: t.TempDir(), TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			TargetResolution: tt.resolution, HWAccel: transcodeHWVAAPI, SoftwareVideoDecode: tt.softwareDecode,
+			SourceVideoBitDepth: 10, SourceVideoWidth: 3840, SourceVideoHeight: 1608,
+			ToneMapPolicy: tonemap.PolicyHardwareOnly, ToneMapMode: tonemap.ModeHardware, ToneMapSourceKind: tonemap.SourcePQ,
+			ToneMapFilter: tonemap.HardwareFilterLibplacebo, ToneMapRecipeVersion: TransformationHDRToSDRToneMapRecipeVersionV3,
+			SubtitleBurnIn: tt.subtitle != "", SubtitleCodec: tt.subtitle, profile81RPU: true,
+		}), " ")
+		if !strings.Contains(cropped, tt.want) || !strings.Contains(cropped, "libplacebo=format=nv12:") || !strings.Contains(cropped, ":apply_dolbyvision=1") {
+			t.Fatalf("Profile 8.1 %s graph lacks %q ahead of the RPU: %s", tt.name, tt.want, cropped)
+		}
 	}
 
 	sdr := argsFor(tonemap.SourceSDRBT2020, false, "")
@@ -536,6 +587,24 @@ var buildFFmpegArgsEmitsRecipeTokensCases = []ffmpegArgsTokenCase{
 			VideoSampleEntry: VideoSampleEntryDVH1, SegmentDuration: 2,
 		},
 		want: []string{"-c:v copy -bsf:v hevc_mp4toannexb -tag:v dvh1 -strict unofficial"},
+	},
+	{
+		// Without -strict unofficial FFmpeg drops the AV1 dvvC record.
+		name: "copy video sample entry Dolby Vision AV1",
+		opts: TranscodeOpts{
+			InputPath: "/media/movie.mkv", SourceVideoCodec: "av1", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
+			VideoSampleEntry: VideoSampleEntryAV01, SegmentDuration: 2,
+		},
+		want: []string{"-c:v copy -tag:v av01 -strict unofficial"},
+	},
+	{
+		// FFmpeg writes a 10.0 stream's dvvC record only into a dav1 entry.
+		name: "copy video sample entry Dolby Vision AV1 without a compatible base layer",
+		opts: TranscodeOpts{
+			InputPath: "/media/movie.mkv", SourceVideoCodec: "av1", TargetCodecVideo: "copy", TargetCodecAudio: "copy",
+			VideoSampleEntry: VideoSampleEntryDAV1, SegmentDuration: 2,
+		},
+		want: []string{"-c:v copy -tag:v dav1 -strict unofficial"},
 	},
 	{
 		// MPEG-TS has no sample entry, but -strict unofficial is what makes the

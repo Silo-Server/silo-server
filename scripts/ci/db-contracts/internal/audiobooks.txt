@@ -1,0 +1,3 @@
+# Renaming an author through the Audiobookshelf API moves books onto a different
+# person who shares the name.
+./internal/audiobooks TestABSAuthorRenameMergesOnlyCompatiblePeopleDB

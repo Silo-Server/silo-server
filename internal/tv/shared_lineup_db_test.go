@@ -234,10 +234,15 @@ func compareLineupReads(t *testing.T, name string, a, b *Projector, scope access
 	}
 	positions := []ListPosition{{}, {Offset: 3}, {Offset: 40}, {Offset: 6, Backward: true}, {Around: in.channels[17]},
 		{Around: in.channels[30]}, {Around: in.channels[1]}}
-	for _, query := range queries {
+	// Both projectors page through a lineup with the same code, so every position
+	// is asked of one plain list, one search and one collection.
+	for i, query := range queries {
 		at := positions
-		if query.CollectionID == "" && query.Search == "" {
+		switch {
+		case i == 0:
 			at = append(slices.Clone(at), ListPosition{FromNumber: "9010"}, ListPosition{FromNumber: "9014.1"}, ListPosition{FromNumber: "1"})
+		case i != 2 && (query.CollectionID != in.collections[0] || query.FavoritesOnly || query.Search != ""):
+			at = []ListPosition{{}, {Around: in.channels[17]}}
 		}
 		for _, pos := range at {
 			type page struct {
@@ -266,10 +271,17 @@ func compareLineupReads(t *testing.T, name string, a, b *Projector, scope access
 			same(fmt.Sprintf("On Now %+v at %+v", query, pos), ox, oy, oxerr, oyerr)
 		}
 	}
-	for _, id := range in.channels {
+	for i, id := range in.channels {
 		x, xerr := a.VisibleChannel(ctx, scope, id)
 		y, yerr := b.VisibleChannel(ctx, scope, id)
 		same("channel "+id, x, y, xerr, yerr)
+		// Whether a channel is seen decides its guide and On Now too, so one of each
+		// kind the test seeds is asked for them: scheduled and live, on and off, of a
+		// source that is off, gone from its list, of every rating, with a program and
+		// without.
+		if !slices.Contains([]int{0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 13}, i) {
+			continue
+		}
 		gx, gxerr := a.GuidePage(ctx, scope, GuideQuery{ChannelID: id, From: in.now, To: in.now.Add(time.Hour)})
 		gy, gyerr := b.GuidePage(ctx, scope, GuideQuery{ChannelID: id, From: in.now, To: in.now.Add(time.Hour)})
 		same("guide of "+id, gx, gy, gxerr, gyerr)

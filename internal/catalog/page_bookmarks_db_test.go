@@ -92,12 +92,14 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 	t.Cleanup(traced.Close)
 	bookmarks := NewPageBookmarks()
 	movies, episodes := NewBrowseRepository(traced).WithPageBookmarks(bookmarks), NewEpisodeRepository(traced).WithPageBookmarks(bookmarks)
-	// page returns the IDs on filters' page and the total it reports.
+	// page returns the IDs on filters' page and the total it reports. Unless
+	// counted, episode pages are read without one, and walk the date indexes.
+	counted := true
 	page := func(movies *BrowseRepository, episodes *EpisodeRepository, filters BrowseFilters) ([]string, int) {
 		t.Helper()
 		ids := []string{}
 		if filters.Type == browseTypeEpisode {
-			items, total, err := episodes.BrowseEpisodes(ctx, "", "", nil, "", filters, AccessFilter{MaturityLimits: filters.MaturityLimits}, true)
+			items, total, err := episodes.BrowseEpisodes(ctx, "", "", nil, "", filters, AccessFilter{MaturityLimits: filters.MaturityLimits}, counted)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,10 +127,17 @@ func TestPageBookmarksReadTheListDB(t *testing.T) {
 		"movie,series":    {BrowseSortReleaseDate},
 		browseTypeEpisode: {"", BrowseSortTitle, BrowseSortCreatedAt, BrowseSortReleaseDate, BrowseSortYear, BrowseSortRatingIMDB},
 	}
+	const uncounted = browseTypeEpisode + " without a total"
+	sorts[uncounted] = []string{BrowseSortCreatedAt, BrowseSortReleaseDate}
 	for kind, kindSorts := range sorts {
 		for _, sort := range kindSorts {
 			for _, order := range []string{"asc", BrowseOrderDescending} {
 				t.Run(fmt.Sprintf("%s by %q %s", kind, sort, order), func(t *testing.T) {
+					kind := kind
+					if kind == uncounted {
+						kind, counted = browseTypeEpisode, false
+						defer func() { counted = true }()
+					}
 					filters := list(kind, sort, order)
 					filters.Limit = 100
 					want, wantTotal := page(plainMovies, plainEpisodes, filters)
