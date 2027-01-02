@@ -7654,8 +7654,8 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				clearSeasonBase(dbSeason)
 			}
 		}
-		if providerSeason.AirDate != "" {
-			if t, parseErr := time.Parse("2006-01-02", providerSeason.AirDate); parseErr == nil {
+		if season.AirDate != "" && (mergeMode != MergeFillEmpty || existingSeason == nil || existingSeason.AirDate == nil) {
+			if t, parseErr := time.Parse("2006-01-02", season.AirDate); parseErr == nil {
 				dbSeason.AirDate = &t
 			}
 		}
