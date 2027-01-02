@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +22,10 @@ const (
 	maxConcurrentCopySeekProbes   = 4
 	copySeekProbeTimeout          = 15 * time.Second
 	maxCopySeekAnchorCacheEntries = 2048
+	// copySeekKeyframeBoundaryMargin keeps the Matroska keyframe-index fast
+	// path strictly inside a GOP so exact/near-keyframe seeks (where B-frame
+	// reordering can land FFmpeg on the preceding keyframe) still ask FFmpeg.
+	copySeekKeyframeBoundaryMargin = 0.5
 )
 
 type copySeekAnchorCacheKey struct {
@@ -103,6 +109,17 @@ func ResolveCopySeekAnchor(
 		}
 		copySeekAnchorCacheMu.RUnlock()
 	}
+	if anchor, segment, ok := resolveCopySeekAnchorFromKeyframes(resolvedFFmpegPath, inputPath, revision, requestedSeekSeconds, segmentDuration); ok {
+		if revision != "" {
+			copySeekAnchorCacheMu.Lock()
+			if len(copySeekAnchorCache) >= maxCopySeekAnchorCacheEntries {
+				clear(copySeekAnchorCache)
+			}
+			copySeekAnchorCache[cacheKey] = copySeekAnchor{seconds: anchor, segment: segment}
+			copySeekAnchorCacheMu.Unlock()
+		}
+		return anchor, segment, nil
+	}
 	key := strings.Join([]string{
 		resolvedFFmpegPath,
 		inputPath,
@@ -160,20 +177,64 @@ func ResolveCopySeekAnchor(
 	}
 }
 
-func resolveCopySeekAnchor(
-	ctx context.Context,
+// resolveCopySeekAnchorFromKeyframes returns the seek anchor purely from
+// warm in-memory keyframe index and container start-time caches (<0.1 ms, zero
+// media I/O or subprocess spawns). On a cold cache miss it returns false so
+// ResolveCopySeekAnchor falls straight through to a single fast FFmpeg seek
+// instead of triggering cold multi-seek NFS index reads + ffprobe.
+func resolveCopySeekAnchorFromKeyframes(
 	ffmpegPath string,
 	inputPath string,
+	revision string,
 	requestedSeekSeconds float64,
 	segmentDuration int,
-) (float64, int, error) {
+) (float64, int, bool) {
+	if revision == "" || fspath.IsRelayed(inputPath) {
+		return 0, 0, false
+	}
+	switch strings.ToLower(filepath.Ext(inputPath)) {
+	case ".mkv", ".webm":
+	default:
+		return 0, 0, false
+	}
+	idx, ok := lookupCachedKeyframeIndex(inputPath, revision)
+	if !ok || len(idx.Keyframes) == 0 || idx.VideoEnd <= idx.Keyframes[len(idx.Keyframes)-1] {
+		return 0, 0, false
+	}
+	inputStart, ok := lookupCachedCopyStart(TranscodeOpts{InputPath: inputPath, FFmpegPath: ffmpegPath}, idx.File)
+	if !ok || inputStart > idx.Keyframes[0] {
+		return 0, 0, false
+	}
+	target := requestedSeekSeconds + inputStart
+	if target >= idx.VideoEnd {
+		return 0, 0, false
+	}
+	k := sort.SearchFloat64s(idx.Keyframes, target) - 1
+	if k < 0 {
+		return 0, 0, false
+	}
+	if target-idx.Keyframes[k] <= copySeekKeyframeBoundaryMargin {
+		return 0, 0, false
+	}
+	if k+1 < len(idx.Keyframes) && idx.Keyframes[k+1]-target <= copySeekKeyframeBoundaryMargin {
+		return 0, 0, false
+	}
+	anchor := math.Max(0, idx.Keyframes[k]-inputStart)
+	return anchor, int(anchor / float64(segmentDuration)), true
+}
 
+func buildCopySeekAnchorArgs(inputPath string, requestedSeekSeconds float64) []string {
 	analyzeDuration, probeSize := inputProbeBudget(inputPath, false)
-	cmd := fspath.CommandContext(ctx, ffmpegPath,
+	args := []string{
 		"-v", "error",
 		"-fflags", "+genpts+fastseek",
 		"-analyzeduration", analyzeDuration,
 		"-probesize", probeSize,
+	}
+	if !needsWideInputProbe(inputPath) {
+		args = append(args, "-fpsprobesize", "0")
+	}
+	args = append(args,
 		"-ss", fmt.Sprintf("%.3f", requestedSeekSeconds),
 		"-i", inputPath,
 		// Match the remux transport's 0:V:0 map. Uppercase V excludes attached
@@ -187,6 +248,17 @@ func resolveCopySeekAnchor(
 		"-f", "framecrc",
 		"-",
 	)
+	return args
+}
+
+func resolveCopySeekAnchor(
+	ctx context.Context,
+	ffmpegPath string,
+	inputPath string,
+	requestedSeekSeconds float64,
+	segmentDuration int,
+) (float64, int, error) {
+	cmd := fspath.CommandContext(ctx, ffmpegPath, buildCopySeekAnchorArgs(inputPath, requestedSeekSeconds)...)
 	var stdout bytes.Buffer
 	stderr := newBoundedTailBuffer(stderrTailMaxBytes)
 	cmd.Stdout = &stdout

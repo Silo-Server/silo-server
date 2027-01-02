@@ -352801,6 +352801,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "startup_ramp_mode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "startup_ramp_slot": {
+            "format": "int64",
+            "type": "integer"
+          },
           "stream_location": {
             "type": "string"
           },
@@ -353432,6 +353440,10 @@
           "hw_accel": {
             "type": "string"
           },
+          "initial_start_seconds": {
+            "format": "double",
+            "type": "number"
+          },
           "input_path": {
             "type": "string"
           },
@@ -353479,6 +353491,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "source_container": {
+            "type": "string"
+          },
           "source_frame_rate": {
             "format": "double",
             "type": "number"
@@ -353511,6 +353526,14 @@
             "type": "string"
           },
           "start_segment_number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "startup_ramp_mode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "startup_ramp_slot": {
             "format": "int64",
             "type": "integer"
           },
@@ -353672,6 +353695,14 @@
           },
           "software_video_decode": {
             "type": "boolean"
+          },
+          "startup_ramp_mode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "startup_ramp_slot": {
+            "format": "int64",
+            "type": "integer"
           },
           "status": {
             "type": "string"

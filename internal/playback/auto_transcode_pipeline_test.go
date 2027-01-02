@@ -184,3 +184,41 @@ esac
 		})
 	}
 }
+
+func TestCheckHigh10SourceCachesByFileIdentity(t *testing.T) {
+	opts, _, _ := autoHigh10Fixture(t, false)
+	opts.HWAccel = transcodeHWNVENC
+	probeLog := opts.InputPath + ".probes"
+
+	first := opts
+	if !checkHigh10Source(t.Context(), &first) {
+		t.Fatal("first checkHigh10Source = false, want true")
+	}
+	second := opts
+	if !checkHigh10Source(t.Context(), &second) {
+		t.Fatal("second checkHigh10Source = false, want true")
+	}
+	data, err := os.ReadFile(probeLog)
+	if err != nil {
+		t.Fatalf("read probe log: %v", err)
+	}
+	if count := len(strings.Split(strings.TrimSpace(string(data)), "\n")); count != 1 {
+		t.Fatalf("expected cached checkHigh10Source to invoke ffprobe once for unchanged file, got %d", count)
+	}
+
+	// Changing the file's size/mtime invalidates the cache and triggers a fresh probe.
+	if err := os.WriteFile(opts.InputPath, []byte("updated-high10-file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	third := opts
+	if !checkHigh10Source(t.Context(), &third) {
+		t.Fatal("third checkHigh10Source after file update = false, want true")
+	}
+	data, err = os.ReadFile(probeLog)
+	if err != nil {
+		t.Fatalf("read probe log after update: %v", err)
+	}
+	if count := len(strings.Split(strings.TrimSpace(string(data)), "\n")); count != 2 {
+		t.Fatalf("expected invalidated checkHigh10Source to probe again (2 total), got %d", count)
+	}
+}

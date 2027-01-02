@@ -118,6 +118,7 @@ function WatchPagePlayer({
   onReturnFromPostRoll,
   watchTogetherRoomId,
   watchTogetherRoomToken,
+  watchDetailPending = false,
   live,
   watchTogetherConnection,
 }: BoundPageProps) {
@@ -581,6 +582,28 @@ function WatchPagePlayer({
           </button>
         </div>
       </div>
+    );
+  }
+
+  // When playback started in parallel with watch/{id} without cached track
+  // metadata, original_http audio-track default matching (MP4 or non-first
+  // track) waits for the in-flight detail so native-vs-engine routing sees
+  // the container's default audio flag.
+  const waitingForOriginalAudioMetadata =
+    watchDetailPending &&
+    playbackVersions.length === 0 &&
+    session.plan.delivery === "original_http" &&
+    session.plan.selected_tracks.audio != null &&
+    ((session.plan.source.container || session.plan.stream.container || "").toLowerCase() ===
+      "mp4" ||
+      (session.plan.selected_tracks.audio.index ?? 0) > 0);
+  if (waitingForOriginalAudioMetadata) {
+    return (
+      <PlayerLoadingCover
+        backdrop={backdrop}
+        label={t("web.player.watch.loadingPlayer")}
+        className="fixed inset-0 z-50"
+      />
     );
   }
 

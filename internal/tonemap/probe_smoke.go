@@ -50,7 +50,15 @@ func hardwareSmokeArgs(fixturePath, backend, filter, hardwareDevice string, kind
 	return hardwareSmoke(fixturePath, backend, filter, hardwareDevice, kind).args()
 }
 
+func hardwareSmokeArgsWithCache(fixturePath, backend, filter, hardwareDevice string, kind SourceKind, shaderCachePath string) []string {
+	return hardwareSmokeWithCache(fixturePath, backend, filter, hardwareDevice, kind, shaderCachePath).args()
+}
+
 func hardwareSmoke(fixturePath, backend, filter, hardwareDevice string, kind SourceKind) smokeConversion {
+	return hardwareSmokeWithCache(fixturePath, backend, filter, hardwareDevice, kind, "")
+}
+
+func hardwareSmokeWithCache(fixturePath, backend, filter, hardwareDevice string, kind SourceKind, shaderCachePath string) smokeConversion {
 	device := firstDevice(hardwareDevice)
 	if device == "" && backend != BackendNVENC && backend != BackendVideoToolbox {
 		device = defaultDRIRenderDevice
@@ -78,7 +86,7 @@ func hardwareSmoke(fixturePath, backend, filter, hardwareDevice string, kind Sou
 	}
 	return smokeConversion{
 		input:   append(base, "-f", codecHEVC, "-i", fixturePath),
-		graph:   hardwareSmokeFilter(backend, filter, kind, decodeProbeFixtureBitDepth),
+		graph:   hardwareSmokeFilterWithCache(backend, filter, kind, decodeProbeFixtureBitDepth, shaderCachePath),
 		encoder: hardwareEncoder(backend),
 		groupable: filter == HardwareFilterSiloCUDA || VulkanToneMaps(filter, kind) ||
 			(backend == BackendQSV && filter == HardwareFilterSiloOpenCL),
@@ -88,6 +96,10 @@ func hardwareSmoke(fixturePath, backend, filter, hardwareDevice string, kind Sou
 // hardwareSmokeFilter builds the backend-specific graph used to validate both
 // HDR and already-SDR Dolby Vision base layers.
 func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBitDepth int) string {
+	return hardwareSmokeFilterWithCache(backend, filter, kind, sourceVideoBitDepth, "")
+}
+
+func hardwareSmokeFilterWithCache(backend, filter string, kind SourceKind, sourceVideoBitDepth int, shaderCachePath string) string {
 	if backend == BackendVideoToolbox {
 		if VideoToolboxOutputsHardwareNV12(filter) {
 			return SourceParameters(kind) + "," + VideoToolboxToneMapFilter(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
@@ -106,7 +118,7 @@ func hardwareSmokeFilter(backend, filter string, kind SourceKind, sourceVideoBit
 	case IsOpenCLFilter(filter):
 		return IntelFilter(filter, kind, 0) + "," + HDRMetadataRemovalFilter()
 	case VulkanToneMaps(filter, kind):
-		return VulkanFilter(kind, 0) + "," + HDRMetadataRemovalFilter()
+		return vulkanFilterWithShaderCache(kind, 0, shaderCachePath) + "," + HDRMetadataRemovalFilter()
 	default:
 		return VAAPIFilter(kind) + "," + HDRMetadataRemovalFilter()
 	}

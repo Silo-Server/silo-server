@@ -31,6 +31,7 @@ import {
 } from "./protocol-v3";
 import { planSummariesSettled } from "./route-events-v2";
 import { registerSessionMutations } from "./session-mutations";
+import { preconnectToStreamOrigin } from "./stream-url";
 
 export type PlaybackCapabilitiesV2 = components["schemas"]["PlaybackCapabilities"];
 
@@ -63,6 +64,7 @@ export function seedPlaybackCapabilitiesV2(
 ) {
   if (!Array.isArray(cap.features) || !Array.isArray(cap.protocol_versions)) return;
   capabilitiesCache.set(playerV2Origin(config), { at: Date.now(), cap });
+  if (cap.bandwidth_probe_url) preconnectToStreamOrigin(cap.bandwidth_probe_url);
 }
 
 /**
@@ -91,6 +93,7 @@ export async function playbackCapabilitiesV2(
     if (!Array.isArray(cap.features) || !Array.isArray(cap.protocol_versions))
       throw new Error(t("web.player.error.capabilitiesInvalid"));
     capabilitiesCache.set(origin, { at: Date.now(), cap });
+    if (cap.bandwidth_probe_url) preconnectToStreamOrigin(cap.bandwidth_probe_url);
     return cap;
   } catch (error) {
     if (cached && isTransientPlayerRequestError(error)) return cached.cap;

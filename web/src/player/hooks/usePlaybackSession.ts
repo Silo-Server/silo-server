@@ -42,7 +42,7 @@ import { buildRouteEventV3, type RouteEventInput } from "../route-events-v3";
 import { reportSessionRouteEventV2 } from "../route-events-v2";
 import { replanV2 } from "../lifecycle-v2";
 import { takePlaybackIntent } from "../first-frame";
-import { buildPlayerStreamUrl } from "../stream-url";
+import { buildPlayerStreamUrl, preconnectToStreamOrigin } from "../stream-url";
 import { t } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
 import {
@@ -1158,16 +1158,23 @@ export function usePlaybackSession(
       // Told before the state update, so the caller hears of the adoption
       // before anything can render the new plan.
       onAdopt?.(planRevisionRef.current);
+      const nextSessionState = planToSessionState(
+        plan,
+        sessionId ?? null,
+        playbackAttemptIdRef.current ?? "",
+        planRevisionRef.current,
+        qualityRef.current,
+        playbackPlayingRef.current,
+        config,
+      );
+      if (!inPlace) {
+        if (nextSessionState.streamUrl) preconnectToStreamOrigin(nextSessionState.streamUrl);
+        if (plan.stream.parallel_range_url) {
+          preconnectToStreamOrigin(plan.stream.parallel_range_url);
+        }
+      }
       setState((current) => ({
-        ...planToSessionState(
-          plan,
-          sessionId ?? null,
-          playbackAttemptIdRef.current ?? "",
-          planRevisionRef.current,
-          qualityRef.current,
-          playbackPlayingRef.current,
-          config,
-        ),
+        ...nextSessionState,
         // The playing transport was opened with these; a newer access token
         // or the viewer's pause since must not rebuild it.
         ...(inPlace && { streamUrl: current.streamUrl, shouldAutoPlay: current.shouldAutoPlay }),

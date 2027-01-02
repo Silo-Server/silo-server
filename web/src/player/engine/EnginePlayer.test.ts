@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EngineAudioOutput } from "./audioOutput";
 import { DECODER_RESTART_DELAY_MS, EnginePlayer, MAX_DECODER_RESTARTS } from "./EnginePlayer";
 import { DEFAULT_PICTURE_COLOR } from "./pictureColor";
 import { HDRPresenter, type PresenterEvents } from "./renderers";
@@ -617,5 +618,208 @@ describe("EnginePlayer", () => {
     player.destroy();
     expect(queued.close).toHaveBeenCalled();
     expect(worker.posted[worker.posted.length - 1]).toMatchObject({ type: "close" });
+  });
+
+  it("prewarms audio during open and reuses it on matching ready, or replaces it on mismatch", async () => {
+    const audioCreate = vi.mocked(EngineAudioOutput.create);
+    audioCreate.mockClear();
+
+    const player = new EnginePlayer({
+      source: { ...source, audio: { ordinal: 0, codec: "ac3", channels: 6 } },
+      surface: document.createElement("div"),
+      element,
+      volume: 1,
+      muted: false,
+      onFailure: vi.fn(),
+    });
+    player.load();
+    const worker = FakeWorker.last!;
+    // AudioWorklet setup starts concurrently with worker open before ready arrives.
+    expect(audioCreate).toHaveBeenCalledTimes(1);
+    expect(audioCreate).toHaveBeenCalledWith(48_000, 6, expect.any(Function), expect.any(Function));
+
+    await open(worker, true);
+    // Matching sample rate and channels reuses the prewarmed output without a second create.
+    expect(audioCreate).toHaveBeenCalledTimes(1);
+    expect(worker.posted.some((m) => m.type === "audio-output")).toBe(true);
+    player.destroy();
+
+    // When the track's real sample rate differs from 48 kHz, discard the prewarm and recreate.
+    audioCreate.mockClear();
+    const prewarmedClose = vi.fn();
+    audioCreate.mockResolvedValueOnce({
+      context: { state: "suspended", sampleRate: 48_000 },
+      channels: 2,
+      connect: () => new MessageChannel().port2,
+      setGeneration: vi.fn(),
+      setPlaying: vi.fn(),
+      setRate: vi.fn(),
+      setVolume: vi.fn(),
+      resume: vi.fn(async () => true),
+      audibleContextTime: () => 0,
+      close: prewarmedClose,
+    } as unknown as EngineAudioOutput);
+
+    const player44 = new EnginePlayer({
+      source: { ...source, audio: { ordinal: 0, codec: "aac", channels: 2 } },
+      surface: document.createElement("div"),
+      element,
+      volume: 1,
+      muted: false,
+      onFailure: vi.fn(),
+    });
+    player44.load();
+    const worker44 = FakeWorker.last!;
+    await settle();
+    worker44.emit({
+      type: "ready",
+      info: {
+        durationSeconds: 10,
+        video: {
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          rotation: 0,
+          flip: false,
+          color: DEFAULT_PICTURE_COLOR,
+        },
+        audio: { sampleRate: 44_100, channels: 2 },
+      },
+    });
+    await settle();
+    expect(prewarmedClose).toHaveBeenCalledTimes(1);
+    expect(audioCreate).toHaveBeenCalledTimes(2);
+    expect(audioCreate).toHaveBeenLastCalledWith(
+      44_100,
+      2,
+      expect.any(Function),
+      expect.any(Function),
+    );
+    player44.destroy();
+  });
+
+  it("starts decoding while HDRPresenter and AudioWorklet initialize and presents buffered frames once ready", async () => {
+    let resolvePresenter!: (renderer: HDRPresenter) => void;
+    const presenter = { draw: vi.fn(() => true), stop: vi.fn(), destroy: vi.fn() };
+    vi.spyOn(HDRPresenter, "create").mockImplementation(
+      () => new Promise<HDRPresenter>((resolve) => (resolvePresenter = resolve)),
+    );
+
+    const audioCreate = vi.mocked(EngineAudioOutput.create);
+    let resolveAudio!: (output: EngineAudioOutput) => void;
+    audioCreate.mockImplementationOnce(
+      () => new Promise<EngineAudioOutput>((resolve) => (resolveAudio = resolve)),
+    );
+
+    const { player, worker, onFailure } = hdrPlayer("hdr");
+    worker.emit({
+      type: "ready",
+      info: {
+        durationSeconds: 10,
+        video: {
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          rotation: 0,
+          flip: false,
+          color: DEFAULT_PICTURE_COLOR,
+          transfer: "pq",
+        },
+        audio: { sampleRate: 48_000, channels: 6 },
+      },
+    });
+
+    // Worker receives `start` immediately before either HDRPresenter or AudioWorklet resolves.
+    expect(worker.posted.some((m) => m.type === "start")).toBe(true);
+    const frame0 = fakeFrame(0);
+    const frame1 = fakeFrame(0.04);
+    worker.emit({ type: "frame", generation: worker.generation, frame: frame0 });
+    worker.emit({ type: "frame", generation: worker.generation, frame: frame1 });
+    expect(presenter.draw).not.toHaveBeenCalled();
+
+    // Finish both subsystems in parallel; audio-output is sent and buffered frames draw cleanly.
+    resolveAudio({
+      context: { state: "suspended", sampleRate: 48_000 },
+      channels: 6,
+      connect: () => new MessageChannel().port2,
+      setGeneration: vi.fn(),
+      setPlaying: vi.fn(),
+      setRate: vi.fn(),
+      setVolume: vi.fn(),
+      resume: vi.fn(async () => true),
+      audibleContextTime: () => 0,
+      close: vi.fn(),
+    } as unknown as EngineAudioOutput);
+    resolvePresenter(presenter as unknown as HDRPresenter);
+    worker.emit({ type: "audio-buffered", generation: worker.generation });
+    await settle();
+
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(worker.posted.some((m) => m.type === "audio-output")).toBe(true);
+    expect(presenter.draw).toHaveBeenCalled();
+    expect(player.readyState).toBe(4);
+    player.destroy();
+  });
+
+  it("closes early buffered frames and late-resolving resources cleanly when HDRPresenter fails", async () => {
+    let rejectPresenter!: (error: Error) => void;
+    vi.spyOn(HDRPresenter, "create").mockImplementation(
+      () => new Promise<HDRPresenter>((_resolve, reject) => (rejectPresenter = reject)),
+    );
+    const audioCreate = vi.mocked(EngineAudioOutput.create);
+    let resolveAudio!: (output: EngineAudioOutput) => void;
+    const lateAudioClose = vi.fn();
+    audioCreate.mockImplementationOnce(
+      () => new Promise<EngineAudioOutput>((resolve) => (resolveAudio = resolve)),
+    );
+
+    const { player, worker, onFailure } = hdrPlayer("hdr");
+    worker.emit({
+      type: "ready",
+      info: {
+        durationSeconds: 10,
+        video: {
+          codedWidth: 1920,
+          codedHeight: 1080,
+          displayWidth: 1920,
+          displayHeight: 1080,
+          rotation: 0,
+          flip: false,
+          color: DEFAULT_PICTURE_COLOR,
+          transfer: "pq",
+        },
+        audio: { sampleRate: 48_000, channels: 6 },
+      },
+    });
+    const earlyFrame = fakeFrame(0);
+    worker.emit({ type: "frame", generation: worker.generation, frame: earlyFrame });
+
+    rejectPresenter(new Error("WebGPU shader compile failed"));
+    await settle();
+
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: "browser_engine_presentation_failed" }),
+    );
+    expect(earlyFrame.close).toHaveBeenCalledTimes(1);
+    expect(worker.posted.some((m) => m.type === "close")).toBe(true);
+
+    // Late-resolving audio closes immediately without leaking an AudioContext.
+    resolveAudio({
+      context: { state: "suspended", sampleRate: 48_000 },
+      channels: 6,
+      connect: () => new MessageChannel().port2,
+      setGeneration: vi.fn(),
+      setPlaying: vi.fn(),
+      setRate: vi.fn(),
+      setVolume: vi.fn(),
+      resume: vi.fn(async () => true),
+      audibleContextTime: () => 0,
+      close: lateAudioClose,
+    } as unknown as EngineAudioOutput);
+    await settle();
+    expect(lateAudioClose).toHaveBeenCalledTimes(1);
+    player.destroy();
   });
 });

@@ -70,6 +70,7 @@ import {
 } from "../engine/routing";
 import type { BrowserEngineSession } from "../engine";
 import { ENGINE_READ_FAILED, ENGINE_STARTUP_TIMEOUT } from "../engine/protocol";
+import { isBrowserDecodingEnabled } from "../engine/settings";
 import { useSubtitleSync } from "../hooks/useSubtitleSync";
 import { useSubtitleSyncFeedback } from "../hooks/useSubtitleSyncFeedback";
 import { syncKeyOf } from "../utils/subtitleSync";
@@ -242,6 +243,23 @@ function loadHLSJS(): Promise<typeof HlsType> {
 // frame doesn't pay the cold dynamic-import latency on top of plan resolution.
 // A failed warm-up stays quiet here; playback retries and reports it.
 void loadHLSJS().catch(() => {});
+
+type BrowserEngineModule = typeof import("../engine");
+
+let browserEngineModule: Promise<BrowserEngineModule> | null = null;
+
+function loadBrowserEngine(): Promise<BrowserEngineModule> {
+  browserEngineModule ??= import("../engine").catch((error) => {
+    // Drop the memoized rejection so a later playback retries the fetch.
+    browserEngineModule = null;
+    throw error;
+  });
+  return browserEngineModule;
+}
+
+if (isBrowserDecodingEnabled()) {
+  void loadBrowserEngine().catch(() => {});
+}
 
 // Reserved index for the in-progress live AI translation track. Sits well above
 // any real subtitle index so it never collides.
@@ -1675,12 +1693,19 @@ export function VideoPlayer({
     compatibilityFallbackKeyRef.current = null;
   }, [sessionId]);
 
-  // Warm the connection to the stream origin (a proxy node in distributed
-  // deployments) while the transcode start request is still in flight, so
-  // the first manifest fetch doesn't pay DNS/TCP/TLS handshakes.
+  // Warm the connection to the stream origin (a proxy node or media origin in
+  // distributed deployments) while the start or manifest request is in flight,
+  // so the first media fetch doesn't pay DNS/TCP/TLS handshakes.
   useEffect(() => {
     if (streamUrl) preconnectToStreamOrigin(streamUrl);
-  }, [streamUrl]);
+    if (plan.stream.parallel_range_url) preconnectToStreamOrigin(plan.stream.parallel_range_url);
+  }, [plan.stream.parallel_range_url, streamUrl]);
+
+  // If browser decoding was enabled after this module first loaded, warm the
+  // engine chunk once capabilities report it is active.
+  useEffect(() => {
+    if (browserEngine) void loadBrowserEngine().catch(() => {});
+  }, [browserEngine]);
 
   useEffect(() => {
     setPendingSeekTime(null);
@@ -3784,7 +3809,7 @@ export function VideoPlayer({
           setDirectPlayOriginSeconds(0);
           timelineOffsetRef.current = planTimelineOffsetRef.current;
           try {
-            const { attachBrowserEngine } = await import("../engine");
+            const { attachBrowserEngine } = await loadBrowserEngine();
             const surface = engineSurfaceRef.current;
             if (destroyed || !surface) return;
             startupGuardRef.current?.dispose();
@@ -3855,23 +3880,54 @@ export function VideoPlayer({
         // the load algorithm that is about to seek to the resume position, and
         // the spec has that algorithm reject it.
         elementLoadsRevisionRef.current = planRevision;
-        video.src = effectiveStreamUrl;
         if (playsOriginalFile) {
           stopNativeAudioTrack = selectNativeAudioTrack(
             video,
             routeInput.plan.selected_tracks.audio?.index,
           );
+          const initialPlanOffset = planTimelineOffsetRef.current;
+          const initialMediaTarget =
+            unheldPendingSeek() ??
+            streamStartTarget() ??
+            toMediaTime(effectiveInitialPosition, initialPlanOffset);
+          const initialTarget = toPlayerTime(initialMediaTarget, initialPlanOffset);
+          // For 0-origin direct-play streams resuming past the start, append a
+          // media fragment (#t=<target>) so the browser seeks directly via
+          // HTTP Range before decoding frame 0 instead of loading from t=0 and
+          // seeking a second time after loadedmetadata. Non-zero-origin plans
+          // (and t=0 starts) load without a fragment and measure the container
+          // clock from video.currentTime at loadedmetadata.
+          const canUseMediaFragment =
+            routeInput.plan.timeline.stream_origin_seconds === 0 &&
+            canSeekAnywhereRef.current &&
+            Number.isFinite(initialTarget) &&
+            initialTarget > 0.01 &&
+            !effectiveStreamUrl.includes("#");
+          video.src = canUseMediaFragment
+            ? `${effectiveStreamUrl}#t=${Number(initialTarget.toFixed(3))}`
+            : effectiveStreamUrl;
           // The original file's clock can start at the container's start time
-          // instead of zero. Load without a start position so currentTime at
-          // loadedmetadata reports where the clock starts, fold that into the
-          // timeline offset, then seek to the start position on the corrected
-          // clock. Subtitles, seeks, and progress then share the media timeline
-          // the server's streams use.
+          // instead of zero. Fold any non-zero container origin into the
+          // timeline offset at loadedmetadata so subtitles, seeks, and
+          // progress share the media timeline the server's streams use.
           directPlayOriginPendingRef.current = true;
           directPlayMetadataHandler = () => {
             directPlayMetadataHandler = null;
             directPlayOriginPendingRef.current = false;
-            const origin = Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0;
+            const seekableStart =
+              video.seekable &&
+              video.seekable.length > 0 &&
+              Number.isFinite(video.seekable.start(0))
+                ? Math.max(0, video.seekable.start(0))
+                : 0;
+            // With #t= applied, video.currentTime reflects the fragment start
+            // rather than the container start, so read any non-zero container
+            // origin from seekable.start(0) instead.
+            const origin = canUseMediaFragment
+              ? seekableStart
+              : Number.isFinite(video.currentTime)
+                ? Math.max(0, video.currentTime)
+                : 0;
             const planOffset = planTimelineOffsetRef.current;
             timelineOffsetRef.current = planOffset - origin;
             setDirectPlayOriginSeconds(origin);
@@ -3887,6 +3943,7 @@ export function VideoPlayer({
           };
           video.addEventListener("loadedmetadata", directPlayMetadataHandler, { once: true });
         } else {
+          video.src = effectiveStreamUrl;
           video.currentTime = effectiveInitialPosition;
           attemptAutoplayWhenReady();
         }

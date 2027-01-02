@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getCachedExtendedOutput,
   PROBE_TIMEOUT_MS,
   probeEngineCapabilities,
+  probeExtendedOutput,
   resetEngineCapabilitiesForTests,
 } from "./capabilities";
 
@@ -79,5 +81,31 @@ describe("probeEngineCapabilities", () => {
       videoCodecs: ["hevc", "av1"],
       hdrVideoCodecs: ["av1"],
     });
+  });
+
+  it("coalesces concurrent extended HDR probes, caches success, and retries after failure", async () => {
+    stubRuntime({ requestAdapter: async () => hardware });
+    let resolveFirst!: (passed: boolean) => void;
+    presenter.extended.mockImplementationOnce(
+      () => new Promise<boolean>((resolve) => (resolveFirst = resolve)),
+    );
+
+    const a = probeExtendedOutput();
+    const b = probeExtendedOutput();
+    await vi.waitFor(() => expect(presenter.extended).toHaveBeenCalledTimes(1));
+    expect(getCachedExtendedOutput()).toBe(false);
+    resolveFirst(false);
+    await expect(Promise.all([a, b])).resolves.toEqual([false, false]);
+    expect(presenter.extended).toHaveBeenCalledTimes(1);
+    expect(getCachedExtendedOutput()).toBe(false);
+
+    // Failed checks are not pinned so a later playback can retry.
+    presenter.extended.mockResolvedValueOnce(true);
+    await expect(probeExtendedOutput()).resolves.toBe(true);
+    expect(getCachedExtendedOutput()).toBe(true);
+    expect(presenter.extended).toHaveBeenCalledTimes(2);
+    // Once succeeded, later calls answer immediately from cache.
+    await expect(probeExtendedOutput()).resolves.toBe(true);
+    expect(presenter.extended).toHaveBeenCalledTimes(2);
   });
 });

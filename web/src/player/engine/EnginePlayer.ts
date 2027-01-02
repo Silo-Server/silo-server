@@ -14,6 +14,7 @@ import {
 import {
   Canvas2DRenderer,
   HDRPresenter,
+  warmHDRPresenterDevice,
   type EnginePicture,
   type FrameRenderer,
   type PictureSize,
@@ -62,7 +63,19 @@ export const ENGINE_PAGE_FAILURES = {
   audioOutput: "browser_engine_audio_output_failed",
 } as const;
 
+/** Sample rate assumed when prewarming AudioWorklet concurrently with worker open. */
+const PREWARM_AUDIO_SAMPLE_RATE = 48_000;
+
 type QueuedPicture = EnginePicture & { generation: number };
+
+interface PrewarmedAudio {
+  sampleRate: number;
+  sourceChannels: number;
+  /** Resolved output waiting to be claimed by onReady; closed if discarded first. */
+  ready: EngineAudioOutput | null;
+  discarded: boolean;
+  promise: Promise<{ output: EngineAudioOutput } | { error: unknown } | null>;
+}
 
 function hasUserActivation(): boolean {
   const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } })
@@ -152,6 +165,7 @@ export class EnginePlayer {
   private readonly onMediaData: EnginePlayerOptions["onMediaData"];
   private worker: Worker | null = null;
   private audio: EngineAudioOutput | null = null;
+  private prewarmedAudio: PrewarmedAudio | null = null;
   private renderer: FrameRenderer | null = null;
   private clock: EngineClock | null = null;
   private info: EngineMediaInfo | null = null;
@@ -463,6 +477,14 @@ export class EnginePlayer {
       this.fail(ENGINE_PAGE_FAILURES.startup, this.startupTimeoutMessage()),
     );
     this.post({ type: "open", source: this.source });
+    // Overlap WebGPU device/pipeline warm-up and AudioWorklet fetch+compile
+    // with the worker's initial HTTP range open and header demux.
+    if (this.source.video.transfer !== "sdr") {
+      warmHDRPresenterDevice(this.source.video.output ?? "sdr");
+    }
+    if (this.source.audio) {
+      this.prewarmedAudio = this.startAudioPrewarm(this.source.audio.channels ?? 2);
+    }
   }
 
   destroy(): void {
@@ -481,6 +503,7 @@ export class EnginePlayer {
     if (this.shown) this.release(this.shown);
     this.shown = null;
     this.stopWorker();
+    this.discardPrewarmedAudio();
     this.audio?.close();
     this.audio = null;
     this.renderer?.destroy();
@@ -538,6 +561,7 @@ export class EnginePlayer {
     for (const picture of this.queue) this.release(picture);
     this.queue = [];
     this.stopWorker();
+    this.discardPrewarmedAudio();
     this.audio?.close();
     this.audio = null;
     this.updatePresence();
@@ -627,86 +651,206 @@ export class EnginePlayer {
     }
   }
 
+  private startAudioPrewarm(sourceChannels: number): PrewarmedAudio {
+    const entry: PrewarmedAudio = {
+      sampleRate: PREWARM_AUDIO_SAMPLE_RATE,
+      sourceChannels,
+      ready: null,
+      discarded: false,
+      promise: Promise.resolve(null),
+    };
+    entry.promise = EngineAudioOutput.create(
+      PREWARM_AUDIO_SAMPLE_RATE,
+      sourceChannels,
+      (m) => this.onWorklet(m),
+      () => this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio processor stopped."),
+    ).then(
+      (output) => {
+        if (this.stopped || entry.discarded) {
+          output.close();
+          return null;
+        }
+        entry.ready = output;
+        return { output };
+      },
+      (error) => ({ error }),
+    );
+    return entry;
+  }
+
+  private discardPrewarmedAudio(): void {
+    const entry = this.prewarmedAudio;
+    if (!entry) return;
+    this.prewarmedAudio = null;
+    entry.discarded = true;
+    if (entry.ready) {
+      entry.ready.close();
+      entry.ready = null;
+    }
+  }
+
+  private attachAudio(audio: EngineAudioOutput, syncActiveGeneration: boolean): void {
+    this.audio = audio;
+    // An OS interruption holds the audio without stopping the page. Give
+    // the worklet time to report again in whatever state follows it.
+    audio.context.onstatechange = () => this.restartStallTimers();
+    audio.setVolume(this.volumeValue, this.mutedValue);
+    audio.setRate(this.rateValue);
+    if (syncActiveGeneration) {
+      audio.setPlaying(false);
+      audio.setGeneration(this.generation, this.seekTarget);
+    }
+    const port = audio.connect();
+    this.post(
+      {
+        type: "audio-output",
+        port,
+        channels: audio.channels,
+        sampleRate: audio.context.sampleRate,
+      },
+      [port],
+    );
+  }
+
   private async onReady(info: EngineMediaInfo): Promise<void> {
     this.info = info;
     this.dispatch("durationchange");
     this.ready = 1;
     this.dispatch("loadedmetadata");
     this.dispatch("resize");
+    if (this.stopped) return;
 
     const transfer = info.video.transfer ?? this.source.video.transfer;
     this.outputRange = transfer === "sdr" ? "sdr" : (this.source.video.output ?? "sdr");
-    try {
-      const renderer =
-        transfer === "sdr"
-          ? Canvas2DRenderer.in(this.layers)
-          : await HDRPresenter.create(
-              this.layers,
-              transfer,
-              info.video.color,
-              {
-                onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
-                onRestored: () => {
-                  this.awaitingDraw = false;
-                  this.relayout();
-                },
-              },
-              this.outputRange,
-            );
-      if (this.stopped) {
-        renderer.destroy();
+
+    let rendererPromise: Promise<boolean> | null = null;
+    if (transfer === "sdr") {
+      try {
+        const renderer = Canvas2DRenderer.in(this.layers);
+        if (this.stopped) {
+          renderer.destroy();
+          return;
+        }
+        this.renderer = renderer;
+      } catch (error) {
+        this.fail(
+          ENGINE_PAGE_FAILURES.presentation,
+          `The picture could not be presented: ${String(error)}`,
+        );
         return;
       }
-      this.renderer = renderer;
-    } catch (error) {
-      this.fail(
-        ENGINE_PAGE_FAILURES.presentation,
-        `The picture could not be presented: ${String(error)}`,
+    } else {
+      rendererPromise = HDRPresenter.create(
+        this.layers,
+        transfer,
+        info.video.color,
+        {
+          onFailure: (reason) => this.fail(ENGINE_PAGE_FAILURES.presentation, reason),
+          onRestored: () => {
+            this.awaitingDraw = false;
+            this.relayout();
+          },
+        },
+        this.outputRange,
+      ).then(
+        (renderer) => {
+          if (this.stopped) {
+            renderer.destroy();
+            return false;
+          }
+          this.renderer = renderer;
+          return true;
+        },
+        (error) => {
+          this.fail(
+            ENGINE_PAGE_FAILURES.presentation,
+            `The picture could not be presented: ${String(error)}`,
+          );
+          return false;
+        },
       );
-      return;
     }
-    if (this.stopped) return;
 
+    let audioPromise: Promise<boolean> | null = null;
     if (info.audio) {
-      try {
-        this.audio = await EngineAudioOutput.create(
+      const prewarmed = this.prewarmedAudio;
+      const matchesPrewarm =
+        prewarmed !== null &&
+        prewarmed.sampleRate === info.audio.sampleRate &&
+        prewarmed.sourceChannels === info.audio.channels;
+      if (matchesPrewarm) {
+        this.prewarmedAudio = null;
+        if (prewarmed.ready) {
+          const audio = prewarmed.ready;
+          prewarmed.ready = null;
+          this.attachAudio(audio, this.generation > 0);
+        } else {
+          audioPromise = prewarmed.promise.then((result) => {
+            if (!result) return false;
+            if ("error" in result) {
+              this.fail(
+                ENGINE_PAGE_FAILURES.audioOutput,
+                `Audio output could not start: ${String(result.error)}`,
+              );
+              return false;
+            }
+            prewarmed.ready = null;
+            if (this.stopped) {
+              result.output.close();
+              return false;
+            }
+            this.attachAudio(result.output, true);
+            return true;
+          });
+        }
+      } else {
+        this.discardPrewarmedAudio();
+        audioPromise = EngineAudioOutput.create(
           info.audio.sampleRate,
           info.audio.channels,
           (m) => this.onWorklet(m),
           () => this.fail(ENGINE_PAGE_FAILURES.audioOutput, "The browser audio processor stopped."),
+        ).then(
+          (audio) => {
+            if (this.stopped) {
+              audio.close();
+              return false;
+            }
+            this.attachAudio(audio, true);
+            return true;
+          },
+          (error) => {
+            this.fail(
+              ENGINE_PAGE_FAILURES.audioOutput,
+              `Audio output could not start: ${String(error)}`,
+            );
+            return false;
+          },
         );
-      } catch (error) {
-        this.fail(
-          ENGINE_PAGE_FAILURES.audioOutput,
-          `Audio output could not start: ${String(error)}`,
-        );
-        return;
       }
-      if (this.stopped) {
-        this.audio.close();
-        this.audio = null;
-        return;
-      }
-      // An OS interruption holds the audio without stopping the page. Give
-      // the worklet time to report again in whatever state follows it.
-      this.audio.context.onstatechange = () => this.restartStallTimers();
-      this.audio.setVolume(this.volumeValue, this.mutedValue);
-      this.audio.setRate(this.rateValue);
-      const port = this.audio.connect();
-      this.post(
-        {
-          type: "audio-output",
-          port,
-          channels: this.audio.channels,
-          sampleRate: this.audio.context.sampleRate,
-        },
-        [port],
-      );
+    } else {
+      this.discardPrewarmedAudio();
     }
+
+    // Start decoding immediately so the worker locates the start keyframe and
+    // decodes frame 0 while WebGPU shaders and the AudioWorklet finish setup.
+    // Early decoded frames buffer in `this.queue` until the presentation loop
+    // starts below, and `fail()` / `destroy()` close every queued frame.
+    if (this.generation === 0) {
+      this.beginGeneration(this.seekTarget);
+    }
+
+    if (rendererPromise || audioPromise) {
+      const [rendererOk, audioOk] = await Promise.all([
+        rendererPromise ?? Promise.resolve(true),
+        audioPromise ?? Promise.resolve(true),
+      ]);
+      if (!rendererOk || !audioOk || this.stopped) return;
+    }
+
     const audio = this.audio;
     this.clock = new EngineClock(audio ? () => audio.audibleContextTime() : null, this.seekTarget);
     this.clock.setRate(this.rateValue);
-    this.beginGeneration(this.seekTarget);
     this.frameRequest = requestAnimationFrame(this.tick);
     if (document.hidden) this.onVisibilityChange();
   }

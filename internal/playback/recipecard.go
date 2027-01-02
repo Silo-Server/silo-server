@@ -158,6 +158,8 @@ type RecipeCard struct {
 	TargetAudioBitrateKbps     int                    `json:"target_audio_bitrate_kbps,omitempty"`
 	SegmentDuration            int                    `json:"segment_duration"`
 	StartSegmentNumber         int                    `json:"start_segment_number"`
+	StartupRampMode            int                    `json:"startup_ramp_mode,omitempty"`
+	StartupRampSlot            int                    `json:"startup_ramp_slot,omitempty"`
 	HWAccel                    string                 `json:"hw_accel,omitempty"`
 	EncoderHWAccel             string                 `json:"encoder_hw_accel,omitempty"`
 	HWDevice                   string                 `json:"hw_device,omitempty"`
@@ -319,6 +321,8 @@ func NewRecipeCard(userID int, profileID string, mediaFileID int, transcodeNodeU
 		TargetAudioBitrateKbps:     opts.TargetAudioBitrateKbps,
 		SegmentDuration:            opts.SegmentDuration,
 		StartSegmentNumber:         opts.StartSegmentNumber,
+		StartupRampMode:            opts.StartupRampMode,
+		StartupRampSlot:            opts.StartupRampSlot,
 		HWAccel:                    opts.HWAccel,
 		EncoderHWAccel:             opts.EffectiveEncoderHWAccel(),
 		HWDevice:                   opts.HWDevice,
@@ -439,6 +443,8 @@ func (c RecipeCard) TranscodeOpts(outputDir, ffmpegPath string, logSink FFmpegLo
 		TargetAudioBitrateKbps:     c.TargetAudioBitrateKbps,
 		SegmentDuration:            c.SegmentDuration,
 		StartSegmentNumber:         c.StartSegmentNumber,
+		StartupRampMode:            c.StartupRampMode,
+		StartupRampSlot:            c.StartupRampSlot,
 		FFmpegPath:                 ffmpegPath,
 		HWAccel:                    c.HWAccel,
 		EncoderHWAccel:             c.EncoderHWAccel,

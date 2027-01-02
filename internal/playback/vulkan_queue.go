@@ -3,16 +3,23 @@ package playback
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/Silo-Server/silo-server/internal/tonemap"
 )
 
 // VulkanQueueCandidate limits the extra frame of buffering to fresh local
-// native UHD VAAPI streams, including films with cropped bars. Hardware
-// and FFmpeg checks follow GPU allocation.
+// 4K VAAPI-Vulkan streams (native UHD or downscaled to >=1080p, HEVC or H.264),
+// including films with cropped bars. Hardware and FFmpeg checks follow GPU
+// allocation.
 func (opts TranscodeOpts) VulkanQueueCandidate() bool {
 	const integrated = "integrated"
 	if !opts.FastStart || opts.ExecutionMode != integrated || opts.Reconstructed || opts.AvoidHWDevice != "" ||
@@ -21,12 +28,21 @@ func (opts TranscodeOpts) VulkanQueueCandidate() bool {
 		opts.SubtitleBurnIn || opts.SubtitleRendition {
 		return false
 	}
+	codec := effectiveTargetVideoCodec(opts)
+	if codec != transcodeCodecHEVC && codec != transcodeCodecH264 {
+		return false
+	}
 	if opts.ToneMapMode != tonemap.ModeHardware || !vaapiVulkanToneMap(opts) || opts.ToneMapPreflightRequired ||
 		opts.SoftwareVideoDecode || opts.softwareEncode || !opts.SourceVideoProgressive || !sourceIsHEVCMain10(opts) ||
 		opts.SourceVideoWidth != 3840 || opts.SourceVideoHeight < 1440 || opts.SourceVideoHeight > 2160 ||
-		opts.SourceVideoHeight%2 != 0 || opts.TargetResolution != heightLabel(opts.SourceVideoHeight) ||
-		opts.TargetBitrateKbps <= 0 || effectiveTargetVideoCodec(opts) != transcodeCodecHEVC {
+		opts.SourceVideoHeight%2 != 0 || opts.TargetBitrateKbps <= 0 {
 		return false
+	}
+	if opts.TargetResolution != heightLabel(opts.SourceVideoHeight) {
+		targetHeight, ok := scaleTargetHeight(opts.TargetResolution)
+		if !ok || targetHeight < 1080 || targetHeight > opts.SourceVideoHeight {
+			return false
+		}
 	}
 	// Preserve the ordinary retry on a different GPU when configured.
 	return opts.vulkanQueueSource() && !ParseHWDeviceSet(opts.HWDevice).Multi()
@@ -43,24 +59,126 @@ func (opts TranscodeOpts) vulkanQueueSource() bool {
 	return false
 }
 
-// Probe the same executable spelling we pass to FFmpeg. A configured
-// wrapper can change its target without changing its own file identity.
-// Check each eligible launch, including the synchronous retry.
+type vulkanQueueCacheEntry struct {
+	supported bool
+	expiresAt time.Time
+}
+
+var vulkanQueueCache = struct {
+	mu      sync.Mutex
+	entries map[string]vulkanQueueCacheEntry
+	group   singleflight.Group
+}{entries: make(map[string]vulkanQueueCacheEntry)}
+
+func invalidateVulkanQueueCache() {
+	vulkanQueueCache.mu.Lock()
+	clear(vulkanQueueCache.entries)
+	vulkanQueueCache.mu.Unlock()
+}
+
+// vulkanQueueCacheKey binds the cached libplacebo queue capability to the
+// hardware probe generation, the exact executable spelling, its resolved
+// target path (catching symlink retargeting), size, mtime, and inode/ctime.
+func vulkanQueueCacheKey(gen uint64, bin string) string {
+	identityPath := bin
+	if !strings.ContainsRune(identityPath, os.PathSeparator) {
+		if resolved, err := exec.LookPath(identityPath); err == nil {
+			identityPath = resolved
+		}
+	}
+	if abs, err := filepath.Abs(identityPath); err == nil {
+		identityPath = abs
+	}
+	if eval, err := filepath.EvalSymlinks(identityPath); err == nil {
+		identityPath = eval
+	}
+	statIdentity := ffmpegIdentityKey(identityPath)
+	inodeKey := ""
+	if info, err := os.Stat(identityPath); err == nil {
+		inodeKey = tonemap.FileStatKey(info)
+	}
+	return strings.Join([]string{
+		strconv.FormatUint(gen, 10),
+		bin,
+		identityPath,
+		statIdentity,
+		inodeKey,
+	}, "\x00")
+}
+
+// supportsVulkanQueue checks whether bin accepts -abort_on partial_hls and
+// exposes libplacebo's silo_amd_queue boolean option. Results are coalesced
+// with singleflight and cached per (hwProbeGeneration, binary identity) until
+// InvalidateHWProbeCache or executable replacement.
 func supportsVulkanQueue(ctx context.Context, bin string) bool {
 	if !filepath.IsAbs(bin) && filepath.Base(bin) != bin {
 		// The encoder runs in its output directory, unlike the probe.
 		return false
 	}
-	out, err := runFFmpegProbe(ctx, hwProbeCommandTimeout, bin, ffmpegFlagHideBanner, "-abort_on", "partial_hls", "-h", "filter=libplacebo")
-	if err != nil {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	gen := hwProbeGeneration()
+	key := vulkanQueueCacheKey(gen, bin)
+	now := hwProbeNow
+	vulkanQueueCache.mu.Lock()
+	if entry, ok := vulkanQueueCache.entries[key]; ok && (entry.expiresAt.IsZero() || now().Before(entry.expiresAt)) {
+		vulkanQueueCache.mu.Unlock()
+		return entry.supported
+	}
+	vulkanQueueCache.mu.Unlock()
+	if ctx.Err() != nil {
 		return false
 	}
+
+	timeout, ttl := hwProbeCommandTimeout, hwProbeNegativeTTL
+	ch := vulkanQueueCache.group.DoChan(key, func() (any, error) {
+		vulkanQueueCache.mu.Lock()
+		if entry, ok := vulkanQueueCache.entries[key]; ok && (entry.expiresAt.IsZero() || now().Before(entry.expiresAt)) {
+			vulkanQueueCache.mu.Unlock()
+			return entry, nil
+		}
+		vulkanQueueCache.mu.Unlock()
+
+		out, err := runFFmpegProbe(context.Background(), timeout, bin, ffmpegFlagHideBanner, "-abort_on", "partial_hls", "-h", "filter=libplacebo")
+		var entry vulkanQueueCacheEntry
+		if err == nil {
+			tonemap.ObserveLibplaceboHelp(out)
+			entry.supported = parseVulkanQueueSupport(out)
+		} else if !isUnsupportedPartialHLSOutput(out) {
+			entry.expiresAt = now().Add(ttl)
+		}
+		if hwProbeGeneration() == gen {
+			vulkanQueueCache.mu.Lock()
+			if hwProbeGeneration() == gen {
+				vulkanQueueCache.entries[key] = entry
+			}
+			vulkanQueueCache.mu.Unlock()
+		}
+		return entry, nil
+	})
+	select {
+	case res := <-ch:
+		entry, _ := res.Val.(vulkanQueueCacheEntry)
+		return entry.supported
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func parseVulkanQueueSupport(out []byte) bool {
 	for line := range strings.Lines(string(out)) {
 		if fields := strings.Fields(line); len(fields) > 1 && fields[0] == "silo_amd_queue" && fields[1] == "<boolean>" {
 			return true
 		}
 	}
 	return false
+}
+
+func isUnsupportedPartialHLSOutput(out []byte) bool {
+	text := string(out)
+	return strings.Contains(text, "Failed to set value 'partial_hls' for option 'abort_on'") ||
+		strings.Contains(text, "Error setting option abort_on")
 }
 
 func (opts *TranscodeOpts) resolveVulkanQueue(ctx context.Context, bin string) {
@@ -120,8 +238,9 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 	}
 }
 
-// The generation wait checks the final exit. Confirm this new fMP4
-// playlist also starts with the segment the player will request.
+// The generation wait checks the final exit. Confirm this new playlist also
+// starts with the segment (and fMP4 init segment, when applicable) the player
+// will request.
 func (s *TranscodeSession) waitVulkanMedia(ctx context.Context, deadline time.Time) error {
 	manifest, err := s.WaitForGenerationManifestContext(ctx, max(0, time.Until(deadline)))
 	if err != nil {
@@ -138,9 +257,20 @@ func (s *TranscodeSession) waitVulkanMedia(ctx context.Context, deadline time.Ti
 	}
 	first := timeline.entries[0].duration
 	files, _ := manifestStartupFiles(manifest, 1)
-	if !isFiniteV3(first) || first <= 0 || len(files) != 2 || files[0] != hlsInitSegmentName ||
-		files[1] != segmentFilename(0, s.opts) || (!s.running && !startupFilesReady(manifest, s.outputDir, 1)) {
+	if !isFiniteV3(first) || first <= 0 || !vulkanStartupFilesMatch(s.opts, files) ||
+		(!s.running && !startupFilesReady(manifest, s.outputDir, 1)) {
 		return ErrTranscodeFailed
 	}
 	return nil
+}
+
+func vulkanStartupFilesMatch(opts TranscodeOpts, files []string) bool {
+	wantSeg := segmentFilename(0, opts)
+	if videoUsesFMP4(opts) {
+		if len(files) != 2 {
+			return false
+		}
+		return files[0] == hlsInitSegmentName && files[1] == wantSeg
+	}
+	return len(files) == 1 && files[0] == wantSeg
 }

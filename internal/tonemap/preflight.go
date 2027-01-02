@@ -10,18 +10,24 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/singleflight"
 )
 
 const (
-	sourcePreflightNegativeTTL     = 15 * time.Second
-	sourcePreflightTimeoutSlack    = time.Second
-	maxSourcePreflightCacheEntries = 4096
+	sourcePreflightNegativeTTL          = 15 * time.Second
+	sourcePreflightTimeoutSlack         = time.Second
+	maxSourcePreflightCacheEntries      = 4096
+	maxSourcePreflightDiskCacheFiles    = 4096
+	sourcePreflightDiskCachePruneStride = 128
+	sourcePreflightDiskCacheVersion     = 1
 )
 
 // SourcePreflightRequest freezes the source, executor, and environment facts
@@ -108,9 +114,18 @@ func ValidateSourceWithRunner(ctx context.Context, request SourcePreflightReques
 		if ok {
 			return cachedPreflightError(entry)
 		}
+		if sourcePreflightDiskCacheLookup(key) {
+			sourcePreflightCacheStore(key, sourcePreflightCacheEntry{}, time.Now())
+			return nil
+		}
 		resultCh := sourcePreflightCache.group.DoChan(key, func() (any, error) {
 			entry, ok := sourcePreflightCacheLookup(key, time.Now())
 			if ok {
+				return entry, nil
+			}
+			if sourcePreflightDiskCacheLookup(key) {
+				entry = sourcePreflightCacheEntry{}
+				sourcePreflightCacheStore(key, entry, time.Now())
 				return entry, nil
 			}
 			sharedCtx, sharedCancel := context.WithTimeout(context.Background(), sourcePreflightExecutionTimeout(request.DurationSeconds))
@@ -128,6 +143,9 @@ func ValidateSourceWithRunner(ctx context.Context, request SourcePreflightReques
 				entry.expiresAt = time.Now().Add(sourcePreflightNegativeTTL)
 			}
 			sourcePreflightCacheStore(key, entry, time.Now())
+			if preflightErr == nil {
+				sourcePreflightDiskCacheStore(key)
+			}
 			return entry, nil
 		})
 		select {
@@ -189,6 +207,125 @@ func sourcePreflightCacheStore(key string, entry sourcePreflightCacheEntry, now 
 	sourcePreflightCache.nextAccess++
 	entry.lastAccess = sourcePreflightCache.nextAccess
 	sourcePreflightCache.entries[key] = entry
+}
+
+type sourcePreflightDiskRecord struct {
+	Version int   `json:"v"`
+	OK      bool  `json:"ok"`
+	SavedAt int64 `json:"ts"`
+}
+
+var sourcePreflightDiskWrites atomic.Uint64
+
+func sourcePreflightDiskCachePath(key string) string {
+	dir := GPUCacheSubdir("preflight")
+	if dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, hashRevisionValue(key)+".json")
+}
+
+func sourcePreflightDiskCacheLookup(key string) bool {
+	path := sourcePreflightDiskCachePath(key)
+	if path == "" {
+		return false
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- path is derived from GPUCacheSubdir and a SHA-256 hex digest.
+	if err != nil {
+		return false
+	}
+	var rec sourcePreflightDiskRecord
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return false
+	}
+	return rec.Version == sourcePreflightDiskCacheVersion && rec.OK
+}
+
+func sourcePreflightDiskCacheStore(key string) {
+	path := sourcePreflightDiskCachePath(key)
+	if path == "" {
+		return
+	}
+	payload, _ := json.Marshal(sourcePreflightDiskRecord{
+		Version: sourcePreflightDiskCacheVersion,
+		OK:      true,
+		SavedAt: time.Now().Unix(),
+	})
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".preflight-*.tmp")
+	if err != nil {
+		return
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(payload); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if sourcePreflightDiskWrites.Add(1)%sourcePreflightDiskCachePruneStride == 0 {
+		pruneSourcePreflightDiskCache(dir)
+	}
+}
+
+func pruneSourcePreflightDiskCache(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) <= maxSourcePreflightDiskCacheFiles {
+		return
+	}
+	type diskEntry struct {
+		name    string
+		modTime time.Time
+	}
+	files := make([]diskEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		files = append(files, diskEntry{name: entry.Name(), modTime: info.ModTime()})
+	}
+	if len(files) <= maxSourcePreflightDiskCacheFiles {
+		return
+	}
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].modTime.Before(files[j].modTime)
+	})
+	excess := len(files) - maxSourcePreflightDiskCacheFiles
+	for i := range excess {
+		_ = os.Remove(filepath.Join(dir, files[i].name))
+	}
+}
+
+// InvalidatePreflightCache clears both in-memory and durable disk preflight
+// verdicts as well as cached FFmpeg version output.
+func InvalidatePreflightCache() {
+	sourcePreflightCache.Lock()
+	sourcePreflightCache.entries = make(map[string]sourcePreflightCacheEntry)
+	sourcePreflightCache.nextAccess = 0
+	sourcePreflightCache.Unlock()
+	ffmpegVersionCache.Lock()
+	ffmpegVersionCache.entries = make(map[string][]byte)
+	ffmpegVersionCache.Unlock()
+	if dir := GPUCacheSubdir("preflight"); dir != "" {
+		if entries, err := os.ReadDir(dir); err == nil {
+			for _, entry := range entries {
+				if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".json") {
+					_ = os.Remove(filepath.Join(dir, entry.Name()))
+				}
+			}
+		}
+	}
 }
 
 // SourcePreflightTimeout includes the FFmpeg identity lookup and the full
@@ -315,13 +452,44 @@ func FFmpegBinaryIdentity(ffmpegPath string) (resolved, identity string, ok bool
 	}, "\x00"), true
 }
 
+type driverFingerprintCacheKey struct {
+	generation uint64
+	backend    string
+	device     string
+}
+
+var driverFingerprintCache = struct {
+	mu      sync.RWMutex
+	entries map[driverFingerprintCacheKey]string
+}{entries: make(map[driverFingerprintCacheKey]string)}
+
+func invalidateDriverFingerprintCache() {
+	driverFingerprintCache.mu.Lock()
+	driverFingerprintCache.entries = make(map[driverFingerprintCacheKey]string)
+	driverFingerprintCache.mu.Unlock()
+}
+
 // driverFingerprint hashes the configured backend and available kernel-driver
-// version facts so cached preflights do not cross driver changes.
+// version facts so cached preflights do not cross driver changes. Results are
+// cached per (probeCache generation, backend, device) so repeated lookups avoid
+// sysfs/procfs reads.
 func driverFingerprint(backend, device string) string {
-	values := []string{strings.ToLower(strings.TrimSpace(backend)), strings.TrimSpace(device)}
-	device = firstDevice(device)
-	if strings.HasPrefix(device, "/dev/dri/") {
-		name := filepath.Base(device)
+	normBackend := strings.ToLower(strings.TrimSpace(backend))
+	trimDevice := strings.TrimSpace(device)
+	gen := probeCacheGeneration()
+	cacheKey := driverFingerprintCacheKey{generation: gen, backend: normBackend, device: trimDevice}
+
+	driverFingerprintCache.mu.RLock()
+	if cached, ok := driverFingerprintCache.entries[cacheKey]; ok {
+		driverFingerprintCache.mu.RUnlock()
+		return cached
+	}
+	driverFingerprintCache.mu.RUnlock()
+
+	values := []string{normBackend, trimDevice}
+	dev := firstDevice(trimDevice)
+	if strings.HasPrefix(dev, "/dev/dri/") {
+		name := filepath.Base(dev)
 		for _, path := range []string{
 			filepath.Join("/sys/class/drm", name, "device", "uevent"),
 			filepath.Join("/sys/class/drm", name, "device", "driver", "module", "version"),
@@ -331,23 +499,59 @@ func driverFingerprint(backend, device string) string {
 			}
 		}
 	}
-	if strings.EqualFold(backend, BackendNVENC) {
+	if strings.EqualFold(normBackend, BackendNVENC) {
 		if data, err := os.ReadFile("/proc/driver/nvidia/version"); err == nil {
 			values = append(values, string(data))
 		}
 	}
-	return hashRevisionValue(strings.Join(values, "\x00"))
+	fingerprint := hashRevisionValue(strings.Join(values, "\x00"))
+
+	driverFingerprintCache.mu.Lock()
+	if probeCacheGeneration() == gen {
+		driverFingerprintCache.entries[cacheKey] = fingerprint
+	}
+	driverFingerprintCache.mu.Unlock()
+	return fingerprint
+}
+
+// preflightNeedsWideInputProbe reports whether a source container needs the
+// default wide FFprobe/FFmpeg probe budget (transport/program streams or
+// relayed URLs) rather than the fast 500 KB / 0.5 s budget for indexed
+// containers such as MKV, MP4, and WebM.
+func preflightNeedsWideInputProbe(path string) bool {
+	if strings.Contains(path, "://") {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".ts", ".m2ts", ".mts", ".mpg", ".mpeg", ".vob", ".trp", ".tp", ".m2t":
+		return true
+	default:
+		return false
+	}
+}
+
+func appendPreflightInputProbeCaps(args []string, path string) []string {
+	if preflightNeedsWideInputProbe(path) {
+		return args
+	}
+	return append(args, "-analyzeduration", "500000", "-probesize", "500000")
 }
 
 // runSourcePreflight validates representative source frames, converts each one,
-// and inspects every result before accepting the recipe.
+// and inspects every result in parallel before accepting the recipe.
 func runSourcePreflight(ctx context.Context, request SourcePreflightRequest, run CommandRunner) error {
 	start, err := sourceStartTime(ctx, request, run)
 	if err != nil {
 		return err
 	}
+	offsets := sourcePreflightPositions(request.DurationSeconds)
+	type preflightSample struct {
+		previous float64
+		position float64
+	}
+	samples := make([]preflightSample, len(offsets))
 	previous := 0.0
-	for _, offset := range sourcePreflightPositions(request.DurationSeconds) {
+	for i, offset := range offsets {
 		// The first sample reads from the start of the file: the opening
 		// keyframe can be decoded before the first presentation time that
 		// start_time reports.
@@ -355,35 +559,41 @@ func runSourcePreflight(ctx context.Context, request SourcePreflightRequest, run
 		if offset > 0 {
 			position = start + offset
 		}
-		frame, position, err := inspectSourceFrame(ctx, request, previous, position, run)
-		if err != nil {
-			return err
-		}
+		samples[i] = preflightSample{previous: previous, position: position}
 		previous = position
-		if !frameMatchesSourceKind(frame, request.Kind) {
-			return fmt.Errorf("%w: decoded frame metadata does not match %s fallback", ErrSourcePreflightRejected, request.Kind)
-		}
-		file, err := os.CreateTemp("", "silo-tonemap-preflight-*.mkv")
-		if err != nil {
-			return fmt.Errorf("%w: create tone-map preflight output: %w", ErrSourcePreflightUnavailable, err)
-		}
-		outputPath := file.Name()
-		if err := file.Close(); err != nil {
-			_ = os.Remove(outputPath)
-			return fmt.Errorf("%w: close tone-map preflight output: %w", ErrSourcePreflightUnavailable, err)
-		}
-		args := sourceConversionPreflightArgs(request, position, outputPath)
-		if output, err := runBounded(ctx, run, request.FFmpegPath, args...); err != nil {
-			_ = os.Remove(outputPath)
-			return fmt.Errorf("%w: tone-map source conversion failed: %w (%s)", ErrSourcePreflightUnavailable, err, boundedCommandFailure(err, output))
-		}
-		if err := inspectPreflightOutput(ctx, request.FFprobePath, outputPath, run); err != nil {
-			_ = os.Remove(outputPath)
-			return err
-		}
-		_ = os.Remove(outputPath)
 	}
-	return nil
+
+	group, groupCtx := errgroup.WithContext(ctx)
+	for _, sample := range samples {
+		group.Go(func() error {
+			return runSourcePreflightSample(groupCtx, request, sample.previous, sample.position, run)
+		})
+	}
+	return group.Wait()
+}
+
+func runSourcePreflightSample(ctx context.Context, request SourcePreflightRequest, previous, position float64, run CommandRunner) error {
+	frame, position, err := inspectSourceFrame(ctx, request, previous, position, run)
+	if err != nil {
+		return err
+	}
+	if !frameMatchesSourceKind(frame, request.Kind) {
+		return fmt.Errorf("%w: decoded frame metadata does not match %s fallback", ErrSourcePreflightRejected, request.Kind)
+	}
+	file, err := os.CreateTemp("", "silo-tonemap-preflight-*.mkv")
+	if err != nil {
+		return fmt.Errorf("%w: create tone-map preflight output: %w", ErrSourcePreflightUnavailable, err)
+	}
+	outputPath := file.Name()
+	defer func() { _ = os.Remove(outputPath) }()
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("%w: close tone-map preflight output: %w", ErrSourcePreflightUnavailable, err)
+	}
+	args := sourceConversionPreflightArgs(request, position, outputPath)
+	if output, err := runBounded(ctx, run, request.FFmpegPath, args...); err != nil {
+		return fmt.Errorf("%w: tone-map source conversion failed: %w (%s)", ErrSourcePreflightUnavailable, err, boundedCommandFailure(err, output))
+	}
+	return inspectPreflightOutput(ctx, request.FFprobePath, outputPath, run)
 }
 
 // sourceStartTime returns the timestamp the source starts at, so sample
@@ -391,7 +601,8 @@ func runSourcePreflight(ctx context.Context, request SourcePreflightRequest, run
 // -seek_timestamp both take the stream's own timestamps, and an MPEG-TS
 // rarely starts at 0. A negative or unknown start counts as 0.
 func sourceStartTime(ctx context.Context, request SourcePreflightRequest, run CommandRunner) (float64, error) {
-	args := []string{"-v", ffmpegErrorLogLevel, "-show_entries", "format=start_time", "-of", "json", request.InputPath}
+	args := appendPreflightInputProbeCaps([]string{"-v", ffmpegErrorLogLevel}, request.InputPath)
+	args = append(args, "-show_entries", "format=start_time", "-of", "json", request.InputPath)
 	output, err := runBounded(ctx, run, request.FFprobePath, args...)
 	if err != nil {
 		return 0, fmt.Errorf("%w: read tone-map source start time: %w (%s)", ErrSourcePreflightUnavailable, err, boundedCommandFailure(err, output))
@@ -539,7 +750,9 @@ func firstFrame(frames []preflightFrame) preflightFrame {
 // sourceProbeArgs builds an ffprobe command that reads interval of the primary
 // video stream.
 func sourceProbeArgs(request SourcePreflightRequest, logLevel, interval string, show ...string) []string {
-	args := append([]string{"-v", logLevel, "-read_intervals", interval, "-select_streams", "v:0"}, show...)
+	args := appendPreflightInputProbeCaps([]string{"-v", logLevel}, request.InputPath)
+	args = append(args, "-read_intervals", interval, "-select_streams", "v:0")
+	args = append(args, show...)
 	return append(args, "-of", "json", request.InputPath)
 }
 
@@ -720,6 +933,7 @@ func sourceConversionPreflightArgs(request SourcePreflightRequest, position floa
 	// takes them. -ss alone is relative to the file's start time (about 1.4 s
 	// into a typical MPEG-TS); -seek_timestamp makes it match, so the
 	// conversion samples the frame the inspection read.
+	args = appendPreflightInputProbeCaps(args, request.InputPath)
 	args = append(args, "-seek_timestamp", "1", "-ss", formatPreflightPosition(position), "-i", request.InputPath, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	filter := sourceConversionPreflightFilter(request)
 	args = append(args, "-vf", filter, "-c:v", sourcePreflightEncoder(request), "-color_range", "tv", "-color_primaries", colorBT709, "-color_trc", colorBT709)
@@ -802,7 +1016,9 @@ func sourcePreflightEncoder(request SourcePreflightRequest) string {
 // metadata on stream and frames, and no residual HDR side data.
 func inspectPreflightOutput(ctx context.Context, ffprobePath, outputPath string, run CommandRunner) error {
 	args := []string{
-		"-v", ffmpegErrorLogLevel, "-select_streams", "v:0",
+		"-v", ffmpegErrorLogLevel,
+		"-analyzeduration", "500000", "-probesize", "500000",
+		"-select_streams", "v:0",
 		"-show_frames",
 		"-show_entries", "stream=codec_name,pix_fmt,color_range,color_space,color_transfer,color_primaries:stream_side_data=side_data_type:frame=color_range,color_space,color_transfer,color_primaries:frame_side_data=side_data_type",
 		"-of", "json", outputPath,

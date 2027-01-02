@@ -26,15 +26,18 @@ func TestPrepareTransportV3ClientCacheListsTheWholeTitle(t *testing.T) {
 		planned        bool
 		stopStatus     int
 		wantStarts     []float64
+		wantInitial    []float64
 	}{
-		{"planned", runtime, true, http.StatusNoContent, []float64{0}},
-		{"no keyframe index", 0, false, http.StatusNoContent, []float64{resume}},
-		{"node keeps its own playlist", runtime, false, http.StatusNoContent, []float64{0, resume}},
-		{"video ends before the position", resume, false, http.StatusNoContent, []float64{resume}},
-		{"node does not confirm the stop", runtime, false, http.StatusServiceUnavailable, []float64{0}},
+		{"planned", runtime, true, http.StatusNoContent, []float64{0}, []float64{resume}},
+		{"no keyframe index", 0, false, http.StatusNoContent, []float64{resume}, []float64{0}},
+		{"node keeps its own playlist", runtime, false, http.StatusNoContent, []float64{0, resume}, []float64{resume, 0}},
+		{"video ends before the position", resume, false, http.StatusNoContent, []float64{resume}, []float64{0}},
+		{"node does not confirm the stop", runtime, false, http.StatusServiceUnavailable, []float64{0}, []float64{resume}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var starts []float64
+			var initials []float64
+			var containers []string
 			remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case r.URL.Path == "/hw-capabilities":
@@ -45,6 +48,8 @@ func TestPrepareTransportV3ClientCacheListsTheWholeTitle(t *testing.T) {
 						t.Error(err)
 					}
 					starts = append(starts, req.StreamOriginSeconds)
+					initials = append(initials, req.InitialStartSeconds)
+					containers = append(containers, req.SourceContainer)
 					writeJSON(w, http.StatusAccepted, transcodenode.TranscodeStartResponse{
 						Status: "started", CopyFMP4RecipeVersion: req.CopyFMP4RecipeVersion, ThrottleSeconds: req.ThrottleSeconds,
 						KeyframePlaylist: req.KeyframePlaylist, KeyframePlanned: test.planned, KeyframePlanSeconds: runtime,
@@ -86,6 +91,15 @@ func TestPrepareTransportV3ClientCacheListsTheWholeTitle(t *testing.T) {
 
 			if !slices.Equal(starts, test.wantStarts) {
 				t.Fatalf("stream origins started = %v, want %v", starts, test.wantStarts)
+			}
+			if !slices.Equal(initials, test.wantInitial) {
+				t.Fatalf("initial start seconds = %v, want %v", initials, test.wantInitial)
+			}
+			fileContainer := v3HandlerFixtureFile(t).Container
+			for i, gotContainer := range containers {
+				if gotContainer != fileContainer {
+					t.Fatalf("start[%d] source_container = %q, want %q", i, gotContainer, fileContainer)
+				}
 			}
 			origin := starts[len(starts)-1]
 			got := plan.Timeline

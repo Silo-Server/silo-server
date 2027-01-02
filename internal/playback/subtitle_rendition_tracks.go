@@ -342,7 +342,7 @@ func (s *TranscodeSession) subtitleTrackSegmentVTT(ctx context.Context, number u
 	}
 	// An encode's playlist is the synthetic grid; a segment past it has no
 	// window to read. A copy's segments are those its spans place.
-	if segNum < 0 || !strings.EqualFold(opts.TargetCodecVideo, "copy") && segNum >= syntheticSegmentCount(opts.TotalDuration, opts.SegmentDuration) {
+	if segNum < 0 || !strings.EqualFold(opts.TargetCodecVideo, "copy") && segNum >= newStartupTimeline(opts).TotalSegmentCount() {
 		return nil, ErrSegmentNotFound
 	}
 	started := time.Now()
@@ -474,9 +474,10 @@ func renditionReadPermanent(err error) bool {
 // open window ends at math.MaxInt64.
 func subtitleWindowBounds(opts TranscodeOpts, segNum int, window subtitleCueWindow, firstCue90k int64) (start90k, end90k int64) {
 	if window.duration <= 0 {
-		segDur := renditionSegmentDuration(opts)
-		window.duration = float64(segDur)
-		window.open = segNum >= syntheticSegmentCount(opts.TotalDuration, segDur)-1
+		tl := newStartupTimeline(opts)
+		_, dur := tl.SegmentRange(segNum)
+		window.duration = dur
+		window.open = segNum >= tl.TotalSegmentCount()-1
 	}
 	origin90k := int64(math.Round(window.origin * 90_000))
 	if window.observed && HLSOutputContainer(opts) == OutputContainerMPEGTS {
@@ -531,7 +532,11 @@ func readOnDemandCues(ctx context.Context, opts TranscodeOpts, number uint64, se
 	// cue. Before the cues are read, where the window was expected to start on
 	// the cue clock stands in for it; the two agree to far less than the hour
 	// subtitleWindowEpoch allows.
-	expected := span.startTime + window.offset
+	spanStartTime := span.startTime
+	if opts.StartupRampMode != StartupRampNone && !copyClock {
+		spanStartTime, _ = newStartupTimeline(opts).SegmentRange(span.start)
+	}
+	expected := spanStartTime + window.offset
 	var clockStart time.Duration
 	if copyClock {
 		clockStart = startTime

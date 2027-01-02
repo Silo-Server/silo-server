@@ -297,6 +297,65 @@ func (h *PlaybackHandler) lifecycleEventsReady() (playbackLifecycleStore, bool) 
 	return store, ok
 }
 
+const lifecyclePublishQueueSize = 256
+
+// enqueueLifecyclePublish dispatches lifecycle event publication onto a single
+// per-handler FIFO worker so POST /start does not block on admin-view DB joins
+// and Redis publishes, while started/paused/resumed/stopped transitions still
+// publish in strict sequence order.
+func (h *PlaybackHandler) enqueueLifecyclePublish(fn func()) {
+	h.lifecyclePublishMu.Lock()
+	if h.lifecyclePublishClosed {
+		h.lifecyclePublishMu.Unlock()
+		fn()
+		return
+	}
+	if h.lifecyclePublishCh == nil {
+		ch := make(chan func(), lifecyclePublishQueueSize)
+		done := make(chan struct{})
+		h.lifecyclePublishCh = ch
+		h.lifecyclePublishDone = done
+		go func() {
+			defer close(done)
+			for job := range ch {
+				job()
+			}
+		}()
+	}
+	ch := h.lifecyclePublishCh
+	h.lifecyclePublishMu.Unlock()
+	select {
+	case ch <- fn:
+	default:
+		// Queue saturated: run synchronously rather than drop an admin event.
+		fn()
+	}
+}
+
+// DrainLifecyclePublishes flushes and stops the async lifecycle publish worker.
+func (h *PlaybackHandler) DrainLifecyclePublishes() {
+	if h == nil {
+		return
+	}
+	h.lifecyclePublishMu.Lock()
+	if h.lifecyclePublishClosed {
+		done := h.lifecyclePublishDone
+		h.lifecyclePublishMu.Unlock()
+		if done != nil {
+			<-done
+		}
+		return
+	}
+	h.lifecyclePublishClosed = true
+	ch := h.lifecyclePublishCh
+	done := h.lifecyclePublishDone
+	h.lifecyclePublishMu.Unlock()
+	if ch != nil {
+		close(ch)
+		<-done
+	}
+}
+
 // SessionStarted records a session's start and announces it. A session
 // whose id already has a lifecycle row (a reconstruction, or one whose stop
 // arrived first) announces nothing.
@@ -305,16 +364,22 @@ func (h *PlaybackHandler) SessionStarted(ctx context.Context, session *playback.
 	if !ok || session == nil || lifecycleIDParam(session.ID) == nil {
 		return
 	}
-	ctx, cancel := lifecycleContext(ctx)
+	writeCtx, cancel := lifecycleContext(ctx)
 	defer cancel()
-	start := h.lifecycleStart(ctx, session, frontend)
-	t, started, err := store.StartLifecycle(ctx, start)
+	start := h.lifecycleStart(writeCtx, session, frontend)
+	t, started, err := store.StartLifecycle(writeCtx, start)
 	if err != nil {
-		slog.WarnContext(ctx, "failed to record a session start", "component", "api", "session", session.ID, "error", err)
+		slog.WarnContext(writeCtx, "failed to record a session start", "component", "api", "session", session.ID, "error", err)
 		return
 	}
 	if started {
-		h.publishLifecycle(ctx, t, start.LiveRow)
+		detached := start.LiveRow
+		baseCtx := context.WithoutCancel(ctx)
+		h.enqueueLifecyclePublish(func() {
+			pubCtx, pubCancel := lifecycleContext(baseCtx)
+			defer pubCancel()
+			h.publishLifecycle(pubCtx, t, detached)
+		})
 	}
 }
 
@@ -350,7 +415,12 @@ func (h *PlaybackHandler) SessionPauseReported(ctx context.Context, sessionID st
 		return
 	}
 	if changed {
-		h.publishLifecycle(ctx, t, nil)
+		baseCtx := context.WithoutCancel(ctx)
+		h.enqueueLifecyclePublish(func() {
+			pubCtx, pubCancel := lifecycleContext(baseCtx)
+			defer pubCancel()
+			h.publishLifecycle(pubCtx, t, nil)
+		})
 	}
 }
 
@@ -365,15 +435,20 @@ func (h *PlaybackHandler) sessionPauseConfirmed(ctx context.Context, sessionID s
 	if !ok || lifecycleIDParam(sessionID) == nil {
 		return false
 	}
-	ctx, cancel := lifecycleContext(ctx)
+	writeCtx, cancel := lifecycleContext(ctx)
 	defer cancel()
-	t, changed, err := store.ConfirmLifecyclePause(ctx, sessionID, paused, receivedSequence)
+	t, changed, err := store.ConfirmLifecyclePause(writeCtx, sessionID, paused, receivedSequence)
 	if err != nil {
-		slog.WarnContext(ctx, "failed to record a confirmed session pause", "component", "api", "session", sessionID, "error", err)
+		slog.WarnContext(writeCtx, "failed to record a confirmed session pause", "component", "api", "session", sessionID, "error", err)
 		return false
 	}
 	if _, ready := h.lifecycleEventsReady(); changed && ready {
-		h.publishLifecycle(ctx, t, nil)
+		baseCtx := context.WithoutCancel(ctx)
+		h.enqueueLifecyclePublish(func() {
+			pubCtx, pubCancel := lifecycleContext(baseCtx)
+			defer pubCancel()
+			h.publishLifecycle(pubCtx, t, nil)
+		})
 	}
 	return changed
 }
@@ -388,9 +463,12 @@ func (h *PlaybackHandler) publishSequencedPause(ctx context.Context, sessionID s
 		return
 	}
 	t := LifecycleTransition{SessionID: sessionID, Seq: change.Seq, At: change.At, State: lifecycleState(change.Paused)}
-	ctx, cancel := lifecycleContext(ctx)
-	defer cancel()
-	h.publishLifecycle(ctx, t, nil)
+	baseCtx := context.WithoutCancel(ctx)
+	h.enqueueLifecyclePublish(func() {
+		pubCtx, pubCancel := lifecycleContext(baseCtx)
+		defer pubCancel()
+		h.publishLifecycle(pubCtx, t, nil)
+	})
 }
 
 // noteProgressReceipt counts an applied report as playback progress, and
@@ -451,13 +529,19 @@ func (h *PlaybackHandler) recordEnd(ctx context.Context, session *playback.Sessi
 	if _, ready := h.lifecycleEventsReady(); !ready {
 		return true, nil
 	}
-	view := PlaybackLifecycleEventView{Transition: t}
-	if history, err := h.LifecycleViews.ReadAdminPlaybackHistoryEntry(ctx, session.ID); err != nil {
-		slog.WarnContext(ctx, "failed to read an ended session's history", "component", "api", "session", session.ID, "error", err)
-	} else {
-		view.History = history
-	}
-	h.publishLifecycleView(ctx, view)
+	sessionID := session.ID
+	baseCtx := context.WithoutCancel(ctx)
+	h.enqueueLifecyclePublish(func() {
+		pubCtx, pubCancel := lifecycleContext(baseCtx)
+		defer pubCancel()
+		view := PlaybackLifecycleEventView{Transition: t}
+		if history, err := h.LifecycleViews.ReadAdminPlaybackHistoryEntry(pubCtx, sessionID); err != nil {
+			slog.WarnContext(pubCtx, "failed to read an ended session's history", "component", "api", "session", sessionID, "error", err)
+		} else {
+			view.History = history
+		}
+		h.publishLifecycleView(pubCtx, view)
+	})
 	return true, nil
 }
 

@@ -141,13 +141,7 @@ func (d *SideData) UnmarshalJSON(data []byte) error {
 // ProbePrimaryVideoTrack runs a metadata-only FFprobe and returns the first
 // playable video stream using the same normalization as a catalog scan.
 func ProbePrimaryVideoTrack(ctx context.Context, ffprobePath, filePath string) (models.VideoTrack, error) {
-	cmd := fspath.CommandContext(ctx, ffprobePath,
-		"-v", "quiet",
-		"-print_format", "json",
-		"-show_streams",
-		"-select_streams", "v",
-		filePath,
-	)
+	cmd := fspath.CommandContext(ctx, ffprobePath, probePrimaryVideoTrackArgs(filePath)...)
 	output, err := cmd.Output()
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
@@ -167,6 +161,31 @@ func ProbePrimaryVideoTrack(ctx context.Context, ffprobePath, filePath string) (
 		}
 	}
 	return models.VideoTrack{}, ErrPrimaryVideoNotFound
+}
+
+func probePrimaryVideoTrackArgs(filePath string) []string {
+	args := []string{"-v", "quiet"}
+	if primaryVideoProbeCanCap(filePath) {
+		args = append(args, "-analyzeduration", "500000", "-probesize", "500000")
+	}
+	return append(args,
+		"-print_format", "json",
+		"-show_streams",
+		"-select_streams", "v",
+		filePath,
+	)
+}
+
+func primaryVideoProbeCanCap(filePath string) bool {
+	if strings.Contains(filePath, "://") {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(filePath)) {
+	case ".mkv", ".mka", ".mks", ".mk3d", ".mp4", ".m4v", ".mov", ".webm":
+		return true
+	default:
+		return false
+	}
 }
 
 // FFprobePathFromFFmpeg derives a sibling FFprobe executable from FFmpeg's

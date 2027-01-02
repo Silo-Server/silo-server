@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   getCachedEngineCapabilities,
+  getCachedExtendedOutput,
   probeEngineCapabilities,
   probeExtendedOutput,
   type EngineCapabilities,
@@ -21,10 +22,21 @@ export interface BrowserEngineState {
  */
 export function useBrowserEngineCapabilities(graphicsHDR = false): BrowserEngineState {
   const [enabled] = useState(isBrowserDecodingEnabled);
-  const [state, setState] = useState(() => ({
-    ...getCachedEngineCapabilities(),
-    graphicsHDR: false,
-  }));
+  const [state, setState] = useState(() => {
+    const cached = getCachedEngineCapabilities();
+    if (!cached.settled || !cached.capabilities) {
+      return { ...cached, graphicsHDR: false };
+    }
+    const extendedWarm = graphicsHDR && cached.capabilities.hdr && getCachedExtendedOutput();
+    if (!graphicsHDR || !cached.capabilities.hdr || extendedWarm) {
+      return {
+        settled: true,
+        graphicsHDR,
+        capabilities: { ...cached.capabilities, hdrOutput: extendedWarm },
+      };
+    }
+    return { ...cached, graphicsHDR: false };
+  });
   // Do not start or replan on a stale answer while moving between outputs.
   const pending =
     enabled && (!state.settled || (state.capabilities?.hdr && state.graphicsHDR !== graphicsHDR));

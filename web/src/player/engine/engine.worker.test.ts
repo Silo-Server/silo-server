@@ -536,4 +536,33 @@ describe("engine worker", () => {
     expect(posted.some((m) => m.type === "video-ended" && m.generation === 21)).toBe(false);
     expect(file.keyLookups.length - lookups).toBe(1);
   });
+
+  it("starts audio decoding when audio-output arrives after start", async () => {
+    vi.resetModules();
+    // 100 ms of 6-channel 16-bit PCM at 48 kHz so audio-buffered fires cleanly.
+    const pcmBytes = new Uint8Array(4_800 * 6 * 2);
+    file.audio = {
+      codec: "pcm-s16",
+      packets: [{ timestamp: FIRST_TIMESTAMP, duration: 0.1, type: "key", data: pcmBytes }],
+    };
+    stubDecoder();
+    const { posted, send } = await openWorker({
+      audio: { ordinal: 0, codec: "pcm_s16le", channels: 6 },
+    });
+
+    // Video starts before AudioWorklet is ready.
+    send({ type: "start", generation: 1, position: 0 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "video-ended" && m.generation === 1)).toBe(true),
+    );
+    expect(posted.some((m) => m.type === "audio-ended")).toBe(false);
+
+    // Connecting audio-output later immediately launches the audio pump for generation 1.
+    const port = { postMessage: vi.fn(), onmessage: null } as unknown as MessagePort;
+    send({ type: "audio-output", port, channels: 6, sampleRate: 48_000 });
+    await vi.waitFor(() =>
+      expect(posted.some((m) => m.type === "audio-ended" && m.generation === 1)).toBe(true),
+    );
+    expect(posted).toContainEqual({ type: "audio-buffered", generation: 1 });
+  });
 });

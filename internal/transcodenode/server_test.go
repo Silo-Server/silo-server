@@ -838,7 +838,8 @@ func TestNodePlaylistsKeepTheSubstitutionOptInAcrossARestart(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = restarted.CloseProcess() })
 
-			if !strings.Contains(fresh, "#EXT-X-DEFINE:") || strings.Count(fresh, "?{$silo_query}\n") != segments {
+			wantSegments := strings.Count(fresh, "#EXTINF:")
+			if !strings.Contains(fresh, "#EXT-X-DEFINE:") || wantSegments < segments || strings.Count(fresh, "?{$silo_query}\n") != wantSegments {
 				t.Fatalf("fresh start repeats the query on its URIs despite the opt-in:\n%.300s", fresh)
 			}
 			if fresh != rebuilt {

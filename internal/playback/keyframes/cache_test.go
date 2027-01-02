@@ -128,3 +128,28 @@ func TestRejectHoldsUntilTheFileChanges(t *testing.T) {
 	got, err = Load(t.Context(), path)
 	wantIndex(t, got, err)
 }
+
+func TestLookupCachedZeroIOAndRespectsRevisionAndReject(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cached.mkv")
+	if err := os.WriteFile(path, file(layout{}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := LookupCached(path, "missing-rev"); ok {
+		t.Fatal("cold cache unexpectedly hit")
+	}
+	loaded, err := Load(t.Context(), path)
+	wantIndex(t, loaded, err)
+	if loaded.File.Revision == "" {
+		t.Skip("filesystem exposes no revision")
+	}
+	if hit, ok := LookupCached(path, loaded.File.Revision); !ok || len(hit.Keyframes) != len(loaded.Keyframes) {
+		t.Fatalf("warm LookupCached = (%d keys, %v), want (%d keys, true)", len(hit.Keyframes), ok, len(loaded.Keyframes))
+	}
+	if _, ok := LookupCached(path, loaded.File.Revision+"-other"); ok {
+		t.Fatal("LookupCached matched a different revision")
+	}
+	Reject(loaded.File)
+	if _, ok := LookupCached(path, loaded.File.Revision); ok {
+		t.Fatal("LookupCached returned a rejected file version")
+	}
+}

@@ -34,7 +34,7 @@ import { flushSync } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pause, PictureInPicture2, Play, SkipBack, SkipForward, Tv, X } from "lucide-react";
 import { useLocation } from "react-router";
-import type { WatchDetail } from "@/api/types";
+import type { ItemDetail, WatchDetail } from "@/api/types";
 import { isNotFoundProblem } from "@/api/v2/request";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import { Button } from "@/components/ui/button";
@@ -98,6 +98,7 @@ import { mayPlayAPart, multipartItemPosition } from "@/player/utils/multipartTim
 import { usePlaybackNetworkTier } from "@/hooks/queries/qualityPreference";
 import { isInNextUpPromptWindow, resolveNextUp } from "./nextUpPrompt";
 import { playbackQualitySettings } from "./playbackQualitySettings";
+import { buildProvisionalWatchDetail } from "./provisionalWatchDetail";
 
 const importWatchPage = () => import("@/player/components/WatchPage");
 const WatchPage = lazyWithExtraMessages(() =>
@@ -787,13 +788,26 @@ function WatchPlaybackHostContent() {
   }, [item, request]);
 
   const hasResolvedItemForRequest = !!request && !!item && item.content_id === request.contentId;
+  const allowProvisionalForRequest =
+    !!request && !hasResolvedItemForRequest && (isForegroundMode || renderedSession === null);
+  const cachedItemDetail = allowProvisionalForRequest
+    ? queryClient.getQueryData<ItemDetail>(
+        catalogKeys.itemDetail(request.contentId, request.libraryId),
+      )
+    : undefined;
+  const provisionalWatchDetail = allowProvisionalForRequest
+    ? buildProvisionalWatchDetail(request, cachedItemDetail)
+    : null;
+  const isProvisionalItem = allowProvisionalForRequest && provisionalWatchDetail != null;
   const activeRequest =
-    hasResolvedItemForRequest || isForegroundMode ? request : (renderedSession?.request ?? null);
+    hasResolvedItemForRequest || isForegroundMode || isProvisionalItem
+      ? request
+      : (renderedSession?.request ?? null);
   const activeItem =
-    hasResolvedItemForRequest || isForegroundMode
+    hasResolvedItemForRequest || isForegroundMode || isProvisionalItem
       ? hasResolvedItemForRequest
         ? item
-        : null
+        : (provisionalWatchDetail?.detail ?? null)
       : (renderedSession?.item ?? null);
   const isForeground = activeRequest != null && state.mode === "foreground";
   const requestKey = activeRequest?.requestKey ?? null;
@@ -1367,7 +1381,7 @@ function WatchPlaybackHostContent() {
     effectivePlaybackSettings,
     networkTier,
   );
-  const watchPageProps = buildWatchPageProps({
+  const baseWatchPageProps = buildWatchPageProps({
     request: activeRequest,
     item: activeItem,
     currentProfile,
@@ -1377,6 +1391,22 @@ function WatchPlaybackHostContent() {
     // than blocking playback on a settings fetch.
     qualityPreference: canonicalQuality,
   });
+  // Before watch/{id} lands, omit any potentially stale cached resume position
+  // so POST /api/v2/playback/start lets the server apply authoritative saved
+  // progress. Without cached effective subtitle defaults, hold auto-selection
+  // at "off" until watch/{id} hydrates so a profile default cannot trigger a
+  // spurious burn-in replan before a series override arrives.
+  const startAtZeroProvisional = activeRequest.restart || activeRequest.startNextPart === true;
+  const watchPageProps = isProvisionalItem
+    ? {
+        ...baseWatchPageProps,
+        initialPosition: activeRequest.startSeconds ?? 0,
+        forceInitialPosition: startAtZeroProvisional || activeRequest.startSeconds != null,
+        ...(!provisionalWatchDetail?.fromCachedDetail && activeRequest.prePlaySubtitleMode == null
+          ? { subtitleMode: "off" as const }
+          : {}),
+      }
+    : baseWatchPageProps;
   // The resolved answer already folds in the profile layer, so the props built
   // from the profile record are only the pre-resolution fallback.
   const resolvedBool = (key: SettingKey, fallback: boolean | undefined) =>
@@ -1433,7 +1463,7 @@ function WatchPlaybackHostContent() {
 
   return (
     <PlaybackConfigProvider onSessionStopped={handleSessionStopped}>
-      {(isForeground || isPostRoll) && <WatchPlaybackTitle item={activeItem} />}
+      {(isForeground || isPostRoll) && activeItem.title && <WatchPlaybackTitle item={activeItem} />}
       <Suspense
         fallback={
           isForeground || isPostRoll ? (
@@ -1449,6 +1479,7 @@ function WatchPlaybackHostContent() {
         >
           <WatchPage
             {...watchPageProps}
+            watchDetailPending={isProvisionalItem && isFetchingItem}
             maxBitrateKbps={maxBitrateKbps ?? null}
             networkTier={networkTier}
             introSkipMode={introSkipMode}

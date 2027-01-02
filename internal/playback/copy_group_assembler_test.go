@@ -272,3 +272,44 @@ func copyTestVersion(t *testing.T, source string) keyframes.Version {
 	}
 	return keyframes.SourceVersion(source, f, info)
 }
+
+func TestCopyGroupAssemblerAnchorsFreshStartOnFirstGroup(t *testing.T) {
+	dir := t.TempDir()
+	a, prefix, rejected := rejectableRun(t, dir)
+
+	// Fresh start at segment 0 (restartKeyframe(0) == 0): a single group
+	// anchors immediately and assembles seg_00000 without waiting for GOP 1.
+	writeCopyGroup(t, dir, prefix, 0, 0)
+	if err := a.scan(t.Context(), "", false); err != nil {
+		t.Fatalf("scan after group 0: %v", err)
+	}
+	if !a.segmentOnDisk(0) {
+		t.Fatal("seg_00000 was not assembled after the first group of a fresh start")
+	}
+	if a.firstSegmentReady() != nil {
+		t.Fatal("run.ready was not closed after assembling seg_00000")
+	}
+
+	// Strict placeLocked validation still rejects a mismatched second group.
+	writeCopyGroup(t, dir, prefix, 1, 0.5)
+	if err := a.scan(t.Context(), "", false); !errors.Is(err, errGroupsMismatchPlan) {
+		t.Fatalf("mismatched group 1 error = %v, want %v", err, errGroupsMismatchPlan)
+	}
+	if !rejected() {
+		t.Fatal("mismatched group 1 did not reject the file's keyframe index")
+	}
+
+	// A mid-stream restart (restartKeyframe(2) == 1 > 0) still waits for 2
+	// groups before anchoring so ambiguous keyframes are resolved cleanly.
+	midPrefix := a.startRun(2, "copy", 1)
+	writeCopyGroup(t, dir, midPrefix, 0, 2)
+	if err := a.scan(t.Context(), "", false); err != nil {
+		t.Fatalf("mid-stream scan after group 0: %v", err)
+	}
+	a.mu.Lock()
+	anchored := a.run.anchored
+	a.mu.Unlock()
+	if anchored {
+		t.Fatal("mid-stream restart anchored on a single group instead of waiting for 2 groups")
+	}
+}

@@ -1,6 +1,7 @@
 package mediaprobe
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,29 @@ func TestNormalizeVideoTrackProfile10RangeType(t *testing.T) {
 				t.Fatalf("RangeTypeWithHDR10Plus = %q, want %q", got, wantBackfill)
 			}
 		})
+	}
+}
+
+func TestProbePrimaryVideoTrackArgsCapIndexedContainersOnly(t *testing.T) {
+	for _, tc := range []struct {
+		path    string
+		wantCap bool
+	}{
+		{path: "/media/movie.mkv", wantCap: true},
+		{path: "/media/movie.MP4", wantCap: true},
+		{path: "/media/movie.m4v", wantCap: true},
+		{path: "/media/movie.mov", wantCap: true},
+		{path: "/media/movie.webm", wantCap: true},
+		{path: "/media/stream.ts", wantCap: false},
+		{path: "/media/bluray.m2ts", wantCap: false},
+		{path: "/media/dvd.vob", wantCap: false},
+		{path: "http://core.example.test/media/movie.mkv", wantCap: false},
+		{path: "https://core.example.test/media/movie.mp4", wantCap: false},
+	} {
+		args := strings.Join(probePrimaryVideoTrackArgs(tc.path), " ")
+		hasCap := strings.Contains(args, "-analyzeduration 500000 -probesize 500000")
+		if hasCap != tc.wantCap {
+			t.Errorf("probePrimaryVideoTrackArgs(%q) = %q, hasCap=%v want %v", tc.path, args, hasCap, tc.wantCap)
+		}
 	}
 }
