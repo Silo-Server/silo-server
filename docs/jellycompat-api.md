@@ -1176,17 +1176,21 @@ retryable `503` and keeps it. `sa_` API keys have no login session and are check
 as keys instead.
 
 A compat session also has its own expiry, `jellyfin_compat.session_ttl` after sign-in. A
-request with less than half of that left renews it in full. Refreshing the bridged
-tokens renews the login session too, so an app in regular use stays signed in. With the
-defaults, an idle app is signed out by the login session (`auth.refresh_token_expiry`,
+request with less than half left renews it in full, and refreshing the bridged tokens
+renews the login session too. An app in regular use stays signed in unless a sign-in
+provider can no longer re-check the account (for example, it issued no refresh token).
+That login session ends `auth.refresh_token_expiry` after the provider last vouched for
+the account; see "provider re-check" in the [auth API](auth-api.md#login-sessions). With
+the defaults, an idle app is signed out by the login session (`auth.refresh_token_expiry`,
 `720h`) long before the compat session's `87600h`.
 
 When a server starts, it shortens stored compat sessions that would outlast its limit, so
 they end that long after the start. A shorter limit therefore reaches apps already signed
-in, without signing them out at the restart. An app in use keeps renewing; an idle one is
-signed out one new period after the restart, even if it was idle for longer before. A
-session that a server with a longer limit writes later is shortened on its next request.
-Signing the account out ends its sessions at once.
+in, without signing them out at the restart. An app in use keeps renewing. An idle one is
+signed out no later than one new period after the restart, even if it was idle for longer
+before; its login session can end first. A session that a server with a longer limit
+writes later is shortened on its next request. Signing the account out ends its sessions
+at once.
 
 With the Postgres user store, deleting a profile deletes the compatibility sessions
 signed in as it in the same transaction, so their next request gets `401` on every
