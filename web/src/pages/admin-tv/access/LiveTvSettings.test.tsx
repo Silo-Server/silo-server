@@ -42,6 +42,65 @@ it("saves rewind minutes as seconds and keeps only the user's edit after a confl
   expect(sentAll(patch)[1]?.headers).toEqual({ "If-Match": '"s2"' });
 });
 
+it("keeps the stored storage limit to the byte until it is edited, also across a conflict", async () => {
+  const patch = "PATCH /api/v2/admin/tv/settings";
+  const odd = 16 * 2 ** 30 + 1;
+  const stored = { ...SETTINGS, scratch_max_bytes: odd };
+  let reads = 0;
+  let writes = 0;
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) =>
+      reply(options, stored, { ETag: reads++ === 0 ? '"s1"' : '"s3"' }),
+    [patch]: (options) =>
+      writes++ === 1
+        ? Promise.reject(v2Problem(412, "precondition_failed", "Changed."))
+        : reply(options, { ...stored, timeshift_window_seconds: 720 }, { ETag: '"s2"' }),
+  });
+  renderTvPage(<LiveTvSettings />);
+  const save = () => screen.getByRole("button", { name: "Save" });
+  const storage = await screen.findByRole("spinbutton", { name: /Temporary storage/ });
+  expect(Number((storage as HTMLInputElement).value) * 2 ** 30).toBe(odd);
+
+  fireEvent.change(screen.getByRole("spinbutton", { name: /Rewind duration/ }), {
+    target: { value: "12" },
+  });
+  fireEvent.click(save());
+  await waitFor(() => expect(sentAll(patch)).toHaveLength(1));
+  expect(sentAll(patch)[0]?.body).toEqual({ timeshift_window_seconds: 720 });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+
+  const shown = (storage as HTMLInputElement).value;
+  for (const value of ["", "0", "1025", "1.5", "1e300"]) {
+    fireEvent.change(storage, { target: { value } });
+    expect(save(), value).toBeDisabled();
+  }
+  fireEvent.change(storage, { target: { value: shown } });
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+
+  // Off keeps the limit: live playback still writes segments.
+  fireEvent.click(screen.getByRole("switch", { name: "Enable timeshifting" }));
+  fireEvent.change(storage, { target: { value: "1024" } });
+  fireEvent.click(save());
+  await screen.findByText(/Settings were updated elsewhere/);
+  expect(storage).toHaveValue(1024);
+  fireEvent.click(save());
+  await waitFor(() => expect(sentAll(patch)).toHaveLength(3));
+  expect(sentAll(patch)[2]).toMatchObject({
+    body: { timeshift_window_seconds: 0, scratch_max_bytes: 2 ** 40 },
+    headers: { "If-Match": '"s3"' },
+  });
+});
+
+it("leaves out the storage limit when an older server does not report it", async () => {
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) =>
+      reply(options, { ...SETTINGS, scratch_max_bytes: undefined }, { ETag: '"s1"' }),
+  });
+  renderTvPage(<LiveTvSettings />);
+  await screen.findByRole("spinbutton", { name: /Rewind duration/ });
+  expect(screen.queryByRole("spinbutton", { name: /Temporary storage/ })).toBeNull();
+});
+
 it("hides the source groups from viewers, which a server that does not say so shows", async () => {
   const patch = "PATCH /api/v2/admin/tv/settings";
   serve({

@@ -45,18 +45,32 @@ import { SETTINGS_CONTROL_WIDTH, SETTINGS_NUMBER_WIDTH, SettingFieldRow } from "
 
 const DEFAULT_REWIND_MINUTES = 30;
 const MAX_REWIND_MINUTES = 60;
+const GIB = 1024 ** 3;
+const MAX_SCRATCH_GIB = 1024;
 type Edits = Pick<
   AdminTvSettingsPatch,
   "enabled" | "live_enabled" | "access_mode" | "show_source_groups" | "live_tie_break"
 > & {
   // null disables rewind. Keep an empty or invalid field distinct from off.
   rewindMinutes?: string | null;
+  scratchGiB?: string;
 };
 type Draft = { base: Guarded<AdminTvSettings>; edits: Edits };
 
-function validMinutes(text: string) {
+function wholeUpTo(text: string, max: number) {
   const n = Number(text);
-  return Number.isInteger(n) && n >= 1 && n <= MAX_REWIND_MINUTES;
+  return Number.isInteger(n) && n >= 1 && n <= max;
+}
+
+function validMinutes(text: string) {
+  return wholeUpTo(text, MAX_REWIND_MINUTES);
+}
+
+/** The stored budget in GiB, unrounded: one set through the API can be any number of bytes. */
+function savedScratchGiB(settings: AdminTvSettings): string | undefined {
+  // Absent from an older server.
+  const bytes: number | undefined = settings.scratch_max_bytes;
+  return bytes === undefined ? undefined : String(bytes / GIB);
 }
 
 function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
@@ -78,15 +92,22 @@ function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
   ) {
     delete edits.rewindMinutes;
   }
+  const saved = savedScratchGiB(base.value);
+  if (
+    edits.scratchGiB === undefined ||
+    saved === undefined ||
+    (edits.scratchGiB !== "" && Number(edits.scratchGiB) === Number(saved))
+  )
+    delete edits.scratchGiB;
   return Object.keys(edits).length === 0 ? null : { base, edits };
 }
 
-function settingsPatch({ rewindMinutes, ...patch }: Edits): AdminTvSettingsPatch {
-  if (rewindMinutes === undefined) return patch;
-  return {
-    ...patch,
-    timeshift_window_seconds: rewindMinutes === null ? 0 : Number(rewindMinutes) * 60,
-  };
+function settingsPatch({ rewindMinutes, scratchGiB, ...edits }: Edits): AdminTvSettingsPatch {
+  const patch: AdminTvSettingsPatch = edits;
+  if (rewindMinutes !== undefined)
+    patch.timeshift_window_seconds = rewindMinutes === null ? 0 : Number(rewindMinutes) * 60;
+  if (scratchGiB !== undefined) patch.scratch_max_bytes = Number(scratchGiB) * GIB;
+  return patch;
 }
 
 export default function LiveTvSettings() {
@@ -100,6 +121,7 @@ export default function LiveTvSettings() {
   const groupsId = useId();
   const timeshiftId = useId();
   const minutesId = useId();
+  const scratchId = useId();
   const modeId = useId();
   const modeDescriptionId = useId();
   // The settings the admin staged, and the record they were staged against:
@@ -130,7 +152,11 @@ export default function LiveTvSettings() {
   const rewindDirty = edits.rewindMinutes !== undefined;
   const timeshifting = rewindDirty ? edits.rewindMinutes !== null : savedSeconds > 0;
   const invalidMinutes = edits.rewindMinutes != null && !validMinutes(edits.rewindMinutes);
-  const canSave = !reloadError && !invalidMinutes;
+  const scratchGiB = edits.scratchGiB ?? (base && savedScratchGiB(base.value));
+  const scratchDirty = edits.scratchGiB !== undefined;
+  const invalidScratch =
+    edits.scratchGiB !== undefined && !wholeUpTo(edits.scratchGiB, MAX_SCRATCH_GIB);
+  const canSave = !reloadError && !invalidMinutes && !invalidScratch;
   useReportUnsavedChanges(dirtyCount > 0, saving);
 
   function stage(next: Edits) {
@@ -431,7 +457,10 @@ export default function LiveTvSettings() {
           </FieldGroup>
         ) : null}
         {base ? (
-          <FieldGroup label={t("web.admin.settings.playback.title")} dirty={rewindDirty}>
+          <FieldGroup
+            label={t("web.admin.settings.playback.title")}
+            dirty={rewindDirty || scratchDirty}
+          >
             <SettingFieldRow
               label={t("web.admin.tv.streamLimits.timeshift")}
               htmlFor={timeshiftId}
@@ -485,6 +514,39 @@ export default function LiveTvSettings() {
                   aria-invalid={invalidMinutes}
                   aria-describedby={minutesId + (invalidMinutes ? "-error" : "-description")}
                   onChange={(event) => stage({ rewindMinutes: event.target.value })}
+                />
+              </SettingFieldRow>
+            )}
+            {scratchGiB !== undefined && (
+              <SettingFieldRow
+                label={t("web.admin.tv.settings.scratch")}
+                htmlFor={scratchId}
+                dirty={scratchDirty}
+                description={t("web.admin.tv.settings.scratchDescription")}
+                descriptionId={scratchId + "-description"}
+                status={
+                  invalidScratch ? (
+                    <p id={scratchId + "-error"} role="alert" className="text-destructive text-xs">
+                      {t("web.admin.tv.settings.wholeRange", {
+                        min: numberText(1),
+                        max: numberText(MAX_SCRATCH_GIB),
+                      })}
+                    </p>
+                  ) : null
+                }
+              >
+                <Input
+                  id={scratchId}
+                  type="number"
+                  min={1}
+                  max={MAX_SCRATCH_GIB}
+                  step={1}
+                  className={cn("border-muted-foreground/25", SETTINGS_NUMBER_WIDTH)}
+                  value={scratchGiB}
+                  disabled={saving}
+                  aria-invalid={invalidScratch}
+                  aria-describedby={scratchId + (invalidScratch ? "-error" : "-description")}
+                  onChange={(event) => stage({ scratchGiB: event.target.value })}
                 />
               </SettingFieldRow>
             )}
