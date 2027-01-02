@@ -330,6 +330,12 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 	if _, err := p.UpTo(ctx, 20261227083827); err != nil {
 		t.Fatal(err)
 	}
+	// These change media_files themselves, so they wait for the writer below.
+	for _, version := range []int64{20261228203147, 20261228203148} {
+		if _, err := p.ApplyVersion(ctx, version, true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	t.Setenv(migrationTimeoutEnv, "5s")
 	boot := func(lock string, want int64, opts StartupOptions) {
 		t.Helper()
