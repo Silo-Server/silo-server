@@ -51,6 +51,9 @@ type Source struct {
 	private, origin string
 	// authenticated is set once Validate verified the manifest's MAC.
 	authenticated bool
+	// subtitleKeys records tracks in blobs.tar when provider downloads
+	// were omitted. Earlier backups omitted generated tracks as well.
+	subtitleKeys map[string]bool
 }
 
 // OpenSource reads a backup folder's manifest.
@@ -565,13 +568,18 @@ func (src *Source) checkArchive(ctx context.Context, physical func(store string)
 	if src.withoutBlobs {
 		return errors.New("blobs.tar was not fetched; this restore was asked for the database only")
 	}
-	n, err := validateBlobArchive(ctx, src.path(BlobsName), physical)
+	var subtitleKeys map[string]bool
+	if physical != nil && !src.Manifest.Blobs.IncludesSubtitles {
+		subtitleKeys = map[string]bool{}
+	}
+	n, err := validateBlobArchive(ctx, src.path(BlobsName), physical, subtitleKeys)
 	if err != nil {
 		return err
 	}
 	if n != src.Manifest.Blobs.Count {
 		return fmt.Errorf("blobs.tar holds %d files, the manifest records %d", n, src.Manifest.Blobs.Count)
 	}
+	src.subtitleKeys = subtitleKeys
 	return nil
 }
 
@@ -596,7 +604,7 @@ type DatabaseLoader interface {
 	// cipher cannot open (nil opens none) and returns their keys. Rows are
 	// only deleted: a value is bound to its key name.
 	ClearUnreadableSettings(ctx context.Context, dbURL string, cipher *secret.Cipher) ([]string, error)
-	// DropSubtitles deletes the restored database's provider subtitle rows
+	// DropSubtitles deletes the restored database's downloaded subtitle rows
 	// (not uploads) whose object exists returns false for, or all of them
 	// when exists is nil, and returns how many it deleted.
 	DropSubtitles(ctx context.Context, dbURL string, exists func(ctx context.Context, key string) (bool, error)) (int, error)
@@ -684,21 +692,27 @@ func clearLostSettings(ctx context.Context, loader DatabaseLoader, dbURL string,
 	return nil
 }
 
-// dropOmittedSubtitles removes, when the backup left provider subtitles out
-// (backup.include_subtitles off), the restored rows whose object is not in
-// the stores the restored server uses, so players do not list tracks with
-// no content. Silo downloads them again when asked; uploads are always in
-// the backup. exists nil means none is there.
-func dropOmittedSubtitles(ctx context.Context, loader DatabaseLoader, dbURL string, m *Manifest, exists func(context.Context, string) (bool, error), out io.Writer) error {
-	if m.Blobs.IncludesSubtitles {
+// Restore cleans up the track list before it writes blobs.tar. Keep files
+// about to be restored as well as those already in the live store.
+func (src *Source) dropOmittedSubtitles(ctx context.Context, loader DatabaseLoader, dbURL string, live func(context.Context, string) (bool, error), out io.Writer) error {
+	if src.Manifest.Blobs.IncludesSubtitles {
 		return nil
+	}
+	exists := func(ctx context.Context, key string) (bool, error) {
+		if src.subtitleKeys[key] {
+			return true, nil
+		}
+		if live == nil {
+			return false, nil
+		}
+		return live(ctx, key)
 	}
 	n, err := loader.DropSubtitles(ctx, dbURL, exists)
 	if err != nil {
 		return fmt.Errorf("removing the downloaded subtitles the backup left out: %w", err)
 	}
 	if n > 0 {
-		_, _ = fmt.Fprintf(out, "Removed %d downloaded subtitles the backup left out; Silo downloads them again when they are chosen.\n", n)
+		_, _ = fmt.Fprintf(out, "Removed %d subtitle tracks with missing files. You can download provider tracks again. Missing transcriptions and translations need new jobs.\n", n)
 	}
 	return nil
 }
@@ -840,9 +854,10 @@ func RestoreSeparate(ctx context.Context, src *Source, loader DatabaseLoader, op
 		return RestoreReport{}, err
 	}
 	// The copy's files land in an empty directory, so a subtitle the backup
-	// left out is nowhere.
-	if !opts.DatabaseOnly {
-		if err := post.step(stepSubtitles, dropOmittedSubtitles(ctx, loader, opts.Into, src.Manifest, nil, out)); err != nil {
+	// left out is nowhere. A database-only backup says nothing about files,
+	// so its rows stay.
+	if !opts.DatabaseOnly && hasBlobs {
+		if err := post.step(stepSubtitles, src.dropOmittedSubtitles(ctx, loader, opts.Into, nil, out)); err != nil {
 			return RestoreReport{}, err
 		}
 	}

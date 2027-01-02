@@ -101,6 +101,24 @@ func playbackPreflightOperationError(err error) error {
 	}
 	return playbackOperationError(http.StatusInternalServerError, "internal_error", "Failed to access source media file")
 }
+
+// tvSourceRetrySeconds is the Retry-After of a channel's start whose file is
+// out of reach.
+const tvSourceRetrySeconds = 30
+
+// startPreflightOperationError is playbackPreflightOperationError for a start.
+// A channel (origin tv) plays what the schedule names, so it has no other
+// title to offer, and its player tries a program again only when told that it
+// may start later: a file that may only be out of reach answers a retryable
+// 503, and the 404 is left for a file that is gone.
+func startPreflightOperationError(err error, origin playback.PlayOriginV3) error {
+	if origin == playback.PlayOriginTVV3 && isPlaybackFileUnconfirmed(err) {
+		out := playbackOperationError(http.StatusServiceUnavailable, "unavailable", playbackFileMissingMessage(err))
+		out.RetryAfter = tvSourceRetrySeconds
+		return out
+	}
+	return playbackPreflightOperationError(err)
+}
 func playbackPersistenceOperationError(err error) error {
 	if errors.Is(err, playback.ErrIdempotencyKeyReusedV3) {
 		return playbackOperationError(http.StatusConflict, "playback_attempt_reused", "The playback attempt ID belongs to a different request")
@@ -687,9 +705,9 @@ func (h *PlaybackHandler) attemptSessionV2(ctx context.Context, record *playback
 		ProfileID:            record.ProfileID,
 		MediaFileID:          record.EffectiveMediaFileID,
 		RequestedMediaFileID: record.RequestedMediaFileID,
-		Position:             position,
-		IsPaused:             paused,
+		Position:             position, IsPaused: paused,
 	}
+	session.Origin = playback.ClientInfo{Origin: string(record.NormalizedRequest.Origin)}.Normalized().Origin
 	session.DisableProgressPersistence = record.NormalizedRequest.ProgressPersistence == playback.ProgressPersistenceClientV3
 	if !session.DisableProgressPersistence && h.fileResolver != nil {
 		file, err := h.fileResolver.GetByID(ctx, record.EffectiveMediaFileID)

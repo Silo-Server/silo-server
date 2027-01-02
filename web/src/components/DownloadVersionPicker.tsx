@@ -12,7 +12,7 @@ import {
 import { useT } from "@/i18n";
 import { formatFileSize } from "@/lib/mediaFormat";
 import { StaleApiRequestContextError } from "@/api/client";
-import { launchDirectDownload } from "@/api/v2/directDownloads";
+import { DownloadLimitError, launchDirectDownload } from "@/api/v2/directDownloads";
 import { buildQualitySummary, sortByResolution } from "@/pages/ItemDetail/components/VersionFlyout";
 
 interface DownloadVersionPickerProps {
@@ -57,7 +57,11 @@ export default function DownloadVersionPicker({
       if (isCurrent()) onOpenChange(false);
     } catch (error) {
       if (isCurrent() && !(error instanceof StaleApiRequestContextError))
-        toast.error(t("web.downloads.versionPicker.startFailed"));
+        toast.error(
+          error instanceof DownloadLimitError
+            ? error.message
+            : t("web.downloads.versionPicker.startFailed"),
+        );
     } finally {
       if (isCurrent()) {
         active.current = null;

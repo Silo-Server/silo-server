@@ -168,7 +168,7 @@ export function PauseCard({ justSaid, soFar, onOpen, onClose }: PauseCardProps) 
                 className="h-2.5 w-44 max-w-full animate-pulse rounded-full bg-white/15 motion-reduce:animate-none"
               />
             ) : (
-              <span dir="auto" className="hud-item-secondary bidi-text truncate">
+              <span dir="auto" className="hud-appear hud-item-secondary bidi-text truncate">
                 {row.preview}
               </span>
             )}

@@ -2,12 +2,15 @@ import { useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import type {
-  ConnectionCheckResponse,
   StorageTransitionFailureCategory,
+  StorageTransitionFailureReason,
   StorageTransitionJobResult,
   StorageTransitionPhase,
 } from "@/api/types";
-import { ConnectionCheckAction } from "@/components/admin/ConnectionCheckAction";
+import {
+  ConnectionCheckAction,
+  useConnectionCheck,
+} from "@/components/admin/ConnectionCheckAction";
 import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SecretField } from "@/components/settings/SecretField";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
@@ -25,7 +28,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   useAdminServerStatus,
   useCancelStorageTransition,
-  useCheckAdminSettingsConnection,
   useCreateStorageTransition,
   useStorageTransitionCapabilities,
   useStorageTransitionSourceHealth,
@@ -170,6 +172,33 @@ function transitionFailureLabel(
   }
 }
 
+// A known reason says what to fix. Otherwise the category says which step failed
+// and points to the server log.
+function transitionFailureText(
+  t: Translate,
+  category: StorageTransitionFailureCategory | undefined,
+  reason: StorageTransitionFailureReason | undefined,
+): string {
+  switch (reason) {
+    case "not_writable":
+      return t("web.admin.settings.storage.failure.targetNotWritable");
+    case "read_only":
+      return t("web.admin.settings.storage.failure.targetReadOnly");
+    case "storage_full":
+      return t("web.admin.settings.storage.failure.targetStorageFull");
+    case "unreachable":
+      return t("web.admin.settings.storage.failure.targetUnreachable");
+    case "access_denied":
+      return t("web.admin.settings.storage.failure.targetAccessDenied");
+    case "bucket_not_found":
+      return t("web.admin.settings.storage.failure.targetBucketNotFound");
+    default:
+      return t("web.admin.settings.storage.failed.body", {
+        reason: transitionFailureLabel(t, category),
+      });
+  }
+}
+
 function verifiedObjectsLabel(t: Translate, count: number): string {
   return t("web.admin.settings.storage.verifiedObjects", { count, count_text: count });
 }
@@ -263,9 +292,10 @@ function S3Group({
   locationFieldsDisabled?: boolean;
 }) {
   const t = useT();
-  const checkConnection = useCheckAdminSettingsConnection();
-  const [connectionResult, setConnectionResult] = useState<ConnectionCheckResponse | null>(null);
   const keys = scope === "public" ? PUBLIC_S3_KEYS : PRIVATE_S3_KEYS;
+  // A result shows only beside the values it checked, so Discard, or a reload
+  // after a refused save, can't leave it beside others.
+  const connectionCheck = useConnectionCheck(checkKind, form, keys);
   const key = (suffix: string) => `s3.${scope}_${suffix}`;
   const urlAuth = form.getValue("s3.public_url_auth") || "presigned";
 
@@ -284,23 +314,6 @@ function S3Group({
     scope === "public" && (linkModeUses(advancedKey) || form.isDirty(advancedKey));
   const advancedCount = PUBLIC_S3_ADVANCED_KEYS.filter(showsAdvanced).length;
   const advancedChanged = countDirty(form, PUBLIC_S3_ADVANCED_KEYS);
-
-  async function handleCheckConnection() {
-    try {
-      setConnectionResult(
-        await checkConnection.mutateAsync({
-          kind: checkKind,
-          body: form.buildConnectionCheckRequest(keys),
-        }),
-      );
-    } catch (error) {
-      setConnectionResult({
-        success: false,
-        message:
-          error instanceof Error ? error.message : t("web.admin.settings.storage.s3.checkFailed"),
-      });
-    }
-  }
 
   return (
     <FieldGroup label={label} description={description} restartAll={allRestart(restartKeys, keys)}>
@@ -409,9 +422,9 @@ function S3Group({
         managedByEnv={form.envVar(key("secret_key"))}
       />
       <ConnectionCheckAction
-        onClick={handleCheckConnection}
-        result={connectionResult}
-        isPending={checkConnection.isPending}
+        onClick={() => void connectionCheck.run()}
+        result={connectionCheck.result}
+        isPending={connectionCheck.isPending}
         disabled={form.isSaving}
       />
       {scope === "public" && (
@@ -1049,12 +1062,15 @@ export default function StorageSettings() {
                     : t("web.admin.settings.storage.failed.titleFailed")}
                 </p>
                 <p className="text-muted-foreground text-xs">
-                  {t("web.admin.settings.storage.failed.body", {
-                    reason:
-                      failedTransition.status === "cancelled"
-                        ? t("web.admin.settings.storage.failed.canceledReason")
-                        : transitionFailureLabel(t, latestTransitionResult?.failure_category),
-                  })}
+                  {failedTransition.status === "cancelled"
+                    ? t("web.admin.settings.storage.failed.body", {
+                        reason: t("web.admin.settings.storage.failed.canceledReason"),
+                      })
+                    : transitionFailureText(
+                        t,
+                        latestTransitionResult?.failure_category,
+                        latestTransitionResult?.failure_reason,
+                      )}
                 </p>
                 {verifiedObjectCount !== undefined ? (
                   <p className="text-muted-foreground text-xs">

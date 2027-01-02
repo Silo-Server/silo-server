@@ -159,7 +159,22 @@ func (s *MetadataService) syncRefreshDebtForTargetOrDefer(ctx context.Context, t
 		batch.addTarget(targetType, contentID, seriesID)
 		return nil
 	}
-	return s.syncRefreshDebtForTarget(ctx, targetType, contentID)
+	return s.syncRefreshedTargetDebt(ctx, targetType, contentID)
+}
+
+// syncRefreshedTargetDebt syncs the debt row of a target whose refresh stored
+// its results. Season and episode targets of a scheduled batch don't come here:
+// the flush syncs them.
+//
+// A refresh that reached its time limit by this last step is recorded as timed
+// out instead of settled: its series' link and debt passes may have been cut
+// off too, and only another refresh of the target is sure to run them again.
+func (s *MetadataService) syncRefreshedTargetDebt(ctx context.Context, targetType, contentID string) error {
+	err := s.syncRefreshDebtForTarget(ctx, targetType, contentID)
+	if err != nil && refreshTimedOut(ctx) {
+		s.recordRefreshTargetFailure(ctx, targetType, contentID, err, false)
+	}
+	return err
 }
 
 // noteScheduledRefreshFailure records an episode target whose refresh failure

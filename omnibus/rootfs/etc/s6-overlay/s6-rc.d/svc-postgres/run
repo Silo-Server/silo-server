@@ -23,7 +23,7 @@ export MALLOC_TRIM_THRESHOLD_ MALLOC_MMAP_THRESHOLD_
 # by an unclean stop is stale: it can name a PID this container now uses for
 # something else, which PostgreSQL would take for a live server.
 # shellcheck disable=SC2016 # expanded by the inner shell
-exec_clean '^MALLOC_(TRIM|MMAP)_THRESHOLD_$' s6-notifyoncheck -d -n 0 -w 1000 \
+exec_clean '^MALLOC_(TRIM|MMAP)_THRESHOLD_$' s6-notifyoncheck -d -n 0 -w 100 \
   s6-setuidgid postgres bash -c 'exec 9<>"$1" && flock -n 9 || {
       echo "another PostgreSQL server holds $1; is a second container using this /config?" >&2
       exit 1

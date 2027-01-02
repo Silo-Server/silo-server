@@ -603,16 +603,80 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 	allIdx, nameIdx, suffixIdx := bind(patterns), bind(namePatterns), bind(suffixPatterns)
 	leadIdx, wordStartIdx := bind(leadPatterns), bind(wordStartPatterns)
 	limitIdx, offsetIdx := bind(limit), bind(offset)
-	// A name matches when one query word is in its stem, the other words
-	// are too, and the suffix words are either there or answered by its
-	// suffix.
-	nameMatch := fmt.Sprintf(`(%[1]s LIKE ANY($%[3]d::text[]) AND %[1]s LIKE ALL($%[4]d::text[]) AND (%[2]s OR %[1]s LIKE ALL($%[5]d::text[])))`,
-		boxSetStemSQL, boxSetSuffixedSQL, allIdx, nameIdx, suffixIdx)
+	visibleLibraryIDs, empty := access.LibraryScope(libraryIDs)
+	if empty {
+		return nil, nil
+	}
+	indexed := slices.ContainsFunc(words, func(word string) bool {
+		return !commonShortWords[word] && boxSetSearchIndexed.MatchString(word)
+	})
+	firstPage := offset == 0 && !access.Active() && access.AllowedContentIDs == nil
+	var large bool
+	if indexed || firstPage {
+		// Without an index term, finding the matches reads the titles of the
+		// whole server, which only pays off when the searched libraries hold
+		// most of them. The planner's row estimate is close enough for that.
+		if err := e.Pool.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM media_item_libraries WHERE media_folder_id = ANY($1)
+				OFFSET CASE WHEN $3 THEN $2::bigint
+					ELSE GREATEST($2, (SELECT reltuples::bigint / 2 FROM pg_class WHERE oid = 'media_items'::regclass)) END)`,
+			searchPlanArgs([]any{visibleLibraryIDs, boxSetSearchMinTitles, indexed})...).Scan(&large); err != nil {
+			return nil, fmt.Errorf("sizing box set libraries: %w", err)
+		}
+	}
 	// Name matches come first: those whose stem opens with a query word,
 	// then those with a word that does, then the rest; within each, shorter
 	// names, then box sets with more movies the viewer sees.
-	nameRank := fmt.Sprintf(`CASE WHEN %[1]s LIKE ANY($%[2]d::text[]) THEN 0 WHEN %[1]s ~ ANY($%[3]d::text[]) THEN 1 ELSE 2 END`,
-		boxSetStemSQL, leadIdx, wordStartIdx)
+	nameRank := func(stem string) string {
+		return fmt.Sprintf(`CASE WHEN %[1]s LIKE ANY($%[2]d::text[]) THEN 0 WHEN %[1]s ~ ANY($%[3]d::text[]) THEN 1 ELSE 2 END`,
+			stem, leadIdx, wordStartIdx)
+	}
+	var q rowQuerier = e.Pool
+	if large {
+		// A large search can take several reads. Keep them on the same
+		// version of the catalog.
+		tx, err := e.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+		if err != nil {
+			return nil, fmt.Errorf("starting box set search: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		q = tx
+		var matches []int64
+		var narrow bool
+		if indexed {
+			if matches, narrow, err = boxSetSearchMatches(ctx, q, patterns, namePatterns, suffixPatterns); err != nil {
+				return nil, err
+			}
+		}
+		if !narrow && firstPage {
+			page := with + firstBroadBoxSetPageSQL(from, nameRank("c.stem"), boxSetNameMatchSQL("c.stem", allIdx, nameIdx, suffixIdx), allIdx, limitIdx)
+			// The page has no use for the offset, which is bound last.
+			ids, ok, err := firstBroadBoxSetPage(ctx, q, page, args[:offsetIdx-1])
+			if err != nil || ok {
+				return ids, err
+			}
+		}
+		// Without an index term this reads every movie title, so it waits
+		// until the page above came up short, which usually means few match.
+		// Ranking every box set would take longer.
+		if !indexed {
+			if matches, narrow, err = boxSetSearchMatches(ctx, q, patterns, namePatterns, suffixPatterns); err != nil {
+				return nil, err
+			}
+		}
+		if narrow {
+			if len(matches) == 0 {
+				return nil, nil
+			}
+			// Named by movie, not by collection: with excluded tags, PostgreSQL
+			// prices each lookup by movie as if it built the tagged list again,
+			// and reads every movie the viewer may see instead.
+			from += fmt.Sprintf(` AND mi.content_id = ANY(ARRAY(
+				SELECT m.content_id FROM media_item_tmdb_collections m WHERE m.tmdb_collection_id = ANY($%d::bigint[])))`, bind(matches))
+			args = searchPlanArgs(args)
+		}
+	}
+	nameMatch := boxSetNameMatchSQL(boxSetStemSQL, allIdx, nameIdx, suffixIdx)
 	// Grouping the movies the viewer can see by collection keeps only
 	// collections with such a movie, so matches elsewhere do not use up the
 	// candidates a page reads.
@@ -625,8 +689,8 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 			CASE WHEN %[6]s THEN length(%[7]s) END NULLS LAST,
 			count(DISTINCT mi.content_id) DESC, bsm.tmdb_collection_id
 		LIMIT $%[4]d OFFSET $%[5]d`,
-		with, from, allIdx, limitIdx, offsetIdx, nameMatch, boxSetStemSQL, nameRank)
-	rows, err := e.Pool.Query(ctx, sql, args...)
+		with, from, allIdx, limitIdx, offsetIdx, nameMatch, boxSetStemSQL, nameRank(boxSetStemSQL))
+	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("searching box sets: %w", err)
 	}
@@ -636,6 +700,142 @@ func (e *QueryExecutor) searchBoxSetCollections(ctx context.Context, query strin
 		return nil, fmt.Errorf("reading box set search: %w", err)
 	}
 	return ids, nil
+}
+
+// firstBroadBoxSetPage runs a firstBroadBoxSetPageSQL query. ok is false when
+// it could not settle the page.
+func firstBroadBoxSetPage(ctx context.Context, q rowQuerier, sql string, args []any) (ids []int64, ok bool, err error) {
+	rows, err := q.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, false, fmt.Errorf("searching first box sets: %w", err)
+	}
+	pages, err := pgx.CollectRows(rows, pgx.RowTo[[]int64])
+	if err != nil {
+		return nil, false, fmt.Errorf("reading first box sets: %w", err)
+	}
+	if len(pages) == 0 {
+		return nil, false, nil
+	}
+	return pages[0], true, nil
+}
+
+// firstBroadBoxSetPageSQL finds the first page of a search many box sets match
+// without ranking them all. Stored links bound each set's visible count from
+// above. Visit sets in their best possible order, then rerank the matches by
+// visible count. When the page beats the last checked bound, no unchecked set
+// can overtake it. Otherwise, or when too few of the checked sets match, it
+// returns no row.
+func firstBroadBoxSetPageSQL(from, nameRank, nameMatch string, allIdx, limitIdx int) string {
+	names := fmt.Sprintf(`SELECT c.tmdb_collection_id, %s AS name_rank, length(c.stem) AS name_length
+		FROM (
+			SELECT c.tmdb_collection_id, c.name, %s AS stem
+			FROM tmdb_movie_collections c
+			WHERE lower(c.name) LIKE ANY($%d::text[])
+			OFFSET 0
+		) c WHERE %s`, nameRank, boxSetStemSQL, allIdx, nameMatch)
+	visible := fmt.Sprintf(`CROSS JOIN LATERAL (
+		SELECT count(*) AS members
+		%s AND bsm.tmdb_collection_id = hit.tmdb_collection_id
+		HAVING count(*) > 0 AND (hit.name_rank IS NOT NULL
+			OR count(*) FILTER (WHERE lower(mi.title) LIKE ALL($%d::text[])) >= 2)
+	) visible`, from, allIdx)
+	// Allow sparse title matches up to 12 candidates per slot, but check
+	// at most two pages of qualifying sets. Negated counts preserve the
+	// descending tie-break in the two lexicographic keys.
+	const order = "name_rank, name_length, possible DESC, tmdb_collection_id"
+	checked := fmt.Sprintf(`SELECT hit.tmdb_collection_id,
+			ARRAY[COALESCE(name_rank, 3), COALESCE(name_length, 0), -possible, tmdb_collection_id] AS best,
+			ARRAY[COALESCE(name_rank, 3), COALESCE(name_length, 0), -members, tmdb_collection_id] AS actual
+		FROM (
+			SELECT tmdb_collection_id, name_rank, name_length, possible
+			FROM (
+				SELECT tmdb_collection_id, count(*) AS possible
+				FROM media_item_tmdb_collections WHERE tmdb_collection_id IS NOT NULL
+				GROUP BY tmdb_collection_id
+			) sizes
+			LEFT JOIN (%[2]s) by_name USING (tmdb_collection_id)
+			WHERE name_rank IS NOT NULL OR possible >= 2
+			ORDER BY %[1]s LIMIT LEAST(12 * $%[4]d::bigint, 512)
+		) hit
+		%[3]s
+		ORDER BY %[1]s LIMIT 2 * $%[4]d`, order, names, visible, limitIdx)
+	return fmt.Sprintf(`SELECT array_agg(tmdb_collection_id ORDER BY actual)
+		FROM (
+			SELECT tmdb_collection_id, actual, max(best) OVER () AS last_checked
+			FROM (%[1]s) checked
+			ORDER BY actual LIMIT $%[2]d
+		) page
+		HAVING count(*) = $%[2]d AND bool_and(actual <= last_checked)`, checked, limitIdx)
+}
+
+// boxSetNameMatchSQL reports whether c's name matches a search: one query word
+// is in its stem, the other words are too, and the suffix words are either
+// there or answered by its suffix. After the stem expression come the placeholders of the
+// patterns of all words, of the words outside boxSetSuffixWords, and of those
+// in it.
+func boxSetNameMatchSQL(stem string, allIdx, nameIdx, suffixIdx int) string {
+	return fmt.Sprintf(`(%[1]s LIKE ANY($%[3]d::text[]) AND %[1]s LIKE ALL($%[4]d::text[]) AND (%[2]s OR %[1]s LIKE ALL($%[5]d::text[])))`,
+		stem, boxSetSuffixedSQL, allIdx, nameIdx, suffixIdx)
+}
+
+// boxSetSearchIndexed matches a query word idx_media_items_movie_title_trgm
+// can look up. It holds three-character sequences, so a shorter word reads all
+// of it, and in some database locales it holds none of other scripts.
+var boxSetSearchIndexed = regexp.MustCompile(`[a-z0-9]{3}`)
+
+// boxSetSearchMinTitles is the most titles the searched libraries a viewer can
+// open may hold for a search to read all their box set movies. That is quick,
+// while finding matches first reads names and titles of the whole server, which
+// costs a small library more than it saves beside a large one. It is a variable
+// so a test can lower it.
+var boxSetSearchMinTitles = 20_000
+
+// boxSetSearchMatches returns every stored collection a box set search could
+// list, so the search can skip the movies of all others: those whose name
+// matches, and those with two matching titles. It applies no access rules and
+// may name a collection the viewer sees nothing of, so callers must still
+// check each one. narrow is false when too many match for that to help. A
+// search without a usable index term reads every movie title here.
+func boxSetSearchMatches(ctx context.Context, q rowQuerier, patterns, namePatterns, suffixPatterns []string) (ids []int64, narrow bool, err error) {
+	args := []any{patterns, namePatterns, suffixPatterns}
+	titleMatch := ""
+	for _, pattern := range patterns {
+		// The index serves a LIKE a word, not LIKE ALL.
+		args = append(args, pattern)
+		titleMatch += fmt.Sprintf(" AND lower(t.title) LIKE $%d", len(args))
+	}
+	// Names are listed first so that PostgreSQL normally reaches the limit for a
+	// common word before it reads any title. The plain LIKE on the name spares
+	// most names the slower expressions in the match. A collection found both
+	// ways counts twice toward the limit.
+	rows, err := q.Query(ctx, fmt.Sprintf(`
+		SELECT found.id, most.sets
+		FROM (SELECT count(*) / 10 AS sets FROM tmdb_movie_collections) most
+		CROSS JOIN LATERAL (
+			SELECT c.tmdb_collection_id AS id FROM tmdb_movie_collections c
+			WHERE lower(c.name) LIKE ALL($2::text[]) AND %s
+			UNION ALL
+			(SELECT m.tmdb_collection_id FROM media_items t
+			JOIN media_item_tmdb_collections m ON m.content_id = t.content_id AND m.tmdb_collection_id IS NOT NULL
+			WHERE t.type = 'movie'%s
+			GROUP BY m.tmdb_collection_id HAVING count(*) >= 2)
+			LIMIT most.sets + 1
+		) found`, boxSetNameMatchSQL(boxSetStemSQL, 1, 2, 3), titleMatch), searchPlanArgs(args)...)
+	if err != nil {
+		return nil, false, fmt.Errorf("matching box sets: %w", err)
+	}
+	var most int64
+	ids, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (id int64, err error) {
+		err = row.Scan(&id, &most)
+		return id, err
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("reading box set matches: %w", err)
+	}
+	if int64(len(ids)) > most {
+		return nil, false, nil
+	}
+	return ids, true, nil
 }
 
 // visibleCollectionMovies renders the movies of def that access lets the

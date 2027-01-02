@@ -22,6 +22,16 @@ import (
 	"github.com/Silo-Server/silo-server/internal/playback"
 )
 
+const (
+	// waitPollFallbackInterval is the database fallback check interval during a
+	// Sync long-poll when no event-bus subscription is active.
+	waitPollFallbackInterval = time.Second
+	// waitPollSubscribedInterval is the database fallback check interval once
+	// the event-bus subscription succeeds. A missed wake can deliver a shared
+	// Pause or autoplay late, but before a TV offer (8 s) expires.
+	waitPollSubscribedInterval = 5 * time.Second
+)
+
 type viewer struct {
 	user    int
 	profile string
@@ -41,10 +51,11 @@ type Service struct {
 	listeners map[viewer]*waiting
 	node      string
 	bus       cache.EventBus
+	pollEvery time.Duration
 }
 
 func New(db *pgxpool.Pool, sessions *playback.SessionManager) *Service {
-	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting), node: uuid.NewString()}
+	s := &Service{db: db, sessions: sessions, listeners: make(map[viewer]*waiting), node: uuid.NewString(), pollEvery: waitPollFallbackInterval}
 	if sessions != nil && db != nil {
 		sessions.SetSharedAdmission(s.admit, s.release)
 		sessions.AddFinishHook(s.release)
@@ -88,16 +99,21 @@ func (s *Service) notify(key viewer) {
 }
 
 // UseEventBus wakes devices waiting on other API nodes as soon as a change
-// commits. Without it they notice within their one second check, which is
-// later than a shared Pause is due.
+// commits. Once subscribed, long-polling waiters widen their database fallback
+// check from one second to five seconds; without an active subscription they
+// keep the one-second check.
 func (s *Service) UseEventBus(ctx context.Context, bus cache.EventBus) error {
 	s.bus = bus
-	return bus.Subscribe(ctx, cache.ChannelRemotePlayback, func(event cache.Event) {
+	if err := bus.Subscribe(ctx, cache.ChannelRemotePlayback, func(event cache.Event) {
 		node, key, ok := parseWake(event.Payload)
 		if ok && node != s.node {
 			s.notify(key)
 		}
-	})
+	}); err != nil {
+		return err
+	}
+	s.pollEvery = waitPollSubscribedInterval
+	return nil
 }
 
 func (s *Service) announce(ctx context.Context, key viewer) {
@@ -471,7 +487,7 @@ func (s *Service) Sync(ctx context.Context, a Actor, req SyncRequest) (Snapshot,
 func (s *Service) wait(ctx context.Context, a Actor, ch <-chan struct{}, req SyncRequest) error {
 	deadline := time.NewTimer(time.Duration(req.WaitMS) * time.Millisecond)
 	defer deadline.Stop()
-	check := time.NewTicker(time.Second)
+	check := time.NewTicker(s.pollEvery)
 	defer check.Stop()
 	for {
 		select {
@@ -575,13 +591,10 @@ func duration(ctx context.Context, tx pgx.Tx, file string) (float64, error) {
 }
 
 func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (Snapshot, error) {
-	var limits playback.SessionLimits
+	var allowed allowance
 	if req.Action == actionMove || req.Action == actionAdd || req.Action == actionLaunch {
-		if s.sessions == nil {
-			return Snapshot{}, ErrForbidden
-		}
 		var err error
-		limits, err = s.sessions.LimitsForUser(ctx, a.UserID)
+		allowed, err = s.allowance(ctx, a.UserID)
 		if err != nil {
 			return Snapshot{}, err
 		}
@@ -603,7 +616,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			if err := canLaunch(ctx, tx, req); err != nil {
 				return err
 			}
-			return r.checkCapacity(ctx, tx, a, limits, now)
+			return r.checkCapacity(ctx, tx, a, allowed, now)
 		}
 		d := r.Devices[req.SourceID]
 		owner := a
@@ -616,7 +629,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 			return ErrConflict
 		}
 		if req.Action == actionMove || req.Action == actionAdd {
-			return r.checkCapacity(ctx, tx, a, limits, now)
+			return r.checkCapacity(ctx, tx, a, allowed, now)
 		}
 		return nil
 	})
@@ -626,13 +639,10 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 	if !canonical(req.CommandID) {
 		return Snapshot{}, ErrInvalid
 	}
-	var limits playback.SessionLimits
+	var allowed allowance
 	if req.Result == resultReady {
-		if s.sessions == nil {
-			return Snapshot{}, ErrForbidden
-		}
 		var err error
-		limits, err = s.sessions.LimitsForUser(ctx, a.UserID)
+		allowed, err = s.allowance(ctx, a.UserID)
 		if err != nil {
 			return Snapshot{}, err
 		}
@@ -644,7 +654,7 @@ func (s *Service) Respond(ctx context.Context, a Actor, req ResponseRequest) (Sn
 				continue
 			}
 			if req.Result == resultReady && cmd.Action == commandOffer {
-				return r.acceptOffer(ctx, tx, a, op, self, req, now, limits)
+				return r.acceptOffer(ctx, tx, a, op, self, req, now, allowed)
 			}
 			if (req.Result == statusFailed || req.Result == resultDeclined) && cmd.PlaybackAttemptID != "" {
 				if err := canAbandon(ctx, tx, a, cmd); err != nil {
@@ -723,7 +733,7 @@ func (r *room) rejectOffer(op *operation, self string, req ResponseRequest, now 
 	return nil
 }
 
-func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest, now int64, limits playback.SessionLimits) error {
+func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operation, self string, req ResponseRequest, now int64, allowed allowance) error {
 	if op.Request.Action != actionLaunch {
 		source := r.playing(op)
 		if source == nil {
@@ -740,7 +750,7 @@ func (r *room) acceptOffer(ctx context.Context, tx pgx.Tx, a Actor, op *operatio
 			return err
 		}
 	}
-	if fits, err := op.fits(ctx, tx, a.UserID, limits, 1); err != nil {
+	if fits, err := op.fits(ctx, tx, a.UserID, allowed, 1); err != nil {
 		return err
 	} else if !fits {
 		return r.rejectOffer(op, self, req, now, reasonStreamLimit)

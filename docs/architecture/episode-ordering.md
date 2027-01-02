@@ -45,6 +45,16 @@ Seasons chain and the files name. A full refresh then still lists the rows at
 its numbers. When a scan finds a file named for an unlisted row's numbers, it
 lists the row again so the file links to it (`relistDefaultOrderEpisodeSlot`).
 
+A match or scheduled refresh of a whole series otherwise only fills empty
+fields, but it can move an unlocked stored air date to the one from the
+numbering provider or a local NFO. When libraries use different installations
+of the same provider, only the first installation in the series' combined
+Episodes chain can move a date, saved orders included. A failure in a later
+installation leaves the first installation's answer usable. A write that moves
+a date checks the chain again; if the selection changed during the refresh,
+existing dates stay until the next refresh. Refreshes that replace metadata,
+such as a manual refresh, store the merged date instead.
+
 One provider numbers a series with an explicit order: its **structure
 provider**. A metadata refresh fetches every remote provider's seasons and
 episodes and keeps them apart until the structure is chosen
@@ -198,8 +208,10 @@ Splitting files onto another series links them by file numbers too
 (`catalog.EpisodeNamedByFileSQL`, shared with the scanner's link pass).
 
 A bare number (`Show - 045`) is the 45th regular episode of the provider's
-default order once an admin chose the series' order; otherwise it is read only
-within season 1, where per-season and absolute numbering agree.
+default order, counting episodes the library lacks, once an admin chose the
+series' order; otherwise it is read only within season 1, where per-season and
+absolute numbering agree. [Media naming](media-naming.md#linking-files-that-have-no-season)
+lists the names this applies to.
 
 An episode refresh writes only its own episode. When the provider that numbers
 the series lists an episode of that season with no row, it also queues a refresh

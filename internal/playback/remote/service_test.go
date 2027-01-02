@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/cache"
 	"github.com/Silo-Server/silo-server/internal/playback"
 	"github.com/Silo-Server/silo-server/internal/playback/planstore"
 )
@@ -44,6 +45,63 @@ func TestSyncWaiterScope(t *testing.T) {
 	defer stop()
 	if next == nil || retry == nil {
 		t.Fatal("notification or cancellation left the login unable to wait")
+	}
+}
+
+type failingEventBus struct {
+	cache.EventBus
+	err error
+}
+
+func (b failingEventBus) Subscribe(context.Context, string, cache.EventHandler) error { return b.err }
+
+func TestUseEventBusSetsFallbackPollInterval(t *testing.T) {
+	s := New(nil, nil)
+	if s.pollEvery != time.Second {
+		t.Fatalf("default pollEvery = %v, want 1s", s.pollEvery)
+	}
+	if err := s.UseEventBus(t.Context(), failingEventBus{err: errors.New("subscribe failed")}); err == nil {
+		t.Fatal("expected UseEventBus to fail")
+	}
+	if s.pollEvery != time.Second {
+		t.Fatalf("pollEvery after failed subscribe = %v, want 1s", s.pollEvery)
+	}
+	if err := s.UseEventBus(t.Context(), &loopbackBus{}); err != nil {
+		t.Fatalf("UseEventBus failed: %v", err)
+	}
+	if s.pollEvery != 5*time.Second {
+		t.Fatalf("pollEvery after subscribe = %v, want 5s", s.pollEvery)
+	}
+}
+
+// A live channel is not a playback session, and it still takes one of the
+// account's streams: another screen is not invited for a stream it cannot have.
+func TestLiveChannelLeavesNoRoomForAnotherScreenDB(t *testing.T) {
+	ctx := t.Context()
+	pool, user, _, title, start, must := transferFixture(t)
+	manager := playback.NewSessionManager(2, 0)
+	live := 0
+	manager.SetOtherStreams(func(context.Context, int) (int, int, error) { return live, 0, nil })
+	service := New(pool, manager)
+	source := Actor{user, "viewer", uuid.NewString()}
+	session := start(source, uuid.NewString())
+	src, err := service.Sync(ctx, source, SyncRequest{Name: "Office", Platform: "tvos", SessionID: session, ContentID: title, Position: 49})
+	must(err)
+	dst, err := service.Sync(ctx, Actor{user, "viewer", uuid.NewString()}, SyncRequest{Name: "Bedroom", Platform: "android_tv"})
+	must(err)
+	add := func() string {
+		t.Helper()
+		room, err := service.Operate(ctx, source, OperationRequest{ID: uuid.NewString(), Action: "add", SourceID: src.SelfID, SessionID: session, TargetIDs: []string{dst.SelfID}})
+		must(err)
+		return room.Operations[len(room.Operations)-1].Reason
+	}
+	live = 1
+	if reason := add(); reason != reasonStreamLimit {
+		t.Fatalf("with a live channel playing, the add ended as %q, want %q", reason, reasonStreamLimit)
+	}
+	live = 0
+	if reason := add(); reason != "" {
+		t.Fatalf("with a stream free, the add ended as %q", reason)
 	}
 }
 

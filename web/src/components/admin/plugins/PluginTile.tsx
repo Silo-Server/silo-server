@@ -4,6 +4,7 @@ import { AlertTriangle, Check, Download, ShieldAlert, ShieldCheck } from "lucide
 import { useLocation } from "react-router";
 
 import type { PluginCatalogEntry, PluginInstallation } from "@/api/types";
+import { ClampedText } from "@/components/ClampedText";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import ViewTransitionLink from "@/components/ViewTransitionLink";
 import { Button } from "@/components/ui/button";
@@ -102,11 +103,14 @@ function TileHeading({
   );
 }
 
-function TileSummary({ children }: { children: ReactNode }) {
+function TileSummary({ children }: { children: string }) {
   return (
-    <p className="text-muted-foreground line-clamp-2 min-h-9 text-[0.8125rem] leading-snug">
-      {children}
-    </p>
+    <ClampedText
+      as="p"
+      kind="name"
+      text={children}
+      className="text-muted-foreground line-clamp-2 min-h-9 text-[0.8125rem] leading-snug"
+    />
   );
 }
 

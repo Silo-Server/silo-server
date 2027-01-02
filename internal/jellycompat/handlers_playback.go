@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/bandwidthprobe"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/nodeauth"
+	"github.com/Silo-Server/silo-server/internal/settingsresolve"
 	"github.com/Silo-Server/silo-server/internal/telemetry"
 	"github.com/Silo-Server/silo-server/internal/transcodeproxy"
 	"github.com/Silo-Server/silo-server/internal/watchstate"
@@ -269,6 +270,11 @@ func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playS
 	assignment.NetworkProvider = new(netaccess.PathFromContext(ctx).Provider)
 	if h.playbackStore != nil {
 		if err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+			// A late playlist must not bind a worker the play has left.
+			if assignment.Execution == string(noderouting.ExecutionTranscode) && (current.UpstreamSessionID != sessionID ||
+				current.Recipe == nil || !sameCompatNode(current.Recipe.TranscodeNodeURL, assignment.ExecutionNodeURL)) {
+				return errUpstreamReplaced
+			}
 			committed := assignment
 			current.RoutingAssignment = &committed
 			return nil
@@ -397,6 +403,8 @@ type PlaybackHandler struct {
 	// sends none.
 	SourceGrants    nodesource.FileGranter
 	signalsNotifier signalsChangedNotifier
+	// events tells Silo's own clients about a finished or stopped play. Optional.
+	events UserStateEvents
 	// completionObserver hears about each item a progress report marks
 	// watched; it takes a finished movie off the watchlist. Optional.
 	completionObserver      watchstate.CompletionObserver
@@ -423,9 +431,13 @@ type PlaybackHandler struct {
 	ExternalTimings subtitles.ExternalTimingLookup
 	// PlaySync aligns a subtitle the first time a client is served it, when
 	// it was never synced; nil leaves that to a request.
-	PlaySync               subtitles.PlaySyncer
-	Trickplay              TrickplaySheets       // optional; serves seek-bar preview sheets
-	SettingsRepo           SettingsReader        // optional; reads watched threshold setting
+	PlaySync  subtitles.PlaySyncer
+	Trickplay TrickplaySheets // optional; serves seek-bar preview sheets
+	// AdminDefaults is the node's shared cached snapshot of server settings
+	// (including playback progress thresholds). Optional; nil falls back to
+	// SettingsRepo.
+	AdminDefaults          settingsresolve.ServerSettings
+	SettingsRepo           SettingsReader        // optional; reads other server settings, and the thresholds without AdminDefaults
 	SessionSyncer          PlaybackSessionSyncer // optional; enables immediate session sync to shared admin view
 	WatchScrobbler         PlaybackWatchScrobbler
 	StableIdentityResolver watchsync.ScrobbleIdentityResolver
@@ -504,6 +516,9 @@ type recipeNodePutter interface {
 // playbackThresholds reads the watched and min-resume threshold settings.
 // Zero values mean "use defaults".
 func (h *PlaybackHandler) playbackThresholds(ctx context.Context) userstore.ProgressThresholds {
+	if h.AdminDefaults != nil {
+		return userstore.ThresholdsFromSettings(ctx, h.AdminDefaults)
+	}
 	return userstore.ThresholdsFromSettings(ctx, h.SettingsRepo)
 }
 
@@ -1838,6 +1853,12 @@ func (h *PlaybackHandler) startRemoteTranscode(
 	)
 }
 
+// compatRemoteStartLock keys the lifecycle lock remote starts of one upstream
+// session share. It is not the session's own lock, which a local start takes.
+func compatRemoteStartLock(upstreamSessionID string) string {
+	return "compat-remote-start\x00" + upstreamSessionID
+}
+
 // startRemoteTranscodeWithToneMapMode is startRemoteTranscode with a required
 // tone-map mode. requireKeyframePlan rejects a node that keeps FFmpeg's
 // playlist: a restart of a session whose player holds the planned one.
@@ -1857,7 +1878,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	// so a local software fallback can still proceed and win through the normal
 	// session lifecycle fence while a node request is slow.
 	if h.tm != nil {
-		remoteStartUnlock := h.tm.LockSessionLifecycle("compat-remote-start\x00" + upstreamSessionID)
+		remoteStartUnlock := h.tm.LockSessionLifecycle(compatRemoteStartLock(upstreamSessionID))
 		defer remoteStartUnlock()
 		if h.tm.GetTranscodeSession(upstreamSessionID) != nil {
 			return errRemoteStartAdoptedLocal
@@ -2055,7 +2076,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	}
 	if compatHLSCopiesVideo(source) {
 		reqBody.TargetCodecVideo = compatCopyCodec
-		reqBody.VideoSampleEntry, reqBody.VideoBitstreamFilter = compatCopyVideoRecipe(source, file.PrimaryDVProfile())
+		reqBody.VideoSampleEntry, reqBody.VideoBitstreamFilter = compatCopyVideoRecipe(source, file)
 		reqBody.CopyVideoMPEGTS = source.HLSRemuxMPEGTS
 		reqBody.KeyframePlaylist = source.KeyframePlaylist
 		reqBody.CopyFMP4RecipeVersion = playback.CopyFMP4RecipeVersion
@@ -2784,6 +2805,7 @@ func (h *PlaybackHandler) HandlePlaybackInfo(w http.ResponseWriter, r *http.Requ
 		source.ETag = compatPlayTag(playSessionID, source.ETag)
 		sources = append(sources, source)
 		dto := h.mediaSourceDTO(routeItemID, playSessionID, source)
+		dto.Path = detail.mediaPath(source.Version)
 		// Jellyfin Web stops retrying a failed stream with copy refused once the
 		// stream URL names both refusals; append them the way Jellyfin does.
 		if dto.TranscodingURL != "" {
@@ -3318,7 +3340,6 @@ func (h *PlaybackHandler) mediaSourceDTO(routeItemID, playSessionID string, sour
 		SiloSeekReanchor:                    source.SiloSeekReanchor,
 		Protocol:                            "File",
 		ID:                                  source.ID,
-		Path:                                compatMediaPath(source.Version),
 		Type:                                "Default",
 		Container:                           strings.ToLower(source.Version.Container),
 		Size:                                source.Version.FileSize,

@@ -11,6 +11,27 @@ type editionHintCase struct {
 	wantSource  string
 }
 
+func TestMixedLibraryEpisodeParts(t *testing.T) {
+	got := ParseVariantHints("/r/Show.S01E02.cd1.mkv", "mixed", "/r")
+	if got.PresentationKind != "split_episode" || got.PresentationPartIndex != 1 {
+		t.Fatalf("expected the first part of a split episode, got %+v", got)
+	}
+}
+
+func TestEpisodeRangeReadsDateBuiltNumbers(t *testing.T) {
+	for name, want := range map[string][2]int{
+		"s2016e031398-e031399 - Trailer.mp4":      {31398, 31399},
+		"s2016e031398-s2016e031399 - Trailer.mp4": {31398, 31399},
+		"Show S01E05-20160313.mp4":                {0, 0},
+		"Show S01E05 E1234567.mp4":                {0, 0},
+	} {
+		got := ParseVariantHints("/tv/Show/Season 2016/"+name, "series", "/tv")
+		if got.MultiEpisodeStart != want[0] || got.MultiEpisodeEnd != want[1] {
+			t.Errorf("%s covers %d-%d, want %v", name, got.MultiEpisodeStart, got.MultiEpisodeEnd, want)
+		}
+	}
+}
+
 func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
 		{
@@ -68,6 +89,47 @@ func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 			roots:       []string{"/movies"},
 			wantKey:     "theatrical",
 			wantSource:  "heuristic_file",
+		},
+	})
+}
+
+func TestLongestEditionLabel(t *testing.T) {
+	got := ParseVariantHints("/movies/Film (2002) IMAX Enhanced.mkv", "movies", "/movies")
+	if got.EditionRaw != "IMAX Enhanced" {
+		t.Fatalf("edition label = %q, want IMAX Enhanced", got.EditionRaw)
+	}
+}
+
+func TestParseVariantHintsEditionTagBrackets(t *testing.T) {
+	tag := func(name, fileName, wantKey, wantSource string) editionHintCase {
+		return editionHintCase{
+			name:        name,
+			filePath:    "/movies/Alien (1979)/" + fileName + ".mkv",
+			libraryType: "movies",
+			roots:       []string{"/movies"},
+			wantKey:     wantKey,
+			wantSource:  wantSource,
+		}
+	}
+	runEditionHintCases(t, []editionHintCase{
+		tag("provider tag inside an edition word", "Alien (1979) Remas(tmdb-1)tered", "remastered", "heuristic_file"),
+		tag("square brackets", "Alien (1979) [edition-4K Remux]", "4k_remux", "plex_tag_file"),
+		tag("parentheses", "Alien (1979) (Edition-4K Remux) (1080p)", "4k_remux", "plex_tag_file"),
+		tag("parentheses inside a parenthesized tag", "Alien (1979) (edition-Fan Edit (2007))", "fan_edit_(2007)", "plex_tag_file"),
+		tag("unclosed tag does not take the next bracket", "Alien (1979) [edition-Fan Restoration [1080p]", "", ""),
+		tag("well-known name keeps its rule key", "Alien (1979) [edition-Director's Cut]", "director_cut", "plex_tag_file"),
+		tag("well-known name with a no-break space", "Alien (1979) (edition-Director's\u00a0Cut)", "director_cut", "plex_tag_file"),
+		tag("curly tag keeps its literal key", "Alien (1979) {edition-Director's Cut}", "directors_cut", "plex_tag_file"),
+		tag("custom name around a well-known one", "Alien (1979) (edition-Bob's Extended Cut)", "bobs_extended_cut", "plex_tag_file"),
+		tag("mismatched brackets are not a tag", "Alien (1979) [edition-4K Remux}", "", ""),
+		tag("first named tag wins across styles", "Alien (1979) [edition- ] (edition-Fan Restoration) {edition-Theatrical}", "fan_restoration", "plex_tag_file"),
+		{
+			name:        "square bracket folder tag",
+			filePath:    "/movies/Alien (1979) [edition-4K Remux]/Alien (1979).mkv",
+			libraryType: "movies",
+			roots:       []string{"/movies"},
+			wantKey:     "4k_remux",
+			wantSource:  "plex_tag_folder",
 		},
 	})
 }

@@ -124,6 +124,20 @@ func (l *SessionLock) Release(ctx context.Context) error {
 	return errors.Join(unlockErr, l.close(ctx))
 }
 
+// Check reports whether the session holding the lock is still open. A
+// session that cannot answer is closed, which releases the lock, and Check
+// says it is lost.
+func (l *SessionLock) Check(ctx context.Context) error {
+	if l == nil || l.conn == nil {
+		return errors.New("checking advisory lock: no session holds a lock")
+	}
+	if _, err := l.conn.Exec(ctx, `SELECT 1`); err != nil {
+		_ = l.close(ctx)
+		return fmt.Errorf("checking advisory lock session: %w", err)
+	}
+	return nil
+}
+
 func (l *SessionLock) close(ctx context.Context) error {
 	conn := l.conn
 	l.conn = nil

@@ -41,6 +41,10 @@ type ToneMap struct {
 	// them (or a request from an older core), keeps the best-effort software
 	// chains on software attempts; an Images hardware attempt assumes PQ.
 	Source tonemap.SourceKind `json:"source,omitempty"`
+	// Profile81RPU says a PQ Source also carries a Dolby Vision Profile 8.1 RPU,
+	// which the filters tonemap.GraphSource names apply. A node that predates the
+	// field ignores it and converts the base layer.
+	Profile81RPU bool `json:"profile_81_rpu,omitempty"`
 }
 
 // ErrToneMapUnsupported marks a pre-exec refusal caused by HDR tone-mapping
@@ -151,13 +155,13 @@ func (t *toneMapResolver) loadCaps(ctx context.Context, r Runner) (Capabilities,
 
 // source returns the software chain that converts the base signal kind for
 // Sheets (including HDR side-data removal), chosen once per run.
-func (t *toneMapResolver) source(ctx context.Context, r Runner, kind tonemap.SourceKind) (string, *AttemptError) {
+func (t *toneMapResolver) source(ctx context.Context, r Runner, kind tonemap.SourceKind, profile81RPU bool) (string, *AttemptError) {
 	if !t.done {
 		caps, failure := t.loadCaps(ctx, r)
 		if failure != nil {
 			t.failure = failure
 		} else {
-			t.filter, t.failure = selectSourceToneMap(caps, kind)
+			t.filter, t.failure = selectSourceToneMap(caps, kind, profile81RPU)
 		}
 		t.done = true
 	}
@@ -208,13 +212,13 @@ func selectSoftwareToneMap(caps Capabilities) (string, *AttemptError) {
 // Silo FFmpeg's silo_tonemap, then Jellyfin's tonemapx (both apply Dolby
 // Vision RPUs), else the standard tonemap filter's Hable curve for standard
 // signals. Every chain needs sidedata.
-func selectSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *AttemptError) {
+func selectSourceToneMap(caps Capabilities, kind tonemap.SourceKind, profile81RPU bool) (string, *AttemptError) {
 	if !caps.HasFilter("sidedata") {
 		return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required sidedata filter", ErrToneMapUnsupported)}
 	}
 	switch {
 	case caps.siloSoftwareToneMap:
-		return tonemap.SoftwareFilter(kind, tonemap.SoftwareFilterSilo), nil
+		return tonemap.SoftwareFilter(tonemap.GraphSource(kind, tonemap.SoftwareFilterSilo, profile81RPU), tonemap.SoftwareFilterSilo), nil
 	case tonemap.IsSDRSource(kind):
 		if !caps.HasFilter("zscale") {
 			return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale filter", ErrToneMapUnsupported)}
@@ -233,10 +237,10 @@ func selectSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *A
 // selectImageSourceToneMap picks the software conversion chain for an Images
 // output without HDR side-data deletion (MJPEG writes no HDR side data, and
 // stock FFmpeg 6.1 lacks DOVI_RPU_BUFFER in sidedata).
-func selectImageSourceToneMap(caps Capabilities, kind tonemap.SourceKind) (string, *AttemptError) {
+func selectImageSourceToneMap(caps Capabilities, kind tonemap.SourceKind, profile81RPU bool) (string, *AttemptError) {
 	switch {
 	case caps.siloSoftwareToneMap:
-		return tonemap.SoftwareConversionFilter(kind, tonemap.SoftwareFilterSilo), nil
+		return tonemap.SoftwareConversionFilter(tonemap.GraphSource(kind, tonemap.SoftwareFilterSilo, profile81RPU), tonemap.SoftwareFilterSilo), nil
 	case tonemap.IsSDRSource(kind):
 		if !caps.HasFilter("zscale") {
 			return "", &AttemptError{Reason: ReasonUnsupported, Err: fmt.Errorf("%w: configured FFmpeg lacks the required zscale filter", ErrToneMapUnsupported)}
@@ -326,18 +330,19 @@ func (r Runner) resolveImageToneMap(ctx context.Context, req Request, attempt At
 		return imageToneMapPlan{}, failure
 	}
 	if plan, ok := r.selectHardwareImageToneMap(caps, hw, kind, req.Images.Width); ok {
+		plan.kind = tonemap.GraphSource(kind, plan.filter, tm.Profile81RPU)
 		return plan, nil
 	}
 	if tonemap.IsSDRSource(kind) {
 		// SDR base layers only need gamut conversion (no luminance tone
 		// mapping); scale_vaapi leaves BT.2020 primaries unconverted on Intel,
 		// so all non-VideoToolbox backends normalize via zscale after download.
-		return resolveImageSourcePlan(caps, kind)
+		return resolveImageSourcePlan(caps, kind, tm.Profile81RPU)
 	}
 	if !tm.AllowSoftware {
 		return imageToneMapPlan{}, softwareToneMapDisabledError()
 	}
-	return resolveImageSourcePlan(caps, kind)
+	return resolveImageSourcePlan(caps, kind, tm.Profile81RPU)
 }
 
 func (r Runner) resolveSoftwareImageToneMap(ctx context.Context, tm *ToneMap, kind tonemap.SourceKind, toneMap *toneMapResolver) (imageToneMapPlan, *AttemptError) {
@@ -355,11 +360,11 @@ func (r Runner) resolveSoftwareImageToneMap(ctx context.Context, tm *ToneMap, ki
 	if failure != nil {
 		return imageToneMapPlan{}, failure
 	}
-	return resolveImageSourcePlan(caps, kind)
+	return resolveImageSourcePlan(caps, kind, tm.Profile81RPU)
 }
 
-func resolveImageSourcePlan(caps Capabilities, kind tonemap.SourceKind) (imageToneMapPlan, *AttemptError) {
-	sw, failure := selectImageSourceToneMap(caps, kind)
+func resolveImageSourcePlan(caps Capabilities, kind tonemap.SourceKind, profile81RPU bool) (imageToneMapPlan, *AttemptError) {
+	sw, failure := selectImageSourceToneMap(caps, kind, profile81RPU)
 	if failure != nil {
 		return imageToneMapPlan{}, failure
 	}

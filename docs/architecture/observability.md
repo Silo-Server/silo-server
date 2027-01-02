@@ -173,13 +173,13 @@ Canonical component values (usually the first path segment under `internal/`; `a
 `access`, `activitylog`, `adminjob`, `ai`, `api`, `apiv2`, `app`, `audiobooks`, `auth`,
 `autoscan`, `boxsets`, `catalog`, `chapterthumbs`, `collections`, `config`, `dashmetrics`,
 `database`, `diagnostics`, `directconn`, `downloads`, `ebooks`, `extrastills`, `historyimport`,
-`jellycompat`, `keptsub`, `libraryingest`, `librarymonitor`, `logstream`, `manga`, `metadata`,
+`jellycompat`, `keptsub`, `libraryingest`, `librarymonitor`, `logstream`, `mail`, `manga`, `metadata`,
 `netadmin`, `nodeauth`, `nodeconfig`, `nodemetrics`, `nodepool`, `noderecipe`, `noderouting`,
 `nodesessions`, `notifications`, `opslog`, `passwordreset`, `playback`, `plugins`, `policy`,
 `progresssync`, `proxy`, `ratelimit`, `recommendations`, `requests`, `s3client`, `scanner`,
 `scanqueue`, `sections`, `settingsresolve`, `stream_telemetry`, `subsync`, `subtitles`,
 `taskmanager`, `tcpcongestion`, `telemetry`, `themedelivery`, `tonemap`, `transcodenode`,
-`trickplay`, `tuning`, `uploads`, `userdb`, `watchlist`, `watchsync`, `watchtogether`,
+`trickplay`, `tuning`, `tv`, `uploads`, `userdb`, `watchlist`, `watchsync`, `watchtogether`,
 `webhooksync`, `worker`.
 
 Two API-handler surfaces predate this rule and log a domain component instead of `api`:
@@ -452,8 +452,9 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
 [The workload catalog](workload-metrics.md) identifies each queue
 and execution boundary. Attempt counters belong to the executing process and
 are summed across replicas. Shared database queue gauges are sampled by each API
-process and use `max by (cluster, queue, state)`, never a replica sum. Queue age
-includes retry backoff; it is not the age of the oldest immediately runnable job.
+process and use `max by (cluster, queue, state)`, never a replica sum. Queue depth
+and age include retry backoff for most queues, not only immediately runnable work;
+the `images` queue is the exception (see [the workload catalog](workload-metrics.md)).
 A recent aggregate progress update cannot establish progress for every concurrent
 job. Use the administrator job state when investigating a specific stall.
 
@@ -531,10 +532,13 @@ Their duration is the client's connection, viewing or transfer time, or a
 deliberate wait, not how long the server took to answer; timing them would push
 p95 to the 10 s ceiling. Besides WebSockets, the untimed operations are
 `getDirectConnectionNetmap` (a long poll held up to 25 s while nothing has
-changed) and GETs for original media streams, HLS segments, playback subtitles,
+changed), `syncRemotePlayback` (a long poll held up to 15 s while nothing has
+changed), `getTVLiveSession` and live channel playlists (both can be held while
+the channel starts or writes the next segment or part), and GETs for original
+media streams, HLS segments, playback subtitles,
 the CJK subtitle font file, theme audio, managed and direct downloads and their
 subtitles, the bandwidth probe, ebook files, backup objects, diagnostic
-bundles, job artifacts and the node binary. HLS manifests, artwork and other
+bundles, job artifacts and the node binary. Other HLS manifests, artwork and other
 images, uploads, the synchronous catalog export (`exportAdminCatalog`, built on
 the server before it is sent), and every HEAD request stay timed: manifests are
 short documents and HEAD sends no body.
@@ -609,6 +613,24 @@ connected run outside that trace: each of their dependency spans starts a trace
 of its own, sampled on its own, so a socket left open all day does not grow one
 trace without bound. The native v2 sockets (events, playback control, admin
 logs and Watch Together) re-check their authority the same way.
+
+## TV channels
+
+`silo_tv_tunes_total{kind, outcome}` counts tune requests
+(`POST /api/v2/tv/channels/{channel_id}/tune`). `kind` is the channel's mode,
+`scheduled` or `live`, or `unknown` when the request named no channel the
+profile sees. `outcome` is `on_air`, `unavailable`, `not_found` or `error`.
+For a live channel, `on_air` means that the profile may watch it now, which the
+tune answers with `session_required`. No label names a channel. The owning
+package is `internal/tv`.
+
+`silo_tv_live_history_backlog` counts live history records waiting for a
+database write. A rising queue means writes are falling behind session
+ends. `silo_tv_live_history_dropped_total{reason}` counts records lost
+because the queue was full (`full`), a write failed after retries
+(`write`), or shutdown ran out of time (`shutdown`). A process crash can
+lose queued records before it reports them. The owning package is
+`internal/livetv/livehistory`.
 
 ## Trace trust, privacy and cost
 
@@ -746,6 +768,14 @@ label set they can produce at 0 when an API process starts (proxy and transcode 
 observe them and do not export them), so once Prometheus has scraped the zero, `rate()` and
 `increase()` count the first observation after a restart. Neither native app consumes
 administrator resource DTOs, so the additive resource response needs no native model migration.
+
+`silo_playback_routing_decisions_total{workload,execution,egress,outcome,reason}` counts every
+non-dry-run route resolution, including retries within a start, move, or theme publication attempt
+even when preparing the chosen transport later fails; dry-run probes (host-class previews,
+bandwidth speed-test redirects, and rehome attempt-limit probes) do not increment it. When
+`outcome` is `selected`, so is `reason`. On failure, `reason` is `route_client_unsupported` when
+every rejected shape failed only because the client does not accept proxy egress, and otherwise
+matches `outcome` (`routing_policy_unsatisfied` or `route_capacity_unavailable`).
 
 `silo_playback_evidence_lost_total{reason}` counts playback evidence the server
 dropped or failed to store, with `reason` one of `queue_full` (the route-event

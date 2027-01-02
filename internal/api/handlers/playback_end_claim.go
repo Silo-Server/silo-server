@@ -177,7 +177,7 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	if record != nil && record.NormalizedRequest.WatchPartyPreparation != nil {
 		h.releaseLocalPreparation(sessionID)
 	}
-	reason := endReasonForStop(sessionID, receipt.StopID)
+	reason := receiptEndReason(sessionID, receipt)
 	accepted := receipt.Accepted
 	ctx = h.withNativeStop(ctx, record, sessionID, receipt)
 	h.StreamDeny.Deny(ctx, sessionID)
@@ -221,13 +221,27 @@ func (h *PlaybackHandler) finishStop(ctx context.Context, record *playback.Attem
 	session.Watch = carried
 	fromLiveRow := h.fillDetachedSession(ctx, session, record.CreatedAt)
 	fromRemovedCopy := carried.Measured && session.Watch.Until.Equal(carried.Until)
-	if accepted != nil && (accepted.Sequence > record.LastSequence || !fromRemovedCopy) {
-		// The latest accepted sample: the stop's own, or, when the
-		// measurement was restored from the last save rather than handed
-		// over by the copy this end removed, progress accepted since that
-		// save. Progress does not trigger a save, so the saved measurement
-		// can predate it. A sample it already holds credits nothing.
-		observeEndSample(session, time.Now())
+	if accepted != nil && !fromRemovedCopy {
+		// A measurement restored from the last save, rather than handed over
+		// by the copy this end removed, can predate progress accepted since:
+		// progress does not trigger a save. Judge each sample at the time the
+		// row accepted it, so a seek before the stop is not credited as watch
+		// time. A sample the measurement already holds credits nothing.
+		if receipt.Previous != nil {
+			observeEndSample(session, receipt.Previous.Position, receipt.Previous.IsPaused, receipt.PlayedAt)
+		}
+		at := receipt.AcceptedSampleAt
+		if at.IsZero() { // Accepted by an older server.
+			at = time.Now()
+		}
+		observeEndSample(session, accepted.Position, accepted.IsPaused, at)
+		// A player that was paused then was paused until the stop, however
+		// late this finishes it.
+		stoppedAt := time.Now()
+		if record.StoppedAt != nil {
+			stoppedAt = *record.StoppedAt
+		}
+		session.Watch.Close(stoppedAt)
 	}
 	if record.CurrentPlanID != "" {
 		// The attempt holds the plan and frozen recipe the last replan
@@ -264,7 +278,7 @@ func (c nativeEndClaim) reason(sessionID string, fallback PlaybackEndReason) Pla
 	if c.store == nil {
 		return fallback
 	}
-	return endReasonForStop(sessionID, c.receipt.StopID)
+	return receiptEndReason(sessionID, c.receipt)
 }
 
 // finish records the end's receipt as finalized, with the watch-history row

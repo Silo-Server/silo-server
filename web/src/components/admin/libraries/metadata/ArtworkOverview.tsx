@@ -19,7 +19,7 @@ import {
   FIELD_IMAGES,
   FIELD_LOGO,
   FIELD_POSTER,
-  toggleLockedField,
+  lockChange,
 } from "@/components/EditMetadataDialog.form";
 import { Button } from "@/components/ui/button";
 import { numberText, useT } from "@/i18n";
@@ -101,10 +101,7 @@ export function ArtworkOverview({
       : t("web.admin.metadata.artwork.allLocked")
     : t("web.admin.metadata.artwork.intro");
 
-  const toggleAllLock = () =>
-    update.mutate({
-      locked_fields: toggleLockedField(item.locked_fields, FIELD_IMAGES, !allLocked),
-    });
+  const toggleAllLock = () => update.mutate(lockChange(FIELD_IMAGES, !allLocked));
 
   // Curators can lock artwork but cannot browse providers or upload images.
   if (!canEditImages) {

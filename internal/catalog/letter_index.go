@@ -126,7 +126,18 @@ func (e *QueryExecutor) LetterIndex(ctx context.Context, def QueryDefinition, ac
 		return LetterIndex{}, err
 	}
 	sql, args := plan.letterIndexSQL()
-	load := func(ctx context.Context) (LetterIndex, error) { return e.queryLetterIndex(ctx, sql, args) }
+	load := func(ctx context.Context) (LetterIndex, error) {
+		listed, err := e.listingMatches(ctx, def, access, maxListingRows, 0)
+		if err != nil {
+			return LetterIndex{}, err
+		}
+		plan, err := listed.buildPreviewPagePlan(def, access, 1, 0)
+		if err != nil {
+			return LetterIndex{}, err
+		}
+		sql, args := plan.letterIndexSQL()
+		return e.queryLetterIndex(ctx, sql, args)
+	}
 	key, ok := queryCacheKey(sql, args)
 	if !ok {
 		return load(ctx)

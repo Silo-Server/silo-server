@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/catalog/reattribute"
+	"github.com/Silo-Server/silo-server/internal/contentid"
+	"github.com/Silo-Server/silo-server/internal/models"
 )
 
 const providerIDRepairDefaultBatchSize = 250
@@ -424,6 +428,81 @@ func (r *ProviderIDIntegrityRepairer) moveProvisionalProviderClaim(ctx context.C
 	return true, nil
 }
 
+// omitSharedCrossReferences keeps a refresh of a matched item from taking an ID
+// that another matched title holds when both have content. Canonicalization
+// refuses to merge the two, so the whole refresh would fail (#6414). It checks
+// the IDs of one answer (supplied), whose providers own the keys in native, and
+// deletes the shared ones from ids before another provider is asked with them.
+// stored holds the item's provider ID rows and declared the IDs its local files
+// name.
+//
+// It only deletes cross-references. It reports true, and the refresh checks no
+// further answer, when the usual conflict handling has to settle the two titles:
+//
+//   - The shared ID is the answering provider's own. The answer describes the
+//     other title, and saving it without its ID would mix the two.
+//   - The item has no ID yet and the shared one is what its type anchors on
+//     first. It is a second copy of the title and joins it.
+//
+// An ID the item names itself, in its local files or its columns, always stays.
+// An admin's edit to a held ID is stored only in the column, so deleting it would
+// erase the edit.
+func (s *MetadataService) omitSharedCrossReferences(ctx context.Context, item *models.MediaItem, stored, declared map[string]string, native []string, supplied, ids map[string]string) (bool, error) {
+	if s.dbPool == nil {
+		return false, nil
+	}
+	columns := storedIdentityProviderIDs(item)
+	var keys, values []string
+	for key, value := range supplied {
+		id := normalizeProviderIDComparisonValue(key, value)
+		names := func(own map[string]string) bool {
+			return id == normalizeProviderIDComparisonValue(key, own[key])
+		}
+		if id == "" || ids[key] != value || isEphemeralProviderIDKey(key) || names(stored) || names(columns) || names(declared) {
+			continue
+		}
+		keys = append(keys, key)
+		values = append(values, value)
+	}
+	if len(keys) == 0 {
+		return false, nil
+	}
+
+	// Count the item and the holder only if each has a live file or membership.
+	rows, err := s.dbPool.Query(ctx, `
+		SELECT offered.provider, pid.content_id
+		FROM unnest($3::text[], $4::text[]) AS offered(provider, provider_id)
+		JOIN media_item_provider_ids pid ON pid.provider = offered.provider
+			AND pid.provider_id = offered.provider_id AND pid.item_type = $2
+		JOIN media_items mi ON mi.content_id IN ($1, pid.content_id)
+		WHERE pid.content_id <> $1 AND mi.status = 'matched'
+		  AND (EXISTS (SELECT 1 FROM media_item_libraries WHERE content_id = mi.content_id)
+		    OR EXISTS (SELECT 1 FROM media_files WHERE content_id = mi.content_id AND missing_since IS NULL))
+		GROUP BY offered.provider, pid.content_id
+		HAVING count(*) = 2
+	`, item.ContentID, item.Type, keys, values)
+	if err != nil {
+		return false, err
+	}
+	type sharedID struct{ Key, Owner string }
+	shared, err := pgx.CollectRows(rows, pgx.RowToStructByPos[sharedID])
+	if err != nil {
+		return false, err
+	}
+	unidentified := len(stored) == 0 && len(canonicalIdentityProviderIDs(columns)) == 0
+	for _, id := range shared {
+		if slices.Contains(native, id.Key) || unidentified && id.Key == contentid.AnchorPrecedence(item.Type)[0] {
+			return true, nil
+		}
+	}
+	for _, id := range shared {
+		slog.WarnContext(ctx, "metadata: left a provider ID with the other title that holds it", "component", "metadata",
+			"content_id", item.ContentID, "provider", id.Key, "provider_id", ids[id.Key], "owner_content_id", id.Owner)
+		delete(ids, id.Key)
+	}
+	return false, nil
+}
+
 func (s *MetadataService) canonicalizeProviderIDDuplicate(
 	ctx context.Context,
 	leftContentID string,
@@ -531,7 +610,7 @@ func canonicalizeProviderIDDuplicate(
 	if leftContentID == "" || rightContentID == "" || leftContentID == rightContentID {
 		return leftContentID, nil
 	}
-	tx, err := pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return "", fmt.Errorf("begin provider-id canonicalization: %w", err)
 	}
@@ -558,9 +637,6 @@ func canonicalizeProviderIDDuplicate(
 	}
 	if err := canonicalizeMediaItemReferencesTx(ctx, tx, source.ContentID, canonical.ContentID); err != nil {
 		return "", err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, source.ContentID); err != nil {
-		return "", fmt.Errorf("delete duplicate media item %s: %w", source.ContentID, err)
 	}
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, source.ContentID, canonical.ContentID); err != nil {
 		return "", fmt.Errorf("enqueue catalog search provider-id canonicalization %s -> %s: %w", source.ContentID, canonical.ContentID, err)
@@ -601,7 +677,7 @@ func canonicalizeProviderIDDuplicateInto(
 	if sourceID == canonicalID {
 		return canonicalID, nil
 	}
-	tx, err := pool.BeginTx(ctx, catalog.MetadataCurationTxOptions(ctx))
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return "", fmt.Errorf("begin provider-id canonicalization: %w", err)
 	}
@@ -658,9 +734,6 @@ func canonicalizeProviderIDDuplicateInto(
 	}
 	if err := canonicalizeMediaItemReferencesTx(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", err
-	}
-	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, sourceID); err != nil {
-		return "", fmt.Errorf("delete duplicate media item %s: %w", sourceID, err)
 	}
 	if err := catalog.EnqueueSearchIndexRename(ctx, tx, sourceID, canonicalID); err != nil {
 		return "", fmt.Errorf("enqueue catalog search provider-id canonicalization %s -> %s: %w", sourceID, canonicalID, err)
@@ -911,27 +984,6 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			SET rating = CASE WHEN EXCLUDED.rated_at >= user_ratings.rated_at THEN EXCLUDED.rating ELSE user_ratings.rating END,
 			    rated_at = GREATEST(user_ratings.rated_at, EXCLUDED.rated_at)`},
 	{"delete source ratings", `DELETE FROM user_ratings WHERE media_item_id = $1`},
-	{"merge progress", `
-			INSERT INTO user_watch_progress (
-				user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed,
-				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
-			)
-			SELECT user_id, profile_id, $2, position_seconds, duration_seconds, completed,
-			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
-			FROM user_watch_progress
-			WHERE media_item_id = $1
-			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
-			SET position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.position_seconds ELSE user_watch_progress.position_seconds END,
-			    duration_seconds = GREATEST(user_watch_progress.duration_seconds, EXCLUDED.duration_seconds),
-			    completed = user_watch_progress.completed OR EXCLUDED.completed,
-			    updated_at = GREATEST(user_watch_progress.updated_at, EXCLUDED.updated_at),
-			    last_file_id = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_id ELSE user_watch_progress.last_file_id END,
-			    last_resolution = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_resolution ELSE user_watch_progress.last_resolution END,
-			    last_hdr = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_hdr ELSE user_watch_progress.last_hdr END,
-			    last_codec_video = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_codec_video ELSE user_watch_progress.last_codec_video END,
-			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END,
-			    last_file_position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_position_seconds ELSE user_watch_progress.last_file_position_seconds END`},
-	{"delete source progress", `DELETE FROM user_watch_progress WHERE media_item_id = $1`},
 	{"merge ebook reader progress", `
 			INSERT INTO ebook_reader_progress (
 				user_id, profile_id, content_id, file_id, location, progress, updated_at
@@ -946,18 +998,6 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 			    updated_at = GREATEST(ebook_reader_progress.updated_at, EXCLUDED.updated_at)`},
 	{"delete source ebook reader progress", `DELETE FROM ebook_reader_progress WHERE content_id = $1`},
 	{"move ebook reader annotations", `UPDATE ebook_reader_annotations SET content_id = $2 WHERE content_id = $1`},
-	{"move history", `UPDATE user_watch_history SET media_item_id = $2 WHERE media_item_id = $1`},
-	{"merge hidden history", `
-			INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before, updated_at)
-			SELECT user_id, profile_id, $2, MAX(hidden_before), '-infinity', MAX(updated_at)
-			FROM user_history_hidden_items
-			WHERE media_item_id = $1
-			GROUP BY user_id, profile_id
-			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
-			SET hidden_before = GREATEST(user_history_hidden_items.hidden_before, EXCLUDED.hidden_before),
-			    removed_before = COALESCE(user_history_hidden_items.removed_before, user_history_hidden_items.hidden_before),
-			    updated_at = GREATEST(user_history_hidden_items.updated_at, EXCLUDED.updated_at)`},
-	{"delete source hidden history", `DELETE FROM user_history_hidden_items WHERE media_item_id = $1`},
 	{"delete duplicate home item dismissals", `
 			DELETE FROM user_home_item_dismissals src
 			USING user_home_item_dismissals dest
@@ -995,9 +1035,7 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"move webhook sync item state", `UPDATE webhook_sync_item_state SET media_item_id = $2, updated_at = NOW() WHERE media_item_id = $1`},
 	{"move watch together rooms selected", `UPDATE watch_together_rooms SET selected_content_id = $2 WHERE selected_content_id = $1`},
 	{"move watch together suggestions", `UPDATE watch_together_suggestions SET content_id = $2 WHERE content_id = $1`},
-	{"move admin playback history", `UPDATE admin_playback_history SET media_item_id = $2 WHERE media_item_id = $1`},
 	{"move user downloads", `UPDATE user_downloads SET media_item_id = $2 WHERE media_item_id = $1`},
-	{"move downloads", `UPDATE downloads SET content_id = $2, updated_at = NOW() WHERE content_id = $1`},
 	{"merge embeddings", `
 			INSERT INTO media_item_embeddings (media_item_id, embedding, model, canonical_text, created_at, updated_at)
 			SELECT $2, embedding, model, canonical_text, created_at, updated_at
@@ -1179,6 +1217,46 @@ var mediaItemMergeSteps = []mediaItemMergeStep{
 	{"delete source watch provider dropped items", `DELETE FROM watch_provider_dropped_items WHERE series_id = $1`},
 }
 
+// These rows have no foreign key to the item. Move them after the session
+// log, in the same lock order as a profile removing the title from History.
+var mediaItemHistoryMergeSteps = []mediaItemMergeStep{
+	{"merge hidden history", `
+			INSERT INTO user_history_hidden_items (user_id, profile_id, media_item_id, hidden_before, removed_before, updated_at)
+			SELECT user_id, profile_id, $2, MAX(hidden_before), '-infinity', MAX(updated_at)
+			FROM user_history_hidden_items
+			WHERE media_item_id = $1
+			GROUP BY user_id, profile_id
+			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
+			SET hidden_before = GREATEST(user_history_hidden_items.hidden_before, EXCLUDED.hidden_before),
+			    removed_before = COALESCE(user_history_hidden_items.removed_before, user_history_hidden_items.hidden_before),
+			    updated_at = GREATEST(user_history_hidden_items.updated_at, EXCLUDED.updated_at)`},
+	{"delete source hidden history", `DELETE FROM user_history_hidden_items WHERE media_item_id = $1`},
+	{"move history", `UPDATE user_watch_history SET media_item_id = $2 WHERE media_item_id = $1`},
+	{"merge progress", `
+			INSERT INTO user_watch_progress (
+				user_id, profile_id, media_item_id, position_seconds, duration_seconds, completed,
+				updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
+			)
+			SELECT user_id, profile_id, $2, position_seconds, duration_seconds, completed,
+			       updated_at, last_file_id, last_resolution, last_hdr, last_codec_video, last_edition_key, last_file_position_seconds
+			FROM user_watch_progress
+			WHERE media_item_id = $1
+			ON CONFLICT (user_id, profile_id, media_item_id) DO UPDATE
+			SET position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.position_seconds ELSE user_watch_progress.position_seconds END,
+			    duration_seconds = GREATEST(user_watch_progress.duration_seconds, EXCLUDED.duration_seconds),
+			    completed = user_watch_progress.completed OR EXCLUDED.completed,
+			    updated_at = GREATEST(user_watch_progress.updated_at, EXCLUDED.updated_at),
+			    last_file_id = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_id ELSE user_watch_progress.last_file_id END,
+			    last_resolution = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_resolution ELSE user_watch_progress.last_resolution END,
+			    last_hdr = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_hdr ELSE user_watch_progress.last_hdr END,
+			    last_codec_video = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_codec_video ELSE user_watch_progress.last_codec_video END,
+			    last_edition_key = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_edition_key ELSE user_watch_progress.last_edition_key END,
+			    last_file_position_seconds = CASE WHEN EXCLUDED.updated_at >= user_watch_progress.updated_at THEN EXCLUDED.last_file_position_seconds ELSE user_watch_progress.last_file_position_seconds END`},
+	{"delete source progress", `DELETE FROM user_watch_progress WHERE media_item_id = $1`},
+}
+
+// canonicalizeMediaItemReferencesTx requires READ COMMITTED so the final
+// playback update sees stops recorded since the two items were locked.
 func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID, canonicalID string) error {
 	if sourceID == "" || canonicalID == "" || sourceID == canonicalID {
 		return nil
@@ -1186,12 +1264,30 @@ func canonicalizeMediaItemReferencesTx(ctx context.Context, tx pgx.Tx, sourceID,
 	if err := ensureSeriesCanMove(ctx, tx, sourceID, canonicalID); err != nil {
 		return err
 	}
-	for _, step := range mediaItemMergeSteps {
-		if _, err := tx.Exec(ctx, step.sql, mergeStepArgs(step.sql, sourceID, canonicalID)...); err != nil {
-			return fmt.Errorf("%s: %w", step.name, err)
+	run := func(steps []mediaItemMergeStep) error {
+		for _, step := range steps {
+			if _, err := tx.Exec(ctx, step.sql, mergeStepArgs(step.sql, sourceID, canonicalID)...); err != nil {
+				return fmt.Errorf("%s: %w", step.name, err)
+			}
 		}
+		return nil
 	}
-	return nil
+	if err := run(mediaItemMergeSteps); err != nil {
+		return err
+	}
+	if _, err := reattribute.MoveDownloadTitles(ctx, tx, []string{sourceID}, []string{canonicalID}); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM media_items WHERE content_id = $1`, sourceID); err != nil {
+		return fmt.Errorf("delete duplicate media item %s: %w", sourceID, err)
+	}
+	// Neither the session log nor the cutoff references the item by foreign
+	// key. A fresh statement after the delete also sees stops committed during
+	// the merge. Keep the source cutoff until those sessions have moved.
+	if _, err := reattribute.MovePlaybackHistory(ctx, tx, []string{sourceID}, []string{canonicalID}, nil); err != nil {
+		return err
+	}
+	return run(mediaItemHistoryMergeSteps)
 }
 
 func ensureSeriesCanMove(ctx context.Context, tx pgx.Tx, sourceID, canonicalID string) error {

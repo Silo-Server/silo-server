@@ -503,7 +503,7 @@ func writeEpisodeFileNumbers(ctx context.Context, tx pgx.Tx, seriesID, structure
 }
 
 // markListedEpisodes records inside tx which rows the series' order lists
-// (episodesOfCurrentNumbering). The rows at the targets' numbers are listed.
+// (episodes.unlisted). The rows at the targets' numbers are listed.
 // In each provider season targets has episodes in, the other rows, which
 // the order lacks, are not; a provider season targets has none of keeps its
 // marks, since a refresh that could not load a season says nothing about its
@@ -550,34 +550,6 @@ func markListedEpisodes(ctx context.Context, tx pgx.Tx, seriesID, structureSlug 
 	return tag.RowsAffected(), nil
 }
 
-// episodesOfCurrentNumbering drops the episodes the series' order does not
-// list (episodes.unlisted, markListedEpisodes), which would otherwise shift
-// every later bare episode number.
-func (s *MetadataService) episodesOfCurrentNumbering(ctx context.Context, seriesID string, episodes []*models.Episode) ([]*models.Episode, error) {
-	rows, err := s.dbPool.Query(ctx, `SELECT content_id FROM episodes WHERE series_id = $1 AND unlisted`, seriesID)
-	if err != nil {
-		return nil, fmt.Errorf("loading the unlisted episodes of %s: %w", seriesID, err)
-	}
-	unlisted, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return nil, fmt.Errorf("loading the unlisted episodes of %s: %w", seriesID, err)
-	}
-	if len(unlisted) == 0 {
-		return episodes, nil
-	}
-	skip := make(map[string]bool, len(unlisted))
-	for _, id := range unlisted {
-		skip[id] = true
-	}
-	kept := make([]*models.Episode, 0, len(episodes))
-	for _, episode := range episodes {
-		if episode != nil && !skip[episode.ContentID] {
-			kept = append(kept, episode)
-		}
-	}
-	return kept, nil
-}
-
 // storeEpisodeFileNumbers is writeEpisodeFileNumbers in a transaction of its
 // own. With relink (the refresh created episode rows after the renumber
 // relinked the series' files), it then relinks them again under the series
@@ -587,7 +559,7 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 	if s.dbPool == nil {
 		return nil
 	}
-	return pgx.BeginTxFunc(ctx, s.dbPool, catalog.MetadataCurationTxOptions(ctx), func(tx pgx.Tx) error {
+	return pgx.BeginTxFunc(ctx, s.dbPool, episodeOrderTxOptions, func(tx pgx.Tx) error {
 		if relink {
 			if _, err := tx.Exec(ctx, `SELECT 1 FROM media_items WHERE content_id = $1 FOR UPDATE`, seriesID); err != nil {
 				return fmt.Errorf("lock series %s: %w", seriesID, err)
@@ -599,7 +571,7 @@ func (s *MetadataService) storeEpisodeFileNumbers(ctx context.Context, seriesID 
 		if !relink {
 			return nil
 		}
-		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID)
+		_, _, err := s.relinkSeriesFiles(ctx, tx, seriesID, false)
 		return err
 	})
 }
@@ -719,7 +691,7 @@ func applyCustomLayout(seasons []SeasonResult, episodes []EpisodeResult, structu
 			season.Title = fallbackSeasonTitle(custom.Number)
 		}
 		if custom.Overview != "" {
-			season.Overview = custom.Overview
+			season.Overview, season.OverviewLanguage = custom.Overview, ""
 		}
 		if custom.Poster.Path != "" {
 			poster := custom.Poster
@@ -788,17 +760,24 @@ func (s *MetadataService) seriesShowsOtherNumberingFor(ctx context.Context, seri
 
 // mergeSeriesByNumber merges every provider's seasons and episodes by number,
 // in chain order: the merge of a series without an explicit order, whose
-// providers all number it in their default order.
-func mergeSeriesByNumber(structures *providerStructures, language string) ([]SeasonResult, []EpisodeResult) {
+// providers all number it in their default order. Only the listing provider
+// and local NFOs can revise a stored air date.
+func mergeSeriesByNumber(structures *providerStructures, language, dateProvider string) ([]SeasonResult, []EpisodeResult) {
 	seasonResults := make(map[int]*SeasonResult)
 	for _, p := range structures.list {
 		accumulateSeasonResults(seasonResults, p.seasons, language)
 	}
 	episodeResults := make(map[episodeResultKey]*EpisodeResult)
 	for _, slug := range structures.episodeChain {
-		if i, ok := structures.index[slug]; ok {
-			accumulateEpisodeResults(episodeResults, structures.list[i].episodes, language)
+		i, ok := structures.index[slug]
+		if !ok {
+			continue
 		}
+		p := &structures.list[i]
+		if p.local || slug == dateProvider {
+			p.qualifyAirDates()
+		}
+		accumulateEpisodeResults(episodeResults, p.episodes, language)
 	}
 	return flattenSeasonResults(seasonResults), flattenEpisodeResults(episodeResults)
 }

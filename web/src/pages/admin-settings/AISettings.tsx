@@ -30,6 +30,7 @@ import { providerOptions } from "@/lib/aiProviders";
 import { useWatchCompanionCapability } from "@/player/companion/useWatchCompanion";
 import { AIProvidersList } from "./AIProviders";
 import { ModelField } from "./AIModelField";
+import { ReasoningLevelField, ServiceTierField } from "./AITextModelFields";
 import { FieldGroup } from "./FieldGroup";
 import { SettingField, SettingFieldStatus } from "./SettingField";
 import {
@@ -38,6 +39,8 @@ import {
   useChatGPTModels,
 } from "@/hooks/queries/admin/chatgpt";
 import { ChatGPTConnection } from "./ChatGPTConnection";
+import { UnderstoryModel } from "./UnderstoryModel";
+import { UNDERSTORY_MODEL_KEYS } from "./understoryModelKeys";
 
 // ---------------------------------------------------------------------------
 // Setting keys
@@ -65,6 +68,8 @@ const AI_FEATURE_KEYS = [
   "subtitle_ai.transcribe_enabled",
   "metadata_ai.enabled",
   "metadata_ai.on_view",
+  "understory.enabled",
+  ...UNDERSTORY_MODEL_KEYS,
 ];
 
 const AI_ADVANCED_KEYS = [
@@ -120,6 +125,8 @@ interface AITestState {
   message: string;
   at: number;
   durationMs: number;
+  /** The tile's values the test ran with. */
+  tested: string;
 }
 
 /** A passed test's message with how long ago it ran and how long it took. */
@@ -250,6 +257,7 @@ function TextModelTile({
   serviceTierDirty,
   chatGPTSupported,
   chatModel,
+  understoryHasOwnModel,
   ready,
   canTest,
   dirty,
@@ -282,6 +290,8 @@ function TextModelTile({
   serviceTierDirty: boolean;
   chatGPTSupported: boolean;
   chatModel: string;
+  /** Understory has its own model, so this one writes no recaps. */
+  understoryHasOwnModel: boolean;
   ready: boolean;
   canTest: boolean;
   dirty: boolean;
@@ -298,8 +308,9 @@ function TextModelTile({
   onCollapse: () => void;
 }) {
   const t = useT();
-  // With the companion on offer, the text model writes recaps too.
-  const writesRecaps = useWatchCompanionCapability(true).data?.state === "available";
+  // With Understory on offer, the text model writes recaps and answers questions too.
+  const understoryOffered = useWatchCompanionCapability(true).data?.state === "available";
+  const writesRecaps = understoryOffered && !understoryHasOwnModel;
   const failed = test != null && !test.ok;
   const state: ProviderTileState = expanded
     ? "editing"
@@ -317,24 +328,13 @@ function TextModelTile({
   // see.
   const serviceTierKept = !supportsServiceTier && serviceTierDirty;
   const showServiceTier = supportsServiceTier || serviceTierKept;
-  // A kept tier may not be one the current model lists, and the list is empty
-  // while capabilities load or after they fail; Default and the saved tier are
-  // always offered so the kept edit can still be set back.
-  const tierOptions = [
-    ...new Set([
-      "default",
-      ...serviceTiers,
-      savedServiceTier || "default",
-      serviceTier || "default",
-    ]),
-  ];
 
   return (
     <ProviderTile
       name={t("web.admin.settings.ai.jobs.text")}
       tagline={
         writesRecaps
-          ? t("web.admin.settings.ai.text.taglineWithRecaps")
+          ? t("web.admin.settings.ai.text.taglineWithRecapsAndQuestions")
           : t("web.admin.settings.ai.text.tagline")
       }
       logo={<Languages className="text-muted-foreground size-4" aria-hidden="true" />}
@@ -407,47 +407,20 @@ function TextModelTile({
         count={showServiceTier ? 2 : 1}
         forceOpen={reasoningAttention || serviceTierDirty}
       >
-        <SettingField
-          label={t("web.admin.settings.ai.text.reasoningLevel")}
-          type="select"
-          value={reasoningEffort || "default"}
+        <ReasoningLevelField
+          value={reasoningEffort}
+          levels={reasoningLevels}
           description={t("web.admin.settings.ai.text.reasoningDescription")}
-          onChange={(next) => onChange("ai.reasoning_effort", next === "default" ? "" : next)}
+          onChange={(next) => onChange("ai.reasoning_effort", next)}
           restartRequired={restartKeys.has("ai.reasoning_effort")}
-          options={[
-            { value: "default", label: t("web.admin.settings.ai.text.reasoningDefault") },
-            ...reasoningLevels.map((level) => ({
-              value: level,
-              label: t("web.admin.settings.ai.text.reasoningOption", {
-                level,
-                fallback: level.charAt(0).toUpperCase() + level.slice(1),
-              }),
-            })),
-            ...(reasoningEffort && !reasoningLevels.includes(reasoningEffort)
-              ? [
-                  {
-                    value: reasoningEffort,
-                    label: t("web.admin.settings.ai.text.reasoningUnsupported", {
-                      level: reasoningEffort,
-                    }),
-                    disabled: true,
-                  },
-                ]
-              : []),
-          ]}
         />
         {showServiceTier && (
-          <SettingField
-            label={t("web.admin.settings.ai.text.serviceTier")}
+          <ServiceTierField
+            value={serviceTier}
+            savedValue={savedServiceTier}
+            tiers={serviceTiers}
             dirty={serviceTierKept}
-            type="select"
-            value={serviceTier || "default"}
-            description={t("web.admin.settings.ai.text.serviceTierDescription")}
-            onChange={(next) => onChange("ai.service_tier", next === "default" ? "" : next)}
-            options={tierOptions.map((tier) => ({
-              value: tier,
-              label: t("web.admin.settings.ai.text.serviceTierOption", { tier }),
-            }))}
+            onChange={(next) => onChange("ai.service_tier", next)}
           />
         )}
       </AdvancedSection>
@@ -776,6 +749,14 @@ export default function AISettings() {
     capabilities.isSuccess &&
     !!capabilities.data &&
     !capabilities.data.reasoning_levels.includes(reasoningEffort);
+  // A result shows only beside the values it tested: a reload after a refused
+  // save can undo a tile's edits without going through this page.
+  const tileValues = (keys: readonly string[]) =>
+    keys.map((key) => form.getValue(key)).join("\u0000");
+  // The text tile tests the model it shows, which falls back to the subtitle
+  // model while none is set.
+  const textTested = [tileValues(TEXT_AI_KEYS), currentModel].join("\u0000");
+  const speechTested = tileValues(SPEECH_AI_KEYS);
   const textDirty = TEXT_AI_KEYS.some((key) => form.isDirty(key));
   const speechDirty = SPEECH_AI_KEYS.some((key) => form.isDirty(key));
   const advancedChangedCount = AI_ADVANCED_KEYS.filter((key) => form.isDirty(key)).length;
@@ -795,6 +776,18 @@ export default function AISettings() {
   // text, so switching back restores it; a staged one is taken back, since the
   // provider select no longer shows it.
   function selectTextProvider(next: string) {
+    // Understory's model was picked at the saved provider: another one
+    // may not serve it, so clear it, and restore it with the saved provider.
+    const savedMode = form.getPersistedValue("ai.auth_mode") || "api_key";
+    const saved =
+      next === CHATGPT_PROVIDER
+        ? savedMode === "chatgpt"
+        : savedMode === "api_key" &&
+          form.getPersistedValue("ai.text_provider_id") === (next === NO_PROVIDER ? "" : next);
+    for (const key of UNDERSTORY_MODEL_KEYS) {
+      if (saved) form.resetValue(key);
+      else if (form.getValue(key) !== "") form.setValue(key, "");
+    }
     if (next === CHATGPT_PROVIDER) {
       setValue("ai.auth_mode", "chatgpt");
       form.resetValue("ai.text_provider_id");
@@ -825,6 +818,7 @@ export default function AISettings() {
         message: result.message,
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: textTested,
       });
     } catch (error) {
       if (!isCapturedProfileAuthorityActive(authority)) return;
@@ -834,6 +828,7 @@ export default function AISettings() {
           error instanceof Error ? error.message : t("web.admin.settings.ai.page.textCheckFailed"),
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: textTested,
       });
     } finally {
       if (authMode === "chatgpt" && isCapturedProfileAuthorityActive(authority)) {
@@ -854,6 +849,7 @@ export default function AISettings() {
         message: result.message,
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: speechTested,
       });
     } catch (error) {
       setSpeechResult({
@@ -864,6 +860,7 @@ export default function AISettings() {
             : t("web.admin.settings.ai.page.speechCheckFailed"),
         at: Date.now(),
         durationMs: Date.now() - started,
+        tested: speechTested,
       });
     }
   }
@@ -977,6 +974,7 @@ export default function AISettings() {
               serviceTierDirty={form.isDirty("ai.service_tier")}
               chatGPTSupported={chatGPTSupported}
               chatModel={chatModel}
+              understoryHasOwnModel={value("understory.chat_model") !== ""}
               ready={textReady}
               canTest={textCanTest}
               dirty={textDirty}
@@ -987,7 +985,7 @@ export default function AISettings() {
               onSettingsTransitionStarted={form.beginSettingsTransition}
               onTest={() => void checkTextConnection()}
               isTesting={textCheck.isPending}
-              test={textResult}
+              test={textResult?.tested === textTested ? textResult : undefined}
               // A staged edit forces its tile open: the save bar must never
               // block on a field the admin cannot see.
               expanded={expandedTile === "text" || textDirty}
@@ -1003,7 +1001,7 @@ export default function AISettings() {
               onChange={setValue}
               onTest={() => void checkSpeechConnection()}
               isTesting={speechCheck.isPending}
-              test={speechResult}
+              test={speechResult?.tested === speechTested ? speechResult : undefined}
               expanded={expandedTile === "speech" || speechDirty}
               onExpand={() => setExpandedTile("speech")}
               onCollapse={() => setExpandedTile(null)}
@@ -1095,6 +1093,29 @@ export default function AISettings() {
               : t("web.admin.settings.ai.features.viewerTranslationInactive")
           }
           restartRequired={restartKeys.has("metadata_ai.on_view")}
+        />
+        {/* Not tied to the text model: Just said works without one. */}
+        <SettingField
+          label={t("web.admin.settings.ai.features.understory")}
+          type="toggle"
+          value={value("understory.enabled", "false")}
+          onChange={(next) => setValue("understory.enabled", next)}
+          description={t("web.admin.settings.ai.features.watchCompanionDescription")}
+          restartRequired={restartKeys.has("understory.enabled")}
+        />
+        <UnderstoryModel
+          form={form}
+          chatGPT={authMode === "chatgpt"}
+          chatGPTModels={chatGPTModels.data?.models ?? []}
+          provider={providers.find(
+            (provider) => provider.id === textProviderID && provider.capabilities.includes("chat"),
+          )}
+          sharedModel={chatModel}
+          onChecked={() => {
+            if (authMode !== "chatgpt") return;
+            void connection.refetch();
+            void chatGPTModels.refetch();
+          }}
         />
         <AdvancedSection
           id="ai.tuning"

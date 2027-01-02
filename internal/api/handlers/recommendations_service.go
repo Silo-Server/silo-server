@@ -422,11 +422,11 @@ func (h *RecommendationsHandler) SimilarUsersCards(ctx context.Context, userID i
 // TasteProfile answers the profile's taste summary; an unavailable engine,
 // a failed read, or a profile without a summary all answer the empty
 // summary, as v1 does.
-func (h *RecommendationsHandler) TasteProfile(ctx context.Context, userID int, profileID string) recommendations.TasteProfileSummary {
+func (h *RecommendationsHandler) TasteProfile(ctx context.Context, userID int, profileID string, filter catalog.AccessFilter) recommendations.TasteProfileSummary {
 	if h.engineUnavailable() {
 		return emptyTasteProfileSummary()
 	}
-	summary, err := h.engine.GetTasteProfileSummary(ctx, userID, profileID)
+	summary, err := h.engine.GetTasteProfileSummary(ctx, userID, profileID, filter)
 	if err != nil {
 		slog.WarnContext(ctx, "TasteProfile failed; answering an empty summary", "component", "api", "user_id", userID, "profile_id", profileID, "error", err)
 		return emptyTasteProfileSummary()

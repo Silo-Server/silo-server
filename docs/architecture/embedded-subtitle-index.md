@@ -34,15 +34,22 @@ in `internal/matroska`.
 
 A Matroska track's cues are trusted only as far as the file can vouch for
 them. `Completeness` is `complete` when the cue count equals the muxer's
-NUMBER_OF_FRAMES statistics tag, `incomplete` when it differs, `unknown`
-without the tag (FFmpeg never writes it; FFmpeg-muxed files cue every
-subtitle packet), and `none` without cues. `ReadPackets` refuses `none`
-(`ErrNoCues`) and, unless asked, `incomplete` (`ErrIncompleteCues`); callers
-fall back to demuxing the whole file. A cue that points at data that isn't
-the track's block, is cut off, or doesn't decompress is reported in a
-`DamagedError` alongside the packets that were read. Laced blocks count as
-one cue but several frames, so a laced track tagged with NUMBER_OF_FRAMES
-rates `incomplete`.
+`NUMBER_OF_FRAMES` statistics tag, `incomplete` when it differs, `unknown`
+without the tag, and `none` without cues. FFmpeg may copy mkvmerge's old
+count when cutting or converting, and the parser preserves the frame count
+and `incomplete` rating for all callers.
+
+`ReadPackets` refuses `none` (`ErrNoCues`) and, unless asked, `incomplete`
+(`ErrIncompleteCues`). Playback callers still fall back to demuxing the whole
+file, and HLS and the kept store never promote mismatched indexes. Dialogue's
+read-only `IndexReader` is the only caller that can read indexed text despite
+a mismatch, and only when `WritingApp` starts with `Lavf` and the same track
+`Tag` has a different non-empty `_STATISTICS_WRITING_APP`. Tracks with no cues
+stay unusable, and unindexed lines can still be missing from a transcript. A
+cue that points at data that isn't the track's block, is cut off, or doesn't
+decompress is reported in a `DamagedError` alongside the packets that were
+read. Laced blocks count as one cue for several frames, so a laced track
+tagged with `NUMBER_OF_FRAMES` rates `incomplete`.
 
 ## Same output as extraction from the source
 
@@ -229,6 +236,16 @@ SubRip on-demand HLS windows, from the direct WebVTT writer
   seek in. A demux whose copy fails runs again without it, so the copy never
   costs a viewer the track.
 
+  FFmpeg exits 0 when a source read fails partway, and only its
+  `Error during demuxing` line says so. That counts as a failed read when the
+  reason is on Silo's read-error list (such as `Input/output error` and
+  `Stale file handle`), or is `Invalid data found when processing input` after a
+  failed seek inside an MP4. Then nothing written is cached or kept, and it
+  doesn't run again for the same request. Other reasons mean the content stopped
+  FFmpeg: every run stops there, so Silo serves and caches the extract without
+  keeping a copy. Bounded windows log the error and end normally, since FFmpeg
+  reads past them and they are never cached or kept.
+
   The copy output flushes packets and has a 128 MiB `-fs` cutoff; the converted
   response continues to completion. FFmpeg may flush buffered output or a
   trailer beyond that cutoff. Copies at or above it are discarded, so an
@@ -246,10 +263,12 @@ demuxed the file, else `unknown`), and `has_override_tags` for plain-text
 tracks (`embeddedsub.HasOverrideTags`; NULL for ASS and PGS).
 
 **Invalidation.** A reader compares the row with a stat of the source and
-treats any other size or modification time, container track ID or codec as
-no row; the next whole read replaces it. A catalog update that changes
-`media_files.file_size` or `file_modified_at` deletes the file's rows.
-Override-tag facts also require the row's size to match the catalog's.
+treats any other size or modification time, container track ID or codec as no
+row; the next whole read replaces it. A row kept without a container track ID,
+from before the scanner recorded one, still matches when everything else does.
+A catalog update that changes `media_files.file_size` or `file_modified_at`
+deletes the file's rows. Override-tag facts also require the row's size to
+match the catalog's.
 
 **Garbage.** Database triggers queue a stream's key in `blob_gc_queue` a day
 out when its row is replaced, invalidated or deleted, including by the cascade

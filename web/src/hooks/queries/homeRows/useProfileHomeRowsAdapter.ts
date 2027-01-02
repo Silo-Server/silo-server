@@ -31,8 +31,10 @@ const FIVE_MINUTES = 5 * 60 * 1000;
 export interface ProfileHomeRowsAdapter extends HomeRowsAdapter {
   /** Removes server rows from this page and deletes the profile's own rows, in one save. */
   remove(ids: string[]): void;
-  /** Drops every change this profile made on this page. */
-  reset(): void;
+  /** Drops every change this profile made on this page; settled is told whether it was saved. */
+  reset(settled?: (saved: boolean) => void): void;
+  /** Moves one row as reorder does, and answers whether the move was saved. */
+  reorderSaved(orderedIds: string[], movedId: string): Promise<boolean>;
   /** Gives a renamed server row its server name back, and lets it follow later renames. */
   restoreOriginalName(id: string): void;
   /** When a save holding this row last went through, if one has. */
@@ -230,6 +232,12 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     [canEdit, move],
   );
 
+  const reorderSaved = useCallback(
+    (orderedIds: string[], movedId: string) =>
+      new Promise<boolean>((resolve) => move(movedId, orderedIds, resolve)),
+    [move],
+  );
+
   // A peek shows the row as this profile's Home or library page resolves it,
   // from the row as last saved: a change still on its way would otherwise be
   // fetched before it lands and cached under its new key.
@@ -291,6 +299,7 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
     collections,
     remove: homeRows.remove,
     reset: homeRows.reset,
+    reorderSaved,
     restoreOriginalName,
     lastWriteAt,
     overridesFailed: homeRows.overridesFailed,

@@ -120,6 +120,9 @@ type PlannerInputV3 struct {
 	// by reading them, for the native_embedded limitations a client declares.
 	// Nil means nothing is known, which never rules a track out.
 	SubtitleTrackFacts SubtitleTrackFactsV3
+	// IgnoreClientCache plans as if the client did not list
+	// hls_client_cache_v1, for a fallback from a refused optional route.
+	IgnoreClientCache bool
 	// LocalNetwork reports that the request came from the server's local
 	// network (streamlocation.Local). False is treated as remote.
 	LocalNetwork bool
@@ -248,6 +251,16 @@ type PlannerResultV3 struct {
 	// (4K transcoding, tone mapping). A caller that could not load the settings
 	// planned without them, so it reports such a refusal as temporary.
 	SettingsDependentRefusal bool
+	// ClientCacheCopy marks an HLS copy chosen over a direct route only so
+	// the client can keep its segments (cacheableHLSCopyV3). The direct route
+	// still plays, so a server that cannot run the copy plans again without it.
+	ClientCacheCopy bool
+}
+
+// OptionalRoute reports a plan that improves on a route the client can
+// already play, so its refusal must not fail playback.
+func (r PlannerResultV3) OptionalRoute() bool {
+	return r.Plan != nil && (r.ClientCacheCopy || IsSurroundBitstreamConversionV3(r.Plan))
 }
 
 // hlsToneMapCapabilities resolves the lazy pooled inventory when present and
@@ -348,8 +361,8 @@ func activeQualityV3(request StartRequestV3, plan PlanV3) string {
 		}
 		if rung, ok := ladderRungForLabelV3(quality.Label); ok {
 			// A decoder bound fits the frame in a smaller class's box. The
-			// rung's own frame never fits one, but keeping the source aspect
-			// can class it higher: 1728x720 from a 2.4:1 film is 1080p.
+			// rung's own frame never fits one, but a conversion at the
+			// source's size can class it higher: 2560x1080 is 2160p.
 			if !encodes || class == 0 || class >= rung.Height {
 				return quality.Label
 			}
@@ -595,8 +608,8 @@ func applyAudioOnlyAACConversionV3(plan *PlanV3, targetChannels, targetBitrateKb
 	}
 }
 
-// h264BoundedQualityV3 fits a transcode target to the client's attested
-// H.264 decoders. An encode that no decoder takes, scaled or a same-size
+// h264BoundedQualityV3 fits a transcode target to the client's H.264
+// decoders. An encode that no decoder takes, scaled or a same-size
 // codec conversion, steps down the ladder and then fits a smaller frame
 // if the last class is still too large. A decoder takes a class only
 // when its bitrate limit earns that class on the
@@ -606,14 +619,14 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 	// Without a floor on the frame, an impossible rate would shrink it to a
 	// thumbnail. Judge it as unknown instead.
 	source.FrameRate = PlausibleFrameRate(source.FrameRate)
-	decoders := attestedH264DecodersV3(request, source.FrameRate)
+	decoders := h264DecodersV3(request, source.FrameRate)
 	if len(decoders) == 0 {
 		return quality
 	}
 	// The encode keeps the source's frame rate, so a decoder must take it too.
 	takes := func(decoder h264DecoderV3, width, height int) bool {
 		// The level also limits macroblocks per frame and per second.
-		// attestedH264DecodersV3 applied the rate and buffer limits.
+		// h264DecodersV3 applied the rate and buffer limits.
 		return decoderTakesFrameV3(decoder.VideoDecodeCapabilityV3, width, height, source.FrameRate, true) &&
 			(decoder.level == 0 || h264LevelAtMost(h264LevelFor(width, height, source.FrameRate, 0), decoder.level))
 	}
@@ -627,11 +640,6 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 		return false
 	}
 	outputClass := ladderClassForSize(quality.Width, quality.Height)
-	if quality.ExplicitRung && quality.Class > 0 {
-		// A wide film can exceed the ladder box without changing the
-		// requested class. The level check still uses the actual frame.
-		outputClass = min(outputClass, quality.Class)
-	}
 	if quality.PreservesSource {
 		// A source-size conversion keeps the class its height earned on the
 		// preserving route: a 2560x1080 film is 1080p here, not 2160p.
@@ -653,11 +661,7 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 				width, height = fitH264FloorV3(source, min(height, quality.Height), class.Height, anyTakes)
 			}
 			if last || anyTakes(width, height, class.Height) {
-				// Fitting a High rung in its own box must not turn it into
-				// Medium. Apply the selected decoder's rate limit below.
-				if !quality.ExplicitRung || quality.Class != class.Height {
-					quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
-				}
+				quality.BitrateKbps = minPositiveV3(quality.BitrateKbps, ladderClassBitrateKbpsV3(class.Height))
 				quality.Label, quality.Width, quality.Height, quality.Class = heightLabel(height), width, height, class.Height
 				quality.PreservesSource = false
 				break
@@ -728,16 +732,33 @@ type h264DecoderV3 struct {
 	rateLimitKbps int
 }
 
-// attestedH264DecodersV3 lists the 8-bit H.264 decoders strict caps attest:
-// the hardware ones when any takes the source's frame rate, else the opted-in
-// software ones that do, else every attested one, hardware first. It is
-// empty without detailed evidence, when H.264 stays unbounded. Prefer
-// entries for High profile over limits reported for other profiles.
-func attestedH264DecodersV3(request StartRequestV3, frameRate float64) []h264DecoderV3 {
-	caps := request.Capabilities
-	if caps.VideoEvidence != EvidenceExactV3 && caps.VideoEvidence != EvidencePlatformAttestedV3 {
-		return nil
+// believableH264LimitsV3 clears the limits of a declared entry that can't bound
+// an encode. Nobody measured them, so one below what every HLS player takes is a
+// mistake, such as level 4 for 4.1 or a bitrate in Mbps. The encode keeps the
+// source's frame rate, so a rate without both sizes can't be met by a smaller
+// frame.
+func believableH264LimitsV3(decoder VideoDecodeCapabilityV3) VideoDecodeCapabilityV3 {
+	if h264DecoderLevelV3(decoder.Levels) < 30 {
+		decoder.Levels = nil
 	}
+	if decoder.MaxBitrateKbps < ladderRungsV3[len(ladderRungsV3)-1].BitrateKbps {
+		decoder.MaxBitrateKbps = 0
+	}
+	if decoder.MaxFrameRate < 23 || decoder.MaxWidth <= 0 || decoder.MaxHeight <= 0 {
+		decoder.MaxFrameRate = 0
+	}
+	return decoder
+}
+
+// h264DecodersV3 lists the 8-bit H.264 decoders that bound an encode: the
+// hardware ones when any takes the source's frame rate, else the opted-in
+// software ones that do, else every listed one, hardware first. A declared
+// entry bounds an encode as it bounds a copy (see videoEligibleV3), whatever
+// its hardware flag says, within its believable limits. The list is empty when
+// the client describes no such decoder, and H.264 then stays unbounded. Prefer entries for High profile
+// over limits reported for other profiles.
+func h264DecodersV3(request StartRequestV3, frameRate float64) []h264DecoderV3 {
+	caps := request.Capabilities
 	softwareOptIn := HasFeatureV3(request.ClientFeatures, FeatureSoftwareVideoDecodeV3)
 	// Only fall back to the limits for other profiles if no decoder
 	// reports High. Keep the hardware preference in both searches.
@@ -748,17 +769,22 @@ func attestedH264DecodersV3(request StartRequestV3, frameRate float64) []h264Dec
 }
 
 func h264DecodersForProfileV3(caps ClientCodecCapabilitiesV3, softwareOptIn bool, frameRate float64, requireHigh bool) []h264DecoderV3 {
+	declared := caps.VideoEvidence == EvidenceDeclaredV3
 	var fallback []h264DecoderV3
 	for _, hardware := range []bool{true, false} {
+		// Platform attestation vouches for the platform's hardware decoders only.
+		checkLists := !hardware || caps.VideoEvidence != EvidencePlatformAttestedV3
 		var decoders []h264DecoderV3
 		usable := false
 		for _, decoder := range caps.VideoDecode {
-			if decoder.Hardware != hardware || (!hardware && !softwareOptIn) || !strings.EqualFold(decoder.Codec, transcodeCodecH264) ||
+			if (decoder.Hardware || declared) != hardware || (!hardware && !softwareOptIn) || !strings.EqualFold(decoder.Codec, transcodeCodecH264) ||
 				(len(decoder.BitDepths) > 0 && !containsIntV3(decoder.BitDepths, 8)) {
 				continue
 			}
+			if declared {
+				decoder = believableH264LimitsV3(decoder)
+			}
 			bound := h264DecoderV3{VideoDecodeCapabilityV3: decoder, rateLimitKbps: decoder.MaxBitrateKbps}
-			checkLists := !hardware || caps.VideoEvidence == EvidenceExactV3
 			if requireHigh && checkLists && len(decoder.Profiles) > 0 &&
 				!videoProfileSupportedV3(transcodeCodecH264, h264HighProfileV3, decoder.Profiles) {
 				continue
@@ -1322,16 +1348,10 @@ func estimateLimitV3(estimateKbps, targetHeight, classLimit int, source SourceDe
 }
 
 // compoundRungQualityResultV3 resolves one explicit menu step. Its resolution
-// class never changes under a bandwidth cap; only the bitrate is clamped. For
-// cinema-aspect sources (for example 3840x1540 UHD), a same-class rung keeps
-// the probed dimensions instead of upscaling to the class's nominal height.
+// class never changes under a bandwidth cap; only the bitrate is clamped. The
+// frame fits the class's 16:9 box, as a plain label's does.
 func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, capKbps int, warnings []DegradationWarningV3) QualityResultV3 {
 	sourceClassHeight := sourceLadderHeightV3(source)
-	height := rung.Height
-	sameResolutionClass := sourceClassHeight == rung.Height
-	if source.Height > 0 && (sameResolutionClass || source.Height < height) {
-		height = source.Height
-	}
 	bitrate := rung.BitrateKbps
 	if source.BitrateKbps > 0 && source.BitrateKbps < bitrate {
 		bitrate = source.BitrateKbps
@@ -1359,18 +1379,12 @@ func compoundRungQualityResultV3(rung ladderRungV3, source SourceDescriptorV3, c
 			Warnings:        warnings,
 		}
 	}
-	// The encoder needs an even height for 4:2:0. Match scale=-2 at that
-	// height so the capability check sees the frame the client receives.
-	width := 0
-	if top := bitrateLadder[0]; height > top.Height {
-		// Fit an oversized source before rounding can hide the excess.
-		width, height = FitLadderBox(source.Width, source.Height, top.Height)
-	} else {
-		height &^= 1
-		if source.Width > 0 && source.Height > 0 {
-			width = scaledEvenWidth(source.Width, source.Height, height)
-		}
+	width, height := FitLadderBox(source.Width, source.Height, rung.Height)
+	if height == 0 {
+		height = rung.Height
 	}
+	// A fit that keeps an odd source frame still encodes an even one.
+	width, height = encodedFrame(source.Width, source.Height, width, height)
 	if width == 0 {
 		width, _ = dimensionsFromResolutionV3(resolutionLabelV3(height))
 	}
@@ -1530,15 +1544,28 @@ func selectedTracksForPlanV3(file *models.MediaFile, audioIndex int, subtitle Su
 	return selected
 }
 
-// audioSelectionUsesContainerDefaultV3 reports whether an untouched source
-// stream can realize the selected audio track without client-side selection.
-// Clients that explicitly claim client_selected_audio_track_v1 on
-// original_http may select another stream after probing the complete source.
-func audioSelectionUsesContainerDefaultV3(file *models.MediaFile, audioIndex int) bool {
-	if file == nil || len(file.AudioTracks) == 0 {
-		return true
+// untouchedOriginalPlaysAudioV3 reports whether the client's default player,
+// given the source file as it is, plays the selected audio track. Browsers
+// disagree about the default flag: Chromium ignores it in Matroska and WebM,
+// and Firefox everywhere, and both then play the first track. On web the track
+// must therefore be the container default and the first one, unless the browser
+// claims that it starts an MP4 on the default.
+func untouchedOriginalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	played := playedAudioIndexV3(file, audioIndex)
+	if played != playedAudioIndexV3(file, -1) {
+		return false
 	}
-	return playedAudioIndexV3(file, audioIndex) == playedAudioIndexV3(file, -1)
+	claims := request.ClientPlaybackContext.Deliveries[DeliveryClassOriginalHTTPV3].ValidatedClaims
+	return !webPlaybackV3(request) || played <= 0 ||
+		strings.EqualFold(source.Container, "mp4") && containsFoldV3(claims, ClaimNativeMP4DefaultAudioV3)
+}
+
+// originalPlaysAudioV3 adds the clients that select the planned track in the
+// original themselves. The web engine cannot do so for a video that only the
+// browser's media element decodes.
+func originalPlaysAudioV3(file *models.MediaFile, source SourceDescriptorV3, audioIndex int, request StartRequestV3) bool {
+	return untouchedOriginalPlaysAudioV3(file, source, audioIndex, request) ||
+		clientSelectsOriginalAudioTrackV3(request) && !webNativeOnlyVideoV3(source, request)
 }
 
 // playedAudioIndexV3 is the audio ordinal a plan selecting audioIndex plays:
@@ -1765,7 +1792,7 @@ func ladderRungForLabelV3(label string) (ladderRungV3, bool) {
 // contain both dimensions, the scanner's buckets for a file's resolution label
 // (scanner.ResolutionLabel). Cropped and cinema-aspect encodes therefore land in
 // the class the catalog shows: 1918x872 is 1080p and 3840x1540 is 2160p. An 8K
-// source is 4320p, above every rung, so its 4K rungs scale down to 2160 lines.
+// source is 4320p, above every rung, so its 4K rungs scale it down.
 func sourceLadderHeightV3(source SourceDescriptorV3) int {
 	switch {
 	case source.Width <= 0 && source.Height <= 0:

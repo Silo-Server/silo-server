@@ -24,7 +24,14 @@ func TestArtworkKeyListIsStoredOnceDB(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM artwork_revision_gc_candidates WHERE original_path = $1`, original)
 	})
-	if err := catalog.NewArtworkRevisionTracker(pool).TrackArtworkRevision(ctx, original, ImageCacheImagePoster, keys); err != nil {
+	tracker := catalog.NewArtworkRevisionTracker(pool)
+	// Only the first upload of a revision may skip looking for its objects.
+	for _, want := range []bool{true, false} {
+		if created, err := tracker.StartArtworkRevision(ctx, original, ImageCacheImagePoster); err != nil || created != want {
+			t.Fatalf("StartArtworkRevision = %v, %v, want %v", created, err, want)
+		}
+	}
+	if err := tracker.TrackArtworkRevision(ctx, original, ImageCacheImagePoster, keys); err != nil {
 		t.Fatal(err)
 	}
 
