@@ -38923,6 +38923,16 @@
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
           },
+          "skip_reason": {
+            "description": "Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.",
+            "enum": [
+              "setup_incomplete",
+              "disabled",
+              "not_stored",
+              "no_providers"
+            ],
+            "type": "string"
+          },
           "started_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",
             "format": "date-time",
@@ -38991,6 +39001,16 @@
           },
           "result_data": {
             "$ref": "#/components/schemas/AdminTaskMarkerResult"
+          },
+          "skip_reason": {
+            "description": "Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.",
+            "enum": [
+              "setup_incomplete",
+              "disabled",
+              "not_stored",
+              "no_providers"
+            ],
+            "type": "string"
           },
           "started_at": {
             "description": "RFC 3339 instant in UTC with millisecond precision",

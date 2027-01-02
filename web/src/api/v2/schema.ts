@@ -31630,6 +31630,11 @@ export interface components {
       max_runtime_ms?: number;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
       /**
+       * @description Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.
+       * @enum {string}
+       */
+      skip_reason?: "setup_incomplete" | "disabled" | "not_stored" | "no_providers";
+      /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision
        */
@@ -31660,6 +31665,11 @@ export interface components {
        */
       max_runtime_ms?: number;
       result_data?: components["schemas"]["AdminTaskMarkerResult"];
+      /**
+       * @description Why a completed run was skipped because of settings or no enabled provider. Only sync_markers sends it.
+       * @enum {string}
+       */
+      skip_reason?: "setup_incomplete" | "disabled" | "not_stored" | "no_providers";
       /**
        * Format: date-time
        * @description RFC 3339 instant in UTC with millisecond precision

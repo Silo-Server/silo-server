@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useTasks, useRunTask } from "@/hooks/queries/admin/tasks";
 import { formatDateTime } from "@/lib/datetime";
 import { useServerText, useT, type Translate } from "@/i18n";
-import { taskText } from "@/lib/taskText";
+import { taskSkipText, taskText } from "@/lib/taskText";
 
 function numberFromResultData(data: Record<string, unknown> | undefined, key: string) {
   const value = data?.[key];
@@ -19,6 +19,9 @@ function numberFromResultData(data: Record<string, unknown> | undefined, key: st
 function formatTaskResult(t: Translate, task: TaskInfo | undefined) {
   const result = task?.last_execution;
   if (!result) return t("web.admin.settings.markers.tasks.neverRun");
+
+  const skipText = taskSkipText(t, result);
+  if (skipText) return skipText;
 
   const data = result.result_data;
   if (task.key === "contribute_markers") {
