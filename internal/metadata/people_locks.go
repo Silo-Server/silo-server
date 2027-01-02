@@ -58,6 +58,29 @@ func (s *MetadataService) peopleLocksForMerge(ctx context.Context, contentID str
 	return locked, nil
 }
 
+// localCreditKinds expands each listed, unlocked group to all of its kinds.
+// A file listing a director replaces the writers too. Omitted groups stay
+// in the database, outside both person resolution and the replacement.
+func localCreditKinds(people []models.ItemPerson) []models.PersonKind {
+	var cast, crew bool
+	for _, p := range people {
+		if isCastKind(p.Kind) {
+			cast = true
+		} else {
+			crew = true
+		}
+	}
+	var kinds []models.PersonKind
+	if cast {
+		kinds = append(kinds, models.PersonKindActor, models.PersonKindGuestStar)
+	}
+	if crew {
+		kinds = append(kinds, models.PersonKindDirector, models.PersonKindWriter, models.PersonKindProducer,
+			models.PersonKindComposer, models.PersonKindAuthor, models.PersonKindNarrator, models.PersonKindCreator)
+	}
+	return kinds
+}
+
 // keepStoredLocalCredits prepares a fill-empty write (scheduled refresh,
 // initial match of a stored item): the cast or crew the local provider
 // supplied fills an empty stored group but does not replace a stored one, as

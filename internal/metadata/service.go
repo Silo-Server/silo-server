@@ -78,6 +78,7 @@ type metadataItemRepo interface {
 	UpdateProvisionalArtwork(ctx context.Context, read *models.MediaItem, upd *catalog.MetadataUpdate) (bool, error)
 	IncrementRefreshFailure(ctx context.Context, contentID string) error
 	ReplacePeople(ctx context.Context, contentID string, people []models.ItemPerson) error
+	ReplacePeopleKinds(ctx context.Context, contentID string, kinds []models.PersonKind, people []models.ItemPerson) error
 	ListUnmatchedByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int) ([]string, error)
 }
 
@@ -3672,9 +3673,6 @@ func (s *MetadataService) mergeAndPersist(
 		dropForeignText(&accumulator.Tagline, &accumulator.taglineLanguage, req.Language)
 		dropForeignChildText(seasons, episodes, req.Language)
 	}
-	// Whether the providers listed any people, and the titles they sent, before
-	// the merge below folds the stored item into the accumulator.
-	providersListPeople := len(accumulator.People) > 0
 	// The original title is its language's, for want of a localized one.
 	providerTitles := append(slices.Clip(accumulator.LocalizedTitles),
 		TitleAlias{Title: accumulator.OriginalTitle, Language: accumulator.OriginalLanguage})
@@ -3729,7 +3727,11 @@ func (s *MetadataService) mergeAndPersist(
 			accumulator.localLists.keepStoredLists(accumulator, existingResult)
 			s.keepStoredLocalCredits(ctx, contentID, accumulator)
 		}
-		if !req.enrichmentOnly {
+		if req.localReapply {
+			// Only resolve credits supplied by the file and allowed by the
+			// locks. The scoped write below leaves every other group alone.
+			existingResult.People = nil
+		} else if !req.enrichmentOnly {
 			var creditsErr error
 			mergeLocked, creditsErr = s.peopleLocksForMerge(ctx, contentID, locked, existingResult, accumulator)
 			if creditsErr != nil {
@@ -4137,12 +4139,8 @@ func (s *MetadataService) mergeAndPersist(
 		}
 	}
 
-	// Persist people to the unified people table. The set is replaced
-	// wholesale from providers' people, and the stored cast is not merged in,
-	// so an enrichment write, which hears from one provider, leaves it alone.
-	// A local re-apply whose files list no people (artwork only, or an NFO
-	// without credits) leaves the stored cast as it is.
-	if !req.enrichmentOnly && (!req.localReapply || providersListPeople) && len(item.People) > 0 && s.personRepo != nil {
+	// An enrichment write hears from only one provider, so it leaves credits alone.
+	if !req.enrichmentOnly && len(item.People) > 0 && s.personRepo != nil {
 		persons := make([]models.Person, len(item.People))
 		for i := range item.People {
 			persons[i] = item.People[i].Person
@@ -4171,10 +4169,11 @@ func (s *MetadataService) mergeAndPersist(
 				// A partial cast would replace the stored one.
 				return nil, fmt.Errorf("resolving people: %d of %d unresolved", len(item.People)-len(valid), len(item.People))
 			}
-			if err := s.itemRepo.ReplacePeople(ctx, contentID, valid); err != nil {
-				if req.localReapply {
+			if req.localReapply {
+				if err := s.itemRepo.ReplacePeopleKinds(ctx, contentID, localCreditKinds(valid), valid); err != nil {
 					return nil, fmt.Errorf("replacing people: %w", err)
 				}
+			} else if err := s.itemRepo.ReplacePeople(ctx, contentID, valid); err != nil {
 				slog.WarnContext(ctx, "metadata: failed to replace people", "component", "metadata", "content_id", contentID, "error", err)
 			}
 			s.applyLocalPersonPhotos(ctx, contentID, valid)

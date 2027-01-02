@@ -957,6 +957,8 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   under the same name gets a new `?v=` source and is cached again; identity,
   videos and refresh bookkeeping are left alone. Seasons and episodes merge their local
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.
+  Cast and crew update separately on re-apply, so a file listing only actors
+  keeps the stored crew and a file listing only crew keeps the stored cast.
 - **Chain order.** A level's local provider always runs ahead of its remote
   ones (see Precedence), so wherever a level has one, its NFO text, artwork
   and identity are tracked and re-applied. A series match records which

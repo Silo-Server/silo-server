@@ -2744,10 +2744,23 @@ func (r *ItemRepository) GetItemsInLibrary(ctx context.Context, contentIDs []str
 // ReplacePeople replaces all item_people rows for the given content_id with
 // people.
 func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, people []models.ItemPerson) error {
+	return r.replacePeople(ctx, contentID, nil, people)
+}
+
+// ReplacePeopleKinds replaces only the given credit kinds, leaving the other
+// credits untouched even if another writer has changed them in the meantime.
+func (r *ItemRepository) ReplacePeopleKinds(ctx context.Context, contentID string, kinds []models.PersonKind, people []models.ItemPerson) error {
+	if len(kinds) == 0 {
+		return nil
+	}
+	return r.replacePeople(ctx, contentID, kinds, people)
+}
+
+func (r *ItemRepository) replacePeople(ctx context.Context, contentID string, kinds []models.PersonKind, people []models.ItemPerson) error {
 	// The replacement is one statement, so with no search event to queue it
 	// needs no transaction of its own.
 	if r.searchIndexEvents.enqueueKnownDisabled(ctx) {
-		return r.writePeople(ctx, r.pool, contentID, nil, people)
+		return r.writePeople(ctx, r.pool, contentID, kinds, people)
 	}
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -2755,7 +2768,7 @@ func (r *ItemRepository) ReplacePeople(ctx context.Context, contentID string, pe
 	}
 	defer tx.Rollback(ctx)
 
-	if err := r.ReplacePeopleTx(ctx, tx, contentID, people); err != nil {
+	if err := r.writePeople(ctx, tx, contentID, kinds, people); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -2784,11 +2797,7 @@ func (r *ItemRepository) ReplacePeopleKindsTx(ctx context.Context, tx pgx.Tx, co
 	if len(kinds) == 0 {
 		return nil
 	}
-	kindValues := make([]int, len(kinds))
-	for i, k := range kinds {
-		kindValues[i] = int(k)
-	}
-	return r.writePeople(ctx, tx, contentID, kindValues, people)
+	return r.writePeople(ctx, tx, contentID, kinds, people)
 }
 
 // replaceItemPeopleSQL replaces an item's credits in one statement.
@@ -2820,7 +2829,7 @@ const replaceItemPeopleSQL = `
 
 // writePeople replaces the credits of kinds (all kinds when nil) with people
 // and queues the item's search-index update.
-func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, contentID string, kinds []int, people []models.ItemPerson) error {
+func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, contentID string, kinds []models.PersonKind, people []models.ItemPerson) error {
 	// Deduplicate by (person_id, kind, character) — PostgreSQL's ON CONFLICT
 	// cannot handle the same row appearing twice in a single INSERT.
 	type dedupKey struct {
@@ -2853,7 +2862,11 @@ func (r *ItemRepository) writePeople(ctx context.Context, execer itemExecer, con
 		sortOrders = append(sortOrders, p.SortOrder)
 	}
 
-	if _, err := execer.Exec(ctx, replaceItemPeopleSQL, contentID, ids, personIDs, personKinds, characters, sortOrders, kinds); err != nil {
+	var kindValues []int
+	for _, k := range kinds {
+		kindValues = append(kindValues, int(k))
+	}
+	if _, err := execer.Exec(ctx, replaceItemPeopleSQL, contentID, ids, personIDs, personKinds, characters, sortOrders, kindValues); err != nil {
 		return fmt.Errorf("replace people: %w", err)
 	}
 	if err := r.searchIndexEvents.EnqueueUpsert(ctx, execer, contentID); err != nil {

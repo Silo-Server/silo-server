@@ -20,6 +20,9 @@
 # A manual refresh during a storage outage runs until storage is back, and blocks
 # the server's other admin jobs.
 ./internal/metadata TestManualRefreshTriesWaitingArtworkOnceDB
+
+# An NFO scan moves an unlisted credit to a different person with the same name.
+./internal/metadata TestReapplyLocalItemKeepsUnlistedCreditsDB
 # Two passes matching one new show at once leave an empty copy that holds its
 # episodes' provider IDs, so the real show keeps titles like "Episode 1".
 ./internal/metadata TestRebindDeletesSourceMatchedMeanwhileDB
