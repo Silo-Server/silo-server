@@ -12,7 +12,7 @@ import { useQueryRuleCapabilities } from "@/hooks/queries/personSearch";
 import { useShownRatingSources } from "@/hooks/queries/ratingsCapability";
 import { Button } from "@/components/ui/button";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
-import { useT, type MessageKey } from "@/i18n";
+import { exactAmount, useT, type MessageKey } from "@/i18n";
 import {
   Select,
   SelectContent,
@@ -262,7 +262,9 @@ export function RuleBuilder({
               ? words.sentence.picked
               : words.sentence.all,
           {
+            // Until the synced catalog selects on `amount`, sentenceNamed reads `count`.
             count: value.library_ids.length,
+            amount: exactAmount(value.library_ids.length),
             rules: groups.length > 0 ? "yes" : "no",
             w: word,
             scope: () => (
