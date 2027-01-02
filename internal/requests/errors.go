@@ -21,6 +21,9 @@ var (
 	// dependency failure, not a bug in the request, so the API layer answers an
 	// upstream-unavailable status instead of a generic internal error.
 	ErrIntegrationUnreachable = errors.New("request integration is unreachable")
+	// ErrTMDBUnavailable reports that TMDB did not answer a read that has
+	// nothing to show without it.
+	ErrTMDBUnavailable = errors.New("tmdb is unavailable")
 )
 
 type QuotaError struct {

@@ -78,6 +78,7 @@ func addRunWarning(summary *ExecutionSummary, warnings ...string) {
 		if len(summary.Warnings) >= maxStoredWarnings {
 			return
 		}
+		warning = keptText(warning, maxKeptTextBytes)
 		if !slices.Contains(summary.Warnings, warning) {
 			summary.Warnings = append(summary.Warnings, warning)
 		}
@@ -98,7 +99,8 @@ const (
 	maxSeenHistoryItems = 500_000
 )
 
-// lookupCache is a fixed-size first-in-first-out cache.
+// lookupCache is a fixed-size first-in-first-out cache. Its values must have a
+// bounded size too, or the entry count does not bound its memory.
 type lookupCache[V any] struct {
 	items map[string]V
 	ring  []string
@@ -110,13 +112,14 @@ func newLookupCache[V any](capacity int) *lookupCache[V] {
 }
 
 // split returns the cached values for keys and the distinct keys still to look up.
+// An id too long to be real is never looked up.
 func (c *lookupCache[V]) split(keys []string) (map[string]V, []string) {
 	hits := make(map[string]V)
 	var pending []string
 	for _, key := range uniqueNonEmpty(keys) {
 		if value, ok := c.items[key]; ok {
 			hits[key] = value
-		} else {
+		} else if len(key) <= maxSourceIDBytes {
 			pending = append(pending, key)
 		}
 	}
@@ -130,6 +133,22 @@ func (c *lookupCache[V]) put(key string, value V) {
 		c.next = (c.next + 1) % len(c.ring)
 	}
 	c.items[key] = value
+}
+
+// visitParts hands visit a page in parts of at most size items, the size that
+// was asked for, so a source that ignores it cannot make one visit look up tens
+// of thousands of series at once. Every part has the page's offset, because a
+// resume reads the whole page again. An empty page is visited once.
+func visitParts[T any](page []T, size, start int, visit func([]T, int) error) error {
+	for {
+		n := min(size, len(page))
+		if err := visit(page[:n:n], start); err != nil {
+			return err
+		}
+		if page = page[n:]; len(page) == 0 {
+			return nil
+		}
+	}
 }
 
 // heldItems is a short listing kept while a longer one streams past it, so

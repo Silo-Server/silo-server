@@ -364,6 +364,9 @@ when the server applies this rule.
   still remote is downloaded through the server and answered `200` with its
   bytes, and the item's image-cache job is queued.
 
+`channel_logo_url` on `viewers` in `GET /api/v2/admin/tv/streams` is likewise
+always a path on this server, whichever storage backend holds the logo.
+
 URLs may be root-relative; resolve them against the server's base URL. The link
 needs no credentials. A link to cached art follows the artwork rules above
 for its key: for a revisioned poster it changes every 72 hours and works for up

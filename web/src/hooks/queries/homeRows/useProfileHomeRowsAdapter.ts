@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import type { HomeSectionItemsResponse, SettingsSectionEntry } from "@/api/types";
+import { isTransientV2Error, V2ProblemError } from "@/api/v2/request";
 import { sectionKeys } from "@/hooks/queries/keys";
 import { useUserLibraries } from "@/hooks/queries/libraries";
 import { fetchHomeSectionItems, fetchLibrarySectionItems } from "@/hooks/queries/sections";
@@ -14,12 +15,13 @@ import {
 import type { PeekRequest } from "@/components/calm/usePeekLimiter";
 import { peekItemsOf, profilePeekKey, profilePeekSeed } from "@/lib/homeRows/peek";
 import { draftFromRow, mergeReloadedDraft, type RowDraft } from "@/lib/homeRows/rowDraft";
-import type {
-  EditSession,
-  HomeRow,
-  HomeRowsAdapter,
-  HomeRowsPageOption,
-  PageRef,
+import {
+  RowRefusedError,
+  type EditSession,
+  type HomeRow,
+  type HomeRowsAdapter,
+  type HomeRowsPageOption,
+  type PageRef,
 } from "@/lib/homeRows/types";
 import { fetchRecipeCatalog, type RecipeCatalogResponse } from "@/lib/recipes";
 import { useT } from "@/i18n";
@@ -163,6 +165,21 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
 
   const { saveSection, setHidden, move, lastWriteAt } = homeRows;
 
+  // Waits for the server's answer, so the dialog keeps what the user built when
+  // the row is refused. A save that failed without an answer may still have
+  // landed, so it resolves: the refetched page shows which.
+  const saveRow = useCallback(
+    (section: SettingsSectionEntry) =>
+      new Promise<void>((resolve, reject) =>
+        saveSection(section, (_saved, error) => {
+          const refused = error instanceof V2ProblemError && !isTransientV2Error(error);
+          if (refused) reject(new RowRefusedError());
+          else resolve();
+        }),
+      ),
+    [saveSection],
+  );
+
   const create = useCallback(
     async (draft: RowDraft) => {
       assertEditable();
@@ -171,10 +188,10 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
         draft.title,
         nextAppendPosition(sections.map((section) => section.position)),
       );
-      saveSection(entry);
+      await saveRow(entry);
       return { newIds: [entry.id] };
     },
-    [assertEditable, saveSection, sections],
+    [assertEditable, saveRow, sections],
   );
 
   const openEdit = useCallback(
@@ -202,9 +219,9 @@ export function useProfileHomeRowsAdapter(): ProfileHomeRowsAdapter {
             draftFromRow(toHomeRow(current), catalog),
           ).draft
         : draft;
-      saveSection(buildProfileRowUpdate(section, merged, merged.title));
+      await saveRow(buildProfileRowUpdate(section, merged, merged.title));
     },
-    [assertEditable, catalog, saveSection, sectionFor],
+    [assertEditable, catalog, saveRow, sectionFor],
   );
 
   const setHero = useCallback(

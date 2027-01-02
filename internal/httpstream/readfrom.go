@@ -3,11 +3,20 @@ package httpstream
 import (
 	"io"
 	"net/http"
+	"sync"
 )
 
 // ReadFromChunkDefault bounds one zero-copy slice so a wrapper's byte counters
 // and write deadlines stay current during a multi-gigabyte transfer.
 const ReadFromChunkDefault int64 = 4 << 20
+
+const fallbackCopyBufSize = 32 << 10
+
+type readerOnly struct{ io.Reader }
+
+// fallbackCopyBufPool pools the 32 KiB scratch buffers used by ForwardReadFrom
+// when the wrapped ResponseWriter does not implement io.ReaderFrom.
+var fallbackCopyBufPool sync.Pool
 
 // ReaderFromOf reports w's own io.ReaderFrom, by direct assertion only. It
 // deliberately does not traverse Unwrap: skipping an intermediate wrapper
@@ -33,8 +42,16 @@ func ReaderFromOf(w http.ResponseWriter) (io.ReaderFrom, bool) {
 func ForwardReadFrom(inner http.ResponseWriter, self io.Writer, src io.Reader, chunk int64, record func(n int64, err error)) (int64, error) {
 	rf, ok := ReaderFromOf(inner)
 	if !ok {
-		// WriterOnly hides ReadFrom so io.Copy cannot recurse into the caller.
-		return io.Copy(WriterOnly(self), src)
+		buf, ok := fallbackCopyBufPool.Get().(*[fallbackCopyBufSize]byte)
+		if !ok {
+			buf = new([fallbackCopyBufSize]byte)
+		}
+		defer fallbackCopyBufPool.Put(buf)
+		// Hide ReadFrom on self, which would recurse, and WriteTo on src,
+		// which would bypass the pooled buffer and could pass self one Write
+		// of any size. io.Copy and http.ServeContent never hand over a src
+		// with WriteTo; only a direct ReadFrom call can.
+		return io.CopyBuffer(WriterOnly(self), readerOnly{src}, buf[:])
 	}
 	return CopyChunked(rf, src, chunk, record)
 }

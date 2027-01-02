@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { AdminTvSchedulePreview } from "@/api/v2/adminTv";
+import type { AdminTvChannelOnAir, AdminTvSchedulePreview } from "@/api/v2/adminTv";
 import { v2 } from "@/api/v2/request";
 import { v2Problem } from "@/api/v2/problems.test-support";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
@@ -30,7 +30,12 @@ vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 const zone = vi.hoisted(() => ({ name: "UTC" }));
 vi.mock("@/hooks/useTVTimeZone", () => ({ useTVTimeZone: () => ({ timeZone: zone.name }) }));
 vi.mock("@/hooks/queries/admin/libraries", () => ({
-  useAdminLibraries: () => ({ data: [{ id: 3, name: "Films", type: "movies" }], isError: false }),
+  useAdminLibraries: () => videoLibraries,
+}));
+const videoLibraries = vi.hoisted(() => ({
+  data: [{ id: 3, name: "Films", type: "movies" }],
+  isError: false,
+  refetch: () => Promise.resolve({ isSuccess: true }),
 }));
 const library = vi.hoisted(() => ({ failed: false, refetch: vi.fn() }));
 vi.mock("@/hooks/queries/admin/collections", () => ({
@@ -55,6 +60,7 @@ const MEMBERSHIPS = "PUT /api/v2/admin/tv/channels/{channel_id}/collections";
 const TV_COLLECTIONS = "GET /api/v2/admin/tv/collections";
 const CREATE = "POST /api/v2/admin/tv/channels";
 const PATCH = "PATCH /api/v2/admin/tv/channels/{channel_id}";
+const ON_AIR = "GET /api/v2/admin/tv/channels/{channel_id}/on-air";
 const RULE = "PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule";
 const LOGO = "PUT /api/v2/admin/tv/channels/{channel_id}/logo";
 const REMOVE_LOGO = "DELETE /api/v2/admin/tv/channels/{channel_id}/logo";
@@ -68,6 +74,8 @@ interface Served {
   /** What the preview answers; a function sees the body. */
   preview?: AdminTvSchedulePreview | ((body: Record<string, unknown>) => unknown);
   refuse?: Record<string, unknown>;
+  /** What the channel has on, and how many watch it. */
+  onAir?: AdminTvChannelOnAir;
   /** The channel as another admin has left it since: what a later read answers. */
   elsewhere?: () => ReturnType<typeof tvChannel> | undefined;
 }
@@ -78,6 +86,7 @@ function serve({
   tvCollections = [],
   preview: answer = preview(),
   refuse = {},
+  onAir = { viewer_count: 0 },
   elsewhere,
 }: Served = {}) {
   let version = 1;
@@ -89,6 +98,7 @@ function serve({
     const etag = `"c${++version}"`;
     if (op === CHANNEL)
       return reply(options, elsewhere?.() ?? channel ?? tvChannel(), { ETag: '"c1"' });
+    if (op === ON_AIR) return reply(options, onAir);
     if (op === CHANNELS) return reply(options, { items: channels, page: { has_more: false } });
     if (op === NUMBERS) {
       // As the server answers: one past the highest whole number, and who has the one asked.
@@ -428,6 +438,75 @@ it("keeps what was saved when a later write is refused, and says the refusal at 
   await waitFor(() => expect(saveBar()).toHaveTextContent("Unsaved: schedule"));
   expect(saveBar()).not.toHaveTextContent("channel details");
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Late Movies");
+});
+
+it("replaces a deleted library with the one picked, and saves nothing until one is", async () => {
+  const rule = {
+    ...storedRule,
+    sources: { library_collection_ids: [], series_ids: [], match: "any" as const },
+    filter: { ...storedRule.filter, library_ids: ["5"] },
+  };
+  serve({ channel: tvChannel({ schedule_rule: rule }) });
+  open("/admin/live/channels/7");
+  expect(await screen.findByText(/libraries this channel plays from were deleted/)).toBeVisible();
+  // Another change is not saved over a rule that would then name no library, or a deleted one.
+  fireEvent.click(screen.getByRole("radio", { name: /Recently added first/ }));
+  fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
+  expect(saveBar()).toHaveTextContent("choose a library");
+  expect(bodies(RULE)).toEqual([]);
+
+  fireEvent.pointerDown(screen.getByRole("button", { name: /Libraries/ }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Films" }));
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByText(/were deleted/)).toBeNull());
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Save channel", hidden: true })).getByRole("button", {
+      name: "Save",
+      hidden: true,
+    }),
+  );
+  await waitFor(() => expect(bodies(RULE)).toHaveLength(1));
+  expect(bodies(RULE)[0]).toMatchObject({ filter: { library_ids: ["3"] } });
+});
+
+it("asks for a library when the last one left beside a deleted one is unticked", async () => {
+  const rule = { ...storedRule, filter: { ...storedRule.filter, library_ids: ["5", "3"] } };
+  serve({ channel: tvChannel({ schedule_rule: rule }) });
+  open("/admin/live/channels/7");
+  expect(await screen.findByText(/A library this channel played from was deleted/)).toBeVisible();
+  fireEvent.pointerDown(screen.getByRole("button", { name: /Libraries/ }), { button: 0 });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: "Films" }));
+  // Not every library, which is what an empty list plays from.
+  expect(screen.getByText(/libraries this channel plays from were deleted/)).toBeInTheDocument();
+});
+
+it.each([
+  ["Let it finish", undefined],
+  ["Replace it now", "p1"],
+])("asks about the program on air before it saves a schedule: %s", async (choice, replaces) => {
+  serve({
+    channel: tvChannel({ schedule_rule: storedRule, enabled: true }),
+    onAir: {
+      viewer_count: 3,
+      program: {
+        id: "p1",
+        title: "Night Harbor",
+        start_at: "2026-01-02T19:00:00Z",
+        end_at: "2026-01-02T20:00:00Z",
+      },
+    },
+  });
+  open("/admin/live/channels/7");
+  fireEvent.click(await screen.findByRole("radio", { name: /Recently added first/ }));
+  fireEvent.click(within(saveBar()).getByRole("button", { name: "Save" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent("Night Harbor");
+  expect(dialog).toHaveTextContent("all 3 current viewers");
+  expect(bodies(RULE)).toEqual([]);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: choice }));
+  await waitFor(() => expect(bodies(RULE)).toHaveLength(1));
+  expect(bodies(RULE)[0]!.replace_program_id).toBe(replaces);
 });
 
 it("keeps a warning of the write that landed when the logo after it is refused, and after the retry", async () => {

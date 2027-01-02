@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
@@ -119,5 +122,99 @@ func TestProgressReportFinishesAtPlayedVersionCredits(t *testing.T) {
 				t.Fatalf("progress = %+v, want completed %v", progress, tc.wantCompleted)
 			}
 		})
+	}
+}
+
+type countingCompatSettings struct {
+	mu        sync.Mutex
+	values    map[string]string
+	getCalls  atomic.Int32
+	manyCalls atomic.Int32
+}
+
+func (c *countingCompatSettings) Get(_ context.Context, key string) (string, error) {
+	c.getCalls.Add(1)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.values[key], nil
+}
+
+func (c *countingCompatSettings) GetMany(_ context.Context, keys ...string) (map[string]string, error) {
+	c.manyCalls.Add(1)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]string, len(keys))
+	for _, key := range keys {
+		if value, ok := c.values[key]; ok {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+func (c *countingCompatSettings) totalCalls() int32 {
+	return c.getCalls.Load() + c.manyCalls.Load()
+}
+
+// Jellyfin progress heartbeats read watch thresholds from AdminDefaults once
+// instead of hitting SettingsRepo on every report, and fall back to
+// SettingsRepo when AdminDefaults is nil.
+func TestJellyfinProgressReportUsesAdminDefaultsCache(t *testing.T) {
+	theatrical, _ := versionedReportVersions() // 3600s duration
+	handler, _, store := newVersionedReportHandler(t, true, []catalog.FileVersion{theatrical}, theatrical.FileID)
+
+	cachedBacking := &countingCompatSettings{values: map[string]string{
+		userstore.WatchedThresholdSettingKey: "75",
+		userstore.MinResumeUnitSettingKey:    userstore.MinResumeUnitMinutes,
+		userstore.MinResumeMinutesSettingKey: "2",
+	}}
+	fallbackRepo := &countingCompatSettings{values: map[string]string{
+		userstore.WatchedThresholdSettingKey:   "95",
+		userstore.MinResumeThresholdSettingKey: "5",
+	}}
+	handler.AdminDefaults = config.NewAdminDefaults(cachedBacking)
+	handler.SettingsRepo = fallbackRepo
+
+	report := func(posSeconds int64) {
+		t.Helper()
+		body := fmt.Sprintf(`{"PlaySessionId":"play-1","PositionTicks":%d}`, posSeconds*10_000_000)
+		rec := postProgressReport(handler, body)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+	}
+
+	// Below the 2-minute cached min-resume floor -> skipped.
+	report(90)
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got != nil {
+		t.Fatalf("progress under 2m cached floor = %+v, %v; want nil", got, err)
+	}
+
+	// Past 2 minutes, below 75% -> saved in progress.
+	report(1800)
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || got.PositionSeconds != 1800 || got.Completed {
+		t.Fatalf("mid-play progress = %+v, %v; want position=1800 completed=false", got, err)
+	}
+
+	// Past 75% (2700s of 3600s) -> marked completed.
+	report(2800)
+	if got, err := store.GetProgress(t.Context(), "profile-1", "movie-1"); err != nil || got == nil || !got.Completed {
+		t.Fatalf("finished progress = %+v, %v; want completed=true", got, err)
+	}
+
+	if got := cachedBacking.manyCalls.Load(); got != 1 {
+		t.Fatalf("AdminDefaults backing GetMany calls across 3 heartbeats = %d, want 1", got)
+	}
+	if got := fallbackRepo.totalCalls(); got != 0 {
+		t.Fatalf("SettingsRepo calls when AdminDefaults is wired = %d, want 0", got)
+	}
+
+	// Without AdminDefaults, playbackThresholds falls back to SettingsRepo.
+	handler.AdminDefaults = nil
+	if got := handler.playbackThresholds(t.Context()); got.WatchedPct != 95 || got.MinResumePct != 5 {
+		t.Fatalf("fallback thresholds = %+v, want watched=95 minResume=5", got)
+	}
+	if got := fallbackRepo.totalCalls(); got != 1 {
+		t.Fatalf("fallback SettingsRepo calls = %d, want 1", got)
 	}
 }

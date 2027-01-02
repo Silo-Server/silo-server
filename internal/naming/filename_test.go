@@ -46,6 +46,43 @@ func TestParseFilename(t *testing.T) {
 		wantAirDate string
 	}{
 		{
+			name:        "episode number from month, day and index",
+			path:        "/tv/Channel/Season 2016/s2016e031399 - 300 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  2016,
+			wantEp:      31399,
+		},
+		{
+			name:        "episode number from a full date",
+			path:        "/tv/Channel/Season 1/s01e20160313 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  1,
+			wantEp:      20160313,
+		},
+		{
+			name:        "air date beats an episode number built from a date",
+			path:        "/tv/Channel/Season 2016/Channel - S2016E031399 - 2016-03-13 - Trailer.mp4",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  2016,
+			wantEp:      0,
+			wantAirDate: "2016-03-13",
+		},
+		{
+			name:        "checksum is not a long episode number",
+			path:        "/tv/Channel/Season 1/Trailer [E1234567].mkv",
+			libraryType: "series",
+			wantTitle:   "Channel",
+			wantType:    "series",
+			wantSeason:  1,
+			wantEp:      0,
+		},
+		{
 			name:       "extras maps to season zero",
 			path:       "/tv/Show Name/Extras/Show.Name.S00E01.mkv",
 			wantTitle:  "Show Name",
@@ -75,7 +112,7 @@ func TestParseFilename(t *testing.T) {
 		},
 		{
 			name:        "dotted separator keeps oversized episode tokens as series",
-			path:        "/mixed/Show Name/Show.Name.s01.e1234567.mkv",
+			path:        "/mixed/Show Name/Show.Name.s01.e1234567890.mkv",
 			libraryType: "mixed",
 			wantTitle:   "Show Name",
 			wantType:    "series",
@@ -157,6 +194,49 @@ func TestParseFilename(t *testing.T) {
 				t.Errorf("AirDate = %q, want %q", h.AirDate, tt.wantAirDate)
 			}
 		})
+	}
+}
+
+// Fansub releases in a series library give an absolute number after a spaced
+// dash and no SxxEyy. A season label before the number sets the season unless a
+// folder gives one. Without a season, the show names keep what else the file
+// and its folder say, which tells a sequel or an extra from the show's own
+// episodes.
+func TestFansubEpisodeNames(t *testing.T) {
+	for _, tt := range []struct {
+		path         string
+		wantSeason   int // -1: unknown
+		wantEpisode  int
+		file, folder string
+	}{
+		{"/tv/Show (2019) {tvdb-1}/[Group] Show (2019) - 05 (1080p) [A1B2C3D4].mkv", -1, 5, "Show", "Show"},
+		{"/tv/Show/[Group] Show - 05v2 [1920x1080 x264 AAC][ABCD1234].mkv", -1, 5, "Show", "Show"},
+		{"/tv/[Group] Show - 05.mkv", -1, 5, "Show", ""},
+		{"/tv/86/[Group] 86 - 05 (1080p) [A1B2C3D4].mkv", -1, 5, "86", "86"},
+		{"/tv/Show (2019) II/05.mkv", -1, 5, "", "Show (2019) II"},
+		{"/tv/Show (2019)/Show (2019) - NCOP 1.mkv", -1, 1, "Show (2019) - NCOP", "Show"},
+		{"/tv/Show/Show (2024) - 05.mkv", -1, 5, "Show (2024)", "Show"},
+		{"/tv/Show/Show - 05.5.mkv", -1, 5, "Show - 05", "Show"},
+		{"/tv/Show/Show - 05 - Episode 5.mkv", -1, 5, "Show", "Show"},
+		{"/tv/Show/[Group] Show S2 - 05 (1080p) [A1B2C3D4].mkv", 2, 5, "", ""},
+		{"/tv/[Group] Show S2 - 05 (1080p).mkv", 2, 5, "", ""},
+		{"/tv/Show/[Group] Show Season 2 - 05 [1080p].mkv", 2, 5, "", ""},
+		{"/tv/Show/[Group] Show 2nd Season - 05 [1080p].mkv", 2, 5, "", ""},
+		{"/tv/Show/[Group] Show S2 - 05 - A Title [1080p].mkv", -1, 5, "Show S2", "Show"},
+		{"/tv/Show/Season 3/[Group] Show S2 - 05 [1080p].mkv", 3, 5, "", ""},
+		{"/tv/Show/Specials/[Group] Show S2 - 05 [1080p].mkv", 0, 5, "", ""},
+		{"/tv/Open Season 2/Open Season 2 - 05.mkv", -1, 5, "Open Season 2", "Open Season 2"},
+		{"/tv/Show/Show U.S. 2 - 05.mkv", -1, 5, "Show U.S. 2", "Show"},
+	} {
+		c := ResolvePathContext(tt.path, "series", "/tv")
+		season := c.SeasonNum
+		if !c.SeasonKnown {
+			season = -1
+		}
+		if season != tt.wantSeason || c.EpisodeNum != tt.wantEpisode || c.EpisodeShowTitle != tt.file || c.ShowFolderTitle != tt.folder {
+			t.Errorf("%s: season %d, episode %d, show names %q and %q; want %d, %d, %q, %q",
+				tt.path, season, c.EpisodeNum, c.EpisodeShowTitle, c.ShowFolderTitle, tt.wantSeason, tt.wantEpisode, tt.file, tt.folder)
+		}
 	}
 }
 
@@ -251,7 +331,7 @@ func TestResolvePathContext(t *testing.T) {
 			// Too long to be an episode number, so no number is reported, but
 			// the file is still episodic.
 			name:                    "oversized episode token reports no episode number",
-			path:                    "/mixed/Show Name/Show Name S01E1234567.mkv",
+			path:                    "/mixed/Show Name/Show Name S01E1234567890.mkv",
 			libraryType:             "mixed",
 			wantType:                "series",
 			wantRoot:                "/mixed/Show Name",

@@ -30,6 +30,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/clientip"
 	"github.com/Silo-Server/silo-server/internal/config"
+	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	"github.com/Silo-Server/silo-server/internal/database/pgfault"
 	"github.com/Silo-Server/silo-server/internal/directconn"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1954,6 +1955,7 @@ func (h *PlaybackHandler) resolveHLSRouteWithPolicyV3(
 	proxyAllowed bool,
 	excludedNodes map[string]struct{},
 	excludedShapes map[string]struct{},
+	dryRun bool,
 ) noderouting.Decision {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok || session == nil {
@@ -1975,6 +1977,7 @@ func (h *PlaybackHandler) resolveHLSRouteWithPolicyV3(
 		TranscodeEligible:    eligible, ProxyEligible: proxyEligible, ExcludedShapeIDs: excludedShapes,
 		UnreachableNodes: unreachableRouteNodesV3(ctx),
 		TranscodesAudio:  result.TranscodeAudio,
+		DryRun:           dryRun,
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "compile playback node route", "component", "noderouting", "error", err)
@@ -3297,7 +3300,7 @@ func (h *PlaybackHandler) submitPlaybackStart(ctx context.Context, task playback
 		return
 	}
 	if err := h.WatchScrobbler.ScrobbleStart(ctx, event); err != nil {
-		slog.WarnContext(ctx, "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
+		slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "failed to queue watch provider start scrobble", "component", "api", "session", task.session.ID, "error", err)
 	}
 }
 
@@ -3362,6 +3365,12 @@ func (h *PlaybackHandler) runPlaybackStartSideEffectsV3(task playbackStartSideEf
 		preferenceFile = &task.file
 	}
 	h.persistSeriesPlaybackPreference(ctx, task.userID, task.profileID, preferenceFile)
+	// Only the session's end cancels this task, and that end updates the synced
+	// sessions itself. A task past its deadline still tries, so the failed sync
+	// is logged.
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	h.syncSessionsNow(ctx, "v3_start")
 }
 
@@ -3543,7 +3552,7 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 		lastErr = retry.refusal
 	}
 	for attempts := 0; attempts < 32; attempts++ {
-		decision := h.resolveHLSRouteWithPolicyV3(r.Context(), session, result, policy, proxyAllowed, excludedNodes, excludedShapes)
+		decision := h.resolveHLSRouteWithPolicyV3(r.Context(), session, result, policy, proxyAllowed, excludedNodes, excludedShapes, false)
 		if !decision.Selected() {
 			if fallback, attempted, fallbackErr := h.prepareSoftwareToneMapFallbackWithPolicyV3(r, session, file, result, mode, policy, conflictingNodes); attempted {
 				if fallbackErr == nil {
@@ -3847,7 +3856,7 @@ func (h *PlaybackHandler) prepareIdentityTransportV3(r *http.Request, session *p
 	// The shared resolver removes proxy shapes when this client cannot address
 	// an authorized origin, then applies the same policy ordering as every HLS
 	// path. Legacy and authorized-origin attempts differ only in URL authority.
-	decision, routeErr := h.resolveIdentityRouteV3(r, session.ID, result, mode, policy, excludedShapes)
+	decision, routeErr := h.resolveIdentityRouteV3(r, session.ID, result, mode, policy, excludedShapes, false)
 	if routeErr != nil {
 		return preparedTransportV3{}, routeErr
 	}
@@ -4374,7 +4383,7 @@ func requiresProgressiveRemuxAuthorityV3(session *playback.Session) bool {
 // resolveIdentityRouteV3 resolves direct and progressive routes through the
 // same policy compiler as HLS, including the transcode-execution/proxy-egress
 // progressive route.
-func (h *PlaybackHandler) resolveIdentityRouteV3(r *http.Request, sessionID string, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy, initialExcludedShapes map[string]struct{}) (noderouting.Decision, *transportErrorV3) {
+func (h *PlaybackHandler) resolveIdentityRouteV3(r *http.Request, sessionID string, result playback.PlannerResultV3, mode mediaAuthModeV3, policy config.PlaybackRoutingPolicy, initialExcludedShapes map[string]struct{}, dryRun bool) (noderouting.Decision, *transportErrorV3) {
 	workload, delivery, ok := routingClassV3(result)
 	if !ok {
 		return noderouting.Decision{}, &transportErrorV3{reason: string(noderouting.OutcomePolicyUnsatisfied), message: "The playback delivery has no legal node route.", retryable: false}
@@ -4417,6 +4426,7 @@ func (h *PlaybackHandler) resolveIdentityRouteV3(r *http.Request, sessionID stri
 		ExcludedShapeIDs:       excludedShapes,
 		UnreachableNodes:       unreachableRouteNodesV3(r.Context()),
 		TranscodesAudio:        result.TranscodeAudio,
+		DryRun:                 dryRun,
 	})
 	if err != nil {
 		return noderouting.Decision{}, &transportErrorV3{reason: string(noderouting.OutcomePolicyUnsatisfied), message: "The playback routing policy is invalid.", retryable: false, cause: err}
@@ -6567,8 +6577,14 @@ func (h *PlaybackHandler) planReplanV3(r *http.Request, p replanPlanningV3, star
 		}
 	}
 	planned := replanPassV3{alternateCandidateV3: alternateCandidateV3{file: effectiveFile, request: start, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}, audioDegraded: audioDegraded}
-	if start.AllowsAlternateVersions() && result.AnotherVersionMayPlay() && replanAllowsAlternateFileV3(p.operation) {
-		planned.alternateCandidateV3, planned.subtitleDegraded, planned.subtitleNotShown = h.planReplanAlternateV3(r, p, planned.alternateCandidateV3)
+	if start.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
+		if replanAllowsAlternateFileV3(p.operation) {
+			planned.alternateCandidateV3, planned.subtitleDegraded, planned.subtitleNotShown = h.planReplanAlternateV3(r, p, planned.alternateCandidateV3)
+		} else if fallback := h.planWithoutLowerVersionV3(r.Context(), input); fallback != nil {
+			// A failed seek recovers on the mounted file, so a lower version
+			// can't take its encode.
+			planned.alternateCandidateV3 = *fallback
+		}
 	}
 	return planned, nil
 }

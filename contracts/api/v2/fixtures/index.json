@@ -3050,6 +3050,27 @@
       "body_file": "admin_person_refreshed.json"
     },
     {
+      "name": "admin_person_update_conflict",
+      "operation_id": "updateAdminPerson",
+      "scenario": "An external ID another person holds is refused, naming the holder.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/people/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"tmdb_id\":\"16828\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_person_update_conflict.json"
+    },
+    {
       "name": "admin_person_updated",
       "operation_id": "updateAdminPerson",
       "scenario": "Partial update returns after persistence; empty dates clear.",
@@ -4739,6 +4760,26 @@
       "body_file": "admin_tv_channel_numbers.json"
     },
     {
+      "name": "admin_tv_channel_on_air",
+      "operation_id": "getAdminTVChannelOnAir",
+      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1/on-air",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelOnAir",
+      "body_file": "admin_tv_channel_on_air.json"
+    },
+    {
       "name": "admin_tv_channel_read",
       "operation_id": "getAdminTVChannel",
       "scenario": "One channel with its schedule rule; the ETag header and the etag member are the same validator.",
@@ -5118,6 +5159,48 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVCollection",
       "body_file": "admin_tv_collection_following_created.json"
+    },
+    {
+      "name": "admin_tv_collection_order",
+      "operation_id": "getAdminTVCollectionOrder",
+      "scenario": "The whole collection order and its validator.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/collection-order",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionOrder",
+      "body_file": "admin_tv_collection_order.json"
+    },
+    {
+      "name": "admin_tv_collection_order_replaced",
+      "operation_id": "replaceAdminTVCollectionOrder",
+      "scenario": "Saving the full order keeps the channels of each collection in place.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collection-order",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"collection_ids\":[\"col-1\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionOrder",
+      "body_file": "admin_tv_collection_order_replaced.json"
     },
     {
       "name": "admin_tv_collection_profiles_read",
@@ -10914,6 +10997,28 @@
       "body_file": "get_person_invalid_id.json"
     },
     {
+      "name": "get_person_missing_titles_capability_ok",
+      "operation_id": "getPersonMissingTitlesCapability",
+      "scenario": "The person missing-titles capability document.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/capabilities/person-missing-titles",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "private, no-cache",
+        "Content-Type": "application/json",
+        "ETag": "W/\"f34389bf8b5d1fd8ca5a437243f53e1f262d768af1139895df346d2e12d413fc\""
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PersonMissingTitlesCapability",
+      "body_file": "get_person_missing_titles_capability_ok.json"
+    },
+    {
       "name": "get_person_ok",
       "operation_id": "getPerson",
       "scenario": "One person with a presigned photo.",
@@ -14089,6 +14194,48 @@
       "response_media_type": "application/problem+json",
       "schema": "#/components/schemas/Problem",
       "body_file": "list_people_profile_header_required.json"
+    },
+    {
+      "name": "list_person_missing_titles_not_found",
+      "operation_id": "listPersonMissingTitles",
+      "scenario": "A person the viewer cannot see.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/people/8/missing-titles",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 404,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "list_person_missing_titles_not_found.json"
+    },
+    {
+      "name": "list_person_missing_titles_ok",
+      "operation_id": "listPersonMissingTitles",
+      "scenario": "A person's TMDB credits the library does not have, as request cards with the person's roles.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/catalog/people/7/missing-titles",
+        "headers": {
+          "Authorization": "Bearer tok-member",
+          "X-Profile-Id": "p-owner"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/PersonMissingTitles",
+      "body_file": "list_person_missing_titles_ok.json"
     },
     {
       "name": "list_plugin_settings_authentication_required",
@@ -19065,7 +19212,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"d754da69fcbd084ef642a5406282942bff1f8a4ab4481d24677f286b566d6661\""
+        "ETag": "W/\"6d4700d08c0734eab421739a45bc35e70243d9acf3e0a16de77915acb6c352c3\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",
@@ -19087,7 +19234,7 @@
       "response_headers": {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/json",
-        "ETag": "W/\"a1b52ada2d10aac79aa446eb81d0b5802168c56128b42209506f98e119fb6086\""
+        "ETag": "W/\"f7c2050be44b9238a92cf90d208964c1b9500794907a99361be6f0d212804319\""
       },
       "response_media_type": "application/json",
       "schema": "#/components/schemas/TVCapabilities",

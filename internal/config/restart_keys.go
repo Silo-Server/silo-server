@@ -18,8 +18,6 @@ import (
 var restartRequiredKeys = map[string]bool{
 	// Process & logging. log_level/log_quiet hot-reload via the config
 	// watcher (shared slog.LevelVar + logfilter.SetQuiet).
-	"server.listen":        true,
-	"server.mode":          true,
 	"server.log_format":    true,
 	"opslog.capture_level": true,
 
@@ -83,7 +81,6 @@ var restartRequiredKeys = map[string]bool{
 	// the dynamic web handler; server_id is generate-once and baked into
 	// the resource mapper; the session TTLs are baked into store constructors.
 	"jellyfin_compat.enabled":              true,
-	"jellyfin_compat.listen":               true,
 	"jellyfin_compat.server_id":            true,
 	"jellyfin_compat.session_ttl":          true,
 	"jellyfin_compat.playback_session_ttl": true,
@@ -121,14 +118,15 @@ var restartRequiredPrefixes = []string{
 }
 
 // RestartRequired reports whether changing the given server_settings key
-// requires a server restart to take effect.
+// requires a server restart to take effect. Clearing a row nothing reads
+// (KnownAdminSetting) does not, whatever its namespace.
 func RestartRequired(key string) bool {
 	if restartRequiredKeys[key] {
 		return true
 	}
 	for _, prefix := range restartRequiredPrefixes {
 		if strings.HasPrefix(key, prefix) {
-			return true
+			return KnownAdminSetting(key)
 		}
 	}
 	return false

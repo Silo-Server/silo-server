@@ -345,6 +345,49 @@ func writeCopyRemuxPlaylist(t *testing.T, dir string, opts TranscodeOpts, first 
 	}
 }
 
+func TestSubtitleOriginReadyOnFirstPollAfterSeekSegmentArrives(t *testing.T) {
+	for _, codec := range []string{"h264", "copy"} {
+		t.Run(codec, func(t *testing.T) {
+			opts := subtitleRenditionTestOpts(t.TempDir())
+			opts.TargetCodecVideo = codec
+			opts.StartSegmentNumber = 1
+			opts.subtitleCueFile = subtitleCueFileName(1)
+			opts.SubtitleRenditionTracks = onDemandTestTracks()
+			opts.FFmpegPath, _ = fakeSubtitleFFprobe(t, "12.250", false)
+			session := &TranscodeSession{outputDir: opts.OutputDir, opts: opts, running: true}
+			if codec == "copy" {
+				session.copyPlan = evenPlan()
+				session.copyGroups = newCopyGroupAssembler(opts.OutputDir, session.copyPlan)
+				session.copyGroups.startRun(1, "copy", 1)
+				// A planned copy can reuse segment 2 from a previous run.
+				writeCopyRemuxPlaylist(t, opts.OutputDir, opts, 2, []float64{2}, false)
+			}
+			session.startSubtitleSpanLocked(opts)
+
+			// The subtitle request reaches the new generation before FFmpeg
+			// has published its first video segment or recorded the copy start.
+			// Only a copy has segment 2 to play, and serves its cues at once,
+			// without keeping an origin that lacks the new run's shift.
+			window := session.subtitleSegmentWindow(t.Context(), opts.subtitleCueFile, 2)
+			if window.observed != (codec == "copy") || window.origin != 2 || window.offset != 2 {
+				t.Fatalf("segment 2 before the new run wrote video: %+v", window)
+			}
+			if codec == "copy" {
+				session.copyGroups.run.anchored = true
+				start := filepath.Join(opts.OutputDir, subtitleVideoStartFileName(opts.subtitleCueFile))
+				if err := os.WriteFile(start, []byte("#tb 0: 1/1000\n0, -50, 0, 42, 12345, 0x12345678\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeCopyRemuxPlaylist(t, opts.OutputDir, opts, 1, []float64{2}, false)
+			window = session.subtitleSegmentWindow(t.Context(), opts.subtitleCueFile, 1)
+			if !window.observed || codec == "copy" && (window.origin != 2 || window.muxShift <= 0) {
+				t.Fatalf("first poll with video did not pick up its timestamps: %+v", window)
+			}
+		})
+	}
+}
+
 // A copy remux's subtitle segment N covers the source time of its video
 // segment N, which the keyframe cut makes variable: the window comes from the
 // playlist's own durations after the generation's observed first frame. An

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -94,5 +95,48 @@ func TestSharedSessionsExcludeOnlyExclusiveHolders(t *testing.T) {
 	}
 	if lockHeld(t, pool, pglockTestKey) {
 		t.Fatal("the key is still held after every holder released or died")
+	}
+}
+
+func TestAdmissionConnConfigMinimal(t *testing.T) {
+	poolCfg, err := pgxpool.ParseConfig("postgres://silo:secret@127.0.0.1:5432/silo")
+	if err != nil {
+		t.Fatalf("ParseConfig: %v", err)
+	}
+	poolCfg.ConnConfig.StatementCacheCapacity = 64
+	poolCfg.ConnConfig.DescriptionCacheCapacity = 64
+	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeCacheStatement
+	afterConnectCalled := false
+	poolCfg.AfterConnect = func(context.Context, *pgx.Conn) error {
+		afterConnectCalled = true
+		return nil
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), poolCfg)
+	if err != nil {
+		t.Fatalf("NewWithConfig: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	got := admissionConnConfig(pool)
+	if got.DefaultQueryExecMode != pgx.QueryExecModeSimpleProtocol {
+		t.Errorf("DefaultQueryExecMode = %v, want QueryExecModeSimpleProtocol", got.DefaultQueryExecMode)
+	}
+	if got.StatementCacheCapacity != 0 {
+		t.Errorf("StatementCacheCapacity = %d, want 0", got.StatementCacheCapacity)
+	}
+	if got.DescriptionCacheCapacity != 0 {
+		t.Errorf("DescriptionCacheCapacity = %d, want 0", got.DescriptionCacheCapacity)
+	}
+	if pool.Config().ConnConfig.StatementCacheCapacity != 64 {
+		t.Errorf("pool StatementCacheCapacity mutated to %d, want 64", pool.Config().ConnConfig.StatementCacheCapacity)
+	}
+	if pool.Config().ConnConfig.DescriptionCacheCapacity != 64 {
+		t.Errorf("pool DescriptionCacheCapacity mutated to %d, want 64", pool.Config().ConnConfig.DescriptionCacheCapacity)
+	}
+	if pool.Config().ConnConfig.DefaultQueryExecMode != pgx.QueryExecModeCacheStatement {
+		t.Errorf("pool DefaultQueryExecMode mutated to %v", pool.Config().ConnConfig.DefaultQueryExecMode)
+	}
+	if afterConnectCalled {
+		t.Error("AfterConnect was unexpectedly called")
 	}
 }

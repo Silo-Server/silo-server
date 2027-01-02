@@ -351,6 +351,75 @@ func TestAWorkerTooSlowToConvertSaysSo(t *testing.T) {
 	}
 }
 
+// The server takes an epoch that goes back for a worker gone wrong. A rendition can be
+// begun on before it has a whole segment, and begin its epoch again when its source drops
+// before then: that is no epoch yet.
+func TestAWorkerNamesNoEpochBeforeItsFirstSegment(t *testing.T) {
+	rendition := &opening{Rendition: livetvfake.NewRendition("r1")}
+	job := &liveJob{rendition: rendition, planner: hls.NewPlanner(), scratch: hls.NewScratch(t.TempDir(), nil, nil)}
+	if st := job.progress(); st.Epoch != 0 {
+		t.Errorf("epoch %d with nothing to play", st.Epoch)
+	}
+	rendition.whole = true
+	if st := job.progress(); st.Epoch != 1 || len(st.Master) == 0 {
+		t.Errorf("epoch %d, master %q, with a segment", st.Epoch, st.Master)
+	}
+	// Nor does it go back at the end, which has nothing to play either: the server
+	// would not hear why it ended.
+	rendition.whole = false
+	if st := job.progress(); st.Epoch != 1 {
+		t.Errorf("epoch %d once it ended", st.Epoch)
+	}
+}
+
+// opening is a rendition in its first epoch, which has a master playlist while it has a
+// whole segment.
+type opening struct {
+	*livetvfake.Rendition
+	whole bool
+}
+
+func (*opening) Epoch() int64 { return 1 }
+func (r *opening) Master() []byte {
+	if !r.whole {
+		return nil
+	}
+	return r.Rendition.Master()
+}
+
+// The server takes the bitrate a channel is ready with for good, and a player with a limit
+// is let in by it. The segment that makes it ready can come while a worker answers.
+func TestAWorkerIsReadyWithWhatItSays(t *testing.T) {
+	rendition := &arriving{Rendition: livetvfake.NewRendition("r1"), ready: make(chan struct{})}
+	job := &liveJob{rendition: rendition, planner: hls.NewPlanner(), scratch: hls.NewScratch(t.TempDir(), nil, nil)}
+	for !rendition.whole {
+		if st := job.progress(); st.Ready {
+			t.Errorf("ready with %d bits a second", st.Stats.OutputBitrate)
+		}
+	}
+	if st := job.progress(); !st.Ready || st.Stats.OutputBitrate != 15_000_000 {
+		t.Errorf("ready %t, with %d bits a second", st.Ready, st.Stats.OutputBitrate)
+	}
+}
+
+// arriving is a rendition that becomes ready just after it was asked for its stats.
+type arriving struct {
+	*livetvfake.Rendition
+	ready chan struct{}
+	whole bool
+}
+
+func (r *arriving) Ready() <-chan struct{}    { return r.ready }
+func (r *arriving) Decision() livetv.Decision { return livetv.Decision{} }
+func (r *arriving) Stats() livetv.RenditionStats {
+	if !r.whole {
+		r.whole = true
+		close(r.ready)
+		return livetv.RenditionStats{}
+	}
+	return livetv.RenditionStats{OutputBitrate: 15_000_000}
+}
+
 // tooSlow is a rendition that ended for being too slow.
 type tooSlow struct{ *livetvfake.Rendition }
 

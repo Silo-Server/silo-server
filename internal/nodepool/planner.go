@@ -35,8 +35,12 @@ type RouteRequest struct {
 	EstimatedBitrateKbps int
 	NeedsTranscode       bool
 	NeedsProxy           bool
-	TranscodeEligible    func(*Node) bool
-	ProxyEligible        func(*Node) bool
+	// RunningTranscodeURL names the node that already runs this session's
+	// transcode when only its proxy is selected. The node needs no room, pins
+	// the proxy to its co-location group, and keeps its reservation.
+	RunningTranscodeURL string
+	TranscodeEligible   func(*Node) bool
+	ProxyEligible       func(*Node) bool
 	// JobKind is the kind of work the transcode half runs. Transcode
 	// selection balances jobs of this kind across nodes before it balances
 	// the total; empty balances the total only.
@@ -361,6 +365,7 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 	p.pruneReservations(now)
 	// Drop this session's own reservation before computing loads so a
 	// re-plan doesn't count the session against its current node.
+	held := p.reserved[request.SessionID]
 	delete(p.reserved, request.SessionID)
 
 	if request.EstimatedBitrateKbps < 0 {
@@ -372,6 +377,10 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 	}
 	if request.NeedsTranscode && p.transcodes != nil {
 		pooledTranscodes = p.transcodes.Nodes()
+	}
+	var running *Node
+	if request.RunningTranscodeURL != "" && p.transcodes != nil {
+		running = p.transcodes.FindByURL(normalizeNodeURL(request.RunningTranscodeURL))
 	}
 	transcodes := pooledTranscodes
 	// Group health is computed over the full pool before any narrowing:
@@ -416,7 +425,15 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 		plan.TranscodeNode = p.pickLocalEgressTranscode(transcodes, pooledTranscodes, groupHealthy,
 			request.CurrentTranscodeURL, request.JobKind, now)
 	case request.NeedsProxy:
-		plan.ProxyNode = p.pickProxy(proxies, groupHealthy, nil, request.EstimatedBitrateKbps, now)
+		var group *string
+		if running != nil && running.Group != nil {
+			group = running.Group
+			groupHealthy[*group] = true
+		}
+		plan.ProxyNode = p.pickProxy(proxies, groupHealthy, group, request.EstimatedBitrateKbps, now)
+		if plan.ProxyNode == nil && running != nil && held != nil {
+			p.reserved[request.SessionID] = held
+		}
 	}
 
 	if plan.TranscodeNode != nil || plan.ProxyNode != nil {
@@ -424,6 +441,9 @@ func (p *Planner) PlanRoute(request RouteRequest) Plan {
 		if plan.TranscodeNode != nil {
 			res.transcodeURL = plan.TranscodeNode.URL
 			res.kind = request.JobKind
+		} else if running != nil && held != nil && held.transcodeURL == running.URL &&
+			(running.LastHealthCheck == nil || !running.LastHealthCheck.After(held.createdAt)) {
+			res.transcodeURL, res.kind = held.transcodeURL, held.kind
 		}
 		if plan.ProxyNode != nil {
 			res.proxyURL = plan.ProxyNode.URL

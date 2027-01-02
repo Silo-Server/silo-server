@@ -2963,6 +2963,18 @@
       "value": "La brillantor només es desa en aquest dispositiu. Els altres dispositius utilitzen la configuració del perfil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Tria un idioma preferit per als subtítols. Si no n’hi ha cap, només poden aparèixer subtítols forçats."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Tria un idioma per als subtítols"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3507,6 +3519,24 @@
     {
       "type": 0,
       "value": "Brillantor dels subtítols"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "S’utilitza quan un títol no té subtítols en l’idioma preferit."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Idioma alternatiu dels subtítols"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Cap"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -54136,7 +54166,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cerca i obre seccions d’administració."
+      "value": "Escriu un nom o una pregunta per obrir una opció o una pàgina."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -54185,25 +54215,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "No hi ha cap secció d’administració que coincideixi"
+      "value": "No hi ha cap opció ni pàgina que coincideixi"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "La teva configuració"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Seccions d’administració"
+      "value": "Opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració…"
+      "value": "Cerca opcions o escriu una pregunta…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -54252,7 +54288,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -100334,13 +100370,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració"
+      "value": "Cerca opcions i pàgines d’administració"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cerca seccions d’administració ("
+      "value": "Cerca opcions i pàgines d’administració ("
     },
     {
       "type": 1,
@@ -106566,7 +106602,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "El que s’emet ara es continua reproduint fins al final després d’un canvi."
+      "value": "El que s’emet ara es reprodueix fins al final, tret que el substitueixis en desar."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -107065,6 +107101,110 @@
       "value": "Canal nou"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Deixa’l acabar"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Ara mateix ningú no està veient aquest canal."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» s’emet fins a "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Deixa’l acabar abans que comenci la programació nova, o substitueix-lo ara."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Substitueix-lo ara"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Vols substituir el programa que s’emet ara?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per a "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " espectador actual. Podrà tornar a obrir el canal."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per als "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " d’espectadors actuals. Podran tornar a obrir el canal."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Si el substitueixes ara, s’aturarà la reproducció per als "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " espectadors actuals. Podran tornar a obrir el canal."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -107191,6 +107331,12 @@
       "value": "Tria els orígens, filtra amb regles i tria un ordre de reproducció. La previsualització s’actualitza a l’instant."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "S’han eliminat les biblioteques d’on reproduïa contingut aquest canal. Tria de quines biblioteques n’ha de reproduir a partir d’ara."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -107201,6 +107347,12 @@
     {
       "type": 0,
       "value": "Regles"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "S’ha eliminat una de les biblioteques d’on reproduïa contingut aquest canal. Continua reproduint contingut de les altres."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -107999,6 +108151,12 @@
     {
       "type": 0,
       "value": "Introdueix una durada mínima de la guia vàlida."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Encara no es pot desar: tria una biblioteca."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -112426,6 +112584,48 @@
       "value": "Ordre dels canals"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Només els perfils amb un permís directe veuen el filtre. Els altres perfils poden continuar veient els canals als quals tenen accés."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Aquesta opció també controla la fila Ara en emissió de la col·lecció a Inici. No canvia l’accés als canals, que gestiones a Usuaris i a Grups d’accés."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtre de la guia només per als perfils amb permís"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Mostra per defecte"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Els perfils veuen el filtre si poden veure algun canal de la col·lecció. Els perfils infantils sempre necessiten un permís directe."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtre de la guia mostrat per defecte"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtre de la guia"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112742,6 +112942,12 @@
       "value": "Previsualització"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Aquests permisos també apareixen a Usuaris, als permisos en directe de cada perfil. Els perfils infantils necessiten un permís directe. Els límits de qualificació per edats i de biblioteca continuen aplicant-se."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112754,6 +112960,34 @@
     {
       "type": 0,
       "value": " perfils com a màxim. Treu alguns perfils abans de desar."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Permisos dels perfils"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Reordena la col·lecció "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "La llista de col·leccions ha canviat. Revisa l’ordre més recent i torna-ho a provar."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "No s’ha pogut desar l’ordre de les col·leccions."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -120870,6 +121104,12 @@
     {
       "type": 0,
       "value": "S’aturaria primer"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "No s’ha substituït el programa que s’emet ara. Es reprodueix fins al final."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -178758,6 +178998,58 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteca no disponible"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " de biblioteques no disponibles"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " biblioteques no disponibles"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Eliminades o ocultes"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -187623,7 +187915,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Prova amb el nom d’una categoria, d’una funció o d’una opció."
+      "value": "Prova amb el nom d’una opció o descriu què vols canviar."
     }
   ],
   "web.settings.interface.addLink": [
@@ -188196,6 +188488,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtítols alternatius: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
