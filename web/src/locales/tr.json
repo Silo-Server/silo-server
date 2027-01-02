@@ -197,10 +197,22 @@
       "value": "Yeniden dene"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Yayın tarihi"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Bölümler yüklenemedi."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Çıkış tarihi"
     }
   ],
   "error.account_disabled": [

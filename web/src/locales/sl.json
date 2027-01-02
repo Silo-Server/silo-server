@@ -197,10 +197,22 @@
       "value": "Poskusi znova"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Predvajano"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Epizod ni bilo mogoče naložiti."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Datum izida"
     }
   ],
   "error.account_disabled": [

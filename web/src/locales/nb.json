@@ -197,10 +197,22 @@
       "value": "Prøv igjen"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Sendt"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Kunne ikke laste inn episoder."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Utgitt"
     }
   ],
   "error.account_disabled": [

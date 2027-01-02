@@ -197,10 +197,22 @@
       "value": "Нов опит"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Излъчване"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Не можаха да се заредят епизодите."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Дата на излизане"
     }
   ],
   "error.account_disabled": [

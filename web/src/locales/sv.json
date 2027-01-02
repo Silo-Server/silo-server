@@ -197,10 +197,22 @@
       "value": "Försök igen"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Sändes"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Det gick inte att läsa in avsnitten."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Premiär"
     }
   ],
   "error.account_disabled": [

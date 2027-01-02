@@ -197,10 +197,22 @@
       "value": "Riprova"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Andato in onda"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Impossibile caricare gli episodi."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Data di uscita"
     }
   ],
   "error.account_disabled": [

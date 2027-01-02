@@ -197,10 +197,22 @@
       "value": "Opnieuw proberen"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Uitgezonden"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Kan afleveringen niet laden."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Verschenen"
     }
   ],
   "error.account_disabled": [

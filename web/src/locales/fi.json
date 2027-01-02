@@ -197,10 +197,22 @@
       "value": "Yritä uudelleen"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Esitetty"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Jaksojen lataaminen epäonnistui."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Julkaistu"
     }
   ],
   "error.account_disabled": [

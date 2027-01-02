@@ -197,10 +197,22 @@
       "value": "Thử lại"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Ngày phát sóng"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Không thể tải các tập."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Ngày phát hành"
     }
   ],
   "error.account_disabled": [

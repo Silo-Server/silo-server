@@ -197,10 +197,22 @@
       "value": "Cuba lagi"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Ditayangkan"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Tidak dapat memuatkan episod."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Tarikh tayangan"
     }
   ],
   "error.account_disabled": [

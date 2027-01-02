@@ -197,10 +197,22 @@
       "value": "Zkusit znovu"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Vysíláno"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Nepodařilo se načíst díly."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Datum vydání"
     }
   ],
   "error.account_disabled": [

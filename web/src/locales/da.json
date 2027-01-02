@@ -197,10 +197,22 @@
       "value": "Prøv igen"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Sendt"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Kunne ikke indlæse afsnit."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Udgivet"
     }
   ],
   "error.account_disabled": [

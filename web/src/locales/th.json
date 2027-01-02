@@ -197,10 +197,22 @@
       "value": "ลองอีกครั้ง"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "ออกอากาศ"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "โหลดตอนไม่ได้"
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "วันที่ออกฉาย"
     }
   ],
   "error.account_disabled": [

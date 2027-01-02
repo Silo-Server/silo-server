@@ -197,10 +197,22 @@
       "value": "Try again"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Aired"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Couldn't load episodes."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Released"
     }
   ],
   "error.account_disabled": [
@@ -4565,6 +4577,12 @@
     {
       "type": 0,
       "value": "There are no listings for this channel at this time."
+    }
+  ],
+  "tv.detail.repeat": [
+    {
+      "type": 0,
+      "value": "Repeat"
     }
   ],
   "tv.guide.noListings": [

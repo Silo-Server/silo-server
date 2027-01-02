@@ -305,6 +305,7 @@ export const tvApiMock = async (importOriginal: () => Promise<unknown>) => ({
       utc_offsets: [{ from: new Date(now).toISOString(), utc_offset_seconds: 0 }],
     };
   },
+  readTVProgram: async (id: string) => ({ id, description: `About ${id}.` }),
   setTVFavorite: server.setFavorite,
   tuneTVChannel: async (channelId: string) => {
     server.tuneCalls.push(channelId);

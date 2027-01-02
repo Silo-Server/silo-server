@@ -122,6 +122,8 @@ export function LiveChannel({
   onChannelDown,
   listOpen,
   onListOpenChange,
+  detailsOpen,
+  onDetails,
   skipSeconds,
   onExit,
   onGuide,
@@ -148,6 +150,9 @@ export function LiveChannel({
   onChannelDown?: () => void;
   listOpen: boolean;
   onListOpenChange: (open: boolean) => void;
+  /** The program's details are open beside the picture. */
+  detailsOpen?: boolean;
+  onDetails?: () => void;
   /** The profile's skip steps, as the library player has them. */
   skipSeconds?: { back: number; forward: number };
   onExit: () => void;
@@ -262,6 +267,7 @@ export function LiveChannel({
           next={next}
           timeZone={timeZone}
           zoneLabel={zoneLabel}
+          onDetails={onDetails}
         />
       }
       channel={channel}
@@ -296,6 +302,7 @@ export function LiveChannel({
       onChannelDown={onChannelDown}
       listOpen={listOpen}
       onListOpenChange={onListOpenChange}
+      detailsOpen={detailsOpen}
       onFailed={(why) => controller.playerFailed(why)}
       onResume={
         mine.resting

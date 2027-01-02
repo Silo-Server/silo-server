@@ -197,10 +197,22 @@
       "value": "Mēģināt vēlreiz"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Pārraidīts"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Neizdevās ielādēt epizodes."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Izlaišanas datums"
     }
   ],
   "error.account_disabled": [

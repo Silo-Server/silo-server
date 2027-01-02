@@ -197,10 +197,22 @@
       "value": "Încercați din nou"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Difuzat"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Nu s-au putut încărca episoadele."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Data lansării"
     }
   ],
   "error.account_disabled": [

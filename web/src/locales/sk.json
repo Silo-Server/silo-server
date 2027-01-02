@@ -197,10 +197,22 @@
       "value": "Skúsiť znova"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Odvysielané"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Epizódy sa nepodarilo načítať."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Dátum vydania"
     }
   ],
   "error.account_disabled": [

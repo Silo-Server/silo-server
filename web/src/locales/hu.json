@@ -197,10 +197,22 @@
       "value": "Újra"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Sugárzás"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Nem sikerült betölteni az epizódokat."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Megjelenés"
     }
   ],
   "error.account_disabled": [

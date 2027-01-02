@@ -197,10 +197,22 @@
       "value": "Coba lagi"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Tayang"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Tidak dapat memuat episode."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Dirilis"
     }
   ],
   "error.account_disabled": [

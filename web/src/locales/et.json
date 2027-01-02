@@ -197,10 +197,22 @@
       "value": "Proovi uuesti"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Eetris"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Osade laadimine ebaõnnestus."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Ilmunud"
     }
   ],
   "error.account_disabled": [

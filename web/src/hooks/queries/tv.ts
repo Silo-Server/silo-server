@@ -1143,7 +1143,7 @@ export function useTVChannelOnNow(channelId: string | undefined, options?: { ena
   };
 }
 
-/** A program with `media_item_id`, the catalog item its slot plays. */
+/** One program in full: its description, credits and dates, which no list carries. */
 export function useTVProgram(programId: string | undefined) {
   const queryClient = useQueryClient();
   const profileId = useTVProfileId();

@@ -197,10 +197,22 @@
       "value": "Torna-ho a provar"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Emissió"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "No s’han pogut carregar els episodis."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Estrena"
     }
   ],
   "error.account_disabled": [

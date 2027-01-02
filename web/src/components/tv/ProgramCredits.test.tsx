@@ -27,8 +27,10 @@ it("lists a programme's credits closed, each role once with its names in the gui
   expect(names[1]).toMatch(/^Ann Actor.+Ben Player$/);
 });
 
-it("shows nothing for a programme without credits", () => {
-  const { container } = render(<ProgramCredits credits={undefined} />);
+it("shows nothing for a programme without credits, or with none this build can name", () => {
+  const { container, rerender } = render(<ProgramCredits credits={undefined} />);
+  expect(container).toBeEmptyDOMElement();
+  rerender(<ProgramCredits credits={[{ role: "puppeteer" as "actor", name: "Pat Puppet" }]} />);
   expect(container).toBeEmptyDOMElement();
 });
 

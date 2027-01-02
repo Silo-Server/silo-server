@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { v2Problem } from "@/api/v2/problems.test-support";
@@ -82,19 +82,24 @@ vi.mock("@/api/v2/tvLive", () => {
     stopTVLiveSession: async () => {},
   };
 });
+/** Whether the player stand-in draws the program's header, which names the channel once more. */
+const draws = { header: false };
 vi.mock("@/components/tv/LivePlayer", () => ({
   LivePlayer: function PlayerStandIn({
     channel,
+    header,
     onChannelUp,
     onListOpenChange,
   }: {
     channel: { name: string };
+    header: ReactNode;
     onChannelUp?: () => void;
     onListOpenChange: (open: boolean) => void;
   }) {
     const [captions, setCaptions] = useContext(CaptionWishContext)!;
     return (
       <>
+        {draws.header ? header : null}
         <button type="button" onClick={onChannelUp}>
           Up from {channel.name}
         </button>
@@ -126,6 +131,7 @@ const liveTune = (): TVTune => ({
 });
 beforeEach(() => {
   resetWatchHarness();
+  draws.header = false;
   dead.clear();
   released.clear();
   starts.length = 0;
@@ -188,6 +194,20 @@ it("opens the guide on every channel at a later program picked from the channel 
   expect(address.get("group")).toBe("");
   // The channel goes on playing: nothing was tuned.
   expect(starts).toEqual(["ch-1"]);
+});
+
+it("keeps the player's controls in reach on a channel whose own details can't be read", async () => {
+  draws.header = true;
+  server.channelsFail = true;
+  server.channels = [];
+  const { program } = onAir("a", 1, Date.now() + 30 * MINUTE)();
+  server.tunes.set("ch-1", [() => ({ ...liveTune(), program })]);
+  renderWatch(<TVWatch />, "/live/watch/ch-1");
+  const up = await screen.findByRole("button", { name: /^Up from/ }, { timeout: 5_000 });
+  const details = screen.queryByRole("button", { name: "Program details" });
+  if (details) fireEvent.click(details);
+  // Details that can't be drawn must not leave the picture waiting behind them.
+  expect(up.closest("[inert]")).toBeNull();
 });
 
 /** `count` live channels, each beside the next; `dead` ones are refused. */
