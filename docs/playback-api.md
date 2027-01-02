@@ -311,7 +311,8 @@ no `content_id` or `file_id`.
 A sync or a request gets a 404 if the profile cannot see the `channel_id` it
 carries. Other requests do not check channel visibility again; a receiving
 screen tunes the channel itself and is refused there. A request gets a 409 if
-a target does not list `channels`.
+a target does not list `channels`. `tune`, with `source_id`, `session_id` and
+`channel_id`, changes the channel on every screen of a group.
 
 **Commands.** Each carries `channel_id`. Answer them as for a title, except:
 
@@ -339,6 +340,45 @@ off, because the channel may be playing out of reach.
 Syncs can overtake each other. The one with the highest `revision` counts.
 After the server accepts a reply for a channel, a sync with an earlier
 `revision` that names another viewing, or none, is ignored.
+
+**Changing channel.** A `tune` takes three steps, because a playlist can be
+limited to one connection, which the rooms hold until they stop:
+
+1. Every screen but the source gets a `stop`. One that does not confirm it in
+   time leaves the group and is named in `skipped`.
+2. The source gets a `tune` with its current `session_id`, the new `channel_id`
+   and, as `playback_attempt_id`, the next viewing ID. It has 90 seconds to
+   change channel as if its viewer had. Report `started` with the next viewing
+   ID once the picture shows. Report `failed` with the old `session_id` if the
+   screen went back to the old channel, or without `session_id` if it plays
+   nothing.
+3. The others get a `start` for the channel the source now plays, without an
+   `offer`. One that cannot start, is gone or plays something else by then is
+   named in `skipped`. Those that start return under a new `group_id`.
+
+If the source went back to its old channel, so do the others, and the operation
+fails with the source's `reason`. If it plays nothing, the operation fails and
+every screen stays off. If the source's reply is lost, its latest sync decides.
+An older viewing counts only if the sync's `revision` shows that the source had
+the command. Otherwise, or if it reports no viewing, the source gets a `stop`.
+
+A newer `tune` or `stop_all` takes over at any step; name the source and the
+`session_id` it has in the snapshot. The older operation fails with
+`cancelled`. Until the source has answered, a `remove` that names the source
+stops it too and leaves the rooms off. An `only` that names the source lets it
+change channel alone. Other requests get a 409 until then. Once the source has
+answered, `play` and `pause` work, and the rest get a 409 until the other
+screens have started. The group is missing from the snapshot until the first of
+them is back. Watch the operation.
+
+A source does not have to answer before it can get the next `tune` or a
+`stop`. The unanswered `tune` disappears and needs no reply; a late reply gets
+a 404. The new command names the same `session_id` as the one it replaces,
+because the server does not know how far the source got. Accept the command if
+its `session_id` is the viewing on the screen or the `session_id` the screen's
+latest `tune` command carried. Cancel what is opening. For a `tune`, report
+`failed` with the `session_id` of whatever the screen plays, even if that
+viewing came from a replaced `tune`.
 
 **Streams.** The server checks for a free stream before a `launch` or an `add`,
 as an early warning. A `move` skips the check because its source stops first.

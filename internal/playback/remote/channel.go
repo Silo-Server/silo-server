@@ -153,9 +153,13 @@ func (r *room) settleChannels(now int64) {
 				continue
 			}
 			switch cmd.Action {
+			case commandTune:
+				r.tuneLost(op, cmd, d, now)
 			case commandYield, commandStop:
 				if d.letGo() {
 					r.assume(id, ResponseRequest{CommandID: cmd.ID, Result: resultEnded}, now)
+				} else {
+					r.stopLost(d, now)
 				}
 			case commandStart, commandRestore:
 				switch {
@@ -190,15 +194,20 @@ func (r *room) withdraw(op *operation, id string, now int64) {
 		r.dispatch(op, commandStop, []string{id}, now)
 		return
 	}
-	d, stop := r.Devices[id], uuid.NewString()
+	r.sendStop(r.Devices[id], now)
+	op.settle(now)
+}
+
+// sendStop tells a mounted screen to stop, apart from the request it was for.
+func (r *room) sendStop(d *device, now int64) {
+	stop := uuid.NewString()
 	closing := &operation{
-		Request:  OperationRequest{ID: stop, Action: actionRemove, SourceID: id, SessionID: d.SessionID},
+		Request:  OperationRequest{ID: stop, Action: actionRemove, SourceID: d.ID, SessionID: d.SessionID},
 		State:    RemoteOperation{ID: stop, Action: actionRemove, Status: statusPending},
-		Members:  []string{id},
+		Members:  []string{d.ID},
 		Playback: d.RemotePlayback,
 		Replies:  make(map[string]answer),
 	}
 	r.dispatch(closing, commandStop, closing.Members, now)
 	r.record(closing)
-	op.settle(now)
 }

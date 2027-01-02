@@ -107,11 +107,15 @@ func (tx simTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 
 type simScreen struct {
 	name, platform, id, applied string // id in the roster, last control carried out
-	direct, channels            bool
+	direct, channels, tv        bool   // tv plays nothing but channels
 	p                           *simPlay
 	snap                        Snapshot
 	seen                        []RemoteCommand
 	sent                        []ResponseRequest
+	over                        string   // the viewing its latest channel change named
+	back                        *simPlay // what it showed before that
+	last, older                 SyncRequest
+	stopped                     map[string]bool // viewings a stop reached it for
 	silent                      int64
 }
 type simNamed struct { // a control and its members, or a stop and its sessions
@@ -141,6 +145,9 @@ var (
 func simFile(content string) string { return strconv.Itoa(1 + slices.Index(simTitles, content)) }
 
 func (c *simScreen) title(n int) string { // An older app knows no channels.
+	if c.tv {
+		return simTitles[4+n%2]
+	}
 	if c.channels {
 		return simTitles[n%6]
 	}
@@ -150,13 +157,17 @@ func (p *simPlay) plays(title string) bool { return p.content+p.channel == title
 
 func breachf(kind, format string, args ...any) { panic(simBreach{kind, fmt.Sprintf(format, args...)}) }
 
-func newSim(saved bool, log func(string, ...any)) *sim {
+func newSim(saved, tv bool, log func(string, ...any)) *sim {
 	s := &sim{room: &room{Devices: map[string]*device{}}, now: 1e6, plays: map[string]*simPlay{}, slots: map[string]*simSlot{}, moves: map[string]string{}, from: map[string]string{}, log: log}
 	for name, platform := range map[string]string{"phone": "ios", "attic": platformTVOS, "bed": platformAndroidTV, "den": platformRoku, "wall": platformTVOS} {
-		s.screens = append(s.screens, &simScreen{name: name, platform: platform, direct: name == "attic" || name == "den", channels: name != "wall"})
+		s.screens = append(s.screens, &simScreen{name: name, platform: platform, direct: name == "attic" || name == "den", channels: name != "wall", tv: tv && name != "wall"})
 	}
 	slices.SortFunc(s.screens, func(a, b *simScreen) int { return strings.Compare(a.name, b.name) })
-	s.open(s.screens[3], "e1", 60)
+	first := "e1"
+	if tv {
+		first = "c1"
+	}
+	s.open(s.screens[3], first, 60)
 	for _, c := range s.screens {
 		s.sync(c)
 	}
@@ -214,11 +225,41 @@ func (s *sim) change(c *simScreen, register bool, mutate func(pgx.Tx, *room, str
 			panic(err)
 		}
 	}
+	s.checkTakenBack(r, self)
 	s.logLeaders(r)
 	c.id, s.room, c.snap = self, r, r.snapshot(self, s.now)
 	c.seen = append(c.seen, c.snap.Commands...)
+	for _, cmd := range c.snap.Commands {
+		if cmd.Action == commandStop && cmd.ChannelID != "" {
+			if c.stopped == nil {
+				c.stopped = map[string]bool{}
+			}
+			c.stopped[cmd.SessionID] = true
+		}
+	}
 	s.check()
 	return nil
+}
+
+// checkTakenBack finds a channel that a screen may be opening after the server
+// has given up on it, without a stop. A screen that is known to play something
+// has said so itself.
+func (s *sim) checkTakenBack(r *room, self string) {
+	for _, op := range s.room.Operations {
+		for id, cmd := range op.Commands {
+			d := r.Devices[id]
+			if cmd.Action != commandStart && cmd.Action != commandTune || cmd.ChannelID == "" || id == self || d == nil || d.Until <= s.now || d.SessionID != "" && !d.Unconfirmed {
+				continue
+			}
+			if seen := s.room.Devices[id].Seen; seen != nil && seen.SessionID != "" && seen.SessionID != cmd.PlaybackAttemptID {
+				continue // Its viewer chose something else.
+			}
+			now := r.pending(id)
+			if now.ID != cmd.ID && now.Action != commandStop && now.Action != commandTune {
+				breachf("taken back without a stop", "%s may open %s for %s", id, cmd.ChannelID, op.State.Action)
+			}
+		}
+	}
 }
 
 // enter finds the screen in the roster, or adds it.
@@ -284,8 +325,19 @@ func (s *sim) check() {
 			breachf("group shape", "%d members, %d leaders", n, leaders[g])
 		}
 	}
+	for id, d := range s.room.Devices {
+		if pending := s.room.outstanding(id); len(d.Opening) > 0 && pending != commandTune && pending != commandStop {
+			breachf("waits for no answer", "%s owes %q", id, pending)
+		}
+	}
 	held := map[string]string{}
 	for _, op := range s.room.Operations {
+		source, _ := op.source()
+		for _, id := range op.Members {
+			if d := s.room.Devices[id]; op.State.Status == statusPending && op.changingChannel() && id != source && d != nil && d.SessionID != "" && op.Commands[id].ID == "" {
+				breachf("a change holds a room of its own", "%s plays %v", id, d.title())
+			}
+		}
 		for id, cmd := range op.Commands {
 			if held[id] != "" {
 				breachf("two commands", "%s has %s and %s", id, held[id], cmd.Action)
@@ -311,6 +363,7 @@ func (s *sim) check() {
 
 func (s *sim) open(c *simScreen, content string, pos float64) {
 	s.stop(c)
+	c.over, c.back = "", nil
 	c.p = &simPlay{id: uuid.NewString(), session: uuid.NewString(), login: c.name, content: content, file: simFile(content), saved: true, shown: true, pos: pos, at: s.now}
 	if content[0] == 'c' {
 		c.p.content, c.p.file, c.p.channel, c.p.pos = "", "", content, 0
@@ -333,6 +386,11 @@ func (s *sim) sync(c *simScreen) {
 		req.SessionID, req.ContentID, req.Position, req.Paused = p.session, p.content, p.now(s.now), p.paused
 		req.ChannelID = p.channel
 	}
+	c.last, c.older = req, c.last
+	s.send(c, req)
+}
+
+func (s *sim) send(c *simScreen, req SyncRequest) {
 	if err := s.change(c, true, func(tx pgx.Tx, r *room, self string) error {
 		d := r.Devices[self]
 		d.Platform, d.Name, d.Direct, d.Channels = req.Platform, req.Name, c.direct, c.channels
@@ -409,7 +467,7 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 		if p.shown {
 			s.reply(c, cmd, resultStarted) // The first answer was lost.
 		}
-	case slices.Contains(simStages, cmd.Action) && p != nil, transport(cmd.Action) && mode > 5 && p != nil && p.session == cmd.SessionID, !transport(cmd.Action) && mode > 5:
+	case slices.Contains(simStages, cmd.Action) && p != nil, transport(cmd.Action) && mode > 5 && p != nil && p.session == cmd.SessionID, !transport(cmd.Action) && cmd.Action != commandTune && mode > 5:
 		if cmd.Action == commandOffer || cmd.Action == commandStart && cmd.OperationAction == actionAdd {
 			s.reply(c, cmd, resultDeclined)
 		} else {
@@ -417,10 +475,12 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 		}
 	case cmd.Action == commandOffer:
 		s.reply(c, cmd, resultReady)
+	case cmd.Action == commandTune:
+		s.retune(c, cmd, mode)
 	case opens:
 		s.load(c, cmd, slot, mode)
 	case cmd.Action == commandYield || cmd.Action == commandStop:
-		if p != nil && p.session != cmd.SessionID {
+		if p != nil && p.session != cmd.SessionID && c.over != cmd.SessionID {
 			return
 		}
 		if s.stop(c); cmd.ChannelID == "" && s.plays[cmd.SessionID] == nil {
@@ -436,8 +496,47 @@ func (s *sim) act(c *simScreen, cmd RemoteCommand, mode int) {
 	}
 }
 
+// told reports whether the newest snapshot still holds a command.
+func (c *simScreen) told(cmd RemoteCommand) bool {
+	return slices.ContainsFunc(c.snap.Commands, func(now RemoteCommand) bool { return now.ID == cmd.ID })
+}
+
+// retune changes channel for the group. A screen takes the command for what it
+// plays and for what its last change named. Modes 4 and 5 are refused, and it
+// goes back to the channel it showed or plays nothing.
+func (s *sim) retune(c *simScreen, cmd RemoteCommand, mode int) {
+	if !c.told(cmd) {
+		return // Replaced.
+	}
+	if c.over != cmd.SessionID && (c.p == nil || c.p.session != cmd.SessionID) {
+		s.reply(c, cmd, statusFailed)
+		return
+	}
+	if c.over = cmd.SessionID; c.p != nil && c.p.shown {
+		c.back = c.p
+	}
+	req := ResponseRequest{CommandID: cmd.ID, Result: statusFailed, Reason: reasonChannel}
+	s.stop(c)
+	switch {
+	case mode == 4 && c.back != nil:
+		again := *c.back
+		again.stopped = false
+		c.p, s.plays[again.session], req.SessionID = &again, &again, again.session
+	case mode == 4, mode == 5:
+	default:
+		s.load(c, cmd, nil, mode)
+		return
+	}
+	if s.respond(c, req) == nil {
+		c.sent = append(c.sent, req)
+	}
+}
+
 // load opens the player for a start. It shows its first frame later.
 func (s *sim) load(c *simScreen, cmd RemoteCommand, slot *simSlot, mode int) {
+	if c.stopped[cmd.PlaybackAttemptID] {
+		return
+	}
 	if cmd.ChannelID != "" {
 		id := cmd.PlaybackAttemptID
 		c.p = &simPlay{id: id, session: id, login: c.name, channel: cmd.ChannelID, saved: true, at: s.now, cmd: cmd}
@@ -463,6 +562,10 @@ func (s *sim) show(c *simScreen, mode int) {
 	if p == nil || p.shown {
 		return
 	}
+	if c.stopped[p.session] {
+		s.stop(c) // Told while it was opening. Nothing less ends a channel.
+		return
+	}
 	if mode == 9 {
 		s.stop(c)
 		s.reply(c, p.cmd, statusFailed)
@@ -478,7 +581,7 @@ func (s *sim) show(c *simScreen, mode int) {
 func (s *sim) operate(c *simScreen, req OperationRequest) {
 	named := simNamed{op: req.ID, who: map[string]string{}}
 	err := s.change(c, false, func(tx pgx.Tx, r *room, self string) error {
-		if req.Action == actionRemove || req.Action == actionStopAll {
+		if req.Action == actionRemove || req.Action == actionStopAll || req.Action == actionTune {
 			if err := r.findAdmitted(context.Background(), tx, Actor{1, "viewer", c.name}); err != nil {
 				return err
 			}
@@ -514,7 +617,7 @@ func (s *sim) operate(c *simScreen, req OperationRequest) {
 		s.moves[req.ID] = req.SessionID
 	case transport(req.Action):
 		s.controls = append(s.controls, named)
-	case req.Action != actionAdd && req.Action != actionLaunch:
+	case req.Action != actionAdd && req.Action != actionLaunch && req.Action != actionTune:
 		s.stops = append(s.stops, named)
 	}
 }
@@ -547,6 +650,10 @@ func (s *sim) run(e simEvent) {
 	case k < 68: // Late.
 		if len(c.seen) > 0 {
 			s.act(c, c.seen[e.b%len(c.seen)], e.c)
+		}
+	case k < 70 && e.c%2 == 1: // A sync that was overtaken.
+		if c.older.ChannelID != "" {
+			s.send(c, c.older)
 		}
 	case k < 70: // Twice.
 		if len(c.sent) > 0 {
@@ -628,6 +735,10 @@ func (s *sim) request(c *simScreen, e simEvent) {
 		return
 	}
 	if len(playing) == 0 {
+		return
+	}
+	if d := s.room.Devices[playing[e.b%len(playing)]]; d.ChannelID != "" && e.d%3 == 0 {
+		s.operate(c, OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: d.ID, SessionID: d.SessionID, ChannelID: simTitles[4+e.d%2]})
 		return
 	}
 	src := s.room.Devices[playing[e.b%len(playing)]]
@@ -746,7 +857,7 @@ func (s *sim) checkAgreement(group string, l *simScreen) {
 	}
 }
 
-func simulate(saved bool, events []simEvent, log func(string, ...any)) (b *simBreach) {
+func simulate(saved, tv bool, events []simEvent, log func(string, ...any)) (b *simBreach) {
 	defer func() {
 		switch e := recover().(type) {
 		case nil:
@@ -756,7 +867,7 @@ func simulate(saved bool, events []simEvent, log func(string, ...any)) (b *simBr
 			b = &simBreach{"panic", fmt.Sprint(e)}
 		}
 	}()
-	s := newSim(saved, log)
+	s := newSim(saved, tv, log)
 	for _, e := range events {
 		s.run(e)
 	}
@@ -788,7 +899,7 @@ func TestSimulation(t *testing.T) {
 				for n := range events {
 					events[n] = simEvent{rng.IntN(100), rng.IntN(5), rng.IntN(1 << 16), rng.IntN(10), rng.IntN(1 << 16)}
 				}
-				b := simulate(seed%2 == 0, events, nil)
+				b := simulate(seed%2 == 0, seed%4 > 1, events, nil)
 				mu.Lock()
 				seeds, steps = seeds+1, steps+len(events)
 				if b != nil {
@@ -806,7 +917,7 @@ func TestSimulation(t *testing.T) {
 	for kind, f := range found {
 		again := func(events []simEvent, tries int, log func(string, ...any)) *simBreach {
 			for range tries { // Map order can hide it.
-				if b := simulate(f.saved, events, log); b != nil && b.kind == kind {
+				if b := simulate(f.saved, f.seed%4 > 1, events, log); b != nil && b.kind == kind {
 					return b
 				}
 			}

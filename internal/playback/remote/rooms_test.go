@@ -52,7 +52,7 @@ func (r *rooms) answer(id, want, result string) {
 	if want == commandStart {
 		session = id
 	}
-	if cmds[0].ChannelID != "" {
+	if cmds[0].ChannelID != "" && result == resultStarted {
 		session = cmds[0].PlaybackAttemptID
 	}
 	resp := response(cmds[0], result)

@@ -260,6 +260,10 @@ func (r *room) expire(now int64) {
 				op.finish(reasonTimeout, now)
 			}
 		}
+		if src := r.Devices[op.Request.SourceID]; op.Request.Action == actionTune && op.Stage == commandTune && (src == nil || src.Until <= now) {
+			r.Revision++
+			r.endTune(op, reasonTimeout, now)
+		}
 		if !op.fansOut() {
 			continue
 		}
@@ -302,6 +306,7 @@ func (r *room) expire(now int64) {
 			}
 			continue
 		}
+		r.leaveTunes(d)
 		r.detach(d, now)
 		d.Until = 0
 		if !saved {
@@ -346,6 +351,15 @@ func (r *room) dropEnded(ctx context.Context, tx pgx.Tx, self string, now int64)
 // expireStops gives up on each screen by itself. One can have much longer to
 // answer than the others.
 func (r *room) expireStops(op *operation, now int64) {
+	if op.Request.Action == actionTune {
+		for _, id := range slices.Sorted(maps.Keys(op.Commands)) {
+			if cmd := op.Commands[id]; cmd.Action == commandStop && cmd.ExpiresAtMS <= now {
+				r.Revision++
+				r.dropRoom(op, id, reasonTimeout, now)
+			}
+		}
+		return
+	}
 	pending := len(op.Commands)
 	maps.DeleteFunc(op.Commands, func(_ string, cmd RemoteCommand) bool { return cmd.ExpiresAtMS <= now })
 	if len(op.Commands) == pending {
@@ -528,6 +542,11 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	}
 	// Player disposal can reach Sync before its yield response. Keep the
 	// outgoing identity until the transaction that acknowledges the stop.
+	// A channel change that was replaced can still show its picture. What the
+	// screen ends up with is in its answer to the newer command.
+	if _, opened := d.opening(req.SessionID); opened {
+		return nil
+	}
 	for _, op := range r.Operations {
 		if cmd, ok := op.Commands[d.ID]; ok {
 			// It can also pause on its way out. The others would follow that.
@@ -535,6 +554,14 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 				return nil
 			}
 			if (cmd.Action == commandStart || cmd.Action == commandRestore) && req.SessionID != "" {
+				return nil
+			}
+			// An overtaken sync can name what the screen played before. The next one
+			// that knows of the command says whether its viewer chose that.
+			if (cmd.Action == commandStop || cmd.Action == commandTune) && cmd.ChannelID != "" && (d.Carried == 0 || req.Revision < d.Carried) {
+				return nil
+			}
+			if cmd.Action == commandTune && (req.SessionID == "" || req.SessionID == cmd.SessionID || req.SessionID == cmd.PlaybackAttemptID) {
 				return nil
 			}
 		}
@@ -566,6 +593,7 @@ func (r *room) report(ctx context.Context, tx pgx.Tx, a Actor, d *device, req Sy
 	replaced := previous.SessionID != p.SessionID || previous.ChannelID != p.ChannelID
 	if replaced {
 		r.forget(d, p.SessionID, now)
+		r.leaveTunes(d)
 	}
 	if replaced || previous.FileID != p.FileID {
 		// A quality change can play another version of the same title under
@@ -632,7 +660,7 @@ func (s *Service) Operate(ctx context.Context, a Actor, req OperationRequest) (S
 	}
 	return s.change(ctx, a, false, func(tx pgx.Tx, r *room, self string, now int64) error {
 		before := r.Revision
-		if req.Action == actionRemove || req.Action == actionStopAll {
+		if req.Action == actionRemove || req.Action == actionStopAll || req.Action == actionTune {
 			if err := r.findAdmitted(ctx, tx, a); err != nil {
 				return err
 			}

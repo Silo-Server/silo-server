@@ -34,6 +34,14 @@ func (r *rooms) report(id, viewing, channel string) {
 	r.receive(id)
 }
 
+// unheard syncs a screen that no snapshot has reached since the last time.
+func (r *rooms) unheard(id, viewing, channel string) {
+	r.Helper()
+	heard := r.heard[id]
+	r.report(id, viewing, channel)
+	r.heard[id] = heard
+}
+
 // overtaken delivers a sync that was sent when the screen knew an older
 // revision, after the ones that followed it.
 func (r *rooms) overtaken(id, viewing, channel string, revision int64) {
@@ -430,6 +438,8 @@ func TestChannelLeavesTheLastGroupsNextEpisodeAlone(t *testing.T) {
 	episode := r.command("den", commandRestore)
 	r.admitted = map[string]string{"den": "opening"}
 	r.report("phone", "news", "ch-5")
+	r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionTune, SourceID: "phone", SessionID: "news", ChannelID: "ch-7"}, r.now))
+	r.answer("phone", commandTune, resultStarted)
 	r.must(r.ask(actionStopAll, "phone"))
 	if got := r.command("den", commandRestore); got.ID != episode.ID {
 		t.Fatalf("the den is told %+v", got)
@@ -481,6 +491,12 @@ func TestChannelRequestsThatCannotWork(t *testing.T) {
 		"an app without channels": {func(q *OperationRequest) { q.TargetIDs = []string{"attic"} }, ErrConflict},
 		"add to one": {func(q *OperationRequest) {
 			*q = OperationRequest{Action: actionAdd, SourceID: "bed", SessionID: "bed", TargetIDs: []string{"attic"}}
+		}, ErrConflict},
+		"tune with targets": {func(q *OperationRequest) {
+			*q = OperationRequest{Action: actionTune, SourceID: "bed", SessionID: "bed", ChannelID: "ch-7", TargetIDs: []string{"den"}}
+		}, ErrInvalid},
+		"tune away from nothing": {func(q *OperationRequest) {
+			*q = OperationRequest{Action: actionTune, SourceID: "den", SessionID: "den", ChannelID: "ch-7"}
 		}, ErrConflict},
 		"seek": {func(q *OperationRequest) {
 			*q = OperationRequest{Action: actionSeek, SourceID: "bed", SessionID: "bed", Position: new(3.0)}
