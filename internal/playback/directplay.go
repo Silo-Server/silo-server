@@ -99,6 +99,11 @@ type DirectPlayOptions struct {
 	// itself. Callers that serve a playback session pass OpenStreams.Watch's
 	// channel.
 	Abort <-chan struct{}
+	// File and FileInfo, when both set, reuse an already-opened and stat'd
+	// file handle so callers avoid redundant Open/Stat syscalls. The caller
+	// retains ownership of closing File.
+	File     *os.File
+	FileInfo os.FileInfo
 }
 
 // ServeDirectPlay serves a media file with HTTP byte-range support.
@@ -116,21 +121,26 @@ func ServeDirectPlayWithOptions(w http.ResponseWriter, r *http.Request, filePath
 	// WriteTimeout; roll the write deadline with progress instead.
 	streamWriter := httpstream.NewRollingDeadlineWriter(w)
 	w = streamWriter
-	f, err := fspath.Open(filePath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			http.Error(w, "file not found", http.StatusNotFound)
+	f := opts.File
+	stat := opts.FileInfo
+	if f == nil || stat == nil {
+		var err error
+		f, err = fspath.Open(filePath)
+		if err != nil {
+			if os.IsNotExist(err) {
+				http.Error(w, "file not found", http.StatusNotFound)
+				return err
+			}
+			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return err
 		}
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-		return err
-	}
-	defer f.Close()
+		defer func() { _ = f.Close() }()
 
-	stat, err := f.Stat()
-	if err != nil {
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-		return err
+		stat, err = f.Stat()
+		if err != nil {
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return err
+		}
 	}
 	w = &directPlayResponseWriter{
 		RollingDeadlineWriter: streamWriter,

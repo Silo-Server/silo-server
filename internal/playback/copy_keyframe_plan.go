@@ -75,11 +75,19 @@ type copySegmentPlan struct {
 // loadKeyframeIndex reads a source's keyframe index; tests replace it.
 var loadKeyframeIndex = keyframes.Load
 
+// lookupCachedKeyframeIndex peeks the in-memory keyframe index cache without
+// I/O; tests replace it.
+var lookupCachedKeyframeIndex = keyframes.LookupCached
+
+// lookupCachedCopyStart peeks the in-memory copyStartTimes cache without
+// spawning ffprobe; tests replace it.
+var lookupCachedCopyStart = lookupCachedInputStart
+
 // probeInputStart returns the start time FFmpeg reads for a source; tests
 // replace it. ffprobe opens the file with the same demuxer as FFmpeg, so its
 // format start_time is the value -start_at_zero subtracts.
 var probeInputStart = func(ctx context.Context, opts TranscodeOpts) (float64, error) {
-	start, err := SubtitleSourceStartTime(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.InputPath)
+	start, err := subtitleSourceStartTimeWithContainer(ctx, ResolveFFmpegPath(opts.FFmpegPath), opts.InputPath, opts.SourceContainer)
 	if err != nil {
 		return 0, fmt.Errorf("probe start time: %w", err)
 	}
@@ -148,6 +156,25 @@ func checkCopySource(ctx context.Context, path, expected string) error {
 		return fmt.Errorf("%w: %w", ErrKeyframePlanChanged, errCopySourceChanged)
 	}
 	return nil
+}
+
+// lookupCachedInputStart returns the cached container start time for file
+// without spawning ffprobe or re-stating the media file.
+func lookupCachedInputStart(opts TranscodeOpts, file keyframes.Version) (float64, bool) {
+	if file.Revision == "" || opts.InputPath != file.Path || fspath.IsRelayed(file.Path) {
+		return 0, false
+	}
+	probe, cacheable := copyProbe(opts)
+	if !cacheable {
+		return 0, false
+	}
+	copyStartTimes.Lock()
+	cached, hit := copyStartTimes.entries[file]
+	copyStartTimes.Unlock()
+	if !hit || cached.probe != probe {
+		return 0, false
+	}
+	return cached.start, true
 }
 
 func plannedInputStart(ctx context.Context, opts TranscodeOpts, file keyframes.Version) (float64, error) {

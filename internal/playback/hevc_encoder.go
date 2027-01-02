@@ -73,29 +73,8 @@ func resolveHEVCTranscodeEncoder(ctx context.Context, opts TranscodeOpts) (Trans
 	case transcodeHWVideoToolbox:
 		hardwareOK, _ = videoToolboxSupportsTargetCodecContext(ctx, opts.FFmpegPath, transcodeCodecHEVC)
 	case transcodeHWQSV, transcodeHWVAAPI, transcodeHWNVENC:
-		key := backend + ":hevc"
 		qsvVBR := backend == transcodeHWQSV && opts.ToneMapMode == "" && !opts.preparedFileEncode && opts.TargetBitrateKbps > 0
-		if qsvVBR {
-			key += ":vbr"
-		}
-		probe := hwBackendProbe{commandCount: 1, run: func(ctx context.Context, path, device string, timeout time.Duration) hwProbeResult {
-			args := hardwareSmokeEncodeArgs(backend, device)
-			for i := range args {
-				if args[i] == hardwareEncoder(backend) {
-					args[i] = "hevc_" + backend
-				}
-			}
-			if qsvVBR {
-				sink := args[len(args)-3:]
-				args = append(appendQSVVBRArgs(args[:len(args)-3:len(args)-3], 2000), sink...)
-			}
-			output, err := runFFmpegProbe(ctx, timeout, path, args...)
-			if err != nil {
-				return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
-			}
-			return hwProbeResult{available: true}
-		}}
-		hardwareOK, _ = cachedHardwareProbeContext(ctx, key, opts.FFmpegPath, opts.HWDevice, probe)
+		hardwareOK = probeHardwareHEVCEncoder(ctx, backend, opts.FFmpegPath, opts.HWDevice, qsvVBR)
 	}
 	if err := ctx.Err(); err != nil {
 		return opts, err
@@ -117,6 +96,32 @@ func resolveHEVCTranscodeEncoder(ctx context.Context, opts TranscodeOpts) (Trans
 		slog.InfoContext(ctx, "HEVC hardware encoder unavailable; using libx265", "backend", backend, "tone_map_mode", opts.ToneMapMode)
 	}
 	return opts, nil
+}
+
+func probeHardwareHEVCEncoder(ctx context.Context, backend, ffmpegPath, device string, qsvVBR bool) bool {
+	key := backend + ":hevc"
+	if qsvVBR {
+		key += ":vbr"
+	}
+	probe := hwBackendProbe{commandCount: 1, run: func(ctx context.Context, path, device string, timeout time.Duration) hwProbeResult {
+		args := hardwareSmokeEncodeArgs(backend, device)
+		for i := range args {
+			if args[i] == hardwareEncoder(backend) {
+				args[i] = "hevc_" + backend
+			}
+		}
+		if qsvVBR {
+			sink := args[len(args)-3:]
+			args = append(appendQSVVBRArgs(args[:len(args)-3:len(args)-3], 2000), sink...)
+		}
+		output, err := runFFmpegProbe(ctx, timeout, path, args...)
+		if err != nil {
+			return hwProbeResult{reason: FormatFFmpegProbeFailure(err, output)}
+		}
+		return hwProbeResult{available: true}
+	}}
+	hardwareOK, _ := cachedHardwareProbeContext(ctx, key, ffmpegPath, device, probe)
+	return hardwareOK
 }
 
 // requireSoftwareEncoder verifies, once per FFmpeg binary, that the software

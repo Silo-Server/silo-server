@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -76,6 +77,59 @@ func (h *PlaybackHandler) applyConnectionReading(r *http.Request, req *playback.
 	return err
 }
 
+type connectionRowCacheKeyV3 struct{}
+
+type connectionRowCacheEntryV3 struct {
+	row *connectionstore.AdminConnection
+	err error
+}
+
+type connectionRowCacheV3 struct {
+	mu      sync.Mutex
+	entries map[string]connectionRowCacheEntryV3
+}
+
+func withConnectionRowCacheV3(ctx context.Context) context.Context {
+	return context.WithValue(ctx, connectionRowCacheKeyV3{}, &connectionRowCacheV3{
+		entries: make(map[string]connectionRowCacheEntryV3, 2),
+	})
+}
+
+func (h *PlaybackHandler) lookupConnectionRowCachedV3(ctx context.Context, userID int, device, key string) (*connectionstore.AdminConnection, error) {
+	if cache, ok := ctx.Value(connectionRowCacheKeyV3{}).(*connectionRowCacheV3); ok && cache != nil {
+		cacheKey := device + "\x00" + key
+		cache.mu.Lock()
+		entry, hit := cache.entries[cacheKey]
+		cache.mu.Unlock()
+		if hit {
+			return entry.row, entry.err
+		}
+		row, err := h.Connections.Connection(ctx, userID, device, key)
+		cache.mu.Lock()
+		cache.entries[cacheKey] = connectionRowCacheEntryV3{row: row, err: err}
+		cache.mu.Unlock()
+		return row, err
+	}
+	return h.Connections.Connection(ctx, userID, device, key)
+}
+
+func (h *PlaybackHandler) prefetchConnectionRowV3(r *http.Request, req playback.StartRequestV3, key string) {
+	if h == nil || h.Connections == nil || key == "" {
+		return
+	}
+	if !playback.HasFeatureV3(req.ClientFeatures, playback.FeatureBufferingQualityV1) ||
+		req.QualityPreference != playback.QualityAutoV3 ||
+		req.LearnedLimit == playback.LearnedLimitIgnoreV3 ||
+		req.LearnedLimit == playback.LearnedLimitClearV3 {
+		return
+	}
+	if req.BandwidthEstimateSource == playback.BandwidthEstimateObservedRebufferV3 && req.BandwidthEstimateKbps != nil {
+		return
+	}
+	device, _ := r.Context().Value(playbackConnectionDeviceContextKey{}).(string)
+	_, _ = h.lookupConnectionRowCachedV3(r.Context(), apimw.GetUserID(r.Context()), connectionDeviceV3(device), key)
+}
+
 // applyConnectionReadingRow is applyConnectionReading returning the fetched
 // connection row (and whether a lookup ran) so applyLearnedLimitWithRow can
 // reuse its learned limit without a second playback_connections query.
@@ -85,7 +139,7 @@ func (h *PlaybackHandler) applyConnectionReadingRow(r *http.Request, req *playba
 		return nil, false, nil
 	}
 	device, _ := r.Context().Value(playbackConnectionDeviceContextKey{}).(string)
-	c, err := h.Connections.Connection(r.Context(), apimw.GetUserID(r.Context()), connectionDeviceV3(device), key)
+	c, err := h.lookupConnectionRowCachedV3(r.Context(), apimw.GetUserID(r.Context()), connectionDeviceV3(device), key)
 	if err != nil {
 		return nil, false, err
 	}
@@ -182,6 +236,19 @@ func (h *PlaybackHandler) applyLearnedLimitWithRow(r *http.Request, req *playbac
 		limit *connectionstore.Limit
 		err   error
 	)
+	if !hasPrefetched && !wrote {
+		if cache, ok := r.Context().Value(connectionRowCacheKeyV3{}).(*connectionRowCacheV3); ok && cache != nil {
+			cache.mu.Lock()
+			entry, hit := cache.entries[device+"\x00"+key]
+			cache.mu.Unlock()
+			if hit {
+				if entry.err != nil {
+					return nil, entry.err
+				}
+				prefetched, hasPrefetched = entry.row, true
+			}
+		}
+	}
 	if hasPrefetched && !wrote {
 		if prefetched != nil {
 			limit = prefetched.LearnedLimit

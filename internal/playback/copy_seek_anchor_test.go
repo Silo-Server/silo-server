@@ -6,8 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/playback/keyframes"
 )
 
 // A file whose stored duration outlasts its video and audio (#5127) starts an
@@ -143,5 +146,141 @@ func TestResolveCopySeekAnchorProbesAgainWhenTheInputChanges(t *testing.T) {
 				t.Fatalf("origin %v, want %d from the last version", origin, tc.changes+1)
 			}
 		})
+	}
+}
+
+func stubWarmKeyframeCaches(t *testing.T, idx keyframes.Index, hasIndex bool, start float64, hasStart bool) {
+	t.Helper()
+	prevIdx := lookupCachedKeyframeIndex
+	prevStart := lookupCachedCopyStart
+	lookupCachedKeyframeIndex = func(path, revision string) (keyframes.Index, bool) {
+		if !hasIndex || path != idx.File.Path || revision != idx.File.Revision {
+			return keyframes.Index{}, false
+		}
+		return idx, true
+	}
+	lookupCachedCopyStart = func(_ TranscodeOpts, file keyframes.Version) (float64, bool) {
+		if !hasStart || file != idx.File {
+			return 0, false
+		}
+		return start, true
+	}
+	t.Cleanup(func() {
+		lookupCachedKeyframeIndex = prevIdx
+		lookupCachedCopyStart = prevStart
+	})
+}
+
+func TestResolveCopySeekAnchorUsesWarmCacheOnlyAndTightFallbackArgs(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "movie.mkv")
+	if err := os.WriteFile(input, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ver := copyTestVersion(t, input)
+	if ver.Revision == "" {
+		t.Skip("filesystem exposes no revision")
+	}
+	idx := keyframes.Index{
+		Keyframes: []float64{7, 18, 36, 48, 60},
+		VideoEnd:  67,
+		File:      ver,
+	}
+
+	// Never trigger cold loadKeyframeIndex or probeInputStart from ResolveCopySeekAnchor.
+	prevLoad := loadKeyframeIndex
+	prevProbe := probeInputStart
+	loadKeyframeIndex = func(context.Context, string) (keyframes.Index, error) {
+		t.Fatal("ResolveCopySeekAnchor must not trigger cold keyframes.Load")
+		return keyframes.Index{}, nil
+	}
+	probeInputStart = func(context.Context, TranscodeOpts) (float64, error) {
+		t.Fatal("ResolveCopySeekAnchor must not trigger cold probeInputStart")
+		return 0, nil
+	}
+	t.Cleanup(func() {
+		loadKeyframeIndex = prevLoad
+		probeInputStart = prevProbe
+	})
+
+	badFFmpeg := filepath.Join(dir, "ffmpeg-fail")
+	if err := os.WriteFile(badFFmpeg, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Warm index + warm start time resolves an interior seek without FFmpeg.
+	stubWarmKeyframeCaches(t, idx, true, 7, true)
+	anchor, seg, err := ResolveCopySeekAnchor(t.Context(), badFFmpeg, input, 47, 2)
+	if err != nil {
+		t.Fatalf("warm interior seek fell back to failing ffmpeg: %v", err)
+	}
+	if anchor != 41 || seg != 20 {
+		t.Fatalf("warm interior seek = (%v, %d), want (41, 20)", anchor, seg)
+	}
+
+	// An exact keyframe boundary seek falls back to FFmpeg so Matroska's
+	// preceding-keyframe behavior (#839) is preserved.
+	if _, _, err := ResolveCopySeekAnchor(t.Context(), badFFmpeg, input, 29, 2); err == nil {
+		t.Fatal("exact boundary seek did not fall back to FFmpeg")
+	}
+
+	// When either cache is cold, fall back directly to FFmpeg (zero cold load/ffprobe).
+	stubWarmKeyframeCaches(t, idx, true, 7, false)
+	if _, _, err := ResolveCopySeekAnchor(t.Context(), badFFmpeg, input, 45, 2); err == nil {
+		t.Fatal("cold start-time cache did not fall back to FFmpeg")
+	}
+	stubWarmKeyframeCaches(t, idx, false, 7, true)
+	if _, _, err := ResolveCopySeekAnchor(t.Context(), badFFmpeg, input, 43, 2); err == nil {
+		t.Fatal("cold keyframe cache did not fall back to FFmpeg")
+	}
+
+	// Verify tight probe args for local non-TS containers vs wide budget for TS.
+	mkvArgs := strings.Join(buildCopySeekAnchorArgs("/media/movie.mkv", 30), " ")
+	if !strings.Contains(mkvArgs, "-analyzeduration 500000 -probesize 500000 -fpsprobesize 0") {
+		t.Fatalf("mkv seek args = %q, want tight probe budget with -fpsprobesize 0", mkvArgs)
+	}
+	tsArgs := strings.Join(buildCopySeekAnchorArgs("/media/capture.ts", 30), " ")
+	if !strings.Contains(tsArgs, "-analyzeduration 3000000 -probesize 5000000") || strings.Contains(tsArgs, "-fpsprobesize 0") {
+		t.Fatalf("ts seek args = %q, want wide probe budget without -fpsprobesize 0", tsArgs)
+	}
+}
+
+func TestResolveTranscodeStartUsesWarmKeyframeIndexAndCache(t *testing.T) {
+	dir := t.TempDir()
+	input := filepath.Join(dir, "tail.mkv")
+	if err := os.WriteFile(input, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ver := copyTestVersion(t, input)
+	if ver.Revision == "" {
+		t.Skip("filesystem exposes no revision")
+	}
+	stubWarmKeyframeCaches(t, keyframes.Index{
+		Keyframes: []float64{0, 6, 12, 18.5},
+		VideoEnd:  20,
+		File:      ver,
+	}, true, 0, true)
+
+	badFFmpeg := filepath.Join(dir, "ffmpeg-fail")
+	if err := os.WriteFile(badFFmpeg, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ResolveTranscodeStart(t.Context(), badFFmpeg, input, 24, 30, 2)
+	if err != nil {
+		t.Fatalf("ResolveTranscodeStart: %v", err)
+	}
+	if got != 18 {
+		t.Fatalf("ResolveTranscodeStart = %v, want 18", got)
+	}
+
+	// Clear the warm keyframe stub to prove the second call hits the in-memory
+	// lastVideoKeyframeCache without re-reading the index or calling ffprobe.
+	stubWarmKeyframeCaches(t, keyframes.Index{}, false, 0, false)
+	got, err = ResolveTranscodeStart(t.Context(), badFFmpeg, input, 26, 30, 2)
+	if err != nil {
+		t.Fatalf("cached ResolveTranscodeStart: %v", err)
+	}
+	if got != 18 {
+		t.Fatalf("cached ResolveTranscodeStart = %v, want 18", got)
 	}
 }

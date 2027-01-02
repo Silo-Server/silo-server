@@ -94,6 +94,32 @@ func Load(ctx context.Context, path string) (Index, error) {
 	return storeFirst(key, idx, err)
 }
 
+// LookupCached returns a previously cached keyframe index for path matching
+// revision without performing any filesystem or network I/O. It returns false
+// on a cache miss, a rejected version, or a cached error.
+func LookupCached(path, revision string) (Index, bool) {
+	if path == "" || revision == "" {
+		return Index{}, false
+	}
+	indexCache.Lock()
+	defer indexCache.Unlock()
+	for el := indexCache.order.Front(); el != nil; el = el.Next() {
+		entry, ok := el.Value.(*cacheEntry)
+		if !ok || entry.key.Path != path || entry.key.Revision != revision {
+			continue
+		}
+		if _, rejected := indexCache.rejected[entry.key]; rejected {
+			return Index{}, false
+		}
+		if entry.err != nil {
+			return Index{}, false
+		}
+		indexCache.order.MoveToFront(el)
+		return entry.index, true
+	}
+	return Index{}, false
+}
+
 // Reject records that file has an index FFmpeg doesn't cut at: its Cues
 // leave out keyframes the checks didn't read. Until the file changes, Load
 // reports ErrIncompleteIndex for it, so later playbacks keep FFmpeg's

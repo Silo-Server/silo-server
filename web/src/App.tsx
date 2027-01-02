@@ -1049,7 +1049,7 @@ function AdminRealtimeEventChannels() {
   );
 }
 
-function PlaybackCapabilityPrewarmer() {
+export function PlaybackCapabilityPrewarmer() {
   const { user } = useAuth();
   const isAuthenticated = Boolean(user);
   useEffect(() => {
@@ -1077,12 +1077,19 @@ function PlaybackCapabilityPrewarmer() {
     if (!isAuthenticated) return;
     return scheduleWhenIdle(() => {
       void Promise.all([import("@/player/engine/settings"), import("@/player/engine/capabilities")])
-        .then(([{ isBrowserDecodingEnabled }, { probeEngineCapabilities }]) => {
-          if (isBrowserDecodingEnabled()) {
-            return probeEngineCapabilities();
-          }
-          return null;
-        })
+        .then(
+          ([{ isBrowserDecodingEnabled }, { probeEngineCapabilities, probeExtendedOutput }]) => {
+            if (!isBrowserDecodingEnabled()) return null;
+            const highDynamicRange =
+              typeof window !== "undefined" &&
+              typeof window.matchMedia === "function" &&
+              window.matchMedia("(dynamic-range: high)").matches;
+            return Promise.all([
+              probeEngineCapabilities(),
+              highDynamicRange ? probeExtendedOutput() : null,
+            ]);
+          },
+        )
         .catch(() => {
           // The watch page probes on mount if idle warm-up failed.
         });

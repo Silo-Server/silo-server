@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -21,6 +22,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/config"
 	"github.com/Silo-Server/silo-server/internal/ctxerr"
 	evt "github.com/Silo-Server/silo-server/internal/events"
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/playback"
@@ -100,6 +102,9 @@ type StreamHandler struct {
 	// PlaySync aligns a subtitle the first time a player is served it, when
 	// it was never synced; nil leaves that to a request.
 	PlaySync subtitles.PlaySyncer
+
+	liveFilesMu sync.RWMutex
+	liveFiles   map[handlerSessionFileKey]handlerSessionFileEntry
 }
 
 // subtitlePlayed hands a subtitle a player is being served to PlaySync.
@@ -193,7 +198,17 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Media file not found")
 		return
 	}
-	if err := preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub); err != nil {
+	if session.PlayMethod == playback.PlayDirect {
+		if file.MissingSince != nil || sourceOutOfReachV3(r.Context(), file) {
+			if err := preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub); err != nil {
+				if isPlaybackFileMissing(err) {
+					h.abortPlaybackSession(r.Context(), session)
+				}
+				writePlaybackFilePreflightError(w, err)
+				return
+			}
+		}
+	} else if err := preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub); err != nil {
 		if isPlaybackFileMissing(err) {
 			h.abortPlaybackSession(r.Context(), session)
 		}
@@ -216,7 +231,41 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 				_ = h.sessionMgr.EndTransport(sessionID)
 			}()
 		}
-		if err := playback.ServeDirectPlayWithOptions(w, r, file.FilePath, playback.DirectPlayOptions{Abort: revoked}); err != nil {
+		f, openErr := fspath.Open(file.FilePath)
+		if openErr != nil {
+			if os.IsNotExist(openErr) {
+				if preflightErr := preflightPlaybackFile(r.Context(), file, h.MissingMarker, h.EventsHub); preflightErr != nil {
+					if isPlaybackFileMissing(preflightErr) {
+						h.abortPlaybackSession(r.Context(), session)
+					}
+					writePlaybackFilePreflightError(w, preflightErr)
+					return
+				}
+				// File returned between Open and preflight; retry once.
+				f, openErr = fspath.Open(file.FilePath)
+			}
+			if openErr != nil {
+				if os.IsNotExist(openErr) {
+					writeError(w, http.StatusNotFound, "not_found", "Source media file is missing")
+				} else {
+					writeError(w, http.StatusInternalServerError, "internal_error", "Failed to access source media file")
+				}
+				h.handleTransportStartFailure(r.Context(), session, file, openErr)
+				return
+			}
+		}
+		defer func() { _ = f.Close() }()
+		stat, statErr := f.Stat()
+		if statErr != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", "Failed to access source media file")
+			h.handleTransportStartFailure(r.Context(), session, file, statErr)
+			return
+		}
+		if err := playback.ServeDirectPlayWithOptions(w, r, file.FilePath, playback.DirectPlayOptions{
+			Abort:    revoked,
+			File:     f,
+			FileInfo: stat,
+		}); err != nil {
 			h.handleTransportStartFailure(r.Context(), session, file, err)
 		}
 
@@ -261,6 +310,7 @@ func (h *StreamHandler) HandleStream(w http.ResponseWriter, r *http.Request) {
 		if err := playback.ServeRemuxWithOptions(w, r, file.FilePath, "mp4", seekSeconds, session.TranscodeAudio, session.AudioTrackIndex, file.PrimaryDVProfile(), playback.RemuxServeOptions{
 			DVMode:                    session.RemuxDVMode,
 			FFmpegPath:                h.ffmpegPath(),
+			SourceContainer:           file.Container,
 			DropResumeLeadingPictures: session.RemuxResumeLeadingPictureDrop,
 			StreamOriginSeconds:       playback.RemuxStreamOrigin(r.URL.Query()),
 			ContentType:               playback.RemuxContentType(file.IsAudioOnly()),
@@ -835,6 +885,7 @@ func (h *StreamHandler) abortPlaybackSession(ctx context.Context, session *playb
 	if err != nil {
 		return
 	}
+	h.evictCachedLiveSessionFile(session.ID)
 	// The play ends even if its client hangs up: a teardown without a recorded
 	// end would leave other servers an attempt whose transcode is gone.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pausedTimeoutTeardownTimeout)

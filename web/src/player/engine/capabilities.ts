@@ -184,6 +184,13 @@ async function supportsHDRPresentation(): Promise<boolean> {
 
 /** The extended canvas worked on this GPU. Whether the display shows it is the caller's check. */
 let extendedOutput = false;
+/** In-flight extended canvas probe, coalesced so prewarm and playback start share one GPU pass. */
+let extendedOutputPromise: Promise<boolean> | null = null;
+
+/** Synchronous snapshot of whether the extended HDR canvas already passed. */
+export function getCachedExtendedOutput(): boolean {
+  return extendedOutput;
+}
 
 /** Check extended output separately from the page's SDR presenter. A missing
  * or late answer can never enable it, and only success is kept, so playback
@@ -191,6 +198,7 @@ let extendedOutput = false;
 export async function probeExtendedOutput(): Promise<boolean> {
   if (extendedOutput) return true;
   if (!runtimeAvailable() || !navigator.gpu) return false;
+  if (extendedOutputPromise) return extendedOutputPromise;
   const check = async () => {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter || isSoftwareAdapter(adapter)) return false;
@@ -198,11 +206,16 @@ export async function probeExtendedOutput(): Promise<boolean> {
     extendedOutput = await probeExtendedCanvas(adapter);
     return extendedOutput;
   };
-  return withDeadline(
+  const run = withDeadline(
     check().catch(() => false),
     PROBE_TIMEOUT_MS,
     () => false,
-  );
+  ).then((passed) => {
+    if (!passed && extendedOutputPromise === run) extendedOutputPromise = null;
+    return passed;
+  });
+  extendedOutputPromise = run;
+  return run;
 }
 
 async function probeCodecs(): Promise<Omit<EngineCapabilities, "hdr" | "hdrVideoCodecs"> | null> {
@@ -297,5 +310,6 @@ export function resetEngineCapabilitiesForTests(): void {
   presenterVerdict = undefined;
   hardwareAdapter = false;
   extendedOutput = false;
+  extendedOutputPromise = null;
   tenBitCodecs.clear();
 }

@@ -113,6 +113,7 @@ func (h *PlaybackHandler) dropLiveSession(ctx context.Context, sessionID string,
 	h.cancelPlaybackStartSideEffectsV3(ctx, current.ID)
 	h.cleanupStoppedSessionTransport(ctx, current)
 	h.deleteSessionRecipeV3(ctx, current.ID)
+	evictLiveSessionFile(h.sessionMgr, current.ID)
 	h.syncSessionsNow(ctx, "stop")
 	return nil
 }

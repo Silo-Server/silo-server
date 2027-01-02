@@ -404,11 +404,53 @@ function adopt(
  * Each playback hands its device on unless it was lost or reported an error.
  */
 const spares = new Map<GPUTextureFormat, PresenterDevice>();
+/** In-flight warm-up per format so load() and HDRPresenter.create() share one GPU build. */
+const warming = new Map<GPUTextureFormat, Promise<void>>();
+/** Bumped on test reset so an in-flight warm-up destroys its device instead of offering it. */
+let presenterResetEpoch = 0;
 /** The probe while it builds its device; a playback starting meanwhile waits for that device. */
 let probing: { done: Promise<void>; deadline: number } | null = null;
 let spareWaiters: Array<() => void> = [];
 /** How long after the probe starts a playback still waits for its device. */
 const PROBE_WAIT_MS = 10_000;
+
+/**
+ * Starts acquiring a WebGPU device and compiling the presenter pipelines for
+ * `output` ahead of time (for example while the decode worker opens the file).
+ * A no-op when a spare or in-flight build already exists, and never throws:
+ * any error surfaces when HDRPresenter.create() connects on its own.
+ */
+export function warmHDRPresenterDevice(output: "sdr" | "hdr" = "sdr"): void {
+  const gpu = (navigator as Navigator & { gpu?: GPU }).gpu;
+  if (!gpu) return;
+  const format: GPUTextureFormat = output === "hdr" ? "rgba16float" : preferredCanvasFormat();
+  if (spares.has(format) || warming.has(format)) return;
+  if (format !== "rgba16float" && probing && performance.now() < probing.deadline) return;
+  const epoch = presenterResetEpoch;
+  const run = (async () => {
+    const device = await requestPresenterDevice();
+    if (epoch !== presenterResetEpoch) {
+      device.destroy();
+      return;
+    }
+    try {
+      const pipelines = await createPresenterPipelines(device, format);
+      if (epoch !== presenterResetEpoch) {
+        device.destroy();
+        return;
+      }
+      offer(adopt(device, pipelines, format));
+    } catch (error) {
+      device.destroy();
+      throw error;
+    }
+  })()
+    .catch(() => {})
+    .finally(() => {
+      if (warming.get(format) === run) warming.delete(format);
+    });
+  warming.set(format, run);
+}
 
 function wakeSpareWaiters(): void {
   const waiters = spareWaiters;
@@ -436,6 +478,10 @@ function offer(entry: PresenterDevice): void {
  * playback only once.
  */
 async function takeSpare(format: GPUTextureFormat): Promise<PresenterDevice | null> {
+  const warmup = warming.get(format);
+  if (!spares.has(format) && warmup) {
+    await warmup;
+  }
   // Only a tone-mapping session can start before its probe has settled.
   const pending = format === "rgba16float" ? null : probing;
   if (!spares.has(format) && pending && performance.now() < pending.deadline) {
@@ -1330,10 +1376,12 @@ function measureCanvasMapping(transfer: "pq" | "hlg"): boolean {
 }
 
 export function resetPresenterStateForTests(): void {
+  presenterResetEpoch += 1;
   delete canvasMapping.pq;
   delete canvasMapping.hlg;
   for (const spare of spares.values()) spare.device.destroy();
   spares.clear();
+  warming.clear();
   probing = null;
   spareWaiters = [];
 }

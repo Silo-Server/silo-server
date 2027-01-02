@@ -151,11 +151,32 @@ func resolveSDRCapabilitiesContext(ctx context.Context, opts TranscodeOpts) (Tra
 		ctx = context.Background()
 	}
 	// HDR tone-mapping retains its dedicated encoder/filter recipes untouched,
-	// so skip the SDR capability probes when ToneMapMode is active. VideoToolbox
-	// shares the SDR rate control (see toneMapVTSpeedTier) and needs its probe.
+	// so skip the SDR capability probes when ToneMapMode is active, except for
+	// VideoToolbox rate control (see toneMapVTSpeedTier) and Intel VDENC
+	// low-power support for tone-mapped HEVC encodes (avoids VME/OpenCL EU
+	// contention on dual-mode Intel GPUs).
 	if opts.ToneMapMode != "" {
 		if opts.HWAccel == transcodeHWVideoToolbox {
 			return resolveVideoToolboxSDRCapabilities(ctx, opts, ResolveFFmpegPath(opts.FFmpegPath))
+		}
+		if !opts.preparedFileEncode && !opts.softwareEncode && effectiveTargetVideoCodec(opts) == transcodeCodecHEVC {
+			bin := ResolveFFmpegPath(opts.FFmpegPath)
+			switch opts.HWAccel {
+			case transcodeHWQSV:
+				if opts.sdrCaps.intelLowPower == sdrCapUnset {
+					opts.sdrCaps.intelLowPower = sdrCapFlag(intelLowPowerForMode(ctx, bin, opts, transcodeCodecHEVC))
+				}
+				return opts, ctx.Err()
+			case transcodeHWVAAPI:
+				device := PickRenderDevice(opts.HWDevice)
+				if device == "" {
+					device = defaultRenderDevicePath
+				}
+				if !isAMDDRMDevice(device) && tonemap.IsIntelDRMDevice(device) && opts.sdrCaps.intelLowPower == sdrCapUnset {
+					opts.sdrCaps.intelLowPower = sdrCapFlag(intelLowPowerForMode(ctx, bin, opts, transcodeCodecHEVC))
+				}
+				return opts, ctx.Err()
+			}
 		}
 		return opts, nil
 	}

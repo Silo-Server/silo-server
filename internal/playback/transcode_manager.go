@@ -1104,7 +1104,8 @@ func fastResumeSeek(card RecipeCard, requestedSegment int) (segment int, seekSec
 		return 0, 0, false
 	}
 	if requestedSegment > card.StartSegmentNumber && card.SegmentDuration > 0 {
-		return requestedSegment, float64(requestedSegment * card.SegmentDuration), true
+		start, _ := newStartupTimelineFromRecipe(card).SegmentRange(requestedSegment)
+		return requestedSegment, start, true
 	}
 	return 0, 0, false
 }

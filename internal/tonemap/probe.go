@@ -108,35 +108,45 @@ func probeCachedWithAccess(
 	opts probeOptions,
 ) (ProbeResult, error) {
 	var available *ProbeResult
-	probeCache.Lock()
-	key := probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)
-	cached, ok := probeCache.entries[key]
-	at := now()
-	// The caller may have canceled while waiting for the lock or reading
-	// device identities. Don't serve a route or start a retry on its behalf.
-	if opts.servePartial && ctx.Err() != nil {
-		probeCache.Unlock()
-		return ProbeResult{}, ctx.Err()
-	}
-	if ok && probeCacheEntryCurrent(cached, at) {
-		probeCache.Unlock()
-		if !opts.servePartial && cached.refreshErr != nil {
-			return ProbeResult{}, cached.refreshErr
-		}
-		return cached.result.Clone(), nil
-	}
-	if opts.servePartial && at.Before(cached.serveUntil) {
-		available = &cached.result
-		if cached.refreshing {
+	var key string
+	var probeGen uint64
+	for {
+		probeGen = probeCacheGeneration()
+		key = probeCacheKey(probeGen, ffmpegPath, hardwareBackend, hardwareDevice)
+		probeCache.Lock()
+		if probeCache.generation != probeGen {
 			probeCache.Unlock()
-			return available.Clone(), nil
+			continue
 		}
-		// Only the first reader needs a background waiter. A worker
-		// building a fresh report joins the same flight below.
-		cached.refreshing = true
-		probeCache.entries[key] = cached
+		cached, ok := probeCache.entries[key]
+		at := now()
+		// The caller may have canceled while waiting for the lock or reading
+		// device identities. Don't serve a route or start a retry on its behalf.
+		if opts.servePartial && ctx.Err() != nil {
+			probeCache.Unlock()
+			return ProbeResult{}, ctx.Err()
+		}
+		if ok && probeCacheEntryCurrent(cached, at) {
+			probeCache.Unlock()
+			if !opts.servePartial && cached.refreshErr != nil {
+				return ProbeResult{}, cached.refreshErr
+			}
+			return cached.result.Clone(), nil
+		}
+		if opts.servePartial && at.Before(cached.serveUntil) {
+			available = &cached.result
+			if cached.refreshing {
+				probeCache.Unlock()
+				return available.Clone(), nil
+			}
+			// Only the first reader needs a background waiter. A worker
+			// building a fresh report joins the same flight below.
+			cached.refreshing = true
+			probeCache.entries[key] = cached
+		}
+		probeCache.Unlock()
+		break
 	}
-	probeCache.Unlock()
 
 	// Claimed here, on the calling goroutine, not inside the function below.
 	// DoChan schedules that function and returns without waiting for it, so a
@@ -154,11 +164,14 @@ func probeCachedWithAccess(
 		}
 		probeCtx, cancel := context.WithTimeout(context.Background(), ProbeTotalTimeout(hardwareBackend, hardwareDevice))
 		defer cancel()
-		result, verdict, dolbyVisionUnsettled, err := probeWithRunner(probeCtx, ffmpegPath, hardwareBackend, hardwareDevice, run, opts.checkDeviceAccess)
+		result, verdict, dolbyVisionUnsettled, err := probeWithRunnerOptions(probeCtx, ffmpegPath, hardwareBackend, hardwareDevice, run, opts.checkDeviceAccess, true)
 		if err != nil {
 			backoffVulkanRetry(key, now(), err)
 			logProbeUnfinished(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, verdict, err)
 			return nil, err
+		}
+		if verdict.libplaceboShaderCacheProbed && probeCacheGeneration() == probeGen {
+			libplaceboShaderCacheEnabled.Store(verdict.libplaceboShaderCache)
 		}
 		logProbeResult(probeCtx, key, ffmpegPath, hardwareBackend, hardwareDevice, result, verdict)
 		entry := probeCacheEntry{backend: normalizeBackend(hardwareBackend), device: hardwareDevice, tested: verdict.devices, result: result.Clone()}
@@ -231,7 +244,17 @@ func probeWithRunner(
 	run CommandRunner,
 	checkDeviceAccess bool,
 ) (ProbeResult, hardwareProbeVerdict, bool, error) {
-	commands := &inventoryRunner{run: run}
+	return probeWithRunnerOptions(ctx, ffmpegPath, hardwareBackend, hardwareDevice, run, checkDeviceAccess, false)
+}
+
+func probeWithRunnerOptions(
+	ctx context.Context,
+	ffmpegPath, hardwareBackend, hardwareDevice string,
+	run CommandRunner,
+	checkDeviceAccess bool,
+	cacheLibplaceboHelp bool,
+) (ProbeResult, hardwareProbeVerdict, bool, error) {
+	commands := &inventoryRunner{run: run, cacheLibplaceboHelp: cacheLibplaceboHelp}
 	capabilities, verdict, err := probeInventory(ctx, ffmpegPath, hardwareBackend, hardwareDevice, commands, checkDeviceAccess)
 	if err := errors.Join(commands.unfinished, ctx.Err()); err != nil {
 		verdict.timedOut = commands.timedOut
@@ -267,6 +290,8 @@ func probeWithRunner(
 // no source kind. Only the two AMD filters share SDR checks.
 type inventoryRunner struct {
 	canGroup                    bool
+	cacheLibplaceboHelp         bool
+	libplaceboShaderCachePath   string
 	run                         CommandRunner
 	unfinished                  error
 	timedOut                    string
@@ -324,13 +349,28 @@ func normalizeBackend(backend string) string {
 	return strings.ToLower(strings.TrimSpace(backend))
 }
 
+func probeCacheGeneration() uint64 {
+	probeCache.Lock()
+	gen := probeCache.generation
+	probeCache.Unlock()
+	return gen
+}
+
+func resolveProbeBinaryIdentity(ffmpegPath string) string {
+	binaryIdentity := strings.TrimSpace(ffmpegPath)
+	if _, cacheKey, cacheable := FFmpegBinaryIdentity(binaryIdentity); cacheable {
+		return cacheKey
+	}
+	return binaryIdentity
+}
+
 // probeCacheKey binds reusable capabilities to the resolved FFmpeg binary and
 // the driver facts for every configured hardware device.
 func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevice string) string {
-	binaryIdentity := strings.TrimSpace(ffmpegPath)
-	if _, cacheKey, cacheable := FFmpegBinaryIdentity(binaryIdentity); cacheable {
-		binaryIdentity = cacheKey
-	}
+	return probeCacheKeyWithIdentity(generation, resolveProbeBinaryIdentity(ffmpegPath), hardwareBackend, hardwareDevice)
+}
+
+func probeCacheKeyWithIdentity(generation uint64, binaryIdentity, hardwareBackend, hardwareDevice string) string {
 	backend := normalizeBackend(hardwareBackend)
 	device := strings.TrimSpace(hardwareDevice)
 	driverIdentities := make([]string, 0)
@@ -366,11 +406,13 @@ func probeCacheKey(generation uint64, ffmpegPath, hardwareBackend, hardwareDevic
 // republish the very inventory it was asked to discard.
 func InvalidateProbeCache() {
 	probeCache.Lock()
-	defer probeCache.Unlock()
 	probeCache.generation++
 	probeCache.entries = make(map[string]probeCacheEntry)
+	probeCache.Unlock()
 	// Every key just moved to a new generation; the old lines are dead.
 	probeResultLogged.Clear()
+	resetLibplaceboShaderCacheState()
+	invalidateDriverFingerprintCache()
 }
 
 // probesInFlight counts tone-map probes this process has claimed the encoder
@@ -411,13 +453,21 @@ func probeCacheEntryCurrent(entry probeCacheEntry, now time.Time) bool {
 // inventory, a Vulkan timeout or a transient Dolby Vision failure.
 // ok is false for a settled result or none.
 func ProbeRetryAt(ffmpegPath, hardwareBackend, hardwareDevice string) (time.Time, bool) {
-	probeCache.Lock()
-	defer probeCache.Unlock()
-	entry, ok := probeCache.entries[probeCacheKey(probeCache.generation, ffmpegPath, hardwareBackend, hardwareDevice)]
-	if !ok || entry.retryAt.IsZero() {
-		return time.Time{}, false
+	for {
+		gen := probeCacheGeneration()
+		key := probeCacheKey(gen, ffmpegPath, hardwareBackend, hardwareDevice)
+		probeCache.Lock()
+		if probeCache.generation != gen {
+			probeCache.Unlock()
+			continue
+		}
+		entry, ok := probeCache.entries[key]
+		probeCache.Unlock()
+		if !ok || entry.retryAt.IsZero() {
+			return time.Time{}, false
+		}
+		return entry.retryAt, true
 	}
-	return entry.retryAt, true
 }
 
 // ExecutorAppliesRPU reports whether the executor running filter on
@@ -455,8 +505,16 @@ func (e rpuExecutor) appliesRPU(ctx context.Context, run CommandRunner, now func
 // there is none.
 func (e rpuExecutor) cachedRPUVerdict(at time.Time) (applies, known bool) {
 	devices := probeDevices(e.device, e.backend)
+	binaryIdentity := resolveProbeBinaryIdentity(e.ffmpegPath)
+	type candidateEntry struct {
+		key     string
+		backend string
+		device  string
+		result  ProbeResult
+	}
 	probeCache.Lock()
-	defer probeCache.Unlock()
+	gen := probeCache.generation
+	candidates := make([]candidateEntry, 0, len(probeCache.entries))
 	for key, entry := range probeCache.entries {
 		if !probeCacheEntryCurrent(entry, at) && !at.Before(entry.serveUntil) {
 			continue
@@ -464,11 +522,21 @@ func (e rpuExecutor) cachedRPUVerdict(at time.Time) (applies, known bool) {
 		if e.mode == ModeHardware && (entry.backend != e.backend || !entry.testedAll(devices)) {
 			continue
 		}
+		candidates = append(candidates, candidateEntry{
+			key:     key,
+			backend: entry.backend,
+			device:  entry.device,
+			result:  entry.result,
+		})
+	}
+	probeCache.Unlock()
+
+	for _, candidate := range candidates {
 		// The key also holds the generation, the binary and the drivers.
-		if key != probeCacheKey(probeCache.generation, e.ffmpegPath, entry.backend, entry.device) {
+		if candidate.key != probeCacheKeyWithIdentity(gen, binaryIdentity, candidate.backend, candidate.device) {
 			continue
 		}
-		passed, tested := entry.result.rpuVerdict(e.mode, e.filter)
+		passed, tested := candidate.result.rpuVerdict(e.mode, e.filter)
 		if tested && !passed {
 			return false, true
 		}
@@ -627,6 +695,9 @@ type hardwareProbeVerdict struct {
 	// timedOut names the first command that ran out of time when the probe
 	// did not finish.
 	timedOut string
+	// libplaceboShaderCache records whether libplacebo advertised shader_cache.
+	libplaceboShaderCacheProbed bool
+	libplaceboShaderCache       bool
 }
 
 // probeCommandKind names a probe command for the unfinished-probe log line.
@@ -732,6 +803,13 @@ func probeHardwareCapability(
 	}
 	if len(listed) == 0 {
 		return Capability{}, verdict, false
+	}
+	if slices.Contains(listed, HardwareFilterLibplacebo) {
+		verdict.libplaceboShaderCacheProbed = true
+		verdict.libplaceboShaderCache = probeLibplaceboShaderCache(ctx, run.run, ffmpegPath, run.cacheLibplaceboHelp)
+		if verdict.libplaceboShaderCache {
+			run.libplaceboShaderCachePath = LibplaceboShaderCachePath()
+		}
 	}
 	shareSDR := len(listed) == 2 && IsVulkanFilter(listed[0]) && listed[1] == HardwareFilterVAAPI
 	if shareSDR {
@@ -913,7 +991,7 @@ func hardwareSmokeSourceKinds(ctx context.Context, run *inventoryRunner, ffmpegP
 		opening := validated[0]
 		for _, device := range devices {
 			warnIfDRMVendorUnreadable(ctx, filter, device)
-			args := hardwareSmokeArgs(fixturePath, backend, filter, device, opening)
+			args := hardwareSmokeArgsWithCache(fixturePath, backend, filter, device, opening, run.libplaceboShaderCachePath)
 			output, err := runBoundedWithTimeout(ctx, hardwareProbeCommandTimeout(backend), run.forKind(opening), ffmpegPath, args...)
 			if err != nil {
 				return nil, smokeFailureLine(output, err)
@@ -930,7 +1008,7 @@ func hardwareSmokeAcrossDevices(ctx context.Context, run *inventoryRunner, ffmpe
 	for _, device := range devices {
 		warnIfDRMVendorUnreadable(ctx, filter, device)
 		supported, failure := smokeSourceKinds(ctx, run, ffmpegPath, hardwareProbeCommandTimeout(backend), validated, shortCircuitOnFirstFailure, func(kind SourceKind) smokeConversion {
-			return hardwareSmoke(fixturePath, backend, filter, device, kind)
+			return hardwareSmokeWithCache(fixturePath, backend, filter, device, kind, run.libplaceboShaderCachePath)
 		})
 		if firstFailure == "" {
 			firstFailure = failure

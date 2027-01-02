@@ -2,13 +2,16 @@ package playback
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -64,6 +67,10 @@ const (
 	// FFmpeg's argument list.
 	maxStagedSubtitleFonts     = 1024
 	maxStagedSubtitleFontBytes = 256 << 20
+	// maxStagedSubtitleCacheEntries bounds the process-wide cache of staged
+	// burn-in tracks and dumped font attachments so seeks and repeat starts
+	// skip re-extracting the entire track and font attachments.
+	maxStagedSubtitleCacheEntries = 64
 )
 
 // errStagedSubtitleFontsTooLarge refuses to stage a track whose source has
@@ -75,6 +82,170 @@ var errStagedSubtitleFontsTooLarge = errors.New("subtitle burn-in: source has mo
 // it at the same time: embeddedsub refuses a second read of the same track
 // while one runs.
 var stagedSubtitleReads singleflight.Group
+
+type burnInStageCacheKey struct {
+	inputPath       string
+	revision        string
+	size            int64
+	modTimeUnixNano int64
+	trackIndex      int
+	trackNumber     uint64
+	codec           string
+}
+
+type burnInStageCacheEntry struct {
+	key  burnInStageCacheKey
+	dir  string
+	data stagedBurnInSubtitle
+}
+
+var sharedBurnInStageCache = newBurnInStageCache(maxStagedSubtitleCacheEntries)
+
+type burnInStageCache struct {
+	mu       sync.Mutex
+	capacity int
+	rootDir  string
+	order    *list.List
+	entries  map[burnInStageCacheKey]*list.Element
+	building singleflight.Group
+}
+
+func newBurnInStageCache(capacity int) *burnInStageCache {
+	return &burnInStageCache{
+		capacity: capacity,
+		order:    list.New(),
+		entries:  make(map[burnInStageCacheKey]*list.Element, capacity),
+	}
+}
+
+func (c *burnInStageCache) ensureRootLocked() (string, error) {
+	if c.rootDir != "" {
+		if info, err := os.Stat(c.rootDir); err == nil && info.IsDir() {
+			return c.rootDir, nil
+		}
+	}
+	dir, err := os.MkdirTemp("", "silo-burnin-cache-")
+	if err != nil {
+		return "", err
+	}
+	c.rootDir = dir
+	return dir, nil
+}
+
+func (c *burnInStageCache) get(key burnInStageCacheKey) (stagedBurnInSubtitle, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	elem, ok := c.entries[key]
+	if !ok {
+		return stagedBurnInSubtitle{}, false
+	}
+	entry, ok := elem.Value.(*burnInStageCacheEntry)
+	if !ok {
+		return stagedBurnInSubtitle{}, false
+	}
+	c.order.MoveToFront(elem)
+	return entry.data, true
+}
+
+func (c *burnInStageCache) evictKey(key burnInStageCacheKey) {
+	c.mu.Lock()
+	var removeDir string
+	if elem, ok := c.entries[key]; ok {
+		if entry, ok := elem.Value.(*burnInStageCacheEntry); ok {
+			removeDir = entry.dir
+		}
+		c.order.Remove(elem)
+		delete(c.entries, key)
+	}
+	c.mu.Unlock()
+	if removeDir != "" {
+		_ = os.RemoveAll(removeDir)
+	}
+}
+
+func (c *burnInStageCache) put(key burnInStageCacheKey, dir string, data stagedBurnInSubtitle) {
+	c.mu.Lock()
+	var evicted []string
+	if elem, ok := c.entries[key]; ok {
+		if entry, ok := elem.Value.(*burnInStageCacheEntry); ok && entry.dir != dir {
+			evicted = append(evicted, entry.dir)
+			entry.dir = dir
+			entry.data = data
+		}
+		c.order.MoveToFront(elem)
+	} else {
+		elem := c.order.PushFront(&burnInStageCacheEntry{key: key, dir: dir, data: data})
+		c.entries[key] = elem
+		for c.order.Len() > c.capacity {
+			oldest := c.order.Back()
+			c.order.Remove(oldest)
+			if entry, ok := oldest.Value.(*burnInStageCacheEntry); ok {
+				delete(c.entries, entry.key)
+				evicted = append(evicted, entry.dir)
+			}
+		}
+	}
+	c.mu.Unlock()
+	for _, oldDir := range evicted {
+		_ = os.RemoveAll(oldDir)
+	}
+}
+
+func (c *burnInStageCache) newEntryDir() (string, error) {
+	c.mu.Lock()
+	root, err := c.ensureRootLocked()
+	c.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(root, stagedSubtitleDirPrefix)
+}
+
+func materializeStagedSubtitle(src stagedBurnInSubtitle, dstDir string) (stagedBurnInSubtitle, error) {
+	dst := stagedBurnInSubtitle{
+		trackPath: filepath.Join(dstDir, stagedSubtitleTrackName),
+		fontsDir:  filepath.Join(dstDir, stagedSubtitleFontsDir),
+	}
+	if err := os.Mkdir(dst.fontsDir, 0o700); err != nil {
+		return stagedBurnInSubtitle{}, err
+	}
+	if err := linkOrCopyFile(src.trackPath, dst.trackPath); err != nil {
+		return stagedBurnInSubtitle{}, err
+	}
+	entries, err := os.ReadDir(src.fontsDir)
+	if err != nil {
+		return stagedBurnInSubtitle{}, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if err := linkOrCopyFile(filepath.Join(src.fontsDir, entry.Name()), filepath.Join(dst.fontsDir, entry.Name())); err != nil {
+			return stagedBurnInSubtitle{}, err
+		}
+	}
+	return dst, nil
+}
+
+func linkOrCopyFile(src, dst string) error {
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	in, err := os.Open(filepath.Clean(src))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(filepath.Clean(dst), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	if closeErr := out.Close(); copyErr == nil {
+		copyErr = closeErr
+	}
+	return copyErr
+}
 
 // stagedBurnInSubtitle is a staged text track and the directory of its fonts.
 type stagedBurnInSubtitle struct {
@@ -115,6 +286,42 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 		return stagedBurnInSubtitle{}, fmt.Errorf("%w: %s", embeddedsub.ErrUnsupported, track.Unsupported)
 	}
 
+	cacheKey, cacheable := burnInCacheKeyFor(ctx, opts, idx, track)
+	if cacheable {
+		if cached, hit := sharedBurnInStageCache.get(cacheKey); hit {
+			dir, err := os.MkdirTemp(opts.OutputDir, stagedSubtitleDirPrefix)
+			if err != nil {
+				return stagedBurnInSubtitle{}, err
+			}
+			staged, err := materializeStagedSubtitle(cached, dir)
+			if err == nil {
+				slog.InfoContext(ctx, "burn-in subtitle staged from cache", "component", "playback", "playback_session_id", opts.LogSessionID(),
+					"subtitle_track", opts.SubtitleTrackIndex, "duration_ms", time.Since(started).Milliseconds())
+				return staged, nil
+			}
+			_ = os.RemoveAll(dir)
+			sharedBurnInStageCache.evictKey(cacheKey)
+		}
+		if cached, err := getOrBuildBurnInStageCache(ctx, cacheKey, opts, idx, track); err == nil {
+			dir, err := os.MkdirTemp(opts.OutputDir, stagedSubtitleDirPrefix)
+			if err != nil {
+				return stagedBurnInSubtitle{}, err
+			}
+			staged, err := materializeStagedSubtitle(cached, dir)
+			if err == nil {
+				slog.InfoContext(ctx, "burn-in subtitle staged", "component", "playback", "playback_session_id", opts.LogSessionID(),
+					"subtitle_track", opts.SubtitleTrackIndex, "duration_ms", time.Since(started).Milliseconds())
+				return staged, nil
+			}
+			_ = os.RemoveAll(dir)
+			sharedBurnInStageCache.evictKey(cacheKey)
+		} else if ctx.Err() != nil {
+			return stagedBurnInSubtitle{}, ctx.Err()
+		} else {
+			return stagedBurnInSubtitle{}, err
+		}
+	}
+
 	dir, err := os.MkdirTemp(opts.OutputDir, stagedSubtitleDirPrefix)
 	if err != nil {
 		return stagedBurnInSubtitle{}, err
@@ -130,6 +337,68 @@ func stageBurnInSubtitle(ctx context.Context, opts TranscodeOpts) (stagedBurnInS
 	slog.InfoContext(ctx, "burn-in subtitle staged", "component", "playback", "playback_session_id", opts.LogSessionID(),
 		"subtitle_track", opts.SubtitleTrackIndex, "duration_ms", time.Since(started).Milliseconds())
 	return staged, nil
+}
+
+func burnInCacheKeyFor(ctx context.Context, opts TranscodeOpts, idx *embeddedsub.Index, track *embeddedsub.Track) (burnInStageCacheKey, bool) {
+	if idx == nil || track == nil || idx.Size <= 0 {
+		return burnInStageCacheKey{}, false
+	}
+	revision := ""
+	if !fspath.IsRelayed(opts.InputPath) {
+		var err error
+		revision, err = fspath.CurrentFileRevision(ctx, opts.InputPath)
+		if err != nil {
+			return burnInStageCacheKey{}, false
+		}
+	}
+	return burnInStageCacheKey{
+		inputPath:       opts.InputPath,
+		revision:        revision,
+		size:            idx.Size,
+		modTimeUnixNano: idx.ModTime.UnixNano(),
+		trackIndex:      opts.SubtitleTrackIndex,
+		trackNumber:     track.Number,
+		codec:           strings.ToLower(strings.TrimSpace(opts.SubtitleCodec)),
+	}, true
+}
+
+func getOrBuildBurnInStageCache(ctx context.Context, key burnInStageCacheKey, opts TranscodeOpts, idx *embeddedsub.Index, track *embeddedsub.Track) (stagedBurnInSubtitle, error) {
+	sfKey := fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%d\x00%d\x00%s",
+		key.inputPath, key.revision, key.size, key.modTimeUnixNano, key.trackIndex, key.trackNumber, key.codec)
+	ch := sharedBurnInStageCache.building.DoChan(sfKey, func() (any, error) {
+		if cached, hit := sharedBurnInStageCache.get(key); hit {
+			return cached, nil
+		}
+		buildCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stageSubtitleTimeout)
+		defer cancel()
+		cacheDir, err := sharedBurnInStageCache.newEntryDir()
+		if err != nil {
+			return stagedBurnInSubtitle{}, err
+		}
+		staged := stagedBurnInSubtitle{
+			trackPath: filepath.Join(cacheDir, stagedSubtitleTrackName),
+			fontsDir:  filepath.Join(cacheDir, stagedSubtitleFontsDir),
+		}
+		if err := stageBurnInSubtitleFiles(buildCtx, opts, idx, track, staged); err != nil {
+			_ = os.RemoveAll(cacheDir)
+			return stagedBurnInSubtitle{}, err
+		}
+		sharedBurnInStageCache.put(key, cacheDir, staged)
+		return staged, nil
+	})
+	select {
+	case <-ctx.Done():
+		return stagedBurnInSubtitle{}, ctx.Err()
+	case r := <-ch:
+		if r.Err != nil {
+			return stagedBurnInSubtitle{}, r.Err
+		}
+		staged, ok := r.Val.(stagedBurnInSubtitle)
+		if !ok {
+			return stagedBurnInSubtitle{}, fmt.Errorf("subtitle burn-in: cache build returned %T", r.Val)
+		}
+		return staged, nil
+	}
 }
 
 // stageBurnInSubtitleFiles writes the fonts, then the track, of a staging.

@@ -122,9 +122,17 @@ func formatMicroseconds(d time.Duration) string {
 // reads only what FFmpeg probes: the container's header and the first few
 // megabytes. Callers keep it with the file's index.
 func SubtitleSourceStartTime(ctx context.Context, ffmpegPath, path string) (time.Duration, error) {
-	cmd := fspath.CommandContext(ctx, mediaprobe.FFprobePathFromFFmpeg(ffmpegPath),
-		"-v", "error", "-show_entries", "format=start_time",
+	return subtitleSourceStartTimeWithContainer(ctx, ffmpegPath, path, "")
+}
+
+func subtitleSourceStartTimeWithContainer(ctx context.Context, ffmpegPath, path, sourceContainer string) (time.Duration, error) {
+	args := []string{"-v", "error"}
+	if !containerNeedsWideInputProbe(path, sourceContainer) {
+		args = append(args, "-analyzeduration", "500000", "-probesize", "500000")
+	}
+	args = append(args, "-show_entries", "format=start_time",
 		"-of", "default=noprint_wrappers=1:nokey=1", path)
+	cmd := fspath.CommandContext(ctx, mediaprobe.FFprobePathFromFFmpeg(ffmpegPath), args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

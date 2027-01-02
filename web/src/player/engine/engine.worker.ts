@@ -125,6 +125,9 @@ let h264LengthSize: number | null = null;
 let audioOutput: { port: MessagePort; channels: number; sampleRate: number } | null = null;
 
 let generation = -1;
+let activePosition = 0;
+let audioRunStarted = -1;
+let seekPending = false;
 let framesInFlight = 0;
 let audioPostedSeconds = 0;
 let audioConsumedSeconds = 0;
@@ -312,6 +315,7 @@ function playerTime(packet: EncodedPacket): number {
 }
 
 function stopRun(): void {
+  audioRunStarted = -1;
   closeWebCodecsVideo?.();
   closeWebCodecsVideo = null;
   const audio = activeAudioDecoder;
@@ -328,15 +332,31 @@ function stopRun(): void {
 function start(run: number, position: number, seek: boolean): void {
   stopRun();
   generation = run;
+  activePosition = position;
   framesInFlight = 0;
   audioPostedSeconds = 0;
   audioConsumedSeconds = 0;
   waker.wake();
   if (seek && reader) {
-    void reader.seek().then(() => run === generation && startPumps(run, position));
+    seekPending = true;
+    void reader.seek().then(() => {
+      if (run !== generation) return;
+      seekPending = false;
+      startPumps(run, position);
+    });
     return;
   }
+  seekPending = false;
   startPumps(run, position);
+}
+
+/** Starts audio decoding once both `start` and `audio-output` have arrived for `run`. */
+function maybeStartAudio(run: number, position: number): void {
+  if (!audioTrack || !audioOutput || audioRunStarted === run) return;
+  audioRunStarted = run;
+  void runAudio(run, position).catch((error: unknown) =>
+    fail(run, error, ENGINE_FAILURES.audioDecode),
+  );
 }
 
 /** Starts the decode pumps; each reports its own failure. */
@@ -344,11 +364,7 @@ function startPumps(run: number, position: number): void {
   void runVideo(run, position).catch((error: unknown) =>
     fail(run, error, ENGINE_FAILURES.videoDecode),
   );
-  if (audioTrack && audioOutput) {
-    void runAudio(run, position).catch((error: unknown) =>
-      fail(run, error, ENGINE_FAILURES.audioDecode),
-    );
-  }
+  maybeStartAudio(run, position);
 }
 
 function readFailure(kind: "video" | "audio", error: unknown): EngineFailure {
@@ -647,6 +663,11 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
           waker.wake();
         }
       };
+      // If playback already began decoding video while the AudioWorklet was
+      // initializing, start the audio pump for the active run immediately.
+      if (generation >= 0 && !seekPending) {
+        maybeStartAudio(generation, activePosition);
+      }
       return;
     case "start":
       // The first start follows the open; a later one is a seek.
@@ -663,6 +684,7 @@ scope.onmessage = (event: MessageEvent<PageToWorkerMessage>) => {
       return;
     case "close":
       generation += 1;
+      seekPending = false;
       stopRun();
       waker.wake();
       // Disposing the Input disposes the reader it reads; this covers a reader no Input owns yet.

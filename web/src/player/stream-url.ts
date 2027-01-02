@@ -1,5 +1,19 @@
 const preconnectedOrigins = new Set<string>();
 
+function hasPreconnectLinkForOrigin(origin: string): boolean {
+  const links = document.head.querySelectorAll<HTMLLinkElement>('link[rel="preconnect"]');
+  for (const link of links) {
+    const href = link.getAttribute("href");
+    if (!href) continue;
+    try {
+      if (new URL(href, window.location.origin).origin === origin) return true;
+    } catch {
+      // Ignore malformed links authored outside this helper.
+    }
+  }
+  return false;
+}
+
 /**
  * Warm the connection (DNS + TCP + TLS) to a stream origin as soon as it is
  * known. In distributed deployments the stream URL points at a proxy node the
@@ -17,6 +31,7 @@ export function preconnectToStreamOrigin(streamUrl: string): void {
   if (typeof document === "undefined" || origin === window.location.origin) return;
   if (preconnectedOrigins.has(origin)) return;
   preconnectedOrigins.add(origin);
+  if (hasPreconnectLinkForOrigin(origin)) return;
 
   const link = document.createElement("link");
   link.rel = "preconnect";
@@ -25,6 +40,11 @@ export function preconnectToStreamOrigin(streamUrl: string): void {
   // is only reused when the preconnect uses the same credentials mode.
   link.crossOrigin = "anonymous";
   document.head.appendChild(link);
+}
+
+/** Drops memoized preconnect origins so unit tests start clean. */
+export function resetPreconnectedOriginsForTests(): void {
+  preconnectedOrigins.clear();
 }
 
 /**

@@ -42,7 +42,10 @@ const groupTimeTolerance = 0.005
 
 // Once the run has a playable segment, the assembler can poll less often
 // than a request waiting for the first segment.
-const copyGroupScanInterval = 50 * time.Millisecond
+const (
+	copyGroupStartupScanInterval = 2 * time.Millisecond
+	copyGroupScanInterval        = 10 * time.Millisecond
+)
 
 // copyGroupFormat is the container a planned session's groups and segments
 // are packaged in: fMP4 (copy_fmp4.go) or MPEG-TS (copy_mpegts.go).
@@ -295,7 +298,7 @@ func (a *copyGroupAssembler) watch(ctx context.Context, inputPath string, done <
 	// a stalled source does not make us poll rapidly for the whole wait.
 	started := time.Now()
 	starting := true
-	ticker := time.NewTicker(5 * time.Millisecond)
+	ticker := time.NewTicker(copyGroupStartupScanInterval)
 	defer ticker.Stop()
 	var failed error
 	scan := func(final bool) {
@@ -589,9 +592,10 @@ func (a *copyGroupAssembler) mapGroupLocked(run *copyGroupRun, group copyGroupFi
 	group.at += a.plan.inputStart
 	if !run.anchored {
 		// Which keyframe the run starts at is known once the next groups
-		// show how far apart they are.
+		// show how far apart they are, except when the run aims at keyframe 0,
+		// which is the only keyframe it can legally start on.
 		run.pending = append(run.pending, group)
-		if len(run.pending) < 2 {
+		if len(run.pending) < 2 && a.plan.restartKeyframe(run.startSegment) > 0 {
 			return nil
 		}
 		return a.anchorLocked(run, false)

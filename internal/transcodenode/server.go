@@ -106,9 +106,13 @@ type TranscodeStartRequest struct {
 	// ignore it, and their first run sets the timeline as before.
 	KeyframePlanTimeline   *float64 `json:"keyframe_plan_timeline,omitempty"`
 	SeekSeconds            float64  `json:"seek_seconds"`
+	InitialStartSeconds    float64  `json:"initial_start_seconds,omitempty"`
+	SourceContainer        string   `json:"source_container,omitempty"`
 	StreamOriginSeconds    float64  `json:"stream_origin_seconds,omitempty"`
 	CopySeekAnchorResolved bool     `json:"copy_seek_anchor_resolved,omitempty"`
 	StartSegmentNumber     int      `json:"start_segment_number"`
+	StartupRampMode        int      `json:"startup_ramp_mode,omitempty"`
+	StartupRampSlot        int      `json:"startup_ramp_slot,omitempty"`
 	TargetResolution       string   `json:"target_resolution"`
 	TargetCodecVideo       string   `json:"target_codec_video"`
 	TargetCodecAudio       string   `json:"target_codec_audio"`
@@ -223,6 +227,11 @@ type TranscodeStartResponse struct {
 	// node opened and runs as one timeline. Older nodes omit it, and the
 	// core stops their job (ValidateAudiobookAttestation).
 	AudiobookFiles int `json:"audiobook_files,omitempty"`
+	// StartupRampMode and StartupRampSlot report the geometric opening ramp
+	// selected for this session so the API records it in the session's recipe
+	// card and reconstructions/moves preserve segment numbering.
+	StartupRampMode int `json:"startup_ramp_mode,omitempty"`
+	StartupRampSlot int `json:"startup_ramp_slot,omitempty"`
 }
 
 var ErrAudioRecipeAttestationMismatch = errors.New("transcode node audio recipe attestation mismatch")
@@ -2243,9 +2252,13 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		KeyframePlanTimeline:       req.KeyframePlanTimeline,
 		HLSVariableSubstitution:    req.HLSVariableSubstitution,
 		SeekSeconds:                req.SeekSeconds,
+		InitialStartSeconds:        req.InitialStartSeconds,
+		SourceContainer:            req.SourceContainer,
 		StreamOriginSeconds:        req.StreamOriginSeconds,
 		CopySeekAnchorResolved:     req.CopySeekAnchorResolved,
 		StartSegmentNumber:         req.StartSegmentNumber,
+		StartupRampMode:            req.StartupRampMode,
+		StartupRampSlot:            req.StartupRampSlot,
 		TargetResolution:           req.TargetResolution,
 		TargetCodecVideo:           req.TargetCodecVideo,
 		TargetCodecAudio:           req.TargetCodecAudio,
@@ -2489,6 +2502,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 		CopyFMP4RecipeVersion: req.CopyFMP4RecipeVersion,
 		ThrottleSeconds:       req.ThrottleSeconds,
 		SoftwareVideoDecode:   session.Opts().SoftwareVideoDecode,
+		StartupRampMode:       session.Opts().StartupRampMode,
+		StartupRampSlot:       session.Opts().StartupRampSlot,
 		KeyframePlaylist:      session.Opts().KeyframePlaylist,
 		KeyframePlanned:       session.Opts().KeyframePlanned,
 		KeyframePlanResume:    session.Opts().KeyframePlanResume,

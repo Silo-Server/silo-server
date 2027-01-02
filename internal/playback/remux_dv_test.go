@@ -110,3 +110,27 @@ func TestExplicitStripRecipeRefusesAnUnstrippableSource(t *testing.T) {
 		t.Fatalf("error = %v, want it to name the unstrippable source", err)
 	}
 }
+
+func TestRemuxFastStartFlagsAndContainerProbeBudget(t *testing.T) {
+	videoArgs := strings.Join(buildRemuxArgsWithContainer("/media/movie.mkv", "mkv", "mp4", 0, false, 0, 0, false, false, 2, 2, 192, false, "aac", nil), " ")
+	for _, want := range []string{"-analyzeduration 500000 -probesize 500000 -fpsprobesize 0", "-frag_duration 150000", "-flush_packets 1"} {
+		if !strings.Contains(videoArgs, want) {
+			t.Fatalf("video remux args missing %q:\n%s", want, videoArgs)
+		}
+	}
+
+	audioArgs := strings.Join(buildRemuxArgsWithContainer("/media/book.m4b", "mp4", "mp4", 0, false, 0, 0, false, true, 2, 2, 192, false, "aac", nil), " ")
+	if !strings.Contains(audioArgs, "-frag_duration 2000000") || !strings.Contains(audioArgs, "-flush_packets 1") {
+		t.Fatalf("audio-only remux args should keep 2000000 frag_duration with flush_packets:\n%s", audioArgs)
+	}
+
+	relayedMKV := strings.Join(buildRemuxArgsWithContainer("http://127.0.0.1:9999/source/1", "mkv", "mp4", 0, false, 0, 0, false, false, 2, 2, 192, false, "aac", nil), " ")
+	if !strings.Contains(relayedMKV, "-analyzeduration 500000 -probesize 500000 -fpsprobesize 0") {
+		t.Fatalf("relayed MKV with known container should use tight probe budget:\n%s", relayedMKV)
+	}
+
+	localTS := strings.Join(buildRemuxArgsWithContainer("/media/capture.ts", "", "mp4", 0, false, 0, 0, false, false, 2, 2, 192, false, "aac", nil), " ")
+	if !strings.Contains(localTS, "-analyzeduration 3000000 -probesize 5000000") || strings.Contains(localTS, "-fpsprobesize 0") {
+		t.Fatalf("local MPEG-TS should keep wide probe budget without fpsprobesize 0:\n%s", localTS)
+	}
+}

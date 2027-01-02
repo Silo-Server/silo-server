@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/httpstream"
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
@@ -44,11 +46,13 @@ var (
 	resolvedFFmpegPath string
 	ffmpegOnce         sync.Once
 
-	doviRPUMu    sync.Mutex
+	doviRPUMu    sync.RWMutex
 	doviRPUCache map[string]bool
+	doviRPUGroup singleflight.Group
 
-	leadingPictureDropMu    sync.Mutex
+	leadingPictureDropMu    sync.RWMutex
 	leadingPictureDropCache map[string]bool
+	leadingPictureDropGroup singleflight.Group
 )
 
 // ResumeLeadingPictureDropBitstreamFilter drops the non-key packets whose
@@ -184,21 +188,34 @@ func warnFFmpegFallback(logger *slog.Logger, warned *sync.Map, stored, used stri
 // 7 enhancement layer interleaved in the video stream. Probed once per binary
 // path.
 func supportsDoviRPUFilter(bin string) bool {
-	doviRPUMu.Lock()
-	defer doviRPUMu.Unlock()
-	if available, ok := doviRPUCache[bin]; ok {
+	doviRPUMu.RLock()
+	available, ok := doviRPUCache[bin]
+	doviRPUMu.RUnlock()
+	if ok {
 		return available
 	}
-	out, err := procgroup.CommandContext(context.Background(), bin, "-hide_banner", "-bsfs").Output()
-	available := err == nil && bytes.Contains(out, []byte("dovi_rpu")) && bytes.Contains(out, []byte("filter_units"))
-	if !available {
-		slog.Warn("ffmpeg lacks the dovi_rpu or filter_units bitstream filter (dovi_rpu needs FFmpeg 7.1+); validated Profile 7 HDR10 remux is disabled", "ffmpeg", bin)
-	}
-	if doviRPUCache == nil {
-		doviRPUCache = make(map[string]bool)
-	}
-	doviRPUCache[bin] = available
-	return available
+	v, _, _ := doviRPUGroup.Do(bin, func() (any, error) {
+		doviRPUMu.RLock()
+		if cached, hit := doviRPUCache[bin]; hit {
+			doviRPUMu.RUnlock()
+			return cached, nil
+		}
+		doviRPUMu.RUnlock()
+		out, err := procgroup.CommandContext(context.Background(), bin, "-hide_banner", "-bsfs").Output()
+		avail := err == nil && bytes.Contains(out, []byte("dovi_rpu")) && bytes.Contains(out, []byte("filter_units"))
+		if !avail {
+			slog.Warn("ffmpeg lacks the dovi_rpu or filter_units bitstream filter (dovi_rpu needs FFmpeg 7.1+); validated Profile 7 HDR10 remux is disabled", "ffmpeg", bin)
+		}
+		doviRPUMu.Lock()
+		if doviRPUCache == nil {
+			doviRPUCache = make(map[string]bool)
+		}
+		doviRPUCache[bin] = avail
+		doviRPUMu.Unlock()
+		return avail, nil
+	})
+	avail, _ := v.(bool)
+	return avail
 }
 
 // supportsLeadingPictureDropFilter reports whether the given FFmpeg binary's
@@ -206,23 +223,36 @@ func supportsDoviRPUFilter(bin string) bool {
 // Older builds expose only the integer dropamount option. Probed once per
 // binary path, like the dovi_rpu check.
 func supportsLeadingPictureDropFilter(bin string) bool {
-	leadingPictureDropMu.Lock()
-	defer leadingPictureDropMu.Unlock()
-	if available, ok := leadingPictureDropCache[bin]; ok {
+	leadingPictureDropMu.RLock()
+	available, ok := leadingPictureDropCache[bin]
+	leadingPictureDropMu.RUnlock()
+	if ok {
 		return available
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	out, err := procgroup.CommandContext(ctx, bin, "-hide_banner", "-h", "bsf=noise").CombinedOutput()
-	available := err == nil && slices.Contains(strings.Fields(string(out)), "-drop")
-	if !available {
-		slog.Warn("ffmpeg's noise bitstream filter has no drop expression; HEVC resume remuxes keep their leading pictures", "ffmpeg", bin)
-	}
-	if leadingPictureDropCache == nil {
-		leadingPictureDropCache = make(map[string]bool)
-	}
-	leadingPictureDropCache[bin] = available
-	return available
+	v, _, _ := leadingPictureDropGroup.Do(bin, func() (any, error) {
+		leadingPictureDropMu.RLock()
+		if cached, hit := leadingPictureDropCache[bin]; hit {
+			leadingPictureDropMu.RUnlock()
+			return cached, nil
+		}
+		leadingPictureDropMu.RUnlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		out, err := procgroup.CommandContext(ctx, bin, "-hide_banner", "-h", "bsf=noise").CombinedOutput()
+		avail := err == nil && slices.Contains(strings.Fields(string(out)), "-drop")
+		if !avail {
+			slog.Warn("ffmpeg's noise bitstream filter has no drop expression; HEVC resume remuxes keep their leading pictures", "ffmpeg", bin)
+		}
+		leadingPictureDropMu.Lock()
+		if leadingPictureDropCache == nil {
+			leadingPictureDropCache = make(map[string]bool)
+		}
+		leadingPictureDropCache[bin] = avail
+		leadingPictureDropMu.Unlock()
+		return avail, nil
+	})
+	avail, _ := v.(bool)
+	return avail
 }
 
 // remuxDVProfile neutralizes a Dolby Vision profile the local ffmpeg cannot
@@ -465,6 +495,36 @@ func RemuxStreamOrigin(query url.Values) *float64 {
 	return &origin
 }
 
+// containerNeedsWideInputProbe reports whether an input needs FFmpeg's wide
+// 3s/5MB probe budget, honoring a catalog-probed sourceContainer (e.g. "mkv",
+// "mp4", "webm") so relayed MKV/MP4 URLs do not fall back to 5 MB probing.
+func containerNeedsWideInputProbe(path, sourceContainer string) bool {
+	if c := strings.ToLower(strings.TrimSpace(sourceContainer)); c != "" {
+		switch c {
+		case "mkv", "matroska", "webm", "mp4", "m4v", "mov", "m4a", "m4b", "quicktime":
+			return false
+		case "ts", "mpegts", "m2ts", "mts", "mpeg", "mpg", "vob":
+			return true
+		default:
+			if strings.Contains(c, "matroska") || strings.Contains(c, "webm") ||
+				strings.Contains(c, "mp4") || strings.Contains(c, "mov") {
+				return false
+			}
+			if strings.Contains(c, "mpegts") || strings.Contains(c, "mpeg") {
+				return true
+			}
+		}
+	}
+	return needsWideInputProbe(path)
+}
+
+func inputProbeBudgetForContainer(path, sourceContainer string, wide bool) (analyzeDuration, probeSize string) {
+	if wide || containerNeedsWideInputProbe(path, sourceContainer) {
+		return "3000000", "5000000"
+	}
+	return "500000", "500000"
+}
+
 // buildRemuxArgsWithLeadingPictureDropV3 adds the resume leading-picture drop
 // to the video bitstream filters. It applies only to a seeked copy with video:
 // a start at zero begins on the stream's first keyframe and has no leading
@@ -473,14 +533,22 @@ func RemuxStreamOrigin(query url.Values) *float64 {
 // list remuxIDRPrimer.concatList writes to stdin; audio keeps the seeked
 // input.
 func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, primer *remuxIDRPrimer) []string {
+	return buildRemuxArgsWithContainer(filePath, "", outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, dropLeadingPictures, copyAudioCodec, primer)
+}
+
+func buildRemuxArgsWithContainer(filePath, sourceContainer, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, tagSampleEntry, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, primer *remuxIDRPrimer) []string {
 	args := []string{
 		"-nostdin",
 		"-hide_banner",
 		"-loglevel", "error",
 	}
 	// Cap the input probe where the container allows it (mirrors transcode).
-	analyzeDuration, probeSize := inputProbeBudget(filePath, false)
+	wideProbe := containerNeedsWideInputProbe(filePath, sourceContainer)
+	analyzeDuration, probeSize := inputProbeBudgetForContainer(filePath, sourceContainer, false)
 	inputFlags := []string{"-fflags", "+genpts+fastseek", "-analyzeduration", analyzeDuration, "-probesize", probeSize}
+	if !wideProbe {
+		inputFlags = append(inputFlags, "-fpsprobesize", "0")
+	}
 	audioInput := 0
 	if primer != nil {
 		args = append(args, inputFlags...)
@@ -593,7 +661,7 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		args = appendCopiedAACToMP4Args(args, copyAudioCodec)
 	}
 
-	fragDuration := "500000"
+	fragDuration := "150000"
 	if audioOnly { // no GOP to wait for; 2 s keeps a long book in fewer fragments
 		fragDuration = "2000000"
 	}
@@ -603,12 +671,13 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 		// delay_moov lets the MP4 muxer inspect the first audio packet before
 		// writing codec configuration. empty_moov fails immediately for copied
 		// E-AC-3/Atmos tracks because their frame size is not known at header time.
-		// Using -frag_duration (500ms) instead of frag_keyframe flushes moov and
-		// the first playable fragment (which starts on the initial keyframe) in
-		// ~100ms rather than buffering an entire 4-10s source GOP. Consumers read
-		// from byte 0, so a fragment may start between keyframes.
+		// Using -frag_duration (150ms) instead of frag_keyframe flushes moov and
+		// the first playable fragment (which starts on the initial keyframe)
+		// quickly rather than buffering a 500ms chunk or an entire 4-10s source
+		// GOP. Consumers read from byte 0, so a fragment may start between keyframes.
 		"-movflags", "delay_moov+default_base_moof",
 		"-frag_duration", fragDuration,
+		"-flush_packets", "1",
 	)
 	args = append(args, "pipe:1")
 
@@ -620,10 +689,14 @@ func buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat string, seekS
 // v3 callers must pass the configured playback path so the strip capability
 // promised by the planner's probe holds for the binary that actually runs.
 func StartRemuxWithDVMode(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string) (*RemuxSession, error) {
-	return startRemuxWithOptions(ctx, filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, false, 0, 0, 0, false, "", nil)
+	return startRemuxWithContainer(ctx, filePath, "", outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, false, 0, 0, 0, false, "", nil)
 }
 
 func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, streamOrigin *float64) (*RemuxSession, error) {
+	return startRemuxWithContainer(ctx, filePath, "", outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, dropLeadingPictures, copyAudioCodec, streamOrigin)
+}
+
+func startRemuxWithContainer(ctx context.Context, filePath, sourceContainer, outputFormat string, seekSeconds float64, transcodeAudio bool, audioTrackIndex int, dvProfile int, mode RemuxDVMode, ffmpegPath string, audioOnly bool, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps int, dropLeadingPictures bool, copyAudioCodec string, streamOrigin *float64) (*RemuxSession, error) {
 	ctx, cancel := context.WithCancel(ctx)
 
 	bin := ResolveFFmpegPath(ffmpegPath)
@@ -688,7 +761,7 @@ func startRemuxWithOptions(ctx context.Context, filePath, outputFormat string, s
 	if dropLeadingPictures && streamOrigin != nil && *streamOrigin <= seekSeconds {
 		primer = resolveRemuxIDRPrimer(ctx, filePath, *streamOrigin)
 	}
-	args := buildRemuxArgsWithLeadingPictureDropV3(filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, effectiveProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, dropLeadingPictures, copyAudioCodec, primer)
+	args := buildRemuxArgsWithContainer(filePath, sourceContainer, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, effectiveProfile, tagSampleEntry, audioOnly, sourceAudioChannels, targetAudioChannels, targetAudioBitrateKbps, dropLeadingPictures, copyAudioCodec, primer)
 	cmd := fspath.CommandContext(ctx, bin, args...)
 	if primer != nil {
 		cmd.Stdin = strings.NewReader(primer.concatList())
@@ -855,6 +928,9 @@ type RemuxServeOptions struct {
 	DVMode RemuxDVMode
 	// FFmpegPath selects the binary to execute (empty = global discovery).
 	FFmpegPath string
+	// SourceContainer is the catalog-probed container format (e.g. "mkv",
+	// "mp4", "mpegts") so relayed MKV/MP4 inputs keep tight probe budgets.
+	SourceContainer string
 	// ContentType overrides the container-derived response type. Audio-only
 	// sources mux an audio-only fMP4, which must not be announced as video.
 	ContentType string
@@ -934,7 +1010,7 @@ func ServeRemuxWithOptions(w http.ResponseWriter, r *http.Request, filePath, out
 		return nil
 	}
 
-	session, err := startRemuxWithOptions(r.Context(), filePath, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, opts.AudioOnly, opts.SourceAudioChannels, opts.TargetAudioChannels, opts.TargetAudioBitrateKbps, opts.DropResumeLeadingPictures, opts.CopyAudioCodec, opts.StreamOriginSeconds)
+	session, err := startRemuxWithContainer(r.Context(), filePath, opts.SourceContainer, outputFormat, seekSeconds, transcodeAudio, audioTrackIndex, dvProfile, mode, ffmpegPath, opts.AudioOnly, opts.SourceAudioChannels, opts.TargetAudioChannels, opts.TargetAudioBitrateKbps, opts.DropResumeLeadingPictures, opts.CopyAudioCodec, opts.StreamOriginSeconds)
 	if err != nil {
 		http.Error(w, "failed to start remux", http.StatusInternalServerError)
 		return err

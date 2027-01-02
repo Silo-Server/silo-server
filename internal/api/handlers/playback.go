@@ -224,10 +224,20 @@ type PlaybackHandler struct {
 	LifecycleViews   PlaybackLifecycleViews
 	// LiveRowJSON renders a session as the live row a sync would store for
 	// it (worker.SessionSyncRowJSON), for a start announced before a sync.
-	LiveRowJSON   func(*playback.Session) (json.RawMessage, error)
-	MissingMarker MissingFileMarker
-	NodePlanner   nodepool.SessionPlanner // optional; enables proxy/transcode node selection
-	JWTSecret     string                  // needed for signing stream tokens
+	LiveRowJSON func(*playback.Session) (json.RawMessage, error)
+	// Ordered background publisher for playback lifecycle events so POST /start
+	// does not block on ReadAdminPlaybackSessions + Redis pub/sub while keeping
+	// started/paused/resumed/stopped events in strict sequence order.
+	lifecyclePublishMu     sync.Mutex
+	lifecyclePublishCh     chan func()
+	lifecyclePublishDone   chan struct{}
+	lifecyclePublishClosed bool
+	// Bounded concurrency gate for async starting-device sighting upserts.
+	startingDeviceOnce sync.Once
+	startingDeviceCh   chan struct{}
+	MissingMarker      MissingFileMarker
+	NodePlanner        nodepool.SessionPlanner // optional; enables proxy/transcode node selection
+	JWTSecret          string                  // needed for signing stream tokens
 	// StreamTokens mints and verifies stream tokens in both formats; the
 	// Ed25519 one only for a proxy that verifies it (stream_tokens.go). Nil
 	// keeps every token HS256 under JWTSecret.
@@ -2801,7 +2811,6 @@ func (h *PlaybackHandler) HandleGetTranscodeSegment(w http.ResponseWriter, r *ht
 		Restart: func(ctx context.Context, segNum int, seenGeneration time.Time) (playback.SegmentRecoveryTarget, bool, error) {
 			return h.tm.RestartSegmentLocked(ctx, sessionID, transcodeSession, segNum, seenGeneration)
 		},
-		CopyLookaheadTimeout: 1200 * time.Millisecond,
 	})
 	if err != nil {
 		if h.tm.ServePastEndOfStream(r.Context(), w, transcodeSession, transcodeSession.Opts().MediaFileID, segmentName, err) {
@@ -3119,18 +3128,59 @@ func (h *PlaybackHandler) maybeStartThrottler(ctx context.Context, session *play
 // this start or replan know. The sibling query itself is
 // unfiltered, and the requested file's authorization says nothing about which
 // library a sibling version lives in or how high its resolution is.
-func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
+type alternateFilesCacheKeyV3 struct{}
+
+type alternateFilesCacheV3 struct {
+	mu      sync.Mutex
+	entries map[string][]*models.MediaFile
+}
+
+func withAlternateFilesCacheV3(ctx context.Context) context.Context {
+	return context.WithValue(ctx, alternateFilesCacheKeyV3{}, &alternateFilesCacheV3{
+		entries: make(map[string][]*models.MediaFile, 2),
+	})
+}
+
+func (h *PlaybackHandler) fetchAlternateCandidateFiles(ctx context.Context, source *models.MediaFile) ([]*models.MediaFile, error) {
 	if h.FileVersionFetcher == nil {
 		return nil, fmt.Errorf("file version fetcher not configured")
 	}
-
-	var files []*models.MediaFile
-	var err error
+	cacheKey := "c:" + source.ContentID
 	if source.EpisodeID != "" {
-		files, err = h.FileVersionFetcher.GetByEpisodeID(ctx, source.EpisodeID)
-	} else {
-		files, err = h.FileVersionFetcher.GetByContentID(ctx, source.ContentID)
+		cacheKey = "e:" + source.EpisodeID
 	}
+	if cache, ok := ctx.Value(alternateFilesCacheKeyV3{}).(*alternateFilesCacheV3); ok && cache != nil {
+		cache.mu.Lock()
+		cached, hit := cache.entries[cacheKey]
+		cache.mu.Unlock()
+		if hit {
+			return cached, nil
+		}
+		var (
+			files []*models.MediaFile
+			err   error
+		)
+		if source.EpisodeID != "" {
+			files, err = h.FileVersionFetcher.GetByEpisodeID(ctx, source.EpisodeID)
+		} else {
+			files, err = h.FileVersionFetcher.GetByContentID(ctx, source.ContentID)
+		}
+		if err != nil {
+			return nil, err
+		}
+		cache.mu.Lock()
+		cache.entries[cacheKey] = files
+		cache.mu.Unlock()
+		return files, nil
+	}
+	if source.EpisodeID != "" {
+		return h.FileVersionFetcher.GetByEpisodeID(ctx, source.EpisodeID)
+	}
+	return h.FileVersionFetcher.GetByContentID(ctx, source.ContentID)
+}
+
+func (h *PlaybackHandler) findAlternateFiles(ctx context.Context, source *models.MediaFile, filter catalog.AccessFilter) ([]*models.MediaFile, error) {
+	files, err := h.fetchAlternateCandidateFiles(ctx, source)
 	if err != nil {
 		return nil, err
 	}

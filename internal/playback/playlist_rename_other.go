@@ -2,4 +2,8 @@
 
 package playback
 
-func watchFirstPlaylist(string) <-chan struct{} { return nil }
+import "time"
+
+func watchFirstPlaylist(string, <-chan struct{}, time.Duration) <-chan struct{} { return nil }
+
+func watchDirRename(string, string, <-chan struct{}, time.Duration) <-chan struct{} { return nil }

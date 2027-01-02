@@ -491,6 +491,8 @@ export interface WatchPageProps {
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   onReturnFromPostRoll?: () => void;
+  /** True while full watch detail is still hydrating in parallel with playback start. */
+  watchDetailPending?: boolean;
   /** Set when the player shows a tuned TV channel. */
   live?: PlayerLiveMode;
 }

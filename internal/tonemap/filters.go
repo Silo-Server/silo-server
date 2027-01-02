@@ -243,6 +243,12 @@ func VulkanFilter(kind SourceKind, height int) string {
 
 const vulkanReturnToVAAPI = ",format=vulkan,hwmap=derive_device=vaapi,format=vaapi"
 
+// vulkanFilterWithShaderCache builds VulkanFilter with an explicit
+// libplacebo shader_cache path (empty omits the option).
+func vulkanFilterWithShaderCache(kind SourceKind, height int, shaderCachePath string) string {
+	return vulkanToneMapFilterWithShaderCache(kind, VulkanSize{Height: height}, shaderCachePath) + vulkanReturnToVAAPI
+}
+
 // VulkanPlaybackFilter overlaps rendering only for a verified queue attempt.
 func VulkanPlaybackFilter(kind SourceKind, size VulkanSize, queued bool) string {
 	graph := vulkanToneMapFilter(kind, size)
@@ -273,6 +279,10 @@ func VulkanDownloadFilter(kind SourceKind, size VulkanSize) string {
 // silo_tonemap filters do: its base isn't a picture until then. SourcePQWithRPU
 // scales on VAAPI, because its base is already HDR10 and the RPU only refines it.
 func vulkanToneMapFilter(kind SourceKind, size VulkanSize) string {
+	return vulkanToneMapFilterWithShaderCache(kind, size, activeLibplaceboShaderCachePath())
+}
+
+func vulkanToneMapFilterWithShaderCache(kind SourceKind, size VulkanSize, shaderCachePath string) string {
 	height := size.Height
 	vaapiSize, vulkanSize := "", ""
 	if size.VAAPIWidth > 0 && size.VAAPIHeight > 0 {
@@ -283,11 +293,15 @@ func vulkanToneMapFilter(kind SourceKind, size VulkanSize) string {
 	} else if height > 0 && vaapiSize == "" {
 		vaapiSize = "w=-2:h=" + strconv.Itoa(height) + ":"
 	}
-	return SourceParameters(kind) +
+	filter := SourceParameters(kind) +
 		",scale_vaapi=" + vaapiSize + "format=p010" +
 		",hwmap=derive_device=drm,format=drm_prime" +
 		"," + HardwareFilterLibplacebo + "=" + vulkanSize + "format=" + pixelFormatNV12 + ":tonemapping=bt.2390:peak_detect=0" +
 		":color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv" + vulkanDolbyVisionOption(kind)
+	if shaderCachePath != "" {
+		filter += ":shader_cache=" + escapeFFmpegFilterOptionValue(shaderCachePath)
+	}
+	return filter
 }
 
 // vulkanDolbyVisionOption sets libplacebo's apply_dolbyvision explicitly, for

@@ -3,6 +3,7 @@ package playback
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -47,5 +48,61 @@ func burnInTestOpts(t *testing.T, ffmpeg, src string) TranscodeOpts {
 		SubtitleCodec:      "ass",
 		TargetCodecVideo:   "h264",
 		TargetCodecAudio:   "aac",
+	}
+}
+
+func TestBurnInStageCacheMaterializesAndEvicts(t *testing.T) {
+	cache := newBurnInStageCache(1)
+	cache.rootDir = t.TempDir()
+
+	makeEntry := func(key burnInStageCacheKey, trackBody, fontBody string) stagedBurnInSubtitle {
+		t.Helper()
+		dir, err := cache.newEntryDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		staged := stagedBurnInSubtitle{
+			trackPath: filepath.Join(dir, stagedSubtitleTrackName),
+			fontsDir:  filepath.Join(dir, stagedSubtitleFontsDir),
+		}
+		if err := os.Mkdir(staged.fontsDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(staged.trackPath, []byte(trackBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(staged.fontsDir, "font-3.ttf"), []byte(fontBody), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cache.put(key, dir, staged)
+		return staged
+	}
+
+	k1 := burnInStageCacheKey{inputPath: "/a.mkv", revision: "r1", size: 10, trackIndex: 0, trackNumber: 3, codec: "ass"}
+	first := makeEntry(k1, "track-1", "font-1")
+
+	sessionDir := t.TempDir()
+	mat, err := materializeStagedSubtitle(first, sessionDir)
+	if err != nil {
+		t.Fatalf("materialize: %v", err)
+	}
+	// Evicting k1 from the cache removes the cache dir, while the session's
+	// materialized track and font files remain readable.
+	k2 := burnInStageCacheKey{inputPath: "/b.mkv", revision: "r2", size: 20, trackIndex: 0, trackNumber: 3, codec: "ass"}
+	makeEntry(k2, "track-2", "font-2")
+
+	if _, hit := cache.get(k1); hit {
+		t.Fatal("evicted cache entry still present")
+	}
+	if _, err := os.Stat(first.trackPath); !os.IsNotExist(err) {
+		t.Fatalf("evicted cache track was not removed: %v", err)
+	}
+	trackData, err := os.ReadFile(mat.trackPath)
+	if err != nil || string(trackData) != "track-1" {
+		t.Fatalf("materialized track = %q, %v; want track-1", trackData, err)
+	}
+	fontData, err := os.ReadFile(filepath.Join(mat.fontsDir, "font-3.ttf"))
+	if err != nil || string(fontData) != "font-1" {
+		t.Fatalf("materialized font = %q, %v; want font-1", fontData, err)
 	}
 }

@@ -1,8 +1,10 @@
 package tonemap
 
 import (
+	"context"
 	"errors"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,6 +82,59 @@ func TestValidatePathRejectsReplacementWithPreservedSizeAndModTime(t *testing.T)
 
 	if err := revision.ValidatePath(t.Context(), path); err == nil {
 		t.Fatal("ValidatePath accepted replacement bytes with preserved size and modification time")
+	}
+}
+
+func TestValidatePathCachesOpenSubtitlesHashAndDetectsInPlaceReplacement(t *testing.T) {
+	resetOpenSubtitlesHashCacheForTest()
+	t.Cleanup(resetOpenSubtitlesHashCacheForTest)
+
+	var reads atomic.Int32
+	prevReader := openSubtitlesHashReader
+	openSubtitlesHashReader = func(ctx context.Context, path string, size int64) (string, error) {
+		reads.Add(1)
+		return prevReader(ctx, path, size)
+	}
+	t.Cleanup(func() { openSubtitlesHashReader = prevReader })
+
+	path := t.TempDir() + "/source.mkv"
+	original := make([]byte, 128*1024)
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := SourceRevision{
+		MediaFileID:          42,
+		FileSize:             info.Size(),
+		FileModifiedUnixNano: normalizeRevisionTime(info.ModTime()).UnixNano(),
+		FileHash:             "0000000000020000",
+	}
+
+	if err := revision.ValidatePath(t.Context(), path); err != nil {
+		t.Fatalf("first ValidatePath() = %v", err)
+	}
+	if err := revision.ValidatePath(t.Context(), path); err != nil {
+		t.Fatalf("second ValidatePath() = %v", err)
+	}
+	if got := reads.Load(); got != 1 {
+		t.Fatalf("OpenSubtitles hash reads = %d, want 1 (cached on repeat)", got)
+	}
+
+	// Even when replaced in place with preserved size and mtime, ctime changes
+	// on Linux/macOS and invalidates the cached hash.
+	replacement := make([]byte, len(original))
+	replacement[0] = 1
+	if err := os.WriteFile(path, replacement, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := revision.ValidatePath(t.Context(), path); !errors.Is(err, ErrSourceRevisionChanged) {
+		t.Fatalf("ValidatePath after replacement = %v, want ErrSourceRevisionChanged", err)
 	}
 }
 

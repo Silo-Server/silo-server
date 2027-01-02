@@ -3,6 +3,8 @@ package playback
 import (
 	"bytes"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -130,4 +132,121 @@ func TestPrepareFFmpegEnvironment(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPrepareFFmpegEnvironmentGPUCache(t *testing.T) {
+	writableHome := t.TempDir()
+
+	t.Run("pre-creates subdirs and sets defaults with unwritable HOME", func(t *testing.T) {
+		for _, home := range []string{"", "/", "/nonexistent"} {
+			t.Run("home="+home, func(t *testing.T) {
+				cacheRoot := filepath.Join(t.TempDir(), "gpu-cache")
+				vars := map[string]string{}
+				if home != "" {
+					vars[homeEnvVar] = home
+				}
+				env := ffmpegEnvironment{
+					lookup:      func(k string) (string, bool) { v, ok := vars[k]; return v, ok },
+					set:         func(k, v string) { vars[k] = v },
+					unset:       func(k string) { delete(vars, k) },
+					exists:      func(string) bool { return false },
+					mkdirAll:    os.MkdirAll,
+					writableDir: isWritableDir,
+					gpuCacheDir: func() string { return cacheRoot },
+					warned:      &sync.Map{},
+				}
+
+				var out bytes.Buffer
+				prepareFFmpegEnvironment(slog.New(slog.NewTextHandler(&out, nil)), env)
+
+				for _, sub := range []string{"neo", "mesa", "cuda", "libplacebo", "xdg"} {
+					info, err := os.Stat(filepath.Join(cacheRoot, sub))
+					if err != nil || !info.IsDir() {
+						t.Fatalf("expected subdirectory %q to be pre-created: %v", sub, err)
+					}
+				}
+				want := map[string]string{
+					neoCachePersistentVar:  "1",
+					neoCacheDirVar:         filepath.Join(cacheRoot, "neo"),
+					clCacheDirVar:          filepath.Join(cacheRoot, "neo"),
+					mesaShaderCacheDirVar:  filepath.Join(cacheRoot, "mesa"),
+					mesaShaderCacheDisable: "false",
+					cudaCachePathVar:       filepath.Join(cacheRoot, "cuda"),
+					cudaCacheMaxSizeVar:    defaultCUDACacheMaxBytes,
+					xdgCacheHomeVar:        filepath.Join(cacheRoot, "xdg"),
+				}
+				for k, wantVal := range want {
+					if vars[k] != wantVal {
+						t.Fatalf("%s = %q, want %q", k, vars[k], wantVal)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("preserves writable HOME and operator overrides", func(t *testing.T) {
+		cacheRoot := filepath.Join(t.TempDir(), "gpu-cache")
+		vars := map[string]string{
+			homeEnvVar:             writableHome,
+			neoCachePersistentVar:  "0",
+			neoCacheDirVar:         "/custom/neo",
+			clCacheDirVar:          "/custom/cl",
+			mesaShaderCacheDirVar:  "/custom/mesa",
+			mesaShaderCacheDisable: "true",
+			cudaCachePathVar:       "/custom/cuda",
+			cudaCacheMaxSizeVar:    "536870912",
+		}
+		env := ffmpegEnvironment{
+			lookup:      func(k string) (string, bool) { v, ok := vars[k]; return v, ok },
+			set:         func(k, v string) { vars[k] = v },
+			unset:       func(k string) { delete(vars, k) },
+			exists:      func(string) bool { return false },
+			mkdirAll:    os.MkdirAll,
+			writableDir: isWritableDir,
+			gpuCacheDir: func() string { return cacheRoot },
+			warned:      &sync.Map{},
+		}
+
+		var out bytes.Buffer
+		prepareFFmpegEnvironment(slog.New(slog.NewTextHandler(&out, nil)), env)
+
+		if _, hasXDG := vars[xdgCacheHomeVar]; hasXDG {
+			t.Fatalf("XDG_CACHE_HOME = %q, want unset when HOME is writable", vars[xdgCacheHomeVar])
+		}
+		if vars[neoCacheDirVar] != "/custom/neo" || vars[clCacheDirVar] != "/custom/cl" ||
+			vars[neoCachePersistentVar] != "0" || vars[mesaShaderCacheDirVar] != "/custom/mesa" ||
+			vars[mesaShaderCacheDisable] != "true" || vars[cudaCachePathVar] != "/custom/cuda" ||
+			vars[cudaCacheMaxSizeVar] != "536870912" {
+			t.Fatalf("operator overrides were clobbered: %v", vars)
+		}
+	})
+
+	t.Run("sets XDG_CACHE_HOME when HOME is unwritable and respects operator XDG_CACHE_HOME", func(t *testing.T) {
+		cacheRoot := filepath.Join(t.TempDir(), "gpu-cache")
+		vars := map[string]string{
+			homeEnvVar:      "/unwritable/home",
+			xdgCacheHomeVar: "/operator/xdg",
+		}
+		env := ffmpegEnvironment{
+			lookup:      func(k string) (string, bool) { v, ok := vars[k]; return v, ok },
+			set:         func(k, v string) { vars[k] = v },
+			unset:       func(k string) { delete(vars, k) },
+			exists:      func(string) bool { return false },
+			mkdirAll:    os.MkdirAll,
+			writableDir: func(string) bool { return false },
+			gpuCacheDir: func() string { return cacheRoot },
+			warned:      &sync.Map{},
+		}
+		prepareFFmpegEnvironment(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), env)
+		if vars[xdgCacheHomeVar] != "/operator/xdg" {
+			t.Fatalf("operator XDG_CACHE_HOME overwritten: got %q", vars[xdgCacheHomeVar])
+		}
+
+		// Empty XDG_CACHE_HOME falls back to <dir>/xdg when writableDir returns false.
+		vars[xdgCacheHomeVar] = ""
+		prepareFFmpegEnvironment(slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), env)
+		if vars[xdgCacheHomeVar] != filepath.Join(cacheRoot, "xdg") {
+			t.Fatalf("XDG_CACHE_HOME = %q, want %q", vars[xdgCacheHomeVar], filepath.Join(cacheRoot, "xdg"))
+		}
+	})
 }

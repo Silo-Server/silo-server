@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"sync"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -70,12 +72,50 @@ func DirectPlayEntityTag(file *os.File, info os.FileInfo) (string, error) {
 	if tag, hit := directPlayTags.get(key); hit {
 		return tag, nil
 	}
-	tag, err := sampleDirectPlayTag(file, info.Size(), header)
+	v, err, _ := directPlayTagGroup.Do(key, func() (any, error) {
+		if tag, hit := directPlayTags.get(key); hit {
+			return tag, nil
+		}
+		tag, err := sampleDirectPlayTag(file, info.Size(), header)
+		if err != nil {
+			return "", err
+		}
+		directPlayTags.put(key, tag)
+		return tag, nil
+	})
 	if err != nil {
 		return "", err
 	}
-	directPlayTags.put(key, tag)
+	tag, _ := v.(string)
 	return tag, nil
+}
+
+// WarmDirectPlayEntityTag prewarms DirectPlayEntityTag for filePath in the
+// background so the client's first GET /stream request hits the tag cache
+// without blocking on cold head+tail reads. Bounded so bursts never accumulate
+// background file reads.
+func WarmDirectPlayEntityTag(filePath string) {
+	if filePath == "" || fspath.IsRelayed(filePath) {
+		return
+	}
+	select {
+	case directPlayWarmSlots <- struct{}{}:
+	default:
+		return
+	}
+	go func() {
+		defer func() { <-directPlayWarmSlots }()
+		f, err := fspath.Open(filePath)
+		if err != nil {
+			return
+		}
+		defer func() { _ = f.Close() }()
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() {
+			return
+		}
+		_, _ = DirectPlayEntityTag(f, info)
+	}()
 }
 
 // directPlayTagHeader is the part of the hashed input that comes from info.
@@ -114,17 +154,46 @@ func directPlaySampleSections(size int64) []sampleSection {
 	}
 }
 
+var directPlaySamplePool = sync.Pool{
+	New: func() any {
+		buf := make([]byte, directPlaySampleBytes)
+		return &buf
+	},
+}
+
 // hashFileSection feeds n bytes of file from off into digest. A file that
 // ends early is an error, so a short read is never hashed as complete.
 func hashFileSection(digest hash.Hash, file *os.File, off, n int64) error {
-	if _, err := io.CopyN(digest, io.NewSectionReader(file, off, n), n); err != nil {
-		return fmt.Errorf("read %d bytes at offset %d: %w", n, off, err)
+	if n <= 0 {
+		return nil
+	}
+	bufPtr := directPlaySamplePool.Get().(*[]byte) //nolint:errcheck,forcetypeassert // directPlaySamplePool only stores *[]byte
+	defer directPlaySamplePool.Put(bufPtr)
+	buf := *bufPtr
+	remaining := n
+	pos := off
+	for remaining > 0 {
+		chunk := int64(len(buf))
+		if remaining < chunk {
+			chunk = remaining
+		}
+		readN, err := io.ReadFull(io.NewSectionReader(file, pos, chunk), buf[:chunk])
+		if err != nil {
+			return fmt.Errorf("read %d bytes at offset %d: %w", n, off, err)
+		}
+		_, _ = digest.Write(buf[:readN])
+		pos += int64(readN)
+		remaining -= int64(readN)
 	}
 	return nil
 }
 
 // directPlayTags is the process-wide tag cache.
-var directPlayTags = newDirectPlayTagCache(directPlayTagCacheEntries)
+var (
+	directPlayTags      = newDirectPlayTagCache(directPlayTagCacheEntries)
+	directPlayTagGroup  singleflight.Group
+	directPlayWarmSlots = make(chan struct{}, 8)
+)
 
 // directPlayTagCache is a least-recently-used map from a tag key to its tag.
 // The mutex covers only the map and list, never a file read.

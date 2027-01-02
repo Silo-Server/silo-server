@@ -1063,9 +1063,10 @@ func ffmpegSupportsBackendContext(ctx context.Context, backend, ffmpegPath, devi
 // generation or executable makes the previous result irrelevant.
 func cachedHardwareLimit(backend, ffmpegPath, device string) bool {
 	ffmpegPath = normalizeFFmpegPath(ffmpegPath)
+	identity := ffmpegIdentityKey(ffmpegPath)
 	hwProbeCache.Lock()
 	defer hwProbeCache.Unlock()
-	key := hwProbeCacheKey(hwProbeCache.generation, ffmpegPath, backend, device)
+	key := hwProbeCacheKeyWithIdentity(hwProbeCache.generation, identity, backend, device)
 	return hwProbeCache.entries[key].result.hardwareLimit
 }
 
@@ -1085,11 +1086,12 @@ func hardwareProbeVerdict(ctx context.Context, backend, ffmpegPath, device strin
 	negativeTTL := hwProbeNegativeTTL
 	now := hwProbeNow
 	flightStarted := hwProbeFlightStarted
+	identity := ffmpegIdentityKey(ffmpegPath)
 	hwProbeCache.Lock()
 	// The generation is baked into the key, so an invalidation that lands while
 	// this probe runs leaves the flight writing to a key nobody will read again
 	// and sends the next caller to a fresh one.
-	cacheKey := hwProbeCacheKey(hwProbeCache.generation, ffmpegPath, backend, device)
+	cacheKey := hwProbeCacheKeyWithIdentity(hwProbeCache.generation, identity, backend, device)
 	if entry, ok := hwProbeCache.entries[cacheKey]; ok && hwProbeCacheEntryCurrent(entry, now()) {
 		hwProbeCache.Unlock()
 		return entry.result
@@ -1231,12 +1233,18 @@ func InvalidateHWProbeCache() {
 	videoToolboxProbes.byPath = make(map[string]videoToolboxProbeEntry)
 	videoToolboxProbes.Unlock()
 	invalidateSDRCapabilityCaches()
+	invalidateVulkanQueueCache()
+	invalidateHardwareEncoderWarmupCache()
 }
 
 // hwProbeCacheKey separates results per invalidation generation, per backend,
 // and per candidate device on top of the FFmpeg binary's identity.
 func hwProbeCacheKey(generation uint64, ffmpegPath, backend, device string) string {
-	return strings.Join([]string{strconv.FormatUint(generation, 10), ffmpegIdentityKey(ffmpegPath), backend, device}, "\x00")
+	return hwProbeCacheKeyWithIdentity(generation, ffmpegIdentityKey(ffmpegPath), backend, device)
+}
+
+func hwProbeCacheKeyWithIdentity(generation uint64, identity, backend, device string) string {
+	return strings.Join([]string{strconv.FormatUint(generation, 10), identity, backend, device}, "\x00")
 }
 
 // ffmpegIdentityKey invalidates cached capability results when an FFmpeg
@@ -1537,9 +1545,10 @@ func high10NVDECStatus(bin, hwDevice string) (string, bool) {
 	if device != "" && !isCUDADeviceIdentity(device) {
 		return "", true
 	}
+	identity := ffmpegIdentityKey(normalizeFFmpegPath(bin))
 	hwProbeCache.Lock()
 	defer hwProbeCache.Unlock()
-	key := hwProbeCacheKey(hwProbeCache.generation, normalizeFFmpegPath(bin), high10NVDECBackend, device)
+	key := hwProbeCacheKeyWithIdentity(hwProbeCache.generation, identity, high10NVDECBackend, device)
 	entry, ok := hwProbeCache.entries[key]
 	if ok && hwProbeCacheEntryCurrent(entry, hwProbeNow()) {
 		return "", !entry.result.available
@@ -1638,9 +1647,10 @@ func (s *TranscodeSession) verifyHigh10Frame(ctx context.Context, key string) bo
 	if !opts.high10SourceCurrent(ctx) {
 		return false
 	}
+	identity := ffmpegIdentityKey(normalizeFFmpegPath(opts.FFmpegPath))
 	hwProbeCache.Lock()
 	defer hwProbeCache.Unlock()
-	if ctx.Err() != nil || key != hwProbeCacheKey(hwProbeCache.generation, normalizeFFmpegPath(opts.FFmpegPath), high10NVDECBackend, opts.HWDevice) {
+	if ctx.Err() != nil || key != hwProbeCacheKeyWithIdentity(hwProbeCache.generation, identity, high10NVDECBackend, opts.HWDevice) {
 		return false
 	}
 	if entry, found := hwProbeCache.entries[key]; found && hwProbeCacheEntryCurrent(entry, hwProbeNow()) {

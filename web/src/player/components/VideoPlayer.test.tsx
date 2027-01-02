@@ -2389,3 +2389,160 @@ describe("VideoPlayer on a tuned channel", () => {
     expect(getByRole("button", { name: "Exit" })).toBeInTheDocument();
   });
 });
+
+describe("VideoPlayer direct-play resume and origin preconnect", () => {
+  beforeEach(() => {
+    realtimeOptions.current = null;
+    controls.current = null;
+    hlsJS.supported = false;
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    for (const link of document.head.querySelectorAll('link[rel="preconnect"]')) {
+      link.remove();
+    }
+    vi.restoreAllMocks();
+  });
+
+  function originalPlan(timelineOverrides: Partial<ReturnType<typeof fixturePlanV3>["timeline"]>) {
+    return fixturePlanV3({
+      delivery: "original_http",
+      stream: {
+        url: "/stream/session-direct",
+        protocol: "http_progressive",
+        headers: {},
+        header_refresh: "none",
+      },
+      timeline: {
+        source_start_seconds: 120,
+        player_start_seconds: 120,
+        stream_origin_seconds: 0,
+        timeline_offset_seconds: 0,
+        can_seek_anywhere: true,
+        seek_restoration: "player_position",
+        ...timelineOverrides,
+      },
+    });
+  }
+
+  it("uses #t=<target> for 0-origin direct-play resume and avoids a second seek at loadedmetadata", async () => {
+    const plan = originalPlan({ stream_origin_seconds: 0, player_start_seconds: 120 });
+    const rendered = renderPlayer({
+      plan,
+      streamUrl: "/api/v2/stream/session-direct?token=abc",
+      initialPosition: 120,
+    });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() =>
+      expect(video.src).toContain("/api/v2/stream/session-direct?token=abc#t=120"),
+    );
+
+    // Simulate a browser that honoured #t=120 on a 0-origin file.
+    let currentTimeValue = 120;
+    const currentTimeSet = vi.fn((next: number) => {
+      currentTimeValue = next;
+    });
+    Object.defineProperty(video, "currentTime", {
+      configurable: true,
+      get: () => currentTimeValue,
+      set: currentTimeSet,
+    });
+    Object.defineProperty(video, "seekable", {
+      configurable: true,
+      value: { length: 1, start: () => 0, end: () => 3600 },
+    });
+
+    fireEvent.loadedMetadata(video);
+    expect(currentTimeSet).not.toHaveBeenCalled();
+  });
+
+  it("applies non-zero container origin from seekable.start(0) when #t= is used", async () => {
+    const plan = originalPlan({ stream_origin_seconds: 0, player_start_seconds: 120 });
+    const rendered = renderPlayer({
+      plan,
+      streamUrl: "/api/v2/stream/session-direct?token=abc",
+      initialPosition: 120,
+    });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() => expect(video.src).toContain("#t=120"));
+
+    // A container whose timestamps start at 10 s reports seekable.start(0) = 10.
+    let currentTimeValue = 120;
+    const currentTimeSet = vi.fn((next: number) => {
+      currentTimeValue = next;
+    });
+    Object.defineProperty(video, "currentTime", {
+      configurable: true,
+      get: () => currentTimeValue,
+      set: currentTimeSet,
+    });
+    Object.defineProperty(video, "seekable", {
+      configurable: true,
+      value: { length: 1, start: () => 10, end: () => 3610 },
+    });
+
+    fireEvent.loadedMetadata(video);
+    expect(currentTimeSet).toHaveBeenCalledWith(130);
+  });
+
+  it("omits #t= and preserves video.currentTime origin measurement for non-zero stream_origin_seconds", async () => {
+    const plan = originalPlan({
+      stream_origin_seconds: 10,
+      timeline_offset_seconds: 10,
+      player_start_seconds: 110,
+    });
+    const rendered = renderPlayer({
+      plan,
+      streamUrl: "/api/v2/stream/session-direct?token=abc",
+      initialPosition: 110,
+    });
+    const video = rendered.container.querySelector("video")!;
+    await waitFor(() => expect(video.src).toContain("/api/v2/stream/session-direct?token=abc"));
+    expect(video.src).not.toContain("#t=");
+
+    let currentTimeValue = 5;
+    const currentTimeSet = vi.fn((next: number) => {
+      currentTimeValue = next;
+    });
+    Object.defineProperty(video, "currentTime", {
+      configurable: true,
+      get: () => currentTimeValue,
+      set: currentTimeSet,
+    });
+
+    fireEvent.loadedMetadata(video);
+    // Container origin 5 folded into planOffset 10 -> timelineOffset 5 -> target 115.
+    expect(currentTimeSet).toHaveBeenCalledWith(115);
+  });
+
+  it("preconnects distinct stream and parallel_range_url origins without duplicating tags", async () => {
+    const plan = fixturePlanV3({
+      delivery: "original_http",
+      stream: {
+        url: "https://proxy-video.example.test/stream/1",
+        parallel_range_url: "https://media-origin.example.test/stream/1",
+        protocol: "http_progressive",
+        headers: {},
+        header_refresh: "none",
+      },
+    });
+    renderPlayer({
+      plan,
+      streamUrl: "https://proxy-video.example.test/stream/1",
+    });
+
+    await waitFor(() => {
+      const origins = Array.from(
+        document.head.querySelectorAll<HTMLLinkElement>('link[rel="preconnect"]'),
+      ).map((link) => new URL(link.href).origin);
+      expect(origins).toEqual([
+        "https://proxy-video.example.test",
+        "https://media-origin.example.test",
+      ]);
+    });
+  });
+});

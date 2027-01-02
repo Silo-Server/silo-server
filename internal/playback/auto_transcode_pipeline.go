@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediaprobe"
 )
@@ -151,6 +153,24 @@ func high10NVDECCandidate(opts TranscodeOpts) bool {
 		effectiveTargetVideoCodec(opts) == transcodeCodecH264 && !fspath.IsRelayed(opts.InputPath)
 }
 
+const maxHigh10SourceCacheEntries = 512
+
+type high10SourceCacheKey struct {
+	ffprobePath string
+	inputPath   string
+	size        int64
+	modTimeNS   int64
+	width       int
+	height      int
+	probeGen    uint64
+}
+
+var (
+	high10SourceCacheMu sync.RWMutex
+	high10SourceCache   = make(map[high10SourceCacheKey]bool)
+	high10SourceFlight  singleflight.Group
+)
+
 // Keep original CPU sizing for a rotated first frame. Do the same for
 // unknown formats and stale dimensions, including when
 // the scanner has no rotation field. Read one frame for H.264 display SEI.
@@ -169,32 +189,78 @@ func checkHigh10Source(ctx context.Context, opts *TranscodeOpts) bool {
 	if err != nil || !source.Mode().IsRegular() {
 		return false
 	}
-	args := append(localMediaInputRestrictions(),
-		"-v", "error", "-threads", "1", "-select_streams", "V:0", "-read_intervals", "%+#1",
-		"-show_entries", "stream=codec_name,profile,pix_fmt,width,height,field_order,color_range,color_space,color_transfer,color_primaries:stream_side_data=side_data_type:frame=width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries:frame_side_data=side_data_type",
-		"-of", "json", "-i", opts.InputPath)
-	data, err := fspath.CommandContext(probeCtx, mediaprobe.FFprobePathFromFFmpeg(opts.FFmpegPath), args...).Output()
-	var media struct {
-		Streams []mediaprobe.Stream `json:"streams"`
-		Frames  []mediaprobe.Stream `json:"frames"`
+	ffprobePath := mediaprobe.FFprobePathFromFFmpeg(opts.FFmpegPath)
+	cacheKey := high10SourceCacheKey{
+		ffprobePath: ffprobePath,
+		inputPath:   opts.InputPath,
+		size:        source.Size(),
+		modTimeNS:   source.ModTime().UnixNano(),
+		width:       opts.SourceVideoWidth,
+		height:      opts.SourceVideoHeight,
+		probeGen:    hwProbeGeneration(),
 	}
-	if err != nil || json.Unmarshal(data, &media) != nil || len(media.Streams) != 1 || len(media.Frames) != 1 {
-		return false
+	high10SourceCacheMu.RLock()
+	cachedOK, cached := high10SourceCache[cacheKey]
+	high10SourceCacheMu.RUnlock()
+	if !cached {
+		flightKey := strings.Join([]string{
+			cacheKey.ffprobePath,
+			cacheKey.inputPath,
+			strconv.FormatInt(cacheKey.size, 10),
+			strconv.FormatInt(cacheKey.modTimeNS, 10),
+			strconv.Itoa(cacheKey.width),
+			strconv.Itoa(cacheKey.height),
+			strconv.FormatUint(cacheKey.probeGen, 10),
+		}, "\x00")
+		v, _, _ := high10SourceFlight.Do(flightKey, func() (any, error) {
+			high10SourceCacheMu.RLock()
+			if ok, hit := high10SourceCache[cacheKey]; hit {
+				high10SourceCacheMu.RUnlock()
+				return ok, nil
+			}
+			high10SourceCacheMu.RUnlock()
+
+			args := append(localMediaInputRestrictions(),
+				"-v", "error", "-threads", "1", "-select_streams", "V:0", "-read_intervals", "%+#1",
+				"-show_entries", "stream=codec_name,profile,pix_fmt,width,height,field_order,color_range,color_space,color_transfer,color_primaries:stream_side_data=side_data_type:frame=width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries:frame_side_data=side_data_type",
+				"-of", "json", "-i", opts.InputPath)
+			data, probeErr := fspath.CommandContext(probeCtx, ffprobePath, args...).Output()
+			var media struct {
+				Streams []mediaprobe.Stream `json:"streams"`
+				Frames  []mediaprobe.Stream `json:"frames"`
+			}
+			ok := false
+			if probeErr == nil && json.Unmarshal(data, &media) == nil && len(media.Streams) == 1 && len(media.Frames) == 1 {
+				stream, frame := media.Streams[0], media.Frames[0]
+				if high10SDR(stream) && high10SDR(frame) &&
+					stream.CodecName == transcodeCodecH264 && normalizeVideoProfile(stream.Profile) == high10AVCProfile &&
+					stream.Width == opts.SourceVideoWidth && stream.Height == opts.SourceVideoHeight &&
+					frame.Width == stream.Width && frame.Height == stream.Height && stream.FieldOrder == "progressive" {
+					hasDisplayMatrix := false
+					for _, sd := range append(stream.SideDataList, frame.SideDataList...) {
+						// FFprobe names a stream matrix "Display Matrix" and a decoded
+						// H.264 orientation message "3x3 displaymatrix".
+						if strings.EqualFold(sd.SideDataType, "Display Matrix") || strings.EqualFold(sd.SideDataType, "3x3 displaymatrix") {
+							hasDisplayMatrix = true
+							break
+						}
+					}
+					ok = !hasDisplayMatrix
+				}
+			}
+			if probeCtx.Err() == nil {
+				high10SourceCacheMu.Lock()
+				if len(high10SourceCache) >= maxHigh10SourceCacheEntries {
+					clear(high10SourceCache)
+				}
+				high10SourceCache[cacheKey] = ok
+				high10SourceCacheMu.Unlock()
+			}
+			return ok, nil
+		})
+		cachedOK, _ = v.(bool)
 	}
-	stream, frame := media.Streams[0], media.Frames[0]
-	if !high10SDR(stream) || !high10SDR(frame) {
-		return false
-	}
-	for _, sd := range append(stream.SideDataList, frame.SideDataList...) {
-		// FFprobe names a stream matrix "Display Matrix" and a decoded
-		// H.264 orientation message "3x3 displaymatrix".
-		if strings.EqualFold(sd.SideDataType, "Display Matrix") || strings.EqualFold(sd.SideDataType, "3x3 displaymatrix") {
-			return false
-		}
-	}
-	if stream.CodecName != transcodeCodecH264 || normalizeVideoProfile(stream.Profile) != high10AVCProfile ||
-		stream.Width != opts.SourceVideoWidth || stream.Height != opts.SourceVideoHeight ||
-		frame.Width != stream.Width || frame.Height != stream.Height || stream.FieldOrder != "progressive" {
+	if !cachedOK {
 		return false
 	}
 	key, unavailable := high10NVDECStatus(opts.FFmpegPath, opts.HWDevice)

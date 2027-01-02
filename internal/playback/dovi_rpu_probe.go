@@ -33,10 +33,9 @@ import (
 const (
 	// Enough packets to reach the RPU. This catches the observed failure, in
 	// which the filter rejects the very first access unit and every one after
-	// it. It does not certify the whole title: a source that parses cleanly at
-	// the head and breaks an hour in still fails mid-stream, which is the
-	// separate "bail out on repeated per-packet filter errors" problem.
-	dvRPUProbeSeconds = 2
+	// it. Copying 16 video frames instead of 2 full seconds validates RPU
+	// stripping on real access units while cutting I/O 5-15x on 4K remuxes.
+	dvRPUProbeFrames = 16
 	// A copy of two seconds of video decodes nothing, so this is generous even
 	// for a cold spinning disk or a network mount. A source that cannot hand
 	// over two seconds within it cannot feed a live transcode either, and the
@@ -209,20 +208,25 @@ func runDVRPUProbe(ctx context.Context, bin, inputPath string) dvRPUVerdict {
 	probeCtx, cancel := context.WithTimeout(ctx, dvRPUProbeTimeout)
 	defer cancel()
 
-	cmd := fspath.CommandContext(
-		probeCtx,
-		bin,
+	args := []string{
 		"-hide_banner",
 		"-nostats",
 		"-v", "error",
+	}
+	if !needsWideInputProbe(inputPath) {
+		analyzeDuration, probeSize := inputProbeBudget(inputPath, false)
+		args = append(args, "-analyzeduration", analyzeDuration, "-probesize", probeSize)
+	}
+	args = append(args,
 		"-i", inputPath,
-		"-t", strconv.Itoa(dvRPUProbeSeconds),
+		"-frames:v", strconv.Itoa(dvRPUProbeFrames),
 		"-map", "0:V:0",
 		"-c:v", "copy",
 		"-bsf:v", DV7ToHDR10BitstreamFilter,
 		"-an", "-sn", "-dn",
 		"-f", "null", "-",
 	)
+	cmd := fspath.CommandContext(probeCtx, bin, args...)
 	output := &cappedBuffer{limit: maxDVRPUProbeOutput}
 	cmd.Stdout = output
 	cmd.Stderr = output

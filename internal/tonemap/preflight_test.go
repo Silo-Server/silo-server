@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -14,16 +17,16 @@ func TestValidateSourceCacheInvalidatesExecutorAndSourceFacts(t *testing.T) {
 	resetSourcePreflightCache(t)
 	request := sourcePreflightTestRequest(t)
 	version := "ffmpeg version 1"
-	conversions := 0
+	var conversions atomic.Int32
 	runner := sourcePreflightTestRunner(&conversions, func() string { return version }, nil)
 	validate := func(label string, request SourcePreflightRequest) {
 		t.Helper()
-		before := conversions
+		before := conversions.Load()
 		if err := ValidateSourceWithRunner(context.Background(), request, runner); err != nil {
 			t.Fatalf("%s: %v", label, err)
 		}
-		if conversions != before+3 {
-			t.Fatalf("%s conversion calls = %d, want %d", label, conversions, before+3)
+		if got := conversions.Load(); got != before+3 {
+			t.Fatalf("%s conversion calls = %d, want %d", label, got, before+3)
 		}
 	}
 
@@ -82,8 +85,8 @@ func TestValidateSourceClassifiesDeterministicRejection(t *testing.T) {
 func TestValidateSourceChecksEverySampleOutput(t *testing.T) {
 	resetSourcePreflightCache(t)
 	request := sourcePreflightTestRequest(t)
-	conversions := 0
-	outputInspections := 0
+	var conversions atomic.Int32
+	var outputInspections atomic.Int32
 	runner := func(_ context.Context, name string, args ...string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		if len(args) == 1 && args[0] == "-version" {
@@ -93,21 +96,22 @@ func TestValidateSourceChecksEverySampleOutput(t *testing.T) {
 			if !strings.Contains(joined, "stream=codec_name") {
 				return []byte(`{"frames":[{"color_range":"tv","color_space":"bt2020nc","color_transfer":"smpte2084","color_primaries":"bt2020"}]}`), nil
 			}
-			outputInspections++
+			n := outputInspections.Add(1)
 			sideData := "[]"
-			if outputInspections == 2 {
+			if n == 2 {
 				sideData = `[{"side_data_type":"Mastering display metadata"}]`
 			}
 			return []byte(`{"streams":[{"codec_name":"h264","pix_fmt":"yuv420p","color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}],"frames":[{"color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":` + sideData + `}]}`), nil
 		}
-		conversions++
+		conversions.Add(1)
 		return nil, nil
 	}
-	if err := ValidateSourceWithRunner(context.Background(), request, runner); err == nil {
-		t.Fatal("preflight accepted HDR metadata in a later sample")
+	err := ValidateSourceWithRunner(context.Background(), request, runner)
+	if !errors.Is(err, ErrSourcePreflightRejected) {
+		t.Fatalf("preflight = %v, want ErrSourcePreflightRejected for HDR metadata in a later sample", err)
 	}
-	if conversions != 2 || outputInspections != 2 {
-		t.Fatalf("conversions=%d output inspections=%d, want two of each", conversions, outputInspections)
+	if conversions.Load() < 2 || outputInspections.Load() < 2 {
+		t.Fatalf("conversions=%d output inspections=%d, want at least two of each", conversions.Load(), outputInspections.Load())
 	}
 }
 
@@ -139,7 +143,7 @@ func sourcePreflightTestRequest(t *testing.T) SourcePreflightRequest {
 }
 
 // sourcePreflightTestRunner returns a deterministic injectable command runner.
-func sourcePreflightTestRunner(conversions *int, version func() string, conversionErr error) CommandRunner {
+func sourcePreflightTestRunner(conversions *atomic.Int32, version func() string, conversionErr error) CommandRunner {
 	return func(_ context.Context, name string, args ...string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		if len(args) == 1 && args[0] == "-version" {
@@ -151,21 +155,19 @@ func sourcePreflightTestRunner(conversions *int, version func() string, conversi
 			}
 			return []byte(`{"streams":[{"codec_name":"h264","pix_fmt":"yuv420p","color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}],"frames":[{"color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}]}`), nil
 		}
-		*conversions++
+		conversions.Add(1)
 		return nil, conversionErr
 	}
 }
 
-// resetSourcePreflightCache clears shared preflight state between tests.
+// resetSourcePreflightCache clears shared preflight state and isolates the disk
+// cache under a test-local directory.
 func resetSourcePreflightCache(t *testing.T) {
 	t.Helper()
-	sourcePreflightCache.Lock()
-	sourcePreflightCache.entries = make(map[string]sourcePreflightCacheEntry)
-	sourcePreflightCache.nextAccess = 0
-	sourcePreflightCache.Unlock()
-	ffmpegVersionCache.Lock()
-	ffmpegVersionCache.entries = make(map[string][]byte)
-	ffmpegVersionCache.Unlock()
+	t.Setenv(GPUCacheDirEnv, filepath.Join(t.TempDir(), "gpu-cache"))
+	resetGPUCacheDirForTest()
+	t.Cleanup(resetGPUCacheDirForTest)
+	InvalidatePreflightCache()
 }
 
 // TestValidateSourceRequiresRPUForDolbyVisionKind verifies that a Dolby
@@ -187,6 +189,7 @@ func TestValidateSourceRequiresRPUForDolbyVisionKind(t *testing.T) {
 			resetSourcePreflightCache(t)
 			request := sourcePreflightTestRequest(t)
 			request.Kind, request.Filter = SourceDolbyVision, SoftwareFilterBT2390
+			var mu sync.Mutex
 			var conversionFilters []string
 			runner := func(_ context.Context, name string, args ...string) ([]byte, error) {
 				joined := strings.Join(args, " ")
@@ -205,7 +208,9 @@ func TestValidateSourceRequiresRPUForDolbyVisionKind(t *testing.T) {
 					}
 					return []byte(`{"streams":[{"codec_name":"h264","pix_fmt":"yuv420p","color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}],"frames":[{"color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}]}`), nil
 				}
+				mu.Lock()
 				conversionFilters = append(conversionFilters, joined)
+				mu.Unlock()
 				return nil, nil
 			}
 			err := ValidateSourceWithRunner(context.Background(), request, runner)
@@ -222,6 +227,118 @@ func TestValidateSourceRequiresRPUForDolbyVisionKind(t *testing.T) {
 			}
 			if !errors.Is(err, ErrSourcePreflightRejected) {
 				t.Fatalf("ValidateSource() = %v, want rejection", err)
+			}
+		})
+	}
+}
+
+func TestValidateSourcePersistsPositiveVerdictOnDisk(t *testing.T) {
+	resetSourcePreflightCache(t)
+	request := sourcePreflightTestRequest(t)
+	var conversions atomic.Int32
+	runner := sourcePreflightTestRunner(&conversions, func() string { return "ffmpeg version disk-cache" }, nil)
+
+	if err := ValidateSourceWithRunner(context.Background(), request, runner); err != nil {
+		t.Fatalf("initial ValidateSource() = %v", err)
+	}
+	if conversions.Load() != 3 {
+		t.Fatalf("initial conversions = %d, want 3", conversions.Load())
+	}
+
+	// Simulate a process restart by clearing only the in-memory cache.
+	sourcePreflightCache.Lock()
+	sourcePreflightCache.entries = make(map[string]sourcePreflightCacheEntry)
+	sourcePreflightCache.nextAccess = 0
+	sourcePreflightCache.Unlock()
+
+	if err := ValidateSourceWithRunner(context.Background(), request, runner); err != nil {
+		t.Fatalf("disk-cached ValidateSource() = %v", err)
+	}
+	if conversions.Load() != 3 {
+		t.Fatalf("disk cache missed: conversions = %d, want 3", conversions.Load())
+	}
+
+	// InvalidatePreflightCache must clear the durable disk cache too.
+	InvalidatePreflightCache()
+	if err := ValidateSourceWithRunner(context.Background(), request, runner); err != nil {
+		t.Fatalf("post-invalidate ValidateSource() = %v", err)
+	}
+	if conversions.Load() != 6 {
+		t.Fatalf("post-invalidate conversions = %d, want 6", conversions.Load())
+	}
+}
+
+func TestValidateSourceRunsSamplesInParallelAndCapsIndexedProbeBudget(t *testing.T) {
+	resetSourcePreflightCache(t)
+
+	for _, tc := range []struct {
+		name     string
+		ext      string
+		wantCaps bool
+	}{
+		{name: "mkv uses narrow probe caps", ext: ".mkv", wantCaps: true},
+		{name: "ts keeps wide probe budget", ext: ".ts", wantCaps: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetSourcePreflightCache(t)
+			request := sourcePreflightTestRequest(t)
+			if tc.ext != ".mkv" {
+				tsPath := strings.TrimSuffix(request.InputPath, ".mkv") + tc.ext
+				if err := os.Rename(request.InputPath, tsPath); err != nil {
+					t.Fatal(err)
+				}
+				request.InputPath = tsPath
+			}
+
+			var mu sync.Mutex
+			var startTimeArgs, sourceFrameArgs string
+			inFlight := make(chan struct{}, 3)
+			allStarted := make(chan struct{})
+			var active atomic.Int32
+
+			runner := func(ctx context.Context, name string, args ...string) ([]byte, error) {
+				joined := strings.Join(args, " ")
+				if len(args) == 1 && args[0] == "-version" {
+					return []byte("ffmpeg version parallel"), nil
+				}
+				if strings.Contains(name, "ffprobe") {
+					if strings.Contains(joined, "format=start_time") {
+						mu.Lock()
+						startTimeArgs = joined
+						mu.Unlock()
+						return []byte(`{"format":{"start_time":"0.000000"}}`), nil
+					}
+					if !strings.Contains(joined, "stream=codec_name") {
+						mu.Lock()
+						if sourceFrameArgs == "" {
+							sourceFrameArgs = joined
+						}
+						mu.Unlock()
+						inFlight <- struct{}{}
+						if active.Add(1) == 3 {
+							close(allStarted)
+						}
+						select {
+						case <-allStarted:
+						case <-ctx.Done():
+							return nil, ctx.Err()
+						}
+						return []byte(`{"frames":[{"color_range":"tv","color_space":"bt2020nc","color_transfer":"smpte2084","color_primaries":"bt2020"}]}`), nil
+					}
+					return []byte(`{"streams":[{"codec_name":"h264","pix_fmt":"yuv420p","color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}],"frames":[{"color_range":"tv","color_space":"bt709","color_transfer":"bt709","color_primaries":"bt709","side_data_list":[]}]}`), nil
+				}
+				return nil, nil
+			}
+
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := ValidateSourceWithRunner(ctx, request, runner); err != nil {
+				t.Fatalf("ValidateSourceWithRunner() = %v (parallel barrier would time out if serial)", err)
+			}
+			hasStartCaps := strings.Contains(startTimeArgs, "-analyzeduration 500000 -probesize 500000")
+			hasFrameCaps := strings.Contains(sourceFrameArgs, "-analyzeduration 500000 -probesize 500000")
+			if hasStartCaps != tc.wantCaps || hasFrameCaps != tc.wantCaps {
+				t.Fatalf("caps start=%v frame=%v, want %v (start=%q frame=%q)", hasStartCaps, hasFrameCaps, tc.wantCaps, startTimeArgs, sourceFrameArgs)
 			}
 		})
 	}
