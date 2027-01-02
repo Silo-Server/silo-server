@@ -891,8 +891,9 @@ long as they take. Run summaries count
 `movies_considered` (the movies the run listed) and
 `movie_credits_markers_written`; the credits tail counters include movies.
 
-Playback analysis of a movie without credits analyzes that file alone, with
-playback priority. Admin refresh of a movie analyzes each of its files.
+Playback analysis of a movie without credits analyzes that file alone, using
+the ffmpeg slot reserved for playback. Admin refresh of a movie
+analyzes each of its files.
 
 ## Contribution
 
