@@ -1795,6 +1795,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	quarantinedProviderIDKeys := make(map[string]struct{})
 	replacedProviderIDKeys := make(map[string]struct{})
 	rejectedIdentityIDs := make(providerIDValueSet)
+	// omitShared checks each answer's IDs as it arrives. Only an ordinary
+	// refresh of a matched item leaves any out (omitSharedCrossReferences).
+	omitShared := func(native []string, supplied, ids map[string]string) error { return nil }
 	// skipLocalProvider leaves the local (identity-hint) provider out of every
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
@@ -2377,6 +2380,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			searchQuery.ProviderIDs = accumulatedIDs
 			rejectIdentityProviderIDs(rejectedIdentityIDs, hinted, storedIdentityProviderIDs(existing), req.durableProviderIDs)
 		}
+		if isConfirmedOwnershipStatus(existing.Status) && !req.identityCorrection && !req.clearsUnsentValues() {
+			conflicts := false
+			omitShared = func(native []string, supplied, ids map[string]string) error {
+				if conflicts {
+					return nil
+				}
+				var err error
+				conflicts, err = s.omitSharedCrossReferences(ctx, existing, req.durableProviderIDs, wonHints, native, supplied, ids)
+				return err
+			}
+		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
 		allResults := make([]SearchResult, 0)
 		for _, p := range itemChain {
@@ -2428,6 +2442,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			// Sources can lack a provider whose own ID the winner took over.
+			native := slices.AppendSeq(slices.Clone(winner.Sources), maps.Keys(winner.ConfirmedProviderIDs))
+			if err := omitShared(native, winner.ProviderIDs, accumulatedIDs); err != nil {
+				return nil, fmt.Errorf("checking the IDs found for %s: %w", req.ContentID, err)
+			}
 		}
 	}
 	if req.Mode != ModeIdentify {
@@ -2549,6 +2568,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			nfoVerifiedIDs = recordVerifiedIDs(nfoVerifiedIDs, result.ProviderIDs, nfoHintIDs)
 		}
 		foldProviderResult(accumulator, result, req.Language, p.Slug(), isIdentityHinter, quarantinedProviderIDKeys)
+		if err := omitShared([]string{p.Slug()}, result.ProviderIDs, accumulator.ProviderIDs); err != nil {
+			return nil, fmt.Errorf("checking the IDs %s sent for %s: %w", p.Slug(), req.ContentID, err)
+		}
 		// Bootstrap: feed new IDs to subsequent providers.
 		accumulatedIDs = accumulator.ProviderIDs
 	}

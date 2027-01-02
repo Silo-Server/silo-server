@@ -29,6 +29,12 @@
 # A refresh in another language puts back a poster that was just replaced, or
 # replaces the kept item's artwork when two copies of a title merge.
 ./internal/metadata TestRefreshInAnotherLanguageKeepsStoredArtworkDB
+# A provider ID shared by two matched titles blocks every refresh or moves
+# one title into the other library.
+./internal/metadata TestRefreshKeepsMatchedItemsSeparateDB
+# A refresh erases an ID an admin typed or ignores one in an NFO, or a film's
+# second copy stays in the catalog without IDs for good.
+./internal/metadata TestRefreshKeepsNamedSharedIDsDB
 # A library in a language the provider has no description in shows English ones
 # that AI translation never picks up.
 ./internal/metadata TestFallbackDescriptionIsTranslatedDB
