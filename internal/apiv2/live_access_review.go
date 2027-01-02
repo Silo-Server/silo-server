@@ -3,7 +3,6 @@ package apiv2
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"maps"
 	"net/http"
@@ -43,7 +42,9 @@ type LiveAccessReviewer interface {
 
 type liveAccessRequestKey struct{}
 
-// liveAccessRequest is what a review needs of a request.
+// liveAccessRequest is what a review needs of a request. Its token saves the
+// same bytes only: two writes can do the same to everyone's access today and
+// differ in what they store, such as a playlist group that has no channel yet.
 type liveAccessRequest struct {
 	header, uri string
 	body        *bytes.Buffer
@@ -74,7 +75,7 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 		}
 		request, _ := ctx.Value(liveAccessRequestKey{}).(liveAccessRequest)
 		token := request.header
-		refused := &tv.AccessReviewHolder{Request: request.uri + "\n" + requestBody(request.body.Bytes())}
+		refused := &tv.AccessReviewHolder{Request: request.uri + "\n" + request.body.String()}
 		ctx = tv.HoldAccessReview(reg.deps.LiveAccessReviewer.ReviewLiveAccess(ctx, token, token == liveAccessPreview), refused)
 		out, err := handler(ctx, in)
 		if review := refused.Review(); err != nil && review != nil {
@@ -90,24 +91,6 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 type keptBody struct {
 	io.Reader
 	io.Closer
-}
-
-// requestBody is a JSON body as one text, whatever the order of its members:
-// two writes can do the same to everyone's access today and differ in what they
-// store, such as a playlist group that has no channel yet. It is the body as
-// sent, because an input loses whether a member was null or absent.
-func requestBody(raw []byte) string {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var body any
-	if err := decoder.Decode(&body); err != nil {
-		return string(raw)
-	}
-	data, err := json.Marshal(body)
-	if err != nil {
-		return string(raw)
-	}
-	return string(data)
 }
 
 // documentLiveAccessReview gives an operation's 409 a schema of its own: the
