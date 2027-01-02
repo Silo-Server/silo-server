@@ -282,6 +282,9 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 		content := hex.EncodeToString(sum[:])
 		prefix := sharedRoot + "/" + sh.dir + "/" + digest + "/" + content[:8] + "/"
 		key := artworkkey.Original(prefix+sh.object, content, ".webp")
+		if sh.keepStored(ctx, digest, key, tone, s.cfg.Now()) {
+			return
+		}
 		// The prefix may be queued for deletion: it was let go, or replaced,
 		// and the same image is back. Postponing first waits for a collector
 		// deleting it, and keeps a queued deletion off the new objects.
@@ -301,6 +304,25 @@ func (s *Service) upload(digest string, variants map[int][]byte, tone *string) {
 			s.warnShared(err)
 		}
 	}()
+}
+
+// keepStored records a fetch that found the image of digest as it is stored,
+// under key, and reports whether it was: a storage provider can charge for
+// every write, and most images are the same at each weekly check. An object
+// that is missing, or cannot be looked at, is not kept, and is written again.
+func (sh *sharedState) keepStored(ctx context.Context, digest, key string, tone *string, now time.Time) bool {
+	rows, err := sh.read(ctx, []string{digest})
+	if err != nil || rows[digest].Key != key {
+		return false
+	}
+	if _, err := sh.Store.Stat(ctx, key); err != nil {
+		return false
+	}
+	plate := ""
+	if tone != nil {
+		plate = *tone
+	}
+	return sh.Index.Record(ctx, sh.kind, sh.identity, digest, key, plate, now) == nil
 }
 
 // warnShared says that the shared store cannot be written, at most once
