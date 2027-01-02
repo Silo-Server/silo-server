@@ -197,6 +197,13 @@ func (c *sidecarRecordingChecker) CheckLocalSidecars(ctx context.Context, _ int,
 	return c.reapplied, nil
 }
 
+type previewRecordingChecker struct{ offline []string }
+
+func (c *previewRecordingChecker) CheckSidecars(ctx context.Context, _ int, _ map[string][]string) error {
+	c.offline = pathscope.Offline(ctx)
+	return nil
+}
+
 // The steps after a library scan read files under each scope with no timeout,
 // so a root the scan found unreachable must not reach them: on a hung mount
 // the ingest would never finish. One nested in a scope that stays online is
@@ -204,13 +211,18 @@ func (c *sidecarRecordingChecker) CheckLocalSidecars(ctx context.Context, _ int,
 func TestLibraryIngestSkipsUnreachableRootsAfterScan(t *testing.T) {
 	matcher := &retryRecordingMatcher{}
 	checker := &sidecarRecordingChecker{}
+	previews := &previewRecordingChecker{}
 	exec := &Executor{
-		scanner:       &settleStubScanner{result: &scanner.ScanResult{UnreachableRoots: []string{"/offline", "/online/nested"}}},
-		matcher:       matcher,
-		localSidecars: checker,
-		now:           time.Now,
+		scanner: &settleStubScanner{result: &scanner.ScanResult{
+			UnreachableRoots:  []string{"/offline", "/online/nested"},
+			TrickplaySidecars: scanner.TrickplaySidecarListing{"/online": {"Movie.trickplay"}},
+		}},
+		matcher:           matcher,
+		localSidecars:     checker,
+		trickplaySidecars: previews,
+		now:               time.Now,
 	}
-	folder := &models.MediaFolder{ID: 5, Type: "movies", Paths: []string{"/online", "/online/nested", "/offline/", "/offline/nested", "/offline2"}}
+	folder := &models.MediaFolder{ID: 5, Type: "movies", TrickplayEnabled: true, Paths: []string{"/online", "/online/nested", "/offline/", "/offline/nested", "/offline2"}}
 
 	if _, err := exec.IngestFolder(t.Context(), folder); err != nil {
 		t.Fatalf("ingest: %v", err)
@@ -220,7 +232,8 @@ func TestLibraryIngestSkipsUnreachableRootsAfterScan(t *testing.T) {
 		t.Fatalf("retried %v, checked sidecars in %v, want only %v", matcher.retriedScopes, checker.scopes, want)
 	}
 	offline := []string{"/offline", "/online/nested"}
-	if !slices.Equal(matcher.offline, offline) || !slices.Equal(checker.offline, offline) {
-		t.Fatalf("retry left out %v, sidecar check left out %v, want %v", matcher.offline, checker.offline, offline)
+	if !slices.Equal(matcher.offline, offline) || !slices.Equal(checker.offline, offline) || !slices.Equal(previews.offline, offline) {
+		t.Fatalf("retry left out %v, sidecar check left out %v, seek preview check left out %v, want %v",
+			matcher.offline, checker.offline, previews.offline, offline)
 	}
 }

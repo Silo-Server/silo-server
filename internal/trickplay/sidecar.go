@@ -20,6 +20,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/mediacontainer"
+	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
 // Seek previews can come from a sidecar another tool wrote beside the video
@@ -216,15 +217,22 @@ func parseBIFName(stem, name string) (width, intervalSec int, ok bool) {
 // out because they differ between mounts of the same share. It is "" when
 // there are no entries. Scans and workers compute it the same way, so a scan
 // that sees a sidecar change requeues the file (see Service.CheckSidecars).
-func sidecarFingerprint(dir string, entries []string) string {
+// It reports false, without a fingerprint, when a sidecar leads to one of the
+// offline directories: reading there could block for as long as a mount hangs.
+func sidecarFingerprint(dir string, entries, offline []string) (string, bool) {
 	if len(entries) == 0 {
-		return ""
+		return "", true
 	}
 	var lines []string
+	reachable := true
 	// stat adds a line for path, an optional one (a journal) only when it
 	// exists, and reports whether path is a folder. Only a folder is listed
 	// after it, so a FIFO named like a sidecar cannot block the listing.
 	stat := func(name, path string, optional bool) bool {
+		if _, leads := pathscope.OfflineTarget(path, offline); leads {
+			reachable = false
+			return false
+		}
 		info, err := fspath.Stat(path)
 		switch {
 		case err != nil && optional:
@@ -269,8 +277,11 @@ func sidecarFingerprint(dir string, entries []string) string {
 			}
 		}
 	}
+	if !reachable {
+		return "", false
+	}
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))
-	return hex.EncodeToString(sum[:16])
+	return hex.EncodeToString(sum[:16]), true
 }
 
 // sidecarDir reads a video's folder through an os.Root, so a sidecar's

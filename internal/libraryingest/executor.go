@@ -487,7 +487,7 @@ func (e *Executor) ingest(ctx context.Context, folder *models.MediaFolder, mode 
 		return result, err
 	}
 	e.checkLocalSidecars(matchCtx, folder, matchScopes, scanResult, result)
-	e.checkTrickplaySidecars(scanCtx, folder, scanResult)
+	e.checkTrickplaySidecars(matchCtx, folder, scanResult)
 
 	lk := librarykind.Of(folder.Type)
 	// Audiobook/ebook are dedicated library types, never part of "mixed"

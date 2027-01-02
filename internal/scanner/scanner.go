@@ -1025,19 +1025,11 @@ func (w *walkWorker) listDirectory(ctx context.Context, logicalPath, physicalPat
 }
 
 func (w *walkWorker) followLink(ctx context.Context, logicalPath, physicalPath string, rules []ignoreRules, filterDirectory bool) error {
-	if len(w.offline) > 0 {
-		// Resolving the link would block. If the mount came back meanwhile,
-		// the link would take over the files cataloged under the root. Only the
-		// link's own target is compared, not links behind it.
-		if target, err := fspath.Readlink(physicalPath); err == nil {
-			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(physicalPath), target)
-			}
-			if pathWithinAnyRoot(target, w.offline) {
-				w.recordOffline(ctx, logicalPath, target)
-				return nil
-			}
-		}
+	// Resolving the link would block. If the mount came back meanwhile, the
+	// link would take over the files cataloged under the root.
+	if target, ok := pathscope.OfflineTarget(physicalPath, w.offline); ok {
+		w.recordOffline(ctx, logicalPath, target)
+		return nil
 	}
 	resolved, err := canonicalWalkPath(physicalPath)
 	if err != nil {

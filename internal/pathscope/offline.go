@@ -2,7 +2,10 @@ package pathscope
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
+
+	"github.com/Silo-Server/silo-server/internal/fspath"
 )
 
 type offlineKey struct{}
@@ -26,6 +29,40 @@ func Offline(ctx context.Context) []string {
 	}
 	dirs, _ := ctx.Value(offlineKey{}).([]string)
 	return dirs
+}
+
+// OfflineTarget returns where path leads when that is at or under one of the
+// offline directories, without touching anything there: path itself, or the
+// target of the link it is. Only the link's own target is compared, not links
+// behind it. The directory holding path must be one that answers.
+func OfflineTarget(path string, offline []string) (string, bool) {
+	if len(offline) == 0 {
+		return "", false
+	}
+	if within(path, offline) {
+		return path, true
+	}
+	target, err := fspath.Readlink(path)
+	if err != nil {
+		return "", false
+	}
+	if !filepath.IsAbs(target) {
+		dir := filepath.Dir(path)
+		if resolved, err := fspath.EvalSymlinks(dir); err == nil {
+			dir = resolved
+		}
+		target = filepath.Join(dir, target)
+	}
+	return target, within(target, offline)
+}
+
+func within(path string, dirs []string) bool {
+	for _, dir := range dirs {
+		if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // ExcludeOffline returns a condition, starting with AND, that drops the rows

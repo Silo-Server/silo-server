@@ -1,0 +1,2 @@
+# A seek preview linked onto a hung mount blocks the scan for good.
+./internal/trickplay TestSidecarCheckLeavesOutOfflineLinksDB

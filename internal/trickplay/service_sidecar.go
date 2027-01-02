@@ -13,6 +13,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/models"
+	"github.com/Silo-Server/silo-server/internal/pathscope"
 )
 
 // errParked ends an attempt that parked its row (Repository.Park).
@@ -45,7 +46,7 @@ func (s *Service) importSidecar(ctx context.Context, job *Job, recipe Recipe) (P
 		return Published{}, false, nil
 	}
 	sidecars := sidecarEntries(base, entries)
-	fingerprint := sidecarFingerprint(dirPath, sidecars)
+	fingerprint, _ := sidecarFingerprint(dirPath, sidecars, nil)
 
 	status := ""
 	switch {
@@ -236,7 +237,8 @@ type SidecarObservation struct {
 // its files. listing maps each folder the scan read to the names of its
 // .trickplay folders and .bif files. A file whose sidecars differ from what
 // its last attempt read is requeued by the reconcile pass this starts; only
-// files already queued for previews are checked.
+// files already queued for previews are checked. A file with a sidecar that leads
+// to a directory the scan found offline (pathscope.WithOffline) is left as it is.
 func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[string][]string) error {
 	if s == nil || s.repo == nil || len(listing) == 0 {
 		return nil
@@ -251,6 +253,7 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 	if err != nil {
 		return err
 	}
+	offline := pathscope.Offline(ctx)
 	indexes := make(map[string]map[string][]string)
 	var changed []SidecarObservation
 	for _, f := range files {
@@ -270,7 +273,11 @@ func (s *Service) CheckSidecars(ctx context.Context, folderID int, listing map[s
 			base := filepath.Base(f.path)
 			matches = indexes[dir][strings.TrimSuffix(base, filepath.Ext(base))]
 		}
-		fingerprint := sidecarFingerprint(dir, matches)
+		fingerprint, ok := sidecarFingerprint(dir, matches, offline)
+		if !ok {
+			// What was last seen stands until the directory answers again.
+			continue
+		}
 		if f.observed == nil || *f.observed != fingerprint {
 			changed = append(changed, SidecarObservation{FileID: f.id, Fingerprint: fingerprint})
 		}
