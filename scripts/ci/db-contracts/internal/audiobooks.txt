@@ -9,3 +9,5 @@
 ./internal/audiobooks TestABSRotationOnOlderServerKeepsLoginSessionDB
 # "Sign out this session" leaves an Audiobookshelf app on a lost phone signed in.
 ./internal/audiobooks TestABSSignInEndsWithItsLoginSessionDB
+# Servers that share a new database refuse each other's Audiobookshelf sign-ins.
+./internal/audiobooks TestJWTSecretIsSharedByServersOnANewDatabaseDB

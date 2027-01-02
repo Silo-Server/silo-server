@@ -78,9 +78,9 @@ func TestTokenHandlers_ScopeLibrariesToAuthenticatedProfile(t *testing.T) {
 	want := []AudiobookLibrary{{ID: 72, Name: "Kids"}}
 
 	t.Run("login", func(t *testing.T) {
-		h, _, _ := profileScopedHandler(t)
+		h, _, cfg := profileScopedHandler(t)
 		rec := httptest.NewRecorder()
-		h.completeLogin(rec, httptest.NewRequest(http.MethodPost, "/login", nil), Principal{UserID: "42", ProfileID: "kid", DisplayName: "Kid", LoginSessionID: "login-kid"})
+		h.completeLogin(rec, httptest.NewRequest(http.MethodPost, "/login", nil), cfg.secret, Principal{UserID: "42", ProfileID: "kid", DisplayName: "Kid", LoginSessionID: "login-kid"})
 		assertResponseLibraries(t, rec, want)
 	})
 
@@ -156,13 +156,13 @@ func TestLoginEnvelope_ABSKeysAndRefreshTokenDelivery(t *testing.T) {
 		{"cookie", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			h, _, _ := newRefreshTestHandler(t)
+			h, _, cfg := newRefreshTestHandler(t)
 			req := httptest.NewRequest(http.MethodPost, "/login", nil)
 			if tc.returnBody {
 				req.Header.Set("x-return-tokens", "true")
 			}
 			rec := httptest.NewRecorder()
-			h.completeLogin(rec, req, Principal{UserID: "42", ProfileID: "p", DisplayName: "Reader", LoginSessionID: "login-1"})
+			h.completeLogin(rec, req, cfg.secret, Principal{UserID: "42", ProfileID: "p", DisplayName: "Reader", LoginSessionID: "login-1"})
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
 			}
