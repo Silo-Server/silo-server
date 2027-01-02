@@ -53,6 +53,7 @@ type sessionReconstructor interface {
 type atomicSessionReconstructor interface {
 	RollbackReconstructedToneMap(expected *Session) bool
 	CaptureReconstructedExecution(sessionID string) (*Session, uint64)
+	CaptureTokenExecution(sessionID string) (*Session, uint64)
 	ConfirmReconstructedExecution(expected *Session, revision uint64, mode tonemap.Mode, encoderHWAccel string) *Session
 }
 
@@ -707,6 +708,12 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	// authorize this reconstruction to publish stale facts onto its successor.
 	expected, revision := atomicSessions.CaptureReconstructedExecution(sessionID)
 	session, err := getSession(sessionID)
+	if err == nil && expected == nil {
+		// Another request registered it between the reads. A replan since
+		// registration keeps its own execution facts.
+		expected, revision = atomicSessions.CaptureTokenExecution(sessionID)
+		session, err = getSession(sessionID)
+	}
 	var inserted *Session
 	if err != nil {
 		if !errors.Is(err, ErrSessionNotFound) {
@@ -719,15 +726,19 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		if session == nil {
 			return transcodeLoadResult{status: SessionMissing}
 		}
-		if inserted != nil {
-			expected, revision = inserted, 0
-		}
+		// Even if a subtitle request registered this session first, the
+		// card can confirm only the original execution.
+		expected = session
+		_, revision = atomicSessions.CaptureTokenExecution(sessionID)
 	}
 	if requestUserID != 0 && session.UserID != requestUserID {
 		return transcodeLoadResult{status: SessionForbidden}
 	}
 	if runtime := m.GetTranscodeSession(sessionID); runtime != nil {
-		return m.completeTranscodeLoad(atomicSessions, getSession, session, expected, revision, runtime)
+		// A queued request can find the old runtime after a replan has
+		// published its session state. Only a fresh registration still
+		// needs the cached runtime to confirm its encoder and tone mapping.
+		return m.completeTranscodeLoad(atomicSessions, getSession, session, expected, 0, runtime)
 	}
 	// Remote transcodes keep running on their owning node; only the playback
 	// Session needs reconstructing on this API process. A reconstructed session
@@ -1047,6 +1058,31 @@ func (m *TranscodeManager) registerReconstructedSession(ctx context.Context, s *
 func (m *TranscodeManager) ReconstructTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) *TranscodeSession {
 	session, _ := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
 	return session
+}
+
+// ReconstructServedTranscode is the second chance to rebuild a runtime while
+// serving a manifest or segment. Only a fresh registration needs its encoder
+// and tone mapping confirmed here.
+func (m *TranscodeManager) ReconstructServedTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+	if m == nil {
+		return nil, nil
+	}
+	sessions, ok := m.Sessions.(atomicSessionReconstructor)
+	if !ok {
+		return m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
+	}
+	expected, revision := sessions.CaptureTokenExecution(sessionID)
+	if m.GetTranscodeSession(sessionID) != nil {
+		// A replan can have published its session state while the old runtime
+		// is still cached. That runtime can confirm only the original execution.
+		revision = 0
+	}
+	runtime, err := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, card)
+	if runtime != nil && expected != nil {
+		opts := runtime.Opts()
+		sessions.ConfirmReconstructedExecution(expected, revision, opts.ToneMapMode, opts.EffectiveEncoderHWAccel())
+	}
+	return runtime, err
 }
 
 // ReconstructTranscodeWithError preserves execution-time recipe failures for
