@@ -19,6 +19,7 @@ import (
 // until it carries its token.
 type fakeLiveAccess struct {
 	inactive bool
+	requests []string // what named each write
 	saved    []tv.AccessSettingWrite
 	review   *tv.AccessReview
 }
@@ -73,6 +74,7 @@ func (f *fakeLiveAccess) ReviewLiveAccess(ctx context.Context, token string, pre
 
 // write is a reviewed write of a store.
 func (f *fakeLiveAccess) write(ctx context.Context) error {
+	f.requests = append(f.requests, tv.ReviewedRequest(ctx))
 	if sent, _ := ctx.Value(fakeReviewKey{}).([2]any); sent[1] == true || sent[0] != f.review.Token {
 		return tv.RefuseAccessReview(ctx, f.review)
 	}
@@ -165,6 +167,9 @@ func TestLiveAccessIsSavedAsReviewed(t *testing.T) {
 	}
 	if code, p := put("lar1-token"); code != http.StatusOK || len(access.saved) != 1 || access.saved[0].Mode != liveaccess.ModeAll {
 		t.Errorf("with the review's token: %d %+v, saved %+v", code, p, access.saved)
+	}
+	if want := "PUT " + path + "\n" + `{"mode":"all"}`; access.requests[0] != want {
+		t.Errorf("a review is of %q, want %q", access.requests[0], want)
 	}
 
 	user := do(t, h, http.MethodGet, Prefix+"/admin/tv/live-access/users/7", "", actingRequestAdmin)
@@ -262,21 +267,15 @@ func declaredForLiveAccess(t *testing.T) (ids []string) {
 	return ids
 }
 
-// TestAReviewIsOfTheWholeBody holds what names a request to its body: two
-// writes that differ only in what they store are two.
+// TestAReviewIsOfTheWholeBody holds what names a request to its body: the same
+// members in another order are the same write, and null is not the same as
+// absent.
 func TestAReviewIsOfTheWholeBody(t *testing.T) {
-	type input struct {
-		ID   string `path:"id"`
-		Body struct {
-			Targets []string `json:"targets"`
-		}
+	body := func(s string) string { return requestBody([]byte(s)) }
+	if body(`{"a":1,"b":[2]}`) != body(`{ "b":[2], "a":1 }`) {
+		t.Error("the order of members makes another request")
 	}
-	one, two := &input{}, &input{}
-	two.Body.Targets = []string{"sports"}
-	if requestBody(one) == "" || requestBody(one) == requestBody(two) {
-		t.Errorf("bodies %q and %q", requestBody(one), requestBody(two))
-	}
-	if got := requestBody(&struct{ ID string }{"3"}); got != "" {
-		t.Errorf("a request without a body: %q", got)
+	if body(`{"role":"user","access_group_id":null}`) == body(`{"role":"user"}`) || body(`{"targets":[]}`) == body(`{"targets":["sports"]}`) {
+		t.Error("two bodies that store something else are one request")
 	}
 }
