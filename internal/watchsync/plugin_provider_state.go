@@ -20,8 +20,10 @@ const (
 	// Each raise makes every connection read its watched history once more in
 	// full. A node still on an old version writes its old key, which this one
 	// ignores.
-	pluginWatchedCursorKey   = "plugin.remote.watched.v3"
-	pluginProgressCursorKey  = "plugin.remote.progress"
+	pluginWatchedCursorKey = "plugin.remote.watched.v3"
+	// pluginProgressCursorKey carries a version for the same reason: v2 for the
+	// episodes an import dropped because it found no duration for them.
+	pluginProgressCursorKey  = "plugin.remote.progress.v2"
 	pluginFavoritesCursorKey = "plugin.remote.favorites"
 	pluginWatchlistCursorKey = "plugin.remote.watchlist"
 	pluginRatingsCursorKey   = "plugin.remote.ratings"

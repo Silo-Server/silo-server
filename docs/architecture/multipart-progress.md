@@ -20,8 +20,8 @@ backfill: native clients saved nothing for a part, and Jellyfin apps saved the p
 the file with the file's length.
 
 Imports and watch providers save the whole item, and their length can differ from Silo's total. A
-new importer must save the length of the whole item, so `GetMediaDuration` adds up the parts of a
-movie.
+new importer must save the length of the whole item, so `GetMediaDurations` adds up the parts of
+a movie or episode.
 
 A sync upload names the item and not the file. An app that played a part offline sends the
 position inside that part with its length, which reads as a position in the part last played when
@@ -31,10 +31,10 @@ on Postgres by the item's files, and on both stores by a set `last_file_position
 SQLite a late finish therefore still counts when that column is null, such as after an offline play.
 
 Two kinds of older rows can't be told apart and resume in the wrong part until the item plays
-again. Before the column `GetMediaDuration` returned the longest part's length, so a multipart
-movie imported from a watch provider looks like a Jellyfin play inside one part. A Jellyfin play
-that never stopped names no file, or the part last stopped, so when the parts' lengths differ it
-can look like the whole item.
+again. Before the column, Silo used the longest part's length, so a multipart movie imported from
+a watch provider looks like a Jellyfin play inside one part. A Jellyfin play that never stopped
+names no file, or the part last stopped, so when the parts' lengths differ it can look like the
+whole item.
 
 Every writer of the position sets or clears the column. An older server doesn't know it,
 so the `clear_replaced_file_position` trigger clears it when the position, duration or file
