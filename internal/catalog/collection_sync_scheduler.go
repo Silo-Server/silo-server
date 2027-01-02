@@ -111,13 +111,12 @@ func (s *CollectionSyncScheduler) syncOne(ctx context.Context, collection *model
 	startedAt := time.Now()
 
 	if collection.SyncSchedule != nil && ComputeNextSyncAtFrom(*collection.SyncSchedule, startedAt) == nil {
-		paused, err := s.repo.PauseSync(ctx, collection.ID, *collection.SyncSchedule)
-		if err != nil {
+		if err := s.repo.UpdateNextSyncAt(ctx, collection.ID, *collection.SyncSchedule, nil); err != nil {
 			s.logger.ErrorContext(ctx, "collection sync scheduler: failed to pause a schedule that never runs",
 				"collection_id", collection.ID,
 				"error", err,
 			)
-		} else if paused {
+		} else {
 			s.logger.WarnContext(ctx, "collection sync scheduler: paused a schedule that never runs",
 				"collection_id", collection.ID,
 				"title", collection.Title,

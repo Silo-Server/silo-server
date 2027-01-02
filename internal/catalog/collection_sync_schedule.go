@@ -6,8 +6,6 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/robfig/cron/v3"
-
 	"github.com/Silo-Server/silo-server/internal/cronspec"
 )
 
@@ -20,34 +18,14 @@ var ErrScheduleNeverRuns = errors.New("no date matches this schedule")
 // refuses a schedule no date matches, such as February 31, with
 // ErrScheduleNeverRuns.
 func ParseCronExpression(expr string) error {
-	return parseCronExpressionAt(expr, time.Now())
-}
-
-func parseCronExpressionAt(expr string, now time.Time) error {
 	sched, err := cronspec.FiveField.Parse(expr)
 	if err != nil {
 		return fmt.Errorf("invalid cron expression: %w", err)
 	}
-	if nextRun(sched, now).IsZero() {
+	if sched.Next(time.Now()).IsZero() {
 		return fmt.Errorf("invalid cron expression: %w", ErrScheduleNeverRuns)
 	}
 	return nil
-}
-
-// cronSearchYears is how far ahead cron.Schedule.Next looks before it returns
-// the zero time.
-const cronSearchYears = 5
-
-// nextRun returns the schedule's first run after the given time on the node's
-// local clock, or the zero time when it never runs. Leap days are up to eight
-// years apart (2096 to 2104), past one search of the cron package, so a search
-// that finds nothing continues once from where it stopped.
-func nextRun(sched cron.Schedule, after time.Time) time.Time {
-	after = after.In(time.Local)
-	if next := sched.Next(after); !next.IsZero() {
-		return next
-	}
-	return sched.Next(after.AddDate(cronSearchYears, 0, 0))
 }
 
 // computeNextSyncAt parses a cron expression and returns the next scheduled
@@ -73,7 +51,7 @@ func ComputeNextSyncAtFrom(schedule string, after time.Time) *time.Time {
 	if err != nil {
 		return nil
 	}
-	next := nextRun(sched, after)
+	next := sched.Next(after.In(time.Local))
 	if next.IsZero() {
 		return nil
 	}

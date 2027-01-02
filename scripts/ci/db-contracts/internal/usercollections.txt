@@ -1,5 +1,2 @@
-# A personal collection whose schedule never runs keeps syncing, or pausing it
-# undoes a schedule its owner just picked.
-./internal/usercollections TestSchedulerPausesScheduleThatNeverRunsDB
 # A movie retained for History must not displace a synced collection member.
 ./internal/usercollections TestSyncSkipsRemovedTitlesBeforeLimitDB

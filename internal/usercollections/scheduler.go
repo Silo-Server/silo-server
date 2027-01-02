@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Silo-Server/silo-server/internal/catalog"
 	"github.com/Silo-Server/silo-server/internal/collectionutil"
 )
 
@@ -46,7 +45,6 @@ type SchedulerResult struct {
 type dueCollection struct {
 	UserID       int
 	CollectionID string
-	Schedule     string
 }
 
 func (s *Scheduler) RunOnce(ctx context.Context) (json.RawMessage, error) {
@@ -85,7 +83,7 @@ func (s *Scheduler) RunOnce(ctx context.Context) (json.RawMessage, error) {
 
 func (s *Scheduler) listDue(ctx context.Context) ([]dueCollection, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT user_id, id, sync_schedule
+		`SELECT user_id, id
 		 FROM user_personal_collections
 		 WHERE sync_schedule IS NOT NULL
 		   AND next_sync_at IS NOT NULL
@@ -99,7 +97,7 @@ func (s *Scheduler) listDue(ctx context.Context) ([]dueCollection, error) {
 	var out []dueCollection
 	for rows.Next() {
 		var dc dueCollection
-		if err := rows.Scan(&dc.UserID, &dc.CollectionID, &dc.Schedule); err != nil {
+		if err := rows.Scan(&dc.UserID, &dc.CollectionID); err != nil {
 			return nil, err
 		}
 		out = append(out, dc)
@@ -115,26 +113,6 @@ func (s *Scheduler) syncOne(ctx context.Context, dc dueCollection, mu *sync.Mute
 		return
 	}
 	defer s.inFlight.Delete(dc.CollectionID)
-
-	if catalog.ComputeNextSyncAtFrom(dc.Schedule, time.Now()) == nil {
-		if paused, err := s.pause(ctx, dc); err != nil {
-			s.logger.ErrorContext(ctx, "user collection sync scheduler: failed to pause a schedule that never runs",
-				"user_id", dc.UserID,
-				"collection_id", dc.CollectionID,
-				"error", err,
-			)
-		} else if paused {
-			s.logger.WarnContext(ctx, "user collection sync scheduler: paused a schedule that never runs",
-				"user_id", dc.UserID,
-				"collection_id", dc.CollectionID,
-				"schedule", dc.Schedule,
-			)
-		}
-		mu.Lock()
-		result.Skipped++
-		mu.Unlock()
-		return
-	}
 
 	if claimed, err := s.claim(ctx, dc); !claimed {
 		if err != nil {
@@ -192,24 +170,6 @@ func (s *Scheduler) claim(ctx context.Context, dc dueCollection) (bool, error) {
 		   AND sync_schedule IS NOT NULL
 		   AND next_sync_at <= NOW()`,
 		MinSyncIntervalHours, dc.UserID, dc.CollectionID,
-	)
-	if err != nil {
-		return false, err
-	}
-	return tag.RowsAffected() == 1, nil
-}
-
-// pause clears the next run of a due collection whose schedule never runs,
-// keeping the schedule. Like catalog's PauseSync it changes nothing, and
-// reports false, once the collection is no longer due on that schedule.
-func (s *Scheduler) pause(ctx context.Context, dc dueCollection) (bool, error) {
-	tag, err := s.pool.Exec(ctx,
-		`UPDATE user_personal_collections
-		 SET next_sync_at = NULL
-		 WHERE user_id = $1 AND id = $2
-		   AND sync_schedule = $3
-		   AND next_sync_at <= NOW()`,
-		dc.UserID, dc.CollectionID, dc.Schedule,
 	)
 	if err != nil {
 		return false, err

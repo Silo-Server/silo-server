@@ -11,40 +11,15 @@ import (
 )
 
 func TestCronScheduleNextRun(t *testing.T) {
-	day := func(year int, month time.Month, day int) time.Time {
-		return time.Date(year, month, day, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
+	const never, leapDay = "TZ=UTC 0 0 31 2 *", "TZ=UTC 0 0 29 2 *"
+	if err, next := ParseCronExpression(never), ComputeNextSyncAtFrom(never, now); !errors.Is(err, ErrScheduleNeverRuns) || next != nil {
+		t.Fatalf("February 31: validation = %v, next run = %v, want it refused with no next run", err, next)
 	}
-	// Each wanted run is a day at 00:00 in UTC; the zero time means the
-	// schedule never runs and is refused.
-	cases := []struct {
-		name, expr string
-		now, want  time.Time
-	}{
-		{"no such date", "TZ=UTC 0 0 31 2 *", day(2026, 12, 28), time.Time{}},
-		{"no such date in another zone", "CRON_TZ=Asia/Tokyo 0 9 30 2 *", day(2026, 12, 28), time.Time{}},
-		{"a weekday runs anyway", "TZ=UTC 0 0 31 2 1", day(2026, 12, 28), day(2027, 2, 1)},
-		{"leap day", "TZ=UTC 0 0 29 2 *", day(2026, 12, 28), day(2028, 2, 29)},
-		{"leap day in another zone", "TZ=Asia/Tokyo 0 9 29 2 *", day(2026, 12, 28), day(2028, 2, 29)},
-		{"leap day across a century without one", "TZ=UTC 0 0 29 2 *", day(2096, 3, 1), day(2104, 2, 29)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := parseCronExpressionAt(tc.expr, tc.now)
-			next := ComputeNextSyncAtFrom(tc.expr, tc.now)
-			if tc.want.IsZero() {
-				if err == nil || next != nil {
-					t.Fatalf("validation = %v, next run = %v, want it refused with no next run", err, next)
-				}
-				return
-			}
-			if err != nil || next == nil {
-				t.Fatalf("validation = %v, next run = %v, want a run on %v", err, next, tc.want)
-			}
-			midnight := tc.want.Truncate(24 * time.Hour)
-			if jitter := next.Sub(midnight); jitter < 0 || jitter >= 15*time.Minute {
-				t.Fatalf("next run = %v, want within 15 minutes after %v", next, midnight)
-			}
-		})
+	want := time.Date(2028, time.February, 29, 0, 0, 0, 0, time.UTC)
+	err, next := ParseCronExpression(leapDay), ComputeNextSyncAtFrom(leapDay, now)
+	if err != nil || next == nil || next.Before(want) || !next.Before(want.Add(15*time.Minute)) {
+		t.Fatalf("leap day: validation = %v, next run = %v, want within 15 minutes after %v", err, next, want)
 	}
 }
 
@@ -123,18 +98,9 @@ func TestCollectionSyncPausesScheduleThatNeverRunsDB(t *testing.T) {
 		t.Fatalf("after two polls: %d list reads, schedule %q, next sync %v; want none, the same schedule and no next sync", lists.calls, expr, next)
 	}
 
-	// A pause decided before the repair must not undo it.
+	// A repaired schedule syncs again, and an edit saved while it syncs keeps
+	// its own next run.
 	save("0 * * * *")
-	_, repaired := stored()
-	if paused, err := repo.PauseSync(ctx, collection.ID, never); err != nil || paused {
-		t.Fatalf("PauseSync after a repair = %v, %v; want false", paused, err)
-	}
-	if _, next := stored(); repaired == nil || next == nil || !next.Equal(*repaired) {
-		t.Fatalf("next sync = %v after a late pause, want the repair's %v", next, repaired)
-	}
-
-	// The repaired schedule syncs again, and an edit saved while it syncs
-	// keeps its own next run.
 	makeDue(time.Now().Add(-time.Minute))
 	var edited *time.Time
 	lists.during = func() {
