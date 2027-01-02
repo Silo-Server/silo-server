@@ -1,6 +1,6 @@
 // The Edit Metadata workspace for one movie or series: details, seasons and
 // episodes, artwork and locks, rendered inside ItemMetadataDialog.
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Lock, RefreshCw, Unlock } from "lucide-react";
 import type { ItemDetail } from "@/api/types";
 import { useCatalogItemDetail } from "@/hooks/queries/catalogRead";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useIsActingAdmin } from "@/hooks/useIsActingAdmin";
+import { useOpenedOnce } from "@/hooks/useOpenedOnce";
 import { numberText, useT } from "@/i18n";
 import { hasArabicScript } from "@/lib/direction";
 import { cn } from "@/lib/utils";
@@ -50,8 +51,11 @@ export function ItemWorkspace({
     [data, libraryId],
   );
   const [tab, setTab] = useState<WorkspaceTab>(initialSeason === undefined ? "details" : "seasons");
-  // Load Artwork lazily on first visit, then keep it mounted so a chosen image survives tab switches.
-  const [artworkVisited, setArtworkVisited] = useState(false);
+  // Load Seasons & episodes and Artwork lazily on first visit, then keep them
+  // mounted so selected season, episode page, open editors, and artwork choices
+  // survive tab switches.
+  const seasonsVisited = useOpenedOnce(tab === "seasons");
+  const artworkVisited = useOpenedOnce(tab === "artwork");
   const [seasonParam, setSeasonParam] = useState<string | null>(
     initialSeason === undefined ? null : String(initialSeason),
   );
@@ -61,7 +65,8 @@ export function ItemWorkspace({
   // The episode to open once; closing its editor spends it, so coming back
   // to its season later does not open it again.
   const [pendingEpisode, setPendingEpisode] = useState(initialEpisodeId);
-  const onSeasonChange = (n: number) => setSeasonParam(String(n));
+  const onSeasonChange = useCallback((n: number) => setSeasonParam(String(n)), []);
+  const onInitialEpisodeDone = useCallback(() => setPendingEpisode(undefined), []);
 
   if (isLoading && !item) {
     return (
@@ -91,9 +96,7 @@ export function ItemWorkspace({
 
   const isSeries = item.type === "series";
   const handleTabChange = (next: string) => {
-    const value = next as WorkspaceTab;
-    setTab(value);
-    if (value === "artwork") setArtworkVisited(true);
+    setTab(next as WorkspaceTab);
   };
 
   return (
@@ -148,16 +151,18 @@ export function ItemWorkspace({
             forceMount
             className="min-h-0 flex-1 overflow-y-auto p-4 data-[state=inactive]:hidden sm:p-6"
           >
-            <SeasonsEditor
-              libraryId={libraryId}
-              seriesId={item.content_id}
-              seasonParam={seasonParam}
-              onSeasonChange={onSeasonChange}
-              seriesImagesLocked={item.locked_fields?.includes(FIELD_IMAGES) ?? false}
-              initialEpisodeId={pendingEpisode}
-              onInitialEpisodeDone={() => setPendingEpisode(undefined)}
-              canEditImages={canEditImages}
-            />
+            {seasonsVisited && (
+              <SeasonsEditor
+                libraryId={libraryId}
+                seriesId={item.content_id}
+                seasonParam={seasonParam}
+                onSeasonChange={onSeasonChange}
+                seriesImagesLocked={item.locked_fields?.includes(FIELD_IMAGES) ?? false}
+                initialEpisodeId={pendingEpisode}
+                onInitialEpisodeDone={onInitialEpisodeDone}
+                canEditImages={canEditImages}
+              />
+            )}
           </TabsContent>
         )}
 
@@ -166,9 +171,7 @@ export function ItemWorkspace({
           forceMount
           className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
         >
-          {(artworkVisited || tab === "artwork") && (
-            <ArtworkOverview item={item} canEditImages={canEditImages} />
-          )}
+          {artworkVisited && <ArtworkOverview item={item} canEditImages={canEditImages} />}
         </TabsContent>
       </Tabs>
     </div>
