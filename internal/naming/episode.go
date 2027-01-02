@@ -296,7 +296,7 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		if compact := compactEpisodeMatch(name); compact != nil && compact[3] <= match[0] {
 			prefix := strings.ToLower(strings.ReplaceAll(name[compact[3]:match[2]], " ", ""))
 			if prefix == "-e" || prefix == "_e" {
-				return parseCompactEpisode(name, compact, season, hasSeason), true
+				return parseCompactEpisode(name, compact, season, hasSeason, directories), true
 			}
 		}
 		if prefix := name[:match[0]]; hasASCIIDigit(prefix) && unhandledEpisodePrefixRe.MatchString(prefix) && (name[match[0]] == '-' || !technicalXTokenRe.MatchString(prefix)) {
@@ -327,7 +327,7 @@ func parseEpisodeToken(name string, directories []string, rootRelative, allowNum
 		return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[4]:match[5]]), start: match[0], end: match[5]}), true
 	}
 	if match := compactEpisodeMatch(name); match != nil {
-		return parseCompactEpisode(name, match, season, hasSeason), true
+		return parseCompactEpisode(name, match, season, hasSeason, directories), true
 	}
 	if token, ok := delimitedEpisodeToken(name, showDirectory, makeToken); ok {
 		return token, true
@@ -887,15 +887,15 @@ func compactEpisodeMatch(name string) []int {
 	return match
 }
 
-func parseCompactEpisode(name string, match []int, season int, hasSeason bool) episodeToken {
+func parseCompactEpisode(name string, match []int, season int, hasSeason bool, directories []string) episodeToken {
 	compactSeason, _ := strconv.Atoi(name[match[2] : match[2]+1])
-	if hasSeason && compactSeason != season {
+	episode := parseEpisodeNumber(name[match[2]+1 : match[3]])
+	if hasSeason && compactSeason != season && (episode == 0 || !seasonPackHolds(directories[len(directories)-1], compactSeason)) {
 		// A compact code is weaker than an explicit containing season.
 		// Anime often uses three-digit absolute numbers inside season
 		// folders; 301 in Season 21 must not become season 3 episode 1.
 		return finishEpisodeToken(name, episodeToken{season: season, seasonKnown: true, episode: parseEpisodeNumber(name[match[2]:match[3]]), start: match[0], end: match[3]})
 	}
-	episode := parseEpisodeNumber(name[match[2]+1 : match[3]])
 	return finishEpisodeToken(name, episodeToken{season: compactSeason, seasonKnown: true, compact: true, episode: episode, start: match[0], end: match[3]})
 }
 

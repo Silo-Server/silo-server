@@ -372,6 +372,187 @@ func TestResolvePathContext(t *testing.T) {
 			wantMovieFolderEvidence: false,
 		},
 		{
+			// The show folder's year has no brackets and its season folders
+			// leave it out.
+			name:                    "release season folder under a show folder ending in a bare year",
+			path:                    "/tv/Undercover 2011/Undercover.S05.German.720p.WebHD.x264-AIDA/Undercover.S05E01.German.720p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Undercover 2011",
+			wantTitle:               "Undercover 2011",
+			wantSeason:              5,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The season folder repeats the show folder's year without brackets.
+			name:                    "release season folder repeating a bracketed show year",
+			path:                    "/tv/Castle (2009)/Castle.2009.S01.1080p.BluRay-GRP/Castle.2009.S01E01.1080p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Castle (2009)",
+			wantTitle:               "Castle",
+			wantYear:                2009,
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// A year after a season word dates the show when a season folder is inside.
+			name:                    "show title ending in a season word before its year",
+			path:                    "/tv/Hunting Season 2012/Hunting.Season.S01.1080p/Hunting.Season.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Hunting Season 2012",
+			wantTitle:               "Hunting Season 2012",
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// Releases name a language, COMPLETE or PROPER before the format.
+			name:                    "release season folder with a language under a tagged show folder",
+			path:                    "/tv/Money Heist (2017) {tvdb-327417}/Haus.des.Geldes.S01.German.1080p.WEB-GRP/Haus.des.Geldes.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Money Heist (2017) {tvdb-327417}",
+			wantTitle:               "Money Heist",
+			wantYear:                2017,
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The season folder's own provider tag would be lost under the show folder.
+			name:                    "tagged release season folder under a show folder ending in a bare year keeps its own root",
+			path:                    "/tv/Undercover 2011/Undercover.S01.1080p {tvdb-12345}/Undercover.S01E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Undercover 2011/Undercover.S01.1080p {tvdb-12345}",
+			wantTitle:               "Undercover",
+			wantSeason:              1,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     false,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// Season 9 isn't in the pack, so 901 counts through the whole show.
+			name:                    "absolute episode number in a pack of several seasons",
+			path:                    "/tv/One Piece/One.Piece.S20-S21/One.Piece.901.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/One Piece",
+			wantTitle:               "One Piece",
+			wantSeason:              20,
+			wantEpisode:             901,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// S07 belongs to the title: a range can't run backwards.
+			name:                    "padded S token in a title before the season token under a tagged show folder",
+			path:                    "/tv/別題 {tvdb-12345}/Agent S07 - S03.1080p/E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/別題 {tvdb-12345}",
+			wantTitle:               "別題",
+			wantSeason:              3,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// S03 is labeled, so the format after it can't make it a bit depth.
+			name:                    "compact episode number in a labeled range before a bit depth",
+			path:                    "/tv/Show/Show.S01-S03.[8bit].1080p/Show.201.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Show",
+			wantTitle:               "Show",
+			wantSeason:              2,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// 8.Bit names a format, so the pack holds season 1 only.
+			name:                    "absolute episode number in a season folder naming its bit depth",
+			path:                    "/tv/Naruto/Naruto.S01-8. Bit.1080p/Naruto.201.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Naruto",
+			wantTitle:               "Naruto",
+			wantSeason:              1,
+			wantEpisode:             201,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The specials belong with the seasons beside them.
+			name:                    "specials of a show title ending in a season word before its year",
+			path:                    "/tv/Hunting Season 2012/Specials/Hunting.Season.S00E01.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Hunting Season 2012",
+			wantTitle:               "Hunting Season 2012",
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// Specials/ is not evidence that the year belongs to the show.
+			name:                    "season named by its year holding a specials folder",
+			path:                    "/tv/MythBusters Season 2012/Specials/MythBusters.S00E30.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/MythBusters Season 2012",
+			wantTitle:               "MythBusters",
+			wantEpisode:             30,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
+			// The range in the folder name isn't the season of a compact number.
+			name:                    "compact episode number in a pack of several seasons",
+			path:                    "/tv/Undercover/Undercover.S01-03.COMPLETE.720p-GRP/grp-undercover.201.720p.mkv",
+			libraryRoots:            []string{"/tv"},
+			libraryType:             "series",
+			wantType:                "series",
+			wantRoot:                "/tv/Undercover",
+			wantTitle:               "Undercover",
+			wantSeason:              2,
+			wantEpisode:             1,
+			wantEpisodePattern:      true,
+			wantSeasonStructure:     true,
+			wantMovieFolderEvidence: false,
+		},
+		{
 			// A trailing bare IMDb id tags a show folder as well. The title keeps
 			// the id, as it does under a Season 01 folder; matching uses the id.
 			name:                    "season folder titled differently from a show folder with a bare IMDb id",
@@ -585,6 +766,25 @@ func TestMixedLibraryTVDBTaggedShowFolderIsSeries(t *testing.T) {
 	}
 	if len(keys) != 1 {
 		t.Fatalf("episodes landed in %d groups %v, want one series group", len(keys), keys)
+	}
+}
+
+// TestDatedSeriesRootsStayDistinct covers years that only the scanner's root
+// promotion and group identity see.
+func TestDatedSeriesRootsStayDistinct(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, path, wantRoot, wantTitle string }{
+		{"remake in a franchise folder", "/tv/Doctor Who/Doctor Who 1963/Doctor.Who.S01.1080p/Doctor.Who.S01E01.mkv", "/tv/Doctor Who/Doctor Who 1963", "Doctor Who 1963"},
+		{"dated folder in a tagged show folder", "/tv/Undercover {tvdb-361549}/Undercover 2011/Undercover.S01.1080p/Undercover.S01E01.mkv", "/tv/Undercover {tvdb-361549}", "Undercover 2011"},
+		{"dated season pack in the library folder", "/tv/Undercover.2011.S01.1080p.BluRay-GRP/Undercover.2011.S01E01.mkv", "/tv/Undercover.2011.S01.1080p.BluRay-GRP", "Undercover 2011"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			group := InferGroupIdentity(tt.path, "series", inferTestRoots([]string{tt.path}, "series", "/tv")[tt.path])
+			if group.ObservedRootPath != tt.wantRoot || group.BaseTitle != tt.wantTitle || group.BaseYear != 0 || group.State != "resolved" {
+				t.Fatalf("group = %q %q %d %s, want %q %q 0 resolved", group.ObservedRootPath, group.BaseTitle, group.BaseYear, group.State, tt.wantRoot, tt.wantTitle)
+			}
+		})
 	}
 }
 

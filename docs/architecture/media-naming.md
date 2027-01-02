@@ -45,6 +45,24 @@ one show). Deeper folders, and names that start with the show title, keep the UK
 (`La Série 2/La Série 2 S01E03.mkv`) keeps the label as part of the title. `TestSeasonDirectoryWordLabelsAtTheLibraryTop`
 and `TestWordSeasonLabelsKeepShowContext` hold these cases.
 
+A title before the season label must match the show folder's title (`Show/Show.S02.1080p`). Two
+differences are allowed:
+
+- **The release year** (`titlesDifferByReleaseYear`). The season folder may repeat a bracketed year
+  without brackets (`Castle (2009)/Castle.2009.S01.1080p`) or leave out a bare one
+  (`Undercover 2011/Undercover.S01.720p`), unless it carries its own provider ID. A year only on
+  the season folder doesn't match: it may be a remake of the show the folder is named after.
+- **Any title, under a show folder with a provider ID**, when the season folder is named `S01` with
+  only release details after it, or like a release of that season
+  (`Haus.des.Geldes.S01.German.1080p`, `namesSeasonPack`).
+
+A bare year stays in the show's title, as in `Space 1999`, and that title is searched first. When
+it finds no match, and the show's season folder or a file in it leaves the year out, the matcher
+tries the title with the year (`ParseShowFolderReleaseYear`), and then without it if the season
+folder was the one to leave it out. For a loose
+episode or a season pack with no show folder nothing confirms the year, so the matcher tries them
+apart only when the first search returned no candidates (`ParseSeriesReleaseYear`).
+
 ### Extras folders in a series library
 
 The scanner's extras classifier (`internal/scanner/extras.go`) decides whether a folder named
@@ -93,7 +111,8 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   `S2016E031399 - 2016-03-13`.
 - A season folder that disagrees with a three-digit compact code wins, and the whole number
   becomes the episode: `Season 21/301.mkv` is S21E301. A folder that agrees keeps the compact
-  reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
+  reading: `Season 3/301.mkv` is S3E1. A pack of several seasons up to 9 (`Show.S01-S03/201.mkv`)
+  reads as S2E1 when it holds that season. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
 - A series library reads a fansub-style number after a spaced dash (`[Group] Show - 05 (1080p)
   [CRC]`) as an episode with no season. When no folder gives a season and only release tags follow
