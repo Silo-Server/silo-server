@@ -7164,7 +7164,7 @@ export interface paths {
     get: operations["getAdminTVCollection"];
     put?: never;
     post?: never;
-    /** Delete a TV collection. Its channels stay; every profile's grant of it and hidden mark for it go with it, so a child profile that was granted only this collection sees no channel afterwards. */
+    /** Delete a TV collection. Its channels stay; whoever had channels through it has them only as far as something else gives them, and a profile's hidden mark for it goes too. */
     delete: operations["deleteAdminTVCollection"];
     options?: never;
     head?: never;
@@ -33171,7 +33171,7 @@ export interface components {
        * @description RFC 3339 instant in UTC with millisecond precision
        */
       created_at: string;
-      /** @description Whether a profile that was granted nothing is shown the collection. It grants nothing: a child profile sees a collection only when it is granted */
+      /** @description Whether viewers can filter the guide by the collection. It gives nobody a channel. A limited profile can only when the collection was added to it */
       default_visible: boolean;
       /** @description Validator of the collection and its channel list; send it as If-Match */
       etag: string;

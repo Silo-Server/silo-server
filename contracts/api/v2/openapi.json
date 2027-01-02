@@ -34147,7 +34147,7 @@
             "type": "string"
           },
           "default_visible": {
-            "description": "Whether a profile that was granted nothing is shown the collection. It grants nothing: a child profile sees a collection only when it is granted",
+            "description": "Whether viewers can filter the guide by the collection. It gives nobody a channel. A limited profile can only when the collection was added to it",
             "type": "boolean"
           },
           "etag": {
@@ -185561,7 +185561,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Delete a TV collection. Its channels stay; every profile's grant of it and hidden mark for it go with it, so a child profile that was granted only this collection sees no channel afterwards.",
+        "summary": "Delete a TV collection. Its channels stay; whoever had channels through it has them only as far as something else gives them, and a profile's hidden mark for it goes too.",
         "tags": [
           "tv"
         ],
