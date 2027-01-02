@@ -77,7 +77,7 @@ type PersonRefreshService struct {
 	pluginResolver pluginMetadataResolver
 	repo           personRefreshRepo
 	imageCacheJobs ImageCacheJobEnqueuer
-	// photoCaching says, when a photo would be queued, whether caching is on.
+	// photoCaching says, once a lookup answers, whether caching is on.
 	photoCaching  *ImageCacheProcessor
 	imageResolver interface {
 		ResolveImageURL(ctx context.Context, path string, variant string) string
@@ -314,6 +314,9 @@ func (s *PersonRefreshService) refreshPerson(
 		return nil, ErrPersonMetadataNotFound
 	}
 
+	// Read once, so a photo is either kept for the queue to replace or served
+	// from the provider, never kept with nothing queued.
+	cachePhotos := s.photoCaching.ArtworkCachingEnabled()
 	accumulator.PhotoSourcePath = providerImageSourcePath(accumulator.PhotoPath)
 	if keepsLocalPhoto(*person) {
 		// A cached photo a title's NFO named outranks a provider's, as local
@@ -328,7 +331,9 @@ func (s *PersonRefreshService) refreshPerson(
 			person.PhotoPath,
 			person.PhotoSourcePath,
 			person.PhotoThumbhash,
-			true,
+			// With caching off nothing replaces an outdated copy, so the
+			// provider's new photo is served instead.
+			cachePhotos || accumulator.PhotoSourcePath == person.PhotoSourcePath,
 		)
 	}
 
@@ -380,7 +385,9 @@ func (s *PersonRefreshService) refreshPerson(
 	// person's.
 	refreshed.TmdbID, refreshed.ImdbID, refreshed.TvdbID = stored.TmdbID, stored.ImdbID, stored.TvdbID
 	s.recordRefreshOutcome(ctx, refreshed, catalog.PersonRefreshAnswered)
-	s.enqueuePersonPhoto(ctx, refreshed, accumulator.ProviderIDs, photoProviderID)
+	if cachePhotos {
+		s.enqueuePersonPhoto(ctx, refreshed, accumulator.ProviderIDs, photoProviderID)
+	}
 
 	if rateLimited {
 		return &refreshed, &PersonAnsweredRateLimitedError{RetryAfter: retryAfter}
@@ -415,7 +422,7 @@ func (s *PersonRefreshService) recordRefreshOutcome(ctx context.Context, person 
 }
 
 func (s *PersonRefreshService) enqueuePersonPhoto(ctx context.Context, person models.Person, providerIDs map[string]string, photoProviderID string) {
-	if s == nil || s.imageCacheJobs == nil || !s.photoCaching.ArtworkCachingEnabled() || !isRemoteImageSourcePath(person.PhotoSourcePath) {
+	if s == nil || s.imageCacheJobs == nil || !isRemoteImageSourcePath(person.PhotoSourcePath) {
 		return
 	}
 	providerID := providerIDFromPluginURL(person.PhotoSourcePath)

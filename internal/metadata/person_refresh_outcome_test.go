@@ -142,6 +142,26 @@ func TestPersonRefreshPhotoCachingFollowsTheSetting(t *testing.T) {
 	}
 }
 
+// With caching off nothing replaces a stored copy, so a photo the provider
+// changed is served from the provider. A copy that is still current stays.
+func TestPersonRefreshServesAChangedPhotoWhileCachingIsOff(t *testing.T) {
+	const stored, photo = "tmdb/people/700/profile", "https://images.example/new.jpg"
+	for source, want := range map[string]string{
+		"https://images.example/old.jpg": photo,
+		photo:                            stored,
+	} {
+		repo := newFakePersonRefreshRepo(models.Person{ID: 7, Name: "Seven", TmdbID: "700", PhotoPath: stored, PhotoSourcePath: source})
+		provider := hookPersonProvider{hook: func() {}, detail: &PersonDetailResult{PhotoPath: photo}}
+		people := &PersonRefreshService{repo: repo}
+		if _, err := people.refreshPersonWithProviders(context.Background(), 7, []Provider{provider}); err != nil {
+			t.Fatal(err)
+		}
+		if got := repo.persons[7]; got.PhotoPath != want || got.PhotoSourcePath != photo {
+			t.Errorf("stored from %s: serves %q from %q, want %q from %q", source, got.PhotoPath, got.PhotoSourcePath, want, photo)
+		}
+	}
+}
+
 type photoRefresh struct {
 	person         int64
 	before, during *bool
