@@ -5,6 +5,7 @@ import { captureProfileRequestContext } from "@/api/client";
 import {
   adminTvScope,
   captureAdminTvAuthority,
+  getAdminTvProgramImages,
   getAdminTvSettings,
   listAdminTvChannelPage,
   listAdminTvScheduledChannels,
@@ -24,6 +25,7 @@ export const adminTvKeys = {
   all: (scope = adminTvScope()) => ["admin", "tv", scope] as const,
   sources: (scope = adminTvScope()) => ["admin", "tv", scope, "live", "sources"] as const,
   settings: (scope = adminTvScope()) => ["admin", "tv", scope, "settings"] as const,
+  programImages: (scope = adminTvScope()) => ["admin", "tv", scope, "program-images"] as const,
   channels: (scope = adminTvScope()) => ["admin", "tv", scope, "channels"] as const,
   collections: (scope = adminTvScope()) => ["admin", "tv", scope, "collections"] as const,
 };
@@ -43,6 +45,18 @@ export function useAdminTvSettings() {
     staleTime: STALE_TIME,
     refetchInterval: ({ state }) =>
       state.data?.value.enabled && state.data.value.live_enabled ? false : 60_000,
+  });
+}
+
+/** How guide pictures are saved now, and the space they take. */
+export function useAdminTvProgramImages() {
+  const context = captureProfileRequestContext();
+  return useQuery({
+    queryKey: adminTvKeys.programImages(adminTvScope(context)),
+    queryFn: ({ signal }) => getAdminTvProgramImages(context ?? captureAdminTvAuthority(), signal),
+    enabled: context !== null,
+    retry: false,
+    staleTime: STALE_TIME,
   });
 }
 

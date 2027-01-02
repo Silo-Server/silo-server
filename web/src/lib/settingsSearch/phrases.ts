@@ -1451,6 +1451,14 @@ export const SETTINGS_SEARCH_PHRASES: SettingsSearchPhrases = {
         "who gets kicked when tuners busy",
         "too many live viewers",
       ],
+      "web.admin.tv.pictures.heading": [
+        "epg images",
+        "program pictures folder",
+        "xmltv artwork cache",
+        "guide images using too much disk",
+        "delete cached guide images",
+        "save guide pictures to s3",
+      ],
     },
   },
   "/admin/downloads": {

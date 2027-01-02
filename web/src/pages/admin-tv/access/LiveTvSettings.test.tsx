@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { SETTINGS, serve, sentAll, allowances } from "./adminTvAccess.test-support";
+import { SETTINGS, serve, sentAll, allowances, pick } from "./adminTvAccess.test-support";
 
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
@@ -376,4 +376,128 @@ it.each([
   renderTvPage(<LiveTvSettings />);
   const note = await screen.findByText(/^40 enabled live channels have no rating/);
   expect(/Your guide data has no ratings/.test(note.textContent ?? "")).toBe(unratedGuide);
+});
+
+const PICTURES = {
+  program_image_storage: "server",
+  program_image_dir: "",
+  program_image_saving: "ahead",
+  program_image_max_bytes: 512 * 1024 ** 2,
+};
+const IMAGES = {
+  running: true,
+  storage: "server",
+  bucket_available: true,
+  dir: "/data/pictures",
+  dir_source: "default",
+  default_dir: "/data/pictures",
+  dir_locked: false,
+  restart_required: false,
+  image_count: 2,
+  used_bytes: 3 * 1024 ** 2,
+};
+
+it("shows the server's reason at the folder it refused, and keeps the edit", async () => {
+  const patch = "PATCH /api/v2/admin/tv/settings";
+  const detail = "This folder is read-only.";
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) =>
+      reply(options, { ...SETTINGS, ...PICTURES }, { ETag: '"s1"' }),
+    "GET /api/v2/admin/tv/program-images": () => IMAGES,
+    [patch]: () =>
+      Promise.reject(
+        v2Problem(422, "validation_failed", "Invalid.", {
+          errors: [{ location: "body.program_image_dir", code: "invalid", detail }],
+        }),
+      ),
+  });
+  renderTvPage(<LiveTvSettings />);
+  const folder = await screen.findByRole("textbox", { name: "Folder" });
+  fireEvent.change(folder, { target: { value: " /media/pictures " } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(folder).toHaveAccessibleDescription(expect.stringContaining(detail)));
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(sentAll(patch)[0]?.body).toEqual({ program_image_dir: "/media/pictures" });
+  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+});
+
+it("gives up saving ahead, and a folder typed before, with a switch to the bucket", async () => {
+  const patch = "PATCH /api/v2/admin/tv/settings";
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) =>
+      reply(options, { ...SETTINGS, ...PICTURES }, { ETag: '"s1"' }),
+    "GET /api/v2/admin/tv/program-images": () => IMAGES,
+    [patch]: (options) =>
+      reply(options, { ...SETTINGS, ...PICTURES, program_image_storage: "bucket" }),
+  });
+  renderTvPage(<LiveTvSettings />);
+  await screen.findByText("3.0 MB in 2 pictures");
+  fireEvent.change(screen.getByRole("textbox", { name: "Folder" }), { target: { value: "/x" } });
+  await pick("Save pictures to", "Storage bucket");
+  expect(screen.queryByRole("textbox", { name: "Folder" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sentAll(patch)).toHaveLength(1));
+  expect(sentAll(patch)[0]?.body).toEqual({
+    program_image_storage: "bucket",
+    program_image_saving: "viewed",
+  });
+});
+
+it("lets a folder name continue the saved one with a space, and saves the limit in bytes", async () => {
+  const patch = "PATCH /api/v2/admin/tv/settings";
+  const stored = { ...SETTINGS, ...PICTURES, program_image_dir: "/media/guide" };
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) => reply(options, stored, { ETag: '"s1"' }),
+    "GET /api/v2/admin/tv/program-images": () => IMAGES,
+    [patch]: (options) => reply(options, stored, { ETag: '"s2"' }),
+  });
+  renderTvPage(<LiveTvSettings />);
+  const folder = await screen.findByRole("textbox", { name: "Folder" });
+  fireEvent.change(folder, { target: { value: "/media/guide " } });
+  expect(folder).toHaveValue("/media/guide ");
+  fireEvent.change(folder, { target: { value: "/media/guide pictures" } });
+  const limit = screen.getByRole("spinbutton", { name: "Storage limit" });
+  fireEvent.change(limit, { target: { value: "63" } });
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  fireEvent.change(limit, { target: { value: "1024" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(sentAll(patch)).toHaveLength(1));
+  expect(sentAll(patch)[0]?.body).toEqual({
+    program_image_dir: "/media/guide pictures",
+    program_image_max_bytes: 1024 ** 3,
+  });
+});
+
+it.each([
+  ["a conflict", v2Problem(412, "precondition_failed", "Changed.")],
+  [
+    "a refusal",
+    v2Problem(422, "validation_failed", "Invalid.", {
+      errors: [{ location: "body.program_image_saving", code: "invalid", detail: "Not ahead." }],
+    }),
+  ],
+])("says that a switch to the bucket elsewhere undid the edit, after %s", async (_, problem) => {
+  const stored = { ...SETTINGS, ...PICTURES, program_image_saving: "viewed" };
+  let changed = false;
+  serve({
+    "GET /api/v2/admin/tv/settings": (options) =>
+      changed
+        ? reply(options, { ...stored, program_image_storage: "bucket" }, { ETag: '"s2"' })
+        : reply(options, stored, { ETag: '"s1"' }),
+    "GET /api/v2/admin/tv/program-images": () => ({ ...IMAGES, restart_required: changed }),
+    "PATCH /api/v2/admin/tv/settings": () => {
+      changed = true;
+      return Promise.reject(problem);
+    },
+  });
+  renderTvPage(<LiveTvSettings />);
+  await screen.findByText("3.0 MB in 2 pictures");
+  await pick("Save guide pictures", "Ahead of time");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/^Someone else changed this/);
+  expect(screen.getByRole("combobox", { name: "Save pictures to" })).toHaveTextContent(
+    "Storage bucket",
+  );
+  await screen.findByText("Restart Silo to start using the new location.");
+  expect(screen.queryByText(/were reapplied/)).toBeNull();
 });

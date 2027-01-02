@@ -8,6 +8,7 @@ import {
   adminTvScope,
   getAdminTvSettings,
   isTvEditConflict,
+  tvFieldErrors,
   type AdminTvSettings,
   type Guarded,
 } from "@/api/v2/adminTv";
@@ -39,6 +40,15 @@ import { counted, SOURCES_HREF } from "@/pages/admin-tv/live/liveText";
 import { useSingleFlight } from "@/pages/admin-tv/useGuardedEditor";
 
 import { FieldGroup } from "./FieldGroup";
+import { GuidePictures } from "./GuidePictures";
+import {
+  bucketDropsEdits,
+  picturesPatch,
+  samePictureSettings,
+  settlePictureEdits,
+  validPicturesMB,
+  type PictureEdits,
+} from "./pictureEdits";
 import { LiveBufferDefault } from "./LiveBufferDefault";
 import { LiveTieBreak } from "./LiveTieBreak";
 import { SETTINGS_CONTROL_WIDTH, SETTINGS_NUMBER_WIDTH, SettingFieldRow } from "./SettingField";
@@ -49,6 +59,7 @@ type Edits = Pick<
   AdminTvSettingsPatch,
   "enabled" | "live_enabled" | "access_mode" | "show_source_groups" | "live_tie_break"
 > & {
+  pictures?: PictureEdits;
   // null disables rewind. Keep an empty or invalid field distinct from off.
   rewindMinutes?: string | null;
 };
@@ -78,10 +89,15 @@ function draftOn(base: Guarded<AdminTvSettings>, changes: Edits): Draft | null {
   ) {
     delete edits.rewindMinutes;
   }
+  const pictures = { ...edits.pictures };
+  settlePictureEdits(pictures, base.value);
+  if (Object.keys(pictures).length > 0) edits.pictures = pictures;
+  else delete edits.pictures;
   return Object.keys(edits).length === 0 ? null : { base, edits };
 }
 
-function settingsPatch({ rewindMinutes, ...patch }: Edits): AdminTvSettingsPatch {
+function settingsPatch({ rewindMinutes, pictures, ...edits }: Edits): AdminTvSettingsPatch {
+  const patch = { ...edits, ...picturesPatch(pictures ?? {}) };
   if (rewindMinutes === undefined) return patch;
   return {
     ...patch,
@@ -115,6 +131,8 @@ export default function LiveTvSettings() {
   const [reloaded, setReloaded] = useState(false);
   const [reloadError, setReloadError] = useState("");
   const [error, setError] = useState("");
+  // Why the server refused a guide picture setting, each shown at its field.
+  const [pictureErrors, setPictureErrors] = useState<Record<string, string>>({});
 
   const active =
     draft && isCapturedProfileAuthorityActive(draft.base.profileContext) ? draft : null;
@@ -125,12 +143,16 @@ export default function LiveTvSettings() {
   const liveDirty = edits.live_enabled !== undefined;
   const groupsDirty = edits.show_source_groups !== undefined;
   const modeDirty = edits.access_mode !== undefined;
-  const dirtyCount = Object.keys(edits).length;
+  const pictureEdits = edits.pictures ?? {};
+  const dirtyCount =
+    Object.keys(edits).length - (edits.pictures ? 1 : 0) + Object.keys(pictureEdits).length;
   const savedSeconds = base?.value.timeshift_window_seconds ?? 0;
   const rewindDirty = edits.rewindMinutes !== undefined;
   const timeshifting = rewindDirty ? edits.rewindMinutes !== null : savedSeconds > 0;
   const invalidMinutes = edits.rewindMinutes != null && !validMinutes(edits.rewindMinutes);
-  const canSave = !reloadError && !invalidMinutes;
+  const invalidPictures =
+    pictureEdits.picturesMB !== undefined && !validPicturesMB(pictureEdits.picturesMB);
+  const canSave = !reloadError && !invalidMinutes && !invalidPictures;
   useReportUnsavedChanges(dirtyCount > 0, saving);
 
   function stage(next: Edits) {
@@ -138,6 +160,7 @@ export default function LiveTvSettings() {
     const changed = draftOn(base, { ...edits, ...next });
     if (!changed) return discard();
     setError("");
+    setPictureErrors({});
     setDraft(changed);
   }
 
@@ -147,6 +170,7 @@ export default function LiveTvSettings() {
     setReloaded(false);
     setReloadError("");
     setError("");
+    setPictureErrors({});
   }
 
   /** Only the latest count read may fill the confirmation: an older one finishing last is dropped. */
@@ -182,6 +206,8 @@ export default function LiveTvSettings() {
     // A background read started before the save cannot replace the new validator.
     void queryClient.cancelQueries({ queryKey });
     queryClient.setQueryData(queryKey, next);
+    if (!samePictureSettings(previous, next.value))
+      void queryClient.invalidateQueries({ queryKey: adminTvKeys.programImages(scope) });
     const modeChanged = previous.access_mode !== next.value.access_mode;
     if (modeChanged) void queryClient.invalidateQueries({ queryKey: adminTvAccessKeys.all(scope) });
     const accessChanged =
@@ -208,6 +234,7 @@ export default function LiveTvSettings() {
     if (!active || !canSave) return;
     return run(async () => {
       setError("");
+      setPictureErrors({});
       setReloaded(false);
       try {
         const saved = await patchAdminTvSettings(active.base, settingsPatch(active.edits));
@@ -229,20 +256,35 @@ export default function LiveTvSettings() {
       } catch (err) {
         setConfirming(false);
         if (isTvEditConflict(err)) await reconcile(active);
-        else setError(readableErrorText(err, t("web.admin.tv.settings.saveFailed")));
+        else {
+          const refused = Object.entries(tvFieldErrors(err));
+          const pictures = refused.filter(([field]) => field.startsWith("program_image_"));
+          // The server checks these before the version, so the refusal can be about a change made elsewhere.
+          const latest =
+            pictures.length > 0
+              ? await getAdminTvSettings(active.base.profileContext).catch(() => undefined)
+              : undefined;
+          if (latest && !samePictureSettings(active.base.value, latest.value))
+            return reconcile(active, latest);
+          setPictureErrors(Object.fromEntries(pictures));
+          if (refused.length === 0 || pictures.length < refused.length)
+            setError(readableErrorText(err, t("web.admin.tv.settings.saveFailed")));
+        }
       }
     });
   }
 
   /** The sparse edits survive a conflict. Untouched fields follow the new record. */
-  async function reconcile(mine: Draft) {
+  async function reconcile(mine: Draft, read?: Guarded<AdminTvSettings>) {
     setReloadError("");
     try {
-      const latest = await getAdminTvSettings(mine.base.profileContext);
+      const latest = read ?? (await getAdminTvSettings(mine.base.profileContext));
       adopt(mine.base.value, latest);
       const next = draftOn(latest, mine.edits);
       setDraft(next);
-      setReloaded(next !== null);
+      const dropped = bucketDropsEdits(mine.edits.pictures ?? {}, latest.value);
+      setReloaded(next !== null && !dropped);
+      if (dropped) setError(t("web.admin.settings.requests.system.conflict"));
     } catch (err) {
       setReloadError(readableErrorText(err, t("web.admin.tv.access.settings.reloadFailed")));
     }
@@ -497,6 +539,16 @@ export default function LiveTvSettings() {
             dirty={edits.live_tie_break !== undefined}
             disabled={saving}
             onChange={(live_tie_break) => stage({ live_tie_break })}
+          />
+        ) : null}
+        {/* Absent from an older server. */}
+        {base?.value.program_image_storage !== undefined ? (
+          <GuidePictures
+            saved={base.value}
+            edits={pictureEdits}
+            errors={pictureErrors}
+            disabled={saving}
+            onChange={(next) => stage({ pictures: { ...pictureEdits, ...next } })}
           />
         ) : null}
         {reloaded ? (

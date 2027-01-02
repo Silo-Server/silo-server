@@ -115079,6 +115079,218 @@
       "value": "\u202E channel\u202C"
     }
   ],
+  "web.admin.tv.pictures.clear": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClear saved pictures\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.clearDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo saves each picture again the next time someone sees it.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.clearFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not clear the saved pictures.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.clearTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EClear saved pictures?\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.cleared": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESaved pictures cleared.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.folder": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFolder\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.folderHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELeave blank for the default. Otherwise, choose a folder that only this Silo installation uses and only its user can write to. In Docker, put it on a mapped volume to keep pictures when the container is recreated.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.folderTemporary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t open the folder. Pictures are in a temporary folder and will be lost when Silo restarts.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.heading": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide pictures\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.headingDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProgram pictures from your TV guides. Virtual channels use library artwork instead.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStorage limit\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.limitBucketHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe least recently used pictures are removed first. A new limit can take about an hour to apply.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.limitHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe least recently used pictures are removed first.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not load the saved pictures.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.notRunning": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server isn’t saving guide pictures. It has no live channels, or couldn’t open a folder.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.restartNeeded": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERestart Silo to start using the new location.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.saving": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave guide pictures\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.savingAhead": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAhead of time\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.savingBucketHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPictures in a storage bucket are saved only when viewed, to keep requests low.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.savingHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAhead of time also saves pictures for programs in the next 24 hours.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.savingViewed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhen viewed\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.storage": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESave pictures to\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.storageBucket": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EStorage bucket\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.storageBucketGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EArtwork is no longer in a storage bucket, so guide pictures are saved on this server.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.storageHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA storage bucket is meant for setups with several servers. Your storage provider may charge for requests.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.storageNoBucket": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up a storage bucket for artwork to save guide pictures there too.\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.storageServer": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOn this server\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.used": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESpace used\u202C"
+    }
+  ],
+  "web.admin.tv.pictures.usedValue": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": "\u202E in \u202C"
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E picture\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": "\u202E pictures\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.rule.collection.help": [
     {
       "type": 0,
