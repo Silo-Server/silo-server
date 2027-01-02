@@ -63,9 +63,9 @@ export function ActivityMethodBadge({ method }: { method: string }) {
     <span
       aria-label={t("web.admin.activity.row.methodBadge", { method: meta.label })}
       title={meta.description}
-      className={`inline-flex shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold ${meta.badgeClass}`}
+      className={`inline-flex max-w-full min-w-0 shrink-0 rounded border px-1.5 py-0.5 text-[0.625rem] leading-snug font-semibold ${meta.badgeClass}`}
     >
-      {meta.label}
+      <span className="truncate">{meta.label}</span>
     </span>
   );
 }
