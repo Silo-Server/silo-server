@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
 import {
   leafUserData,
   type ItemDetail,
@@ -7,6 +7,8 @@ import {
 } from "@/api/types";
 import type { ProgressList } from "./progress";
 import { progressKeys } from "./keys";
+import { isItemDetailQueryKey } from "./mediaSurfaceRefresh";
+import { isFirstFetch } from "./playbackSurfaceRefresh";
 
 export interface PlaybackProgressSnapshot {
   contentId: string;
@@ -71,6 +73,20 @@ function applySnapshotToWatchDetail(
     ...existing,
     user_data: mergeLeafProgress(existing.user_data, snapshot),
   };
+}
+
+/**
+ * Reads an item's shown progress again, for a position only the server can work
+ * out. The watch detail stays: it belongs to a player that may still be open. A
+ * first fetch starts over, as in refreshPlaybackSurfaceQueries.
+ */
+export async function refreshPlaybackProgress(queryClient: QueryClient, contentId: string) {
+  const showsProgress = ({ queryKey }: Query) =>
+    isItemDetailQueryKey(queryKey, contentId) || queryKey[0] === progressKeys.all[0];
+  await queryClient.cancelQueries({
+    predicate: (query) => isFirstFetch(query) && showsProgress(query),
+  });
+  await queryClient.invalidateQueries({ predicate: showsProgress });
 }
 
 export function applyPlaybackProgressToCache(
