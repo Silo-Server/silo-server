@@ -272,6 +272,11 @@ func (h *ItemsHandler) maybeRequestStaleEpisodeMetadataRefresh(ctx context.Conte
 	if h == nil || h.metadataRefreshRequester == nil || episode == nil {
 		return
 	}
+	if err := metadata.LoadEpisodeMatches(ctx, h.episodeRepo, episode); err != nil {
+		slog.WarnContext(ctx, "catalog: failed to check episode matches", "component", "api",
+			"content_id", episode.ContentID, "error", err)
+		return
+	}
 	if metadata.EpisodeHasActionableMetadataDebt(episode, time.Now()) {
 		h.requestStaleMetadataRefresh(ctx, "episode", episode.ContentID)
 	}
@@ -279,6 +284,11 @@ func (h *ItemsHandler) maybeRequestStaleEpisodeMetadataRefresh(ctx context.Conte
 
 func (h *ItemsHandler) maybeRequestStaleSeasonMetadataRefresh(ctx context.Context, seasonID string, episodes []*models.Episode) {
 	if h == nil || h.metadataRefreshRequester == nil || strings.TrimSpace(seasonID) == "" {
+		return
+	}
+	if err := metadata.LoadEpisodeMatches(ctx, h.episodeRepo, episodes...); err != nil {
+		slog.WarnContext(ctx, "catalog: failed to check episode matches", "component", "api",
+			"content_id", seasonID, "error", err)
 		return
 	}
 	now := time.Now()

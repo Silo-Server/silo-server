@@ -30,12 +30,16 @@ const (
 // the repair seam every artwork route shares (artworkserve.Repairer).
 type ArtworkRepairService = artworkserve.Repairer
 
-// artworkErrors renders the serving package's refusals as problems.
+// artworkErrors renders refusals as problems. They keep the request's access
+// line at info level: a screen of served posters is quiet, but nothing else
+// logs a storage failure or a URL this server did not sign.
 var artworkErrors = artworkserve.Errors{
 	NotFound: func(w http.ResponseWriter, r *http.Request) {
+		unquiet(r)
 		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
 	},
 	Unavailable: func(w http.ResponseWriter, r *http.Request) {
+		unquiet(r)
 		writeProblem(w, r, unavailable("artwork storage"))
 	},
 }
@@ -67,23 +71,23 @@ func registerArtwork(reg *Registry) {
 			responses["206"].Content = responses["200"].Content
 		}
 		op.Responses = responses
-		RegisterRaw(reg, RawOperation{Operation: op, WildcardParam: fieldKey, Protocol: artworkImageProtocol, Reason: "Artwork bytes and range semantics bypass JSON encoding."}, http.HandlerFunc(reg.serveArtwork))
+		RegisterRaw(reg, RawOperation{Operation: op, WildcardParam: fieldKey, Protocol: artworkImageProtocol, QuietLog: true, Reason: "Artwork bytes and range semantics bypass JSON encoding."}, http.HandlerFunc(reg.serveArtwork))
 	}
 }
 
 func (reg *Registry) serveArtwork(w http.ResponseWriter, r *http.Request) {
 	key := strings.TrimPrefix(r.URL.Path, Prefix+"/artwork/")
 	if reg.deps.ArtworkStore == nil || reg.deps.ArtworkSigner == nil {
-		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
+		artworkErrors.NotFound(w, r)
 		return
 	}
 	exp, err := strconv.ParseInt(r.URL.Query().Get("exp"), 10, 64)
 	if err != nil {
-		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
+		artworkErrors.NotFound(w, r)
 		return
 	}
 	if err := reg.deps.ArtworkSigner.Verify(key, exp, r.URL.Query().Get("sig"), time.Now()); err != nil {
-		writeProblem(w, r, NewProblem(TypeNotFound, "Artwork not found."))
+		artworkErrors.NotFound(w, r)
 		return
 	}
 	// Backups, diagnostic bundles, and job artifacts can share a root with

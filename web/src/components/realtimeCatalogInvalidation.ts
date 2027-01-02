@@ -135,6 +135,7 @@ export function invalidateAccessDependentState(
 ) {
   // A failed refresh may otherwise keep rows from the previous access rules.
   void queryClient.resetQueries({ queryKey: recKeys.discover() });
+  void queryClient.resetQueries({ queryKey: requestKeys.personMissingAll() });
   // A prefetched picker can still be off screen when access changes.
   void queryClient.resetQueries({ queryKey: recKeys.tasteSeedItems() });
   resetWatchCompanionText(queryClient);

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 
@@ -436,6 +437,43 @@ func TestClientRetriesProviderRateLimits(t *testing.T) {
 				backend.mu.Unlock()
 				if err := client.PutObject(t.Context(), client.Bucket(), "tmdb/poster.webp", []byte("poster")); !errors.Is(err, ErrThrottled) {
 					t.Fatalf("PutObject() during a lasting rate limit = %v, want ErrThrottled", err)
+				}
+			})
+		})
+	}
+}
+
+// Artwork waits out an outage but counts a refusal, so the two must not be
+// confused.
+func TestUnavailableSeparatesOutagesFromRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int   // answered
+		err    error // or not answered
+		want   bool
+	}{
+		{"server error", http.StatusServiceUnavailable, nil, true},
+		{"rate limit", http.StatusTooManyRequests, nil, true},
+		{"unreachable", 0, syscall.ECONNREFUSED, true},
+		{"no access", http.StatusForbidden, nil, false},
+		{"caller gave up", 0, context.Canceled, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				client := newMutationFenceTestClient(func(r *http.Request) (*http.Response, error) {
+					if errors.Is(tc.err, context.Canceled) {
+						cancel()
+					}
+					if tc.err != nil {
+						return nil, tc.err
+					}
+					return &http.Response{StatusCode: tc.status, Body: http.NoBody, Request: r}, nil
+				})
+				err := client.PutObject(ctx, client.Bucket(), "tmdb/poster.webp", []byte("poster"))
+				if err == nil || Unavailable(err) != tc.want {
+					t.Fatalf("Unavailable(%v) = %v, want %v", err, Unavailable(err), tc.want)
 				}
 			})
 		})

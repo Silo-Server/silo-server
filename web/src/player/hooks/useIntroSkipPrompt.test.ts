@@ -14,6 +14,7 @@ interface Props {
   playing: boolean;
   enabled: boolean;
   controlsVisible?: boolean;
+  covered?: boolean;
   holdAutoSkipFor?: number;
 }
 
@@ -127,13 +128,56 @@ describe("useIntroSkipPrompt", () => {
     expect(result.current.prompt).toBeNull();
   });
 
+  // A reanchor moves the position to the range's end before its replan answers.
+  // A room seek leaves it inside, where the clock can run out first. Either way
+  // the prompt has gone when the skip is accepted.
+  it.each([
+    ["playback has left the range", 20],
+    ["the prompt has timed out", 12],
+  ])("does not offer a skipped range again when its seek lands after %s", async (_, pendingAt) => {
+    let landReanchor: ((accepted: boolean) => void) | null = null;
+    onSeek.mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          landReanchor = resolve;
+        }),
+    );
+    const { result, rerender } = renderPrompt();
+    rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
+    act(() => expect(result.current.select()).toBe(true));
+    rerender({ mode: "ask", currentTime: pendingAt, playing: true, enabled: true });
+    act(() => vi.advanceTimersByTime(10_000));
+    await act(async () => landReanchor?.(true));
+
+    rerender({
+      mode: "ask",
+      currentTime: 12,
+      playing: true,
+      enabled: true,
+      controlsVisible: true,
+    });
+    expect(result.current.prompt).toBeNull();
+  });
+
+  it("holds the clock at once while another pill covers the prompt", () => {
+    const { result, rerender } = renderPrompt();
+    rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
+    act(() => vi.advanceTimersByTime(9_000));
+    rerender({ mode: "ask", currentTime: 12, playing: false, covered: true, enabled: true });
+    act(() => vi.advanceTimersByTime(1_200));
+    rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
+
+    act(() => vi.advanceTimersByTime(999));
+    expect(result.current.prompt).not.toBeNull();
+  });
+
   // A prompt with less left than the grace window used to expire mid-pause,
   // because the countdown stayed armed while the picture was frozen.
   it("keeps a prompt with less than the grace window left alive across a pause", () => {
     const { result, rerender } = renderPrompt();
     rerender({ mode: "ask", currentTime: 12, playing: true, enabled: true });
 
-    act(() => vi.advanceTimersByTime(4_000));
+    act(() => vi.advanceTimersByTime(9_000));
     rerender({ mode: "ask", currentTime: 12, playing: false, enabled: true });
     act(() => vi.advanceTimersByTime(10_000));
 

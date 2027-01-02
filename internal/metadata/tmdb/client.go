@@ -66,6 +66,7 @@ type Client struct {
 	seriesCastCache      *cache.TTLCache[*[]MediaCastMember]
 	certificationCache   *cache.TTLCache[string]
 	mediaDetailCache     *cache.TTLCache[*MediaDetail]
+	personCreditsCache   *cache.TTLCache[*[]PersonCredit]
 	cacheGroup           singleflight.Group
 	flightsMu            sync.Mutex
 	flights              map[string]*sharedFlight
@@ -107,6 +108,7 @@ func NewClientWithLimiter(apiKey string, limiter Limiter) *Client {
 		seriesCastCache:      cache.NewTTLCache[*[]MediaCastMember](),
 		certificationCache:   cache.NewTTLCache[string](),
 		mediaDetailCache:     cache.NewTTLCache[*MediaDetail](),
+		personCreditsCache:   cache.NewBoundedTTLCache[*[]PersonCredit](maxCachedPersonCredits),
 		responseCacheTTL:     defaultResponseCacheTTL,
 	}
 }
@@ -129,6 +131,9 @@ func (c *Client) Close() {
 	}
 	if c.externalIDCache != nil {
 		c.externalIDCache.Close()
+	}
+	if c.personCreditsCache != nil {
+		c.personCreditsCache.Close()
 	}
 	if c.findCache != nil {
 		c.findCache.Close()

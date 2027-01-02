@@ -24,7 +24,8 @@ type fakeDB struct {
 	// gone is set while every connection the pool hands out is dead.
 	gone bool
 	// broken answers any statement that asks the named condition.
-	broken map[string]func(context.Context) error
+	broken         map[string]func(context.Context) error
+	nonSimpleQuery bool
 }
 
 func (db *fakeDB) set(work map[string]bool, err error) {
@@ -55,9 +56,12 @@ func (r fakeRow) Scan(dest ...any) error {
 	return nil
 }
 
-func (db *fakeDB) QueryRow(ctx context.Context, sql string, _ ...any) pgx.Row {
+func (db *fakeDB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	db.mu.Lock()
 	defer db.mu.Unlock()
+	if len(args) == 0 || args[0] != pgx.QueryExecModeSimpleProtocol {
+		db.nonSimpleQuery = true
+	}
 	if db.err != nil {
 		return fakeRow{err: db.err}
 	}
@@ -145,6 +149,9 @@ func TestPollerWakesWorkersOfBusyQueues(t *testing.T) {
 		<-done
 		if *held != 0 {
 			t.Fatalf("run returned holding %d connections", *held)
+		}
+		if db.nonSimpleQuery {
+			t.Fatal("workpoll executed a query without QueryExecModeSimpleProtocol")
 		}
 	})
 }
