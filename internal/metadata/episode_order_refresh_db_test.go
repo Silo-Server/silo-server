@@ -51,6 +51,133 @@ func tvdbAt(t *testing.T, f *identifyLockFixture, series string, n int) string {
 	return episode.TvdbID
 }
 
+// A series update can succeed while another show's TVDB IDs prevent every
+// episode write. Check what the on-demand caller and the next refresh see.
+func TestOnDemandSeriesRefreshEpisodeWritesDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	for _, tc := range []struct {
+		name          string
+		episodes      int
+		conflicts     int
+		priorSuccess  bool
+		forceFallback bool
+		french        bool
+	}{
+		{name: "all conflict", episodes: 2, conflicts: 2},
+		{name: "prior success", episodes: 2, conflicts: 2, priorSuccess: true},
+		{name: "one conflict", episodes: 2, conflicts: 1},
+		{name: "fallback recovers", episodes: 2, forceFallback: true},
+		{name: "bulk succeeds", episodes: 2},
+		{name: "season only"},
+		{name: "second language fails", episodes: 2, conflicts: 2, priorSuccess: true, french: true},
+		{name: "second language partially succeeds", episodes: 2, conflicts: 1, french: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			f := newIdentifyLockFixture(pool)
+			debts := NewRefreshDebtRepository(pool)
+			f.service.refreshDebtRepo = debts
+			target, id, _ := insertRenumberTestSeries(t, pool, 640_000_000, "Target show")
+			owner, other, _ := insertRenumberTestSeries(t, pool, 770_000_000, "Other show")
+			if err := f.providerIDs.ReplaceByContentID(ctx, target, map[string]string{"tvdb": id}); err != nil {
+				t.Fatal(err)
+			}
+			owned := []string{other + "1", other + "2"}
+			seedEpisodeRows(t, f, owner, owned...)
+			seedEpisodeRows(t, f, target, "", "")
+			incoming := make([]EpisodeResult, tc.episodes)
+			for i := range incoming {
+				value := id + strconv.Itoa(i+1)
+				if i < tc.conflicts {
+					value = owned[i]
+				}
+				incoming[i] = EpisodeResult{SeasonNumber: 1, EpisodeNumber: i + 1, Title: "Incoming",
+					ProviderIDs: map[string]string{"tvdb": value}}
+			}
+			if tc.forceFallback {
+				f.service.episodeRepo = singleEpisodeFallbackRepo{f.episodes}
+			}
+			episodeLanguage := "en"
+			if tc.french {
+				// The canonical English pass writes only a season. The French
+				// library supplies the episodes on the second pass.
+				folder := addToLibrary(t, pool, target, "", 1, true)
+				if _, err := pool.Exec(ctx, `UPDATE media_folders SET metadata_language = 'fr' WHERE id = $1`, folder); err != nil {
+					t.Fatal(err)
+				}
+				episodeLanguage = "fr"
+			}
+			f.service.staticProviders = []Provider{&languageTextProvider{
+				slug: "tvdb", types: []string{"series"},
+				items: map[string]*MetadataResult{
+					"en": {Title: "Target show", ProviderIDs: map[string]string{"tvdb": id}},
+					"fr": {Title: "Série", ProviderIDs: map[string]string{"tvdb": id}},
+				},
+				seasons: map[string][]SeasonResult{
+					"en": {{SeasonNumber: 1, Title: "Season 1"}},
+					"fr": {{SeasonNumber: 1, Title: "Saison 1"}},
+				},
+				episodes: map[string][]EpisodeResult{episodeLanguage: incoming},
+			}}
+			var priorSuccess *time.Time
+			if tc.priorSuccess {
+				if err := debts.MarkSuccess(ctx, target, 100, RefreshDebtReasonEpisodeIncomplete, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+				before, err := debts.Get(ctx, target)
+				if err != nil || before.LastSuccessAt == nil {
+					t.Fatalf("seeding previous success: %v", err)
+				}
+				priorSuccess = before.LastSuccessAt
+			} else if err := debts.RequestDue(ctx, RefreshTargetItem, target, 100, RefreshDebtReasonEpisodeIncomplete, time.Now(), 0); err != nil {
+				t.Fatal(err)
+			}
+			if !f.service.claimOnDemandMetadataRefresh(RefreshTargetItem, target) {
+				t.Fatal("claim refused")
+			}
+			done := make(chan error, 1)
+			f.service.runOnDemandMetadataRefresh(RefreshTargetItem, target, onDemandRefreshHooks{onComplete: func(err error) { done <- err }})
+			var refreshErr error
+			select {
+			case refreshErr = <-done:
+			case <-time.After(30 * time.Second):
+				t.Fatal("refresh did not finish")
+			}
+			for i, original := range owned {
+				if got := tvdbAt(t, f, owner, i+1); got != original {
+					t.Errorf("owner episode %d: TVDB ID %q, want %q", i+1, got, original)
+				}
+				want := ""
+				if i >= tc.conflicts && i < len(incoming) {
+					want = incoming[i].ProviderIDs["tvdb"]
+				}
+				if got := tvdbAt(t, f, target, i+1); got != want {
+					t.Errorf("target episode %d: TVDB ID %q, want %q", i+1, got, want)
+				}
+			}
+			after, err := debts.Get(ctx, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			item, err := f.items.GetByID(ctx, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.episodes > 0 && tc.conflicts == tc.episodes {
+				if refreshErr == nil || after.LastError == "" || item.RefreshFailures != 1 {
+					t.Errorf("expected one failed refresh, got error %v, stored error %q, failures %d", refreshErr, after.LastError, item.RefreshFailures)
+				}
+				if (after.LastSuccessAt != nil) != tc.priorSuccess ||
+					tc.priorSuccess && !after.LastSuccessAt.Equal(*priorSuccess) {
+					t.Errorf("last success changed from %v to %v", priorSuccess, after.LastSuccessAt)
+				}
+			} else if refreshErr != nil || after.LastSuccessAt == nil || after.LastError != "" || item.RefreshFailures != 0 {
+				t.Errorf("expected success, got error %v, last success %v, stored error %q, failures %d", refreshErr, after.LastSuccessAt, after.LastError, item.RefreshFailures)
+			}
+		})
+	}
+}
+
 // A renumber that fails (here a row lock it cannot take in time) leaves the
 // episodes as stored and fails the refresh, so the job reports it instead of
 // succeeding with the old order still shown.

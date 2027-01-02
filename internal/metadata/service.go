@@ -1020,6 +1020,9 @@ func (s *MetadataService) Process(ctx context.Context, req ProcessRequest) (*Pro
 		}
 	}
 
+	// The item has one refresh record across all languages. A later pass
+	// can fail after an earlier one wrote the series or its seasons.
+	s.syncProcessedItemDebt(ctx, caller.ContentID, &final)
 	s.maybeAutoTranslate(ctx, folderID, final.ContentID)
 
 	return &final, nil
@@ -1698,7 +1701,11 @@ func (s *MetadataService) ProcessWithProviders(ctx context.Context, req ProcessR
 	if err != nil {
 		return nil, err
 	}
-	return s.processInternal(ctx, req, func(string) ([]Provider, error) { return chain, nil })
+	result, err := s.processInternal(ctx, req, func(string) ([]Provider, error) { return chain, nil })
+	if err == nil {
+		s.syncProcessedItemDebt(ctx, req.ContentID, result)
+	}
+	return result, err
 }
 
 func (s *MetadataService) prepareProcessRequest(ctx context.Context, req ProcessRequest) (ProcessRequest, error) {
@@ -3073,26 +3080,29 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		}
 		upsertStaleProviderIDValues(ctx, s.staleIDRepo, followUpContentID, staleValues)
 	}
-	if result != nil && strings.TrimSpace(result.ContentID) != "" {
-		syncCtx := ctx
-		// A claimed item merged into another one hands its counted attempt to
-		// the item it became. The merge keeps the higher attempt count of the
-		// two rows, so a merge into a row already at or past the terminal count
-		// can repeat the notice or miss it; it changes no scheduling.
-		if result.ContentID != req.ContentID && refreshAttemptCounted(ctx, RefreshTargetItem, req.ContentID) {
-			syncCtx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
-		}
-		if syncErr := s.syncRefreshedTargetDebt(syncCtx, RefreshTargetItem, result.ContentID); syncErr != nil {
-			slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
-				"content_id", result.ContentID,
-				"error", syncErr)
-		}
-	}
 
 	if result != nil {
 		result.Decision = matchDecision
 	}
 	return result, nil
+}
+
+func (s *MetadataService) syncProcessedItemDebt(ctx context.Context, requestedID string, result *ProcessResult) {
+	if result == nil || strings.TrimSpace(result.ContentID) == "" {
+		return
+	}
+	// A claimed item merged into another one hands its counted attempt to
+	// the item it became. The merge keeps the higher attempt count of the
+	// two rows, so a merge into a row already at or past the terminal count
+	// can repeat the notice or miss it. Scheduling stays the same.
+	if result.ContentID != requestedID && refreshAttemptCounted(ctx, RefreshTargetItem, requestedID) {
+		ctx = withCountedRefreshAttempt(ctx, RefreshTargetItem, result.ContentID)
+	}
+	if err := s.syncRefreshedTargetDebt(ctx, RefreshTargetItem, result.ContentID); err != nil {
+		slog.WarnContext(ctx, "metadata: failed to sync refresh debt after successful metadata refresh", "component", "metadata",
+			"content_id", result.ContentID,
+			"error", err)
+	}
 }
 
 func buildMatchDecision(hints *MatchHints, candidates []MatchCandidate, winner *MatchCandidate, matched bool, providerErrors []error) *MatchDecision {
@@ -4262,9 +4272,8 @@ func (s *MetadataService) mergeAndPersist(
 			slog.WarnContext(ctx, "metadata: failed to synthesize fallback series structure", "component", "metadata",
 				"content_id", contentID, "error", err)
 		}
-		// The episodes kept their old order, or a shared child's art was not
-		// stored, so the refresh did not do what it was for: the caller
-		// records the failure (and a job fails).
+		// The caller records a failed child write even when the series
+		// itself was updated.
 		if childErr != nil {
 			return nil, fmt.Errorf("metadata: persist seasons and episodes: %w", childErr)
 		}
@@ -6095,9 +6104,8 @@ func (s *MetadataService) refreshSeriesChildTarget(
 		}
 		updated = true
 		if persistErr != nil {
-			// The rows were written but their jobs or observations were not, or the
-			// episode order could not be checked: the refresh did not finish, so the
-			// caller records the failure and the admin sees it.
+			// Some rows may already be stored. Report the failed refresh
+			// so the caller records it and the admin sees it.
 			return persistErr
 		}
 		if canonical {
@@ -7219,11 +7227,10 @@ func (s *MetadataService) persistSeasonsAndEpisodes(
 
 // persistSeasonAndEpisodeRows writes provider seasons and episodes and queues
 // their images without the series-wide link and debt passes. It reports false
-// when there is no series to write to, and an error when the renumber a full
-// refresh needed failed, in which case it wrote the seasons but no episodes,
-// or when it could not read whether the refresh's episode order is still the
-// series', in which case it wrote neither. The rows the write created from a
-// provider result come back only when it returned no error.
+// when there is no series to write to. A failed order check stops both writes.
+// A failed renumber leaves the seasons written and skips the episodes. If a
+// batch and every episode retry fail, the remaining child work still runs.
+// Only a successful write returns the rows created from a provider result.
 func (s *MetadataService) persistSeasonAndEpisodeRows(
 	ctx context.Context,
 	series *models.MediaItem,
@@ -7992,7 +7999,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 	// the refresh that save queued applies it.
 	structureKey := structure.provider
 	renumbered := false
-	var renumberErr error
+	var episodeWriteErr error
 	if isCanonicalWrite && len(episodes) > 0 && structureKey != "" {
 		switch err := s.renumberSeriesEpisodes(ctx, seriesID, seasons, episodes, structureKey); {
 		case errors.Is(err, errEpisodeOrderSuperseded):
@@ -8002,7 +8009,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		case err != nil:
 			slog.WarnContext(ctx, "metadata: renumbering episodes failed; episodes left as stored", "component", "metadata",
 				"series_id", seriesID, "error", err)
-			episodes, renumberErr = nil, fmt.Errorf("renumbering episodes: %w", err)
+			episodes, episodeWriteErr = nil, fmt.Errorf("renumbering episodes: %w", err)
 		default:
 			renumbered = true
 		}
@@ -8380,6 +8387,11 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 					},
 					func(preparedEpisodeWrite, error) {},
 				)
+				// A partial retry still made progress. If none succeeded, finish
+				// the other child work but don't record a successful refresh.
+				if len(successfulWrites) == 0 {
+					episodeWriteErr = errors.Join(fmt.Errorf("failed to save any of %d episodes after retry", len(writes)), ctx.Err())
+				}
 				finishEpisodes(successfulWrites)
 				for _, write := range successfulWrites {
 					created = created || write.created
@@ -8435,21 +8447,21 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 		// they were; the caller fails and the next write or the scan's reconcile
 		// decides again.
 		if queueErr != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
+			return seriesChildWrites{}, true, errors.Join(episodeWriteErr, artworkWriteErr, fmt.Errorf("queueing child artwork: %w", queueErr))
 		}
 		// A shared child whose row was not written (its upsert failed, or its
 		// artwork-only write) is no child this write applied: the caller must
 		// not advance its fingerprint, and no observation records a decision
 		// its row does not show.
 		if unwritten := childArt.unwritten(); len(unwritten) > 0 {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
+			return seriesChildWrites{}, true, errors.Join(episodeWriteErr, artworkWriteErr, fmt.Errorf("writing the rows of shared children %s failed", strings.Join(unwritten, ", ")))
 		}
 		if err := childArt.commit(ctx); err != nil {
-			return seriesChildWrites{}, true, errors.Join(renumberErr, fmt.Errorf("storing child artwork observations: %w", err))
+			return seriesChildWrites{}, true, errors.Join(episodeWriteErr, fmt.Errorf("storing child artwork observations: %w", err))
 		}
 	}
-	if renumberErr != nil {
-		return seriesChildWrites{}, true, renumberErr
+	if episodeWriteErr != nil {
+		return seriesChildWrites{}, true, episodeWriteErr
 	}
 	return createdChildren, true, nil
 }
