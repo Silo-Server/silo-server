@@ -564,7 +564,9 @@ func TestCoalesceReadsOnlyActiveScopeDB(t *testing.T) {
 func TestScanProgressIsStoredByTheClockDB(t *testing.T) {
 	ctx, _, repo, folderID := openDirectRunTestRepository(t)
 	run := startShutdownTestRun(t, ctx, repo, folderID)
-	reporter := newScanProgressReporter(NewService(repo, nil, nil, nil, ctx, 1, 1), run)
+	svc := NewService(repo, nil, nil, nil, ctx, 1, 1)
+	svc.progressInterval = 20 * time.Millisecond
+	reporter := newScanProgressReporter(svc, run)
 	storedPhase := func() string {
 		t.Helper()
 		got, err := repo.GetByID(ctx, run.ID)
@@ -586,11 +588,11 @@ func TestScanProgressIsStoredByTheClockDB(t *testing.T) {
 	}
 	stop := reporter.start()
 	defer stop()
-	for deadline := time.Now().Add(10 * progressInterval); storedPhase() != "processing"; {
+	for deadline := time.Now().Add(5 * time.Second); storedPhase() != "processing"; {
 		if time.Now().After(deadline) {
 			t.Fatalf("stored phase = %q, want the newest one", storedPhase())
 		}
-		time.Sleep(progressInterval / 20) //nolint:forbidigo // polls the stored row; the write follows a real clock
+		time.Sleep(5 * time.Millisecond) //nolint:forbidigo // polls the stored row; the write follows a real clock
 	}
 }
 

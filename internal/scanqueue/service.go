@@ -29,9 +29,9 @@ const (
 	defaultHeartbeatInterval   = 10 * time.Second
 	defaultStaleCheckInterval  = 30 * time.Second
 	defaultStaleAfter          = 2 * time.Minute
-	// progressInterval is how often a running scan stores its progress. A scan
-	// of one folder passes all its phases in a fraction of it.
-	progressInterval = time.Second
+	// defaultProgressInterval is how often a running scan stores its progress. A
+	// scan of one folder passes all its phases in a fraction of it.
+	defaultProgressInterval = time.Second
 )
 
 type folderLoader interface {
@@ -55,6 +55,7 @@ type Service struct {
 	pollInterval           time.Duration
 	maxIdlePollInterval    time.Duration
 	heartbeatInterval      time.Duration
+	progressInterval       time.Duration
 	staleCheckInterval     time.Duration
 	staleAfter             time.Duration
 	wake                   chan struct{}
@@ -100,6 +101,7 @@ func NewService(
 		pollInterval:           defaultPollInterval,
 		maxIdlePollInterval:    defaultMaxIdlePollInterval,
 		heartbeatInterval:      defaultHeartbeatInterval,
+		progressInterval:       defaultProgressInterval,
 		staleCheckInterval:     defaultStaleCheckInterval,
 		staleAfter:             defaultStaleAfter,
 		wake:                   make(chan struct{}, 1),
@@ -553,8 +555,8 @@ func (s *Service) process(run *models.ScanRun) {
 }
 
 // scanProgressReporter holds a running scan's newest progress and stores it
-// once per progressInterval, so the writes follow the clock and not the number
-// of phases the scan passes.
+// once per progressInterval of its service, so the writes follow the clock and
+// not the number of phases the scan passes.
 type scanProgressReporter struct {
 	service *Service
 	run     *models.ScanRun
@@ -577,7 +579,7 @@ func (r *scanProgressReporter) start() (stop func()) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ticker := time.NewTicker(progressInterval)
+		ticker := time.NewTicker(r.service.progressInterval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -615,6 +617,7 @@ func (r *scanProgressReporter) Report(update libraryingest.ProgressUpdate) {
 	r.last.FilesProcessed = update.FilesProcessed
 	r.unsaved = true
 	r.mu.Unlock()
+	workmetrics.Progress("scan")
 }
 
 // write stores the newest progress unless it is stored already.
@@ -638,7 +641,6 @@ func (r *scanProgressReporter) write() {
 		return
 	}
 	if run != nil {
-		workmetrics.Progress("scan")
 		slog.Info("scan queue: progress", r.logAttrs(current)...)
 		r.service.publish(context.Background(), "scan.progress", run)
 	}
@@ -650,7 +652,13 @@ func (r *scanProgressReporter) logEnd(err error) {
 	r.mu.Lock()
 	last := r.last
 	r.mu.Unlock()
-	attrs := r.logAttrs(last)
+	// The last update of a completed scan carries these counts and no file totals.
+	attrs := append(r.logAttrs(last),
+		"new", last.New,
+		"updated", last.Updated,
+		"unchanged", last.Unchanged,
+		"errors", last.Errors,
+	)
 	if err != nil {
 		attrs = append(attrs, "error", err)
 	}
