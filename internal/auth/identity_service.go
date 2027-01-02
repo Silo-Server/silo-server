@@ -219,14 +219,16 @@ func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityI
 		if err := review.Lock(ctx, tx); err != nil {
 			return err
 		}
+		// Before the review reads who has what: a provider's rules can be
+		// moving the account.
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
+		user, err := lockAdminIdentityTarget(ctx, tx, userID, actorID, scopedAPIKey)
+		if err != nil {
+			return err
+		}
 		return review.Run(ctx, tx, func() error {
-			if err := lockAccessGroups(ctx, tx); err != nil {
-				return err
-			}
-			user, err := lockAdminIdentityTarget(ctx, tx, userID, actorID, scopedAPIKey)
-			if err != nil {
-				return err
-			}
 			if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
 				return err
 			}
