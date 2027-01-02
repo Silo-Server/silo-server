@@ -98,6 +98,10 @@
 # A short page should not read a profile's entire progress list.
 ./internal/userstore/pgstore TestProgressPageReadBudgetDB
 
+# The list's index can supply a watchlist page's order under a generic plan: the
+# page stops early in a long list and a continuation starts at its cursor.
+./internal/catalog TestWatchlistCursorPageGenericPlanDB
+
 # Home Recently Added TV: a window groups the arrivals near its cutoff, not each
 # active show's whole history, and still matches the full query.
 ./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly

@@ -49,6 +49,19 @@ type playableTargetPlan struct {
 	Children       []playableTargetPlan `json:"Plans"`
 }
 
+// relationRowsRead counts the rows the plan's scans of one table read,
+// including those a filter then discarded.
+func (p playableTargetPlan) relationRowsRead(relation string) float64 {
+	var rows float64
+	if p.Relation == relation {
+		rows = (p.Rows + p.FilterRows) * p.Loops
+	}
+	for _, child := range p.Children {
+		rows += child.relationRowsRead(relation)
+	}
+	return rows
+}
+
 func (p playableTargetPlan) work() (joinComparisons, progressLookupLoops float64) {
 	joinComparisons = p.JoinFilterRows * p.Loops
 	if p.Relation == "user_watch_progress" && strings.HasSuffix(p.Index, "_pkey") && p.Rows <= 1 {
@@ -69,17 +82,9 @@ func (p playableTargetPlan) usesIndex(name string) bool {
 	return slices.ContainsFunc(p.Children, func(child playableTargetPlan) bool { return child.usesIndex(name) })
 }
 
-// progressRowsRead counts the progress rows the plan's scans read, including
-// those a filter then discarded.
+// progressRowsRead counts the progress rows the plan's scans read.
 func (p playableTargetPlan) progressRowsRead() float64 {
-	var rows float64
-	if p.Relation == "user_watch_progress" {
-		rows = (p.Rows + p.FilterRows) * p.Loops
-	}
-	for _, child := range p.Children {
-		rows += child.progressRowsRead()
-	}
-	return rows
+	return p.relationRowsRead("user_watch_progress")
 }
 
 // progressScans counts how often the plan starts a scan of the progress rows.
