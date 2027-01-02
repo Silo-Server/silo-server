@@ -108,6 +108,7 @@ import {
 import { resolveVersionAudioLanguage } from "../utils/effectiveAudioLanguage";
 import { StartupGuard } from "../utils/startupGuard";
 import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
+import { createHlsMediaEnd } from "../utils/hlsMediaEnd";
 import { isFirefoxUserAgent } from "../utils/browser";
 import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
@@ -440,7 +441,8 @@ interface VideoPlayerProps {
   onSubtitleChanged?: (index: number | null, inventoryTrack?: SubtitleInventoryItemV3) => void;
   onExit: (state?: PlaybackExitState) => void | Promise<void>;
   onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
-  onEnded?: () => void;
+  /** `mediaEndConfirmed` is as in `PlaybackExitState`. */
+  onEnded?: (mediaEndConfirmed: boolean) => void;
   /** Profile rewind/fast-forward intervals; the host resolves contract defaults for old servers. */
   seekIntervals: { back: number; forward: number };
   displayMode?: PlayerDisplayMode;
@@ -825,6 +827,8 @@ export function VideoPlayer({
   const endStateRef = useRef<"playing" | "ended" | { revision: number }>("playing");
   const [refusedEndSeek, setRefusedEndSeek] = useState<{ revision: number } | null>(null);
   const [hasEnded, setHasEnded] = useState(false);
+  // Whether the server marked where the current stream's media ends.
+  const mediaEndConfirmedRef = useRef(false);
   const onEndedRef = useRef(onEnded);
   const currentTimeRef = useRef(0);
   const durationRef = useRef(propDuration ?? 0);
@@ -2951,7 +2955,7 @@ export function VideoPlayer({
     if (endStateRef.current !== refusedEndSeek) return;
     endStateRef.current = "ended";
     setHasEnded(true);
-    onEndedRef.current?.();
+    onEndedRef.current?.(mediaEndConfirmedRef.current);
   }, [refusedEndSeek, replanSeekChangeInFlight, planRevision, resumeAfterEnd]);
 
   const onFirstFrameRef = useRef(onFirstFrame);
@@ -3300,6 +3304,16 @@ export function VideoPlayer({
     video.addEventListener("suspend", endHoldOnceLoaded);
     video.addEventListener("canplay", endHoldOnceLoaded);
 
+    mediaEndConfirmedRef.current = false;
+    let mediaEnd: ReturnType<typeof createHlsMediaEnd> | null = null;
+    const currentMediaEnd = () => (!destroyed && hlsRef.current === hls ? mediaEnd : null);
+    const checkMediaEnd = () => currentMediaEnd()?.check();
+    // hls.js listens for this too, and drops what it was loading.
+    const onMediaEndSeeking = () => {
+      currentMediaEnd()?.seeking();
+      window.setTimeout(checkMediaEnd);
+    };
+
     // Settles the player into a deliberate paused state: the startup guard is
     // told playback is viable so it does not report a bogus startup timeout,
     // the first frame is shown with the controls up, and the start's wait
@@ -3524,7 +3538,20 @@ export function VideoPlayer({
             // end, so the meter is told it is done; hls.js retries it as a
             // new load.
             const failedLoads = new WeakSet<object>();
+            mediaEnd = createHlsMediaEnd(
+              hls,
+              video,
+              () => {
+                mediaEndConfirmedRef.current = true;
+                hls?.trigger(Hls.Events.BUFFER_EOS, { type: null });
+              },
+              (removal) => hls?.trigger(Hls.Events.BUFFER_FLUSHING, removal),
+            );
+            video.addEventListener("timeupdate", checkMediaEnd);
+            video.addEventListener("seeking", onMediaEndSeeking);
             hls.on(Hls.Events.ERROR, (_event, data) => {
+              if (data.details === Hls.ErrorDetails.FRAG_PARSING_ERROR)
+                currentMediaEnd()?.segmentEmpty(data.frag);
               // hls.js already moved the element past the hole. Follow that
               // landing only when the hole started at our outstanding seek.
               if (
@@ -3680,7 +3707,9 @@ export function VideoPlayer({
                 done: stats.aborted || stats.loading.end > 0 || failedLoads.has(stats),
               }));
             });
-            hls.on(Hls.Events.FRAG_LOADED, (_event, { frag }) => {
+            hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+              currentMediaEnd()?.segmentLoaded(data);
+              const { frag } = data;
               if (destroyed || frag.type === "subtitle") return;
               if (diskBuffer?.servedFromDisk(frag.stats)) return;
               const { loaded, loading, aborted } = frag.stats;
@@ -3701,7 +3730,23 @@ export function VideoPlayer({
               }
               attemptAutoplayWhenReady();
             });
-            hls.on(Hls.Events.FRAG_BUFFERED, endHoldOnceLoaded);
+            hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+              currentMediaEnd()?.segmentBuffered(data.frag);
+              endHoldOnceLoaded();
+            });
+            hls.on(Hls.Events.INIT_PTS_FOUND, (_event, data) =>
+              currentMediaEnd()?.timeOffsetFound(data),
+            );
+            hls.on(Hls.Events.BUFFER_CREATED, (_event, data) =>
+              currentMediaEnd()?.buffersCreated(data),
+            );
+            hls.on(Hls.Events.BUFFER_FLUSHING, (_event, data) =>
+              currentMediaEnd()?.bufferFlushing(data),
+            );
+            hls.on(Hls.Events.BUFFER_FLUSHED, (_event, data) =>
+              currentMediaEnd()?.bufferFlushed(data),
+            );
+            hls.on(Hls.Events.MEDIA_DETACHING, () => currentMediaEnd()?.mediaDetached());
             hls.on(Hls.Events.BUFFER_EOS, endHoldOnceLoaded);
 
             hls.loadSource(effectiveStreamUrl);
@@ -3900,6 +3945,8 @@ export function VideoPlayer({
       cleanupStartupListeners();
       video.removeEventListener("suspend", endHoldOnceLoaded);
       video.removeEventListener("canplay", endHoldOnceLoaded);
+      video.removeEventListener("timeupdate", checkMediaEnd);
+      video.removeEventListener("seeking", onMediaEndSeeking);
       stopNativeAudioTrack?.();
       stopDraining();
       if (engineSession) {
@@ -4185,7 +4232,7 @@ export function VideoPlayer({
       flushWatchProgressRef.current().catch(() => {});
       // Use ref to get the latest callback, avoiding stale closure issues
       // since this effect's dependency array is intentionally minimal.
-      onEndedRef.current?.();
+      onEndedRef.current?.(mediaEndConfirmedRef.current);
     };
 
     video.addEventListener("play", onPlay);

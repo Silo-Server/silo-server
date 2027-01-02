@@ -81,7 +81,8 @@ const hlsJS = vi.hoisted(() => ({
   startLoad: vi.fn(),
   stopLoad: vi.fn(),
   loadSource: vi.fn(),
-  latest: null as null | { emit: (event: string, data: unknown) => void },
+  trigger: vi.fn(),
+  latest: null as null | { emit: (event: string, data: unknown) => void; levels: unknown[] },
   // Seconds buffered past the playhead, as hls.js measures them.
   forwardBufferSeconds: 0,
 }));
@@ -258,6 +259,11 @@ vi.mock("hls.js", () => ({
       FRAG_LOADED: "fragLoaded",
       FRAG_BUFFERED: "fragBuffered",
       BUFFER_EOS: "bufferEos",
+      INIT_PTS_FOUND: "initPtsFound",
+      BUFFER_CREATED: "bufferCreated",
+      BUFFER_FLUSHING: "bufferFlushing",
+      BUFFER_FLUSHED: "bufferFlushed",
+      MEDIA_DETACHING: "mediaDetaching",
     };
     static ErrorTypes = { NETWORK_ERROR: "networkError", MEDIA_ERROR: "mediaError" };
     static ErrorDetails = {
@@ -265,6 +271,7 @@ vi.mock("hls.js", () => ({
       MANIFEST_LOAD_TIMEOUT: "manifestLoadTimeOut",
       MANIFEST_PARSING_ERROR: "manifestParsingError",
       FRAG_LOAD_ERROR: "fragLoadError",
+      FRAG_PARSING_ERROR: "fragParsingError",
       BUFFER_SEEK_OVER_HOLE: "bufferSeekOverHole",
     };
     static isSupported = () => hlsJS.supported;
@@ -276,6 +283,8 @@ vi.mock("hls.js", () => ({
 
     bufferedToEnd = false;
     maxBufferLength: number;
+    levels: unknown[] = [];
+    trigger = hlsJS.trigger;
 
     constructor(config?: { maxBufferLength?: number }) {
       hlsJS.constructed(config);
@@ -1407,6 +1416,140 @@ describe("VideoPlayer session end", () => {
       );
     },
   );
+
+  it("ends an HLS stream before a segment without media", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const { container, unmount } = renderPlayer({
+      plan: fixturePlanV3({
+        stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
+      }),
+    });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const video = container.querySelector("video")!;
+    const missing = { sn: 0, start: 0, end: 2, elementaryStreams: {} };
+    const elementaryStreams = { video: { startPTS: 2, endPTS: 4 } };
+    const last = { sn: 1, start: 2, end: 4, elementaryStreams };
+    const stats = { loaded: 376, loading: { first: 1, end: 2 }, aborted: false };
+    const empty = { sn: 2, start: 4, level: 0, type: "main", gap: true, stats };
+    hlsJS.latest!.levels = [
+      { details: { live: false, edge: 6, fragments: [missing, last, empty] } },
+    ];
+    Object.assign(hlsJS.latest!, { startPosition: 2.5 });
+    const setBuffered = (length: number) =>
+      Object.defineProperty(video, "buffered", {
+        configurable: true,
+        value: { length, start: () => 2, end: () => 4 } as unknown as TimeRanges,
+      });
+    setBuffered(0);
+    const timeOffset = { baseTime: 0, timescale: 1, trackId: 1 };
+    const foundOffset = { ...timeOffset, baseTime: 2 };
+    act(() => {
+      hlsJS.latest!.emit("initPtsFound", {
+        frag: { ...last, level: 0, type: "main", cc: 0 },
+        timestampOffsets: [timeOffset],
+      });
+      hlsJS.latest!.emit("bufferCreated", { tracks: { video: {} } });
+      hlsJS.latest!.emit("fragBuffered", { frag: last });
+      hlsJS.latest!.emit("initPtsFound", {
+        frag: { ...empty, start: 2, cc: 0 },
+        timestampOffsets: [foundOffset],
+      });
+      const networkDetails = {
+        getResponseHeader: (name: string) => (name === "X-Silo-Stream-End" ? "1" : null),
+      };
+      hlsJS.latest!.emit("fragLoaded", { frag: empty, networkDetails });
+      hlsJS.latest!.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
+      hlsJS.latest!.emit("fragBuffered", { frag: empty });
+    });
+    // hls.js had moved the empty segment, so what it took from it is undone.
+    expect(foundOffset).toEqual(timeOffset);
+    // The element can't start on the last segment alone.
+    expect(hlsJS.startLoad).toHaveBeenCalledExactlyOnceWith(0, true);
+    // For a seek hls.js stops loading, after the player has heard of it.
+    fireEvent.seeking(video);
+    expect(hlsJS.startLoad).toHaveBeenCalledOnce();
+    await waitFor(() => expect(hlsJS.startLoad).toHaveBeenCalledTimes(2));
+    setBuffered(1);
+    // A seek past the missing segment loads nothing more, so it has to end it.
+    expect(hlsJS.trigger).not.toHaveBeenCalled();
+    Object.defineProperty(video, "currentTime", { configurable: true, value: 2.5 });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledExactlyOnceWith("bufferEos", { type: null });
+
+    // Recovery from a media error starts with an empty buffer.
+    hlsJS.latest!.emit("mediaDetaching", {});
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledOnce();
+    hlsJS.latest!.emit("fragBuffered", { frag: last });
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(2);
+
+    // Nor does it end while hls.js still removes media. One more removal, of
+    // nothing, tells when that is done.
+    const nothing = { type: "video", startOffset: Infinity, endOffset: Infinity };
+    hlsJS.latest!.emit("bufferFlushing", { type: null, startOffset: 0, endOffset: 2 });
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferFlushing", nothing);
+    hlsJS.latest!.emit("bufferFlushing", nothing);
+    hlsJS.latest!.emit("bufferFlushed", { type: "video", start: 0, end: 2 });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(3);
+    hlsJS.latest!.emit("bufferFlushed", { type: "video", start: Infinity, end: Infinity });
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferEos", { type: null });
+
+    unmount();
+    hlsJS.latest!.emit("fragBuffered", { frag: last });
+    fireEvent.timeUpdate(video);
+    expect(hlsJS.trigger).toHaveBeenCalledTimes(4);
+  });
+
+  it("tells the host whether the server confirmed the end of the stream", async () => {
+    hlsJS.supported = true;
+    vi.spyOn(HTMLMediaElement.prototype, "canPlayType").mockReturnValue("");
+    const onEnded = vi.fn();
+    const { container, rerenderPlayer } = renderPlayer({
+      plan: fixturePlanV3({
+        stream: { ...directPlan.stream, protocol: "hls", url: "/stream/master.m3u8" },
+        timeline: { ...directPlan.timeline, can_seek_anywhere: false },
+      }),
+      onReanchorSeek: () => Promise.resolve(false),
+      onEnded,
+    });
+    await waitFor(() => expect(hlsJS.latest).not.toBeNull());
+    const original = hlsJS.latest!;
+    const video = container.querySelector("video")!;
+    const buffered = { length: 1, start: () => 0, end: () => 2 } as unknown as TimeRanges;
+    Object.defineProperty(video, "buffered", { configurable: true, value: buffered });
+    const last = { sn: 0, start: 0, end: 2, elementaryStreams: { video: {} } };
+    const empty = { sn: 1, start: 2, level: 0, type: "main", stats: null };
+    original.levels = [{ details: { live: false, edge: 30, fragments: [last, empty] } }];
+    act(() => {
+      original.emit("bufferCreated", { tracks: { video: {} } });
+      original.emit("fragBuffered", { frag: last });
+      original.emit("fragLoaded", {
+        frag: { ...empty, stats: { loaded: 376, loading: { first: 1, end: 2 }, aborted: false } },
+        networkDetails: { getResponseHeader: () => "1" },
+      });
+      original.emit("error", { fatal: false, details: "fragParsingError", frag: empty });
+      original.emit("fragBuffered", { frag: empty });
+    });
+    expect(hlsJS.trigger).toHaveBeenLastCalledWith("bufferEos", { type: null });
+    fireEvent.ended(video);
+    expect(onEnded).toHaveBeenCalledExactlyOnceWith(true);
+
+    // The server refuses a seek from there, which restores the end.
+    await act(async () => {
+      await controls.current?.onSeek(30);
+    });
+    expect(onEnded.mock.calls).toEqual([[true], [true]]);
+
+    // It says nothing about the next stream, which stops short of its end.
+    rerenderPlayer({ sessionId: "session-2", planRevision: 2 });
+    await waitFor(() => expect(hlsJS.latest).not.toBe(original));
+    fireEvent.ended(video);
+    expect(onEnded.mock.calls).toEqual([[true], [true], [false]]);
+  });
 
   // The server ends the session while a minimize is still finishing: the
   // minimized player must still leave once the minimize is done.

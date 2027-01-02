@@ -291715,6 +291715,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-Silo-Stream-End": {
+                "description": "1 on a video segment past the media's last one, which holds no media: the title ends before it, whatever the playlist lists. Absent on every other segment, and an empty segment without it can be a gap with more media after it.",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
@@ -292545,6 +292551,12 @@
                 }
               },
               "Last-Modified": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Silo-Stream-End": {
+                "description": "1 on a video segment past the media's last one, which holds no media: the title ends before it, whatever the playlist lists. Absent on every other segment, and an empty segment without it can be a gap with more media after it.",
                 "schema": {
                   "type": "string"
                 }
@@ -347420,6 +347432,12 @@
             },
             "description": "Leased segment bytes with standard conditions/ranges",
             "headers": {
+              "X-Silo-Stream-End": {
+                "description": "1 on an empty segment past the media's last one. Relays forward it to the client.",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Silo-Transcode-Segment-Generation": {
                 "description": "Private generation only for marked proxy hops; never client-facing.",
                 "schema": {

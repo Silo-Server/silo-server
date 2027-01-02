@@ -253,9 +253,10 @@ func (s *Server) router() chi.Router {
 		// above but never learn the values to put in them — the resume
 		// contract silently degrades to a full restart on a proxy that is on a
 		// different origin than the web app, which is the normal deployment.
+		// The web player ends a transcode by playback.StreamEndHeader.
 		ExposedHeaders: []string{
 			"Accept-Ranges", "Content-Encoding", "Content-Length", "Content-Range",
-			"ETag", "Last-Modified", "Retry-After",
+			"ETag", "Last-Modified", "Retry-After", playback.StreamEndHeader,
 		},
 		MaxAge: 86400,
 	}))

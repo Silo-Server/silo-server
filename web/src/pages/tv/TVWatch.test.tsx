@@ -645,6 +645,22 @@ describe("a play that stops", () => {
     expect(await screen.findByText("Nothing playing right now")).toBeInTheDocument();
   });
 
+  it("takes an end that the server confirmed for the end of the program, however long the file", async () => {
+    const player = await playing();
+    // The stored duration is half a minute longer than the video.
+    await act(async () =>
+      player.props.onPlaybackStateChange?.({ currentTime: 3570, duration: 3600, playing: true }),
+    );
+
+    await act(async () =>
+      player.props.onEnded?.({ positionSeconds: 3600, mediaEndConfirmed: true }),
+    );
+
+    expect(await screen.findByText("Nothing playing right now")).toBeInTheDocument();
+    await advance(60_000);
+    expect(allPlayers()).toHaveLength(1);
+  });
+
   it("starts again by itself when the picture is lost and the server says it may come back", async () => {
     const player = await playing();
 

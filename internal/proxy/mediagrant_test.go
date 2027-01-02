@@ -148,6 +148,32 @@ func TestProxyGrantRoutesEnforceCommittedProxyEgress(t *testing.T) {
 	}
 }
 
+// The web player runs on the web app's origin, and ends a transcode only at a
+// segment it can read the node's mark on.
+func TestProxyLetsAPageReadTheStreamEnd(t *testing.T) {
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set(playback.StreamEndHeader, "1")
+		_, _ = w.Write([]byte("empty"))
+	}))
+	defer node.Close()
+	srv := newGrantProxyServer(t, map[string]playback.RecipeCard{
+		"session-hls": {
+			SessionID: "session-hls", UserID: 7, ProfileID: "profile-1", MediaFileID: 42,
+			PlayMethod: playback.PlayTranscode, TranscodeNodeURL: node.URL,
+			TranscodeTransportID: "session-hls-plan-a", InputPath: "/media/movie.mkv", TargetCodecVideo: "h264",
+		},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/stream/v3/session-hls/segment/seg_00072.ts", nil)
+	req.Header.Set("Authorization", "Bearer "+grantViewerToken)
+	req.Header.Set("Origin", "https://silo.example")
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK || rr.Header().Get(playback.StreamEndHeader) != "1" ||
+		!strings.Contains(rr.Header().Get("Access-Control-Expose-Headers"), playback.StreamEndHeader) {
+		t.Fatalf("status = %d, headers = %v, want the node's %s, exposed", rr.Code, rr.Header(), playback.StreamEndHeader)
+	}
+}
+
 // A replan can move the session to a new transport under the same session id.
 // Requests from the superseded playlist name the old transport, and must be
 // refused here rather than relayed to the transport the grant now names.

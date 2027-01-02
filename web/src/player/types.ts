@@ -263,6 +263,12 @@ export interface PlaybackExitState {
   lastEditionKey?: string;
   /** The file that ended was one the viewer chose; its next part keeps the choice. */
   versionPinned?: boolean;
+  /**
+   * The server said that the media ends where this play did, though the file's
+   * stored duration is longer. Without it an end that comes early can also be a
+   * stream that broke.
+   */
+  mediaEndConfirmed?: boolean;
   destinationHref?: string;
 }
 

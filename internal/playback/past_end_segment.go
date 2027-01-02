@@ -26,6 +26,11 @@ func (e pastEndError) Error() string {
 
 func (e pastEndError) Unwrap() error { return ErrPastEndOfStream }
 
+// StreamEndHeader, set to 1, marks a segment past the media's last one. An
+// empty segment alone does not say that: one can also be a gap with more media
+// after it. A player on another origin reads it only where CORS exposes it.
+const StreamEndHeader = "X-Silo-Stream-End"
+
 // ServePastEndOfStream answers a video segment request that
 // OpenSegmentWithRecovery found past the media's last segment (err is
 // ErrPastEndOfStream) with a segment that holds no media, and reports whether
@@ -34,9 +39,10 @@ func (e pastEndError) Unwrap() error { return ErrPastEndOfStream }
 // playback fails.
 //
 // The segment is valid but has no samples: an MPEG-TS PAT and PMT, or an fMP4
-// fragment whose tracks have no samples. hls.js skips such a segment as a gap
-// (up to two in a row, and always the playlist's last), while a zero-byte
-// body fails its format probe and is requested again without end.
+// fragment whose tracks have no samples. StreamEndHeader marks it, and the web
+// player ends the stream at the segment before it
+// (web/src/player/utils/hlsMediaEnd.ts). A zero-byte body fails hls.js's
+// format probe and is requested again without end.
 func (s *TranscodeSession) ServePastEndOfStream(w http.ResponseWriter, name string, err error) bool {
 	var pastEnd pastEndError
 	if !errors.As(err, &pastEnd) {
@@ -51,6 +57,7 @@ func (s *TranscodeSession) ServePastEndOfStream(w http.ResponseWriter, name stri
 	if contentType := mime.TypeByExtension(filepath.Ext(name)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
+	w.Header().Set(StreamEndHeader, "1")
 	w.Header().Set("Cache-Control", "no-store, max-age=0")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)

@@ -1133,8 +1133,9 @@ An encoded transcode's playlist can list video segments past the end of the
 media. Once an FFmpeg run of the session has exited 0 without a demux error, or a
 run started past the end and wrote nothing, a request for such a segment answers
 `200` with the segment's media type and a segment that holds no media: an
-MPEG-TS PAT and PMT, or an fMP4 fragment whose tracks have no samples. It does
-not restart FFmpeg. How far a player steps over such segments depends on the
+MPEG-TS PAT and PMT, or an fMP4 fragment whose tracks have no samples. The header
+`X-Silo-Stream-End: 1` tells it from an empty segment with more media after it.
+It does not restart FFmpeg. How far a player steps over such segments depends on the
 player; the conditions and the duration correction that follows are in the
 [protocol](architecture/playback-protocol-v3.md). Transcode nodes and the
 Jellyfin-compatible transcode answer it the same way.

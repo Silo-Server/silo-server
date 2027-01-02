@@ -141,7 +141,8 @@ func registerPlaybackDelivery(reg *Registry) {
 		if route.protocol == protocolHLS {
 			params = append(params, &huma.Param{Name: playback.TransportQueryParam, In: playbackParamQuery, Description: "Opaque transport generation the plan's HLS URL carries, when the attempt listed hls_transport_marker_v1 in deliveries.hls.features, and the playlist echoes into its URIs; clients must not compose, strip or move it. When the session has a recorded current transport, a request naming a transport a replan replaced answers 404 playback_transport_superseded. A session rebuilt from its recipe (after a server restart, or on a server that did not hold it) has none until its next replan and serves the request as if the marker were absent. Absent, the request is served by the session's current transport.", Schema: &huma.Schema{Type: huma.TypeString}})
 		}
-		if route.id == playbackSegmentOperation || route.id == playbackSegmentReferenceOperation {
+		segment := route.id == playbackSegmentOperation || route.id == playbackSegmentReferenceOperation
+		if segment {
 			params = append(params, &huma.Param{Name: playbackSegmentName, In: playbackParamPath, Required: true, Description: "Segment name from the media playlist. sub_NNNNN.vtt names a WebVTT subtitle rendition segment, answered from the cues already produced; one the transcode does not reach in time is an empty WebVTT document. sub_<track>_NNNNN.vtt names a segment of the on-demand rendition of container track <track> (hls_subtitle_renditions_all_v1), read from the source when it is requested.", Schema: &huma.Schema{Type: huma.TypeString, MinLength: new(1)}})
 		}
 		if route.id == playbackManifestOperation || route.id == playbackManifestHead ||
@@ -165,6 +166,9 @@ func registerPlaybackDelivery(reg *Registry) {
 			content[media] = &huma.MediaType{Schema: &huma.Schema{Type: huma.TypeString, Format: playbackBinaryFormat}}
 		}
 		headers := map[string]*huma.Param{playbackContentLength: {Schema: &huma.Schema{Type: huma.TypeInteger, Format: playbackIntegerFormat}}, playbackCacheControlHeader: {Schema: &huma.Schema{Type: huma.TypeString}}}
+		if segment {
+			headers[playback.StreamEndHeader] = &huma.Param{Description: "1 on a video segment past the media's last one, which holds no media: the title ends before it, whatever the playlist lists. Absent on every other segment, and an empty segment without it can be a gap with more media after it.", Schema: &huma.Schema{Type: huma.TypeString}}
+		}
 		responses := map[string]*huma.Response{"200": {Description: "Playback bytes or HEAD metadata", Content: content, Headers: headers}}
 		if route.ranges {
 			headers["Accept-Ranges"] = &huma.Param{Schema: &huma.Schema{Type: huma.TypeString}}

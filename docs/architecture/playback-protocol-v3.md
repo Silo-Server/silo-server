@@ -1334,7 +1334,10 @@ A video segment request past the learned end answers `200` with a segment that
 holds no media: the PAT and PMT of one of the session's MPEG-TS segments (a
 generic H.264 PAT and PMT when none can be read), or an fMP4 `moof` and empty
 `mdat` that gives each track of the init segment an empty run from the
-segment's start. It never waits and never restarts FFmpeg, because a restart
+segment's start. The response header `X-Silo-Stream-End: 1` marks it as past the
+end, since an empty segment alone can also be a gap with more media after it.
+Proxies relay the header and expose it to other origins. The answer never waits
+and never restarts FFmpeg, because a restart
 past the end writes nothing and the player would request the segment again. A
 request that waited on the restart lock checks the end again first. A seek into
 the tail before any run has reached the end restarts FFmpeg there once; it
@@ -1361,10 +1364,24 @@ lists only the source's own segments and keeps its own rules. The integrated
 server, transcode nodes, and the Jellyfin-compatible transcode serve this the
 same way.
 
-Players differ in how many such segments they step over. hls.js 1.6.15 treats
-a segment with no media as a gap for two segments in a row and for the
-playlist's last; past that it raises a parsing error. A zero-byte body is worse
-there: it fails hls.js's format probe and is requested again without end, which
+Players differ in how many such segments they step over. hls.js treats a segment
+with no media as a gap for two segments in a row and for the playlist's last;
+past that it raises a parsing error, and since 1.7.2 it never ends a stream on a
+gap. So the web player takes the first segment that carries
+`X-Silo-Stream-End: 1` as the end of the media
+(`web/src/player/utils/hlsMediaEnd.ts`): it drops that segment and all after it
+from hls.js's playlist, and signals the end once the segment before it is
+buffered. Gaps right before it are requested once more, and only those that are
+empty again are dropped too; it does not wait for a gap further back. When a
+stream starts where only the picture or only the sound is left, the element has
+nothing that both cover and stays at 0, so the player loads earlier segments,
+one, two, four and so on back, until there is some of both, and then starts at
+the requested time. It does this only in the last 60 s of a
+finished playlist, so a wrong answer earlier in the title does not finish it. An
+empty segment without the header stays a gap, which hls.js steps over; from a
+transcode node too old to send the header, the player therefore still waits at
+the last frame. A zero-byte body is worse
+for hls.js: it fails the format probe and is requested again without end, which
 is why the answer is a valid segment. To keep later plays off this path, the
 server that answers past the end also lowers the file's stored
 `media_files.duration` to where the run found the media ends, rounded up to a

@@ -829,8 +829,8 @@ func TestSegmentRecoveryAfterFFmpegExits(t *testing.T) {
 				t.Fatalf("err = %v, want ErrSegmentNotFound", err)
 			}
 			if served && (rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "video/mp2t" ||
-				!bytes.Equal(rec.Body.Bytes(), genericTSProgramTables())) {
-				t.Fatalf("end of stream = %d %q (% x), want 200 video/mp2t with a PAT and PMT", rec.Code, rec.Header().Get("Content-Type"), rec.Body.Bytes())
+				rec.Header().Get(StreamEndHeader) != "1" || !bytes.Equal(rec.Body.Bytes(), genericTSProgramTables())) {
+				t.Fatalf("end of stream = %d %v (% x), want 200 video/mp2t marked as the end, with a PAT and PMT", rec.Code, rec.Header(), rec.Body.Bytes())
 			}
 			if end, ok := s.LearnedStreamEnd(); tt.wantEnd && (!ok || end.Seconds != 149.5 || end.PlannedSeconds != 160 || end.ReadSince.IsZero()) {
 				t.Fatalf("LearnedStreamEnd() = %+v, %v; want 149.5 (the run from 144 s wrote 5.5 s), planned 160, read since the run started", end, ok)

@@ -40,6 +40,11 @@ function stream(count: number) {
 
 /** hls.js's own loader; each load is one request to the server. */
 const networkLoads: string[] = [];
+const streamEndHeaders = { "X-Silo-Stream-End": "1" };
+const streamEndDetails = {
+  getResponseHeader: (name: string) => new Headers(streamEndHeaders).get(name),
+};
+let networkDetails: typeof streamEndDetails | null;
 class NetworkLoader {
   stats = { loading: {} };
   load(
@@ -48,7 +53,7 @@ class NetworkLoader {
     callbacks: { onSuccess: (...args: unknown[]) => void },
   ) {
     networkLoads.push(context.url);
-    callbacks.onSuccess({ data: new ArrayBuffer(10 * MIB) }, this.stats, context, null);
+    callbacks.onSuccess({ data: new ArrayBuffer(10 * MIB) }, this.stats, context, networkDetails);
   }
   abort() {}
   destroy() {}
@@ -57,10 +62,11 @@ class NetworkLoader {
 function start(limitBytes: number, segments: number) {
   const { fragments, hls } = stream(segments);
   const buffer = new DiskBuffer(limitBytes);
+  const video = { currentTime: 0, playbackRate: 1 } as HTMLVideoElement;
   const attach = () =>
     buffer.attach({
       hls: hls as never,
-      video: { currentTime: 0, playbackRate: 1 } as HTMLVideoElement,
+      video,
       maxAheadSeconds: Infinity,
       onChange: () => {},
       onDownload: () => {},
@@ -77,7 +83,7 @@ function start(limitBytes: number, segments: number) {
     );
     return onSuccess;
   };
-  return { attach, buffer, hls, load };
+  return { attach, buffer, hls, load, video };
 }
 
 describe("DiskBuffer", () => {
@@ -85,6 +91,7 @@ describe("DiskBuffer", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     networkLoads.length = 0;
+    networkDetails = null;
     opened = Promise.resolve();
     puts = [];
     store = {
@@ -97,6 +104,115 @@ describe("DiskBuffer", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it("passes the stream-end marker through on every foreground load", async () => {
+    networkDetails = streamEndDetails;
+    const { buffer, hls, load } = start(500 * MIB, 1);
+    hls.mainForwardBufferInfo.len = 0;
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      for (let n = 0; n < 2; n++) {
+        const onSuccess = load(0);
+        await vi.advanceTimersByTimeAsync(10);
+        expect(onSuccess.mock.calls[0]?.[3]).toBe(streamEndDetails);
+      }
+      expect(networkLoads).toHaveLength(2);
+      expect(puts).toHaveLength(0);
+    } finally {
+      buffer.destroy();
+    }
+  });
+
+  it.each([
+    { state: "completed", delay: 0 },
+    { state: "in-flight", delay: 20 },
+  ])("passes the stream-end marker through after $state prefetch", async ({ delay }) => {
+    networkDetails = streamEndDetails;
+    const fetch = vi.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return new Response(new ArrayBuffer(1), { headers: streamEndHeaders });
+    });
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, load } = start(500 * MIB, 1);
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fetch).toHaveBeenCalledOnce();
+      const onSuccess = load(0);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(onSuccess.mock.calls[0]?.[3]).toBe(streamEndDetails);
+      expect(networkLoads).toHaveLength(1);
+      expect(puts).toHaveLength(0);
+    } finally {
+      buffer.destroy();
+    }
+  });
+
+  it("skips a marked segment and resumes prefetch on the next idle check after a backward seek", async () => {
+    const startUrl = "https://silo.test/0.m4s";
+    const endUrl = "https://silo.test/1.m4s";
+    const fetch = vi
+      .fn(
+        async (url: string) =>
+          new Response(new ArrayBuffer(1), {
+            headers: url === endUrl ? streamEndHeaders : undefined,
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetch);
+    const { buffer, video } = start(500 * MIB, 2);
+    video.currentTime = 10;
+    try {
+      await vi.advanceTimersByTimeAsync(2_010);
+      expect(fetch.mock.calls).toEqual([
+        [endUrl, expect.anything()],
+        [endUrl, expect.anything()],
+      ]);
+      expect(puts).toHaveLength(0);
+
+      video.currentTime = 0;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fetch).toHaveBeenLastCalledWith(startUrl, expect.anything());
+      expect(puts).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      buffer.destroy();
+      warn.mockRestore();
+    }
+  });
+
+  it("ignores a marked prefetch response that arrives after detaching", async () => {
+    const fetch = vi
+      .fn(async () => new Response(new ArrayBuffer(1)))
+      .mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return new Response(new ArrayBuffer(1), { headers: streamEndHeaders });
+      })
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", fetch);
+    const { attach, buffer, video } = start(500 * MIB, 1);
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      expect(fetch).toHaveBeenCalledOnce();
+      buffer.detach();
+      video.currentTime = 10;
+      attach();
+      await vi.advanceTimersByTimeAsync(30);
+
+      video.currentTime = 0;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      expect(puts).toHaveLength(1);
+    } finally {
+      buffer.destroy();
+      warn.mockRestore();
+    }
   });
 
   it("lets hls.js ask the server when a download it waits on stalls", async () => {

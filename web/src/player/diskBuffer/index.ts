@@ -9,6 +9,7 @@ import type {
   LoaderConfiguration,
   LoaderStats,
 } from "hls.js";
+import { hasStreamEndMarker, STREAM_END_HEADER } from "../utils/hlsMediaEnd";
 import {
   joinRanges,
   nextSegment,
@@ -103,6 +104,8 @@ export class DiskBuffer {
   private pending = new Map<string, number>();
   /** The size of segments that did not fit or could not wait, which the average size hides. */
   private tooBig = new Map<string, number>();
+  /** Segments with a stream-end marker that hls.js must load itself. */
+  private marked = new Set<string>();
   private fromDisk = new WeakSet<object>();
   /** Requests hls.js has open with the server. The download yields to them. */
   private foreground = 0;
@@ -140,6 +143,7 @@ export class DiskBuffer {
   attach(transport: DiskBufferTransport): void {
     this.transport = transport;
     this.failures = 0;
+    this.marked.clear();
     void this.opening.then(() => {
       if (!this.store || this.transport !== transport) return;
       const { config } = transport.hls;
@@ -265,7 +269,12 @@ export class DiskBuffer {
             ...callbacks,
             onSuccess: (response, stats, ctx, details) => {
               this.leaveNetwork();
-              if (key !== null && response.data instanceof ArrayBuffer) {
+              // Disk hits have no response headers, which hls.js needs to detect the end.
+              if (
+                key !== null &&
+                response.data instanceof ArrayBuffer &&
+                !hasStreamEndMarker(details)
+              ) {
                 buffer.keep(context.frag, response.data);
               }
               callbacks.onSuccess(response, stats, ctx, details);
@@ -430,7 +439,7 @@ export class DiskBuffer {
     const playhead = video.currentTime;
     const next = nextSegment(
       fragments.map(segmentOf),
-      { has: (key) => this.stored.has(key) || this.pending.has(key) },
+      { has: (key) => this.stored.has(key) || this.pending.has(key) || this.marked.has(key) },
       playhead,
       transport.maxAheadSeconds,
     );
@@ -448,13 +457,13 @@ export class DiskBuffer {
     const started = performance.now();
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), DOWNLOAD_TIMEOUT_MS);
-    const done = this.fetchSegment(fragment, abort.signal, transport);
+    const done = this.fetchSegment(next.key, fragment, abort.signal, transport);
     this.download = { key: next.key, abort, done };
     const data = await done;
     clearTimeout(timeout);
     if (this.download?.done === done) this.download = null;
+    if (abort.signal.aborted || this.transport !== transport) return IDLE_CHECK_MS;
     if (!data) {
-      if (abort.signal.aborted) return IDLE_CHECK_MS;
       return Math.min(MAX_RETRY_MS, IDLE_CHECK_MS * 2 ** this.failures);
     }
     if (!(await this.write(next, data))) return IDLE_CHECK_MS;
@@ -467,6 +476,7 @@ export class DiskBuffer {
   }
 
   private async fetchSegment(
+    key: string,
     { url, byteRangeStartOffset: from = 0, byteRangeEndOffset: to }: Fragment,
     signal: AbortSignal,
     transport: DiskBufferTransport,
@@ -477,14 +487,22 @@ export class DiskBuffer {
         credentials: "same-origin",
         headers: to ? { Range: `bytes=${from}-${to - 1}` } : undefined,
       });
+      if (signal.aborted || this.transport !== transport) return null;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (response.headers.get(STREAM_END_HEADER) === "1") {
+        // Let hls.js fetch the response itself, including its end marker.
+        this.marked.add(key);
+        this.failures = 0;
+        return null;
+      }
       const first = performance.now();
       const data = await response.arrayBuffer();
+      if (signal.aborted || this.transport !== transport) return null;
       transport.onDownload(response, data.byteLength, first, performance.now());
       this.failures = 0;
       return data;
     } catch (error) {
-      if (!signal.aborted) {
+      if (!signal.aborted && this.transport === transport) {
         this.failures++;
         console.warn("[disk buffer] download failed", error);
       }
