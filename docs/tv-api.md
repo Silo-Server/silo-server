@@ -1239,8 +1239,9 @@ from its own route, and a client never gets the guide's address:
 `image_url` is signed in each read that shows the program (the guide, on-now
 and the program's own read) and `poster_url` in the program's own read; treat
 both as opaque and do not store it. Add `w`
-with the width in device pixels the image is drawn at: the server answers the
-smallest of 320, 640 and 1280 at least that wide, or 1280; without `w`, 640.
+with the longest edge in device pixels the image is drawn at, which is the
+width of a wide image and the height of an upright poster: the server answers
+the smallest of 320, 640 and 1280 at least that long, or 1280; without `w`, 640.
 The web gives the browser all three in a `srcset` and the box's width in
 `sizes`. The answer is WebP, fitted without distortion and never enlarged,
 with the logo route's caching, `304`, `Range`, `503` with `Retry-After` while
@@ -1251,8 +1252,8 @@ or `404`; the catalog's artwork for the program, where it has any, comes
 first. The server accepts images of up to 8 MiB and 16 million pixels, keeps
 them in a cache of their own, and otherwise fetches them as it fetches logos.
 On a server whose artwork is in object storage, a stored program image's
-`image_url` is the address the storage gives, as for logos: draw it as it is,
-with no `srcset` (it is the 1280 width).
+`image_url` or `poster_url` is the address the storage gives, as for logos:
+draw it as it is, with no `srcset` (its longest edge is 1280).
 
 ## Tune
 

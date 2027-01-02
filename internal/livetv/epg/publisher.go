@@ -125,15 +125,14 @@ func programRow(p livetv.GuideProgram, sourceID string, generation int64) row {
 		Season: p.SeasonNumber, Episode: p.EpisodeNumber, Categories: categories, Rating: p.Rating, IsLive: p.IsLive, IsNew: p.IsNew,
 		Origin: tv.ProgramOriginXMLTV, SourceID: sourceID, Generation: generation,
 		More: fieldsOf(guideFields{Year: p.Year, IsPremiere: p.IsPremiere, PreviouslyShown: p.PreviouslyShown, StarRating: p.StarRating,
-			Language: p.Language, Credits: p.Credits, ExternalIDs: p.ExternalIDs, Icon: p.Icon.Reveal(), Date: p.Date,
-			Images: guideImages{Still: p.Images.Still.Reveal(), Backdrop: p.Images.Backdrop.Reveal(), Poster: p.Images.Poster.Reveal()}})}
+			Language: p.Language, Credits: p.Credits, ExternalIDs: p.ExternalIDs, Icon: p.Icon.Reveal(), Date: p.Date, Images: imagesOf(p.Images)})}
 }
 
 // An unchanged image may only use the new guide settings if the new
 // document also supplied it. Retained rows keep their old generation.
 func renewIcon(stored, r row) bool {
 	f := r.fields()
-	return stored.Generation != r.Generation && (f.Icon != "" || f.Images != (guideImages{}))
+	return stored.Generation != r.Generation && (f.Icon != "" || f.Images != nil)
 }
 
 // sameRow compares what the viewer sees, independent of the generation.
@@ -212,7 +211,7 @@ func (p *Publisher) publish(ctx context.Context, guideSourceID string, generatio
 			rows[i].Kind = kinds[i]
 			if p.Cipher == nil && rows[i].More != nil {
 				// No image is stored without the cipher: nor compared.
-				rows[i] = rows[i].with(func(f *guideFields) { f.Icon, f.Images = "", guideImages{} })
+				rows[i] = rows[i].with(func(f *guideFields) { f.Icon, f.Images = "", nil })
 			}
 		}
 		schedules[key] = schedule{key: key, rows: rows, capped: capped}
@@ -306,7 +305,12 @@ func (p *Publisher) inChannelTx(ctx context.Context, fn func(tx pgx.Tx) error) e
 func (p *Publisher) openIcons(stored []row) {
 	for i := range stored {
 		more := stored[i].More
-		if p.Cipher == nil || more == nil {
+		if more == nil {
+			continue
+		}
+		if p.Cipher == nil {
+			// Nothing to compare with: the guide's rows hold no image either.
+			more.Images = nil
 			continue
 		}
 		// Read from the database, so the fields are the row's own: changed
@@ -318,10 +322,10 @@ func (p *Publisher) openIcons(stored []row) {
 			}
 			more.Icon = plain
 		}
-		if more.ImagesCiphertext != "" {
-			plain, err := p.Cipher.Decrypt(more.ImagesCiphertext, secret.RowAAD(programTable, programImagesColumn, stored[i].ID))
-			if err != nil || json.Unmarshal([]byte(plain), &more.Images) != nil {
-				more.Images = guideImages{Still: unreadableIcon}
+		if images := more.Images; images != nil {
+			plain, err := p.Cipher.Decrypt(images.ciphertext, secret.RowAAD(programTable, programImagesColumn, stored[i].ID))
+			if err != nil || json.Unmarshal([]byte(plain), images) != nil {
+				images.Still = unreadableIcon
 			}
 		}
 	}
@@ -351,19 +355,24 @@ func (p *Publisher) sealIcons(pl *plan) error {
 			return nil
 		}
 		f := r.fields()
+		if f.Icon == "" && f.IconCiphertext == "" && f.Images == nil {
+			return nil
+		}
 		icon, err := one(f.Icon, f.IconCiphertext, programIconColumn, r.ID)
 		if err != nil {
 			return err
 		}
-		images, err := one(f.Images.encode(), f.ImagesCiphertext, programImagesColumn, r.ID)
-		if err != nil {
-			return err
+		images := f.Images
+		if images != nil {
+			sealed := *images
+			if sealed.ciphertext, err = one(images.encode(), images.ciphertext, programImagesColumn, r.ID); err != nil {
+				return err
+			}
+			images = &sealed
 		}
-		if icon != f.IconCiphertext || images != f.ImagesCiphertext {
-			// The fields may be shared with this row's copies for other
-			// channels, whose ids seal them differently.
-			*r = r.with(func(f *guideFields) { f.IconCiphertext, f.ImagesCiphertext = icon, images })
-		}
+		// The fields may be shared with this row's copies for other
+		// channels, whose ids seal them differently.
+		*r = r.with(func(f *guideFields) { f.IconCiphertext, f.Images = icon, images })
 		return nil
 	}
 	for i := range pl.inserts {
@@ -505,10 +514,11 @@ func readTimelines(ctx context.Context, tx pgx.Tx, ids []string, from time.Time,
 			f               guideFields
 			origin          string
 			credits, extIDs []byte
+			images          string
 		)
 		err := rows.Scan(&x.ChannelID, &x.ID, &x.Start, &x.End, &x.Title, &x.Subtitle, &x.Description, &x.Season, &x.Episode, &x.Categories,
 			&x.Rating, &x.IsLive, &x.IsNew, &origin, &x.SourceID, &x.Generation, &f.Year, &f.IsPremiere, &f.PreviouslyShown,
-			&f.StarRating, &f.Language, &credits, &extIDs, &f.IconCiphertext, &x.Kind, &f.ImagesCiphertext, &f.Date)
+			&f.StarRating, &f.Language, &credits, &extIDs, &f.IconCiphertext, &x.Kind, &images, &f.Date)
 		if err != nil {
 			return storeError(err)
 		}
@@ -522,6 +532,9 @@ func readTimelines(ctx context.Context, tx pgx.Tx, ids []string, from time.Time,
 		}
 		x.Origin, x.Start, x.End = tv.ProgramOrigin(origin), x.Start.UTC(), x.End.UTC()
 		f.Credits, f.ExternalIDs = decodeCredits(credits), decodeExternalIDs(extIDs)
+		if images != "" {
+			f.Images = &guideImages{ciphertext: images}
+		}
 		x.More = fieldsOf(f)
 		stored = append(stored, x)
 	}
@@ -686,8 +699,9 @@ func writeRows(ctx context.Context, tx pgx.Tx, rows []row, update bool) error {
 				years[i] = &f.Year
 			}
 			premieres[i], repeats[i], stars[i], languages[i], icons[i] = f.IsPremiere, f.PreviouslyShown, f.StarRating, f.Language, f.IconCiphertext
-			images[i], dates[i] = f.ImagesCiphertext, f.Date
-			if f.ImagesCiphertext != "" {
+			dates[i] = f.Date
+			if f.Images != nil && f.Images.ciphertext != "" {
+				images[i] = f.Images.ciphertext
 				wides[i], posters[i] = f.Images.Still != "" || f.Images.Backdrop != "", f.Images.Poster != ""
 			}
 			creditss[i], extIDss[i] = encodeCredits(f.Credits), encodeExternalIDs(f.ExternalIDs)

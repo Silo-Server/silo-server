@@ -160,7 +160,8 @@ func (h *TVViewerHandler) TVProgramDetails(ctx context.Context, scope access.Sco
 	if summary.SeriesID != "" {
 		credited = summary.SeriesID
 	}
-	people, err := h.details.ItemPeople(ctx, credited)
+	people, err := h.details.ItemCredits(ctx, credited, models.PersonKindDirector, models.PersonKindActor,
+		models.PersonKindGuestStar, models.PersonKindWriter, models.PersonKindProducer, models.PersonKindComposer)
 	if err != nil {
 		return tv.ProgramDetails{}, tvReadError(ctx, "details", err)
 	}
