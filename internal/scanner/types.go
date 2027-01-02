@@ -211,6 +211,10 @@ type MarkerUpdate struct {
 	MarkersConfidence  *float64
 	MarkersAlgorithm   string
 
+	// CheckChapters compares the chapter titles and bounds in ExpectedFile
+	// with the current row before applying a chapter-dependent write.
+	CheckChapters bool
+
 	// ReplaceScannerIntro exchanges the scanner intro only if the stored
 	// marker and chapter evidence still match ExpectedFile under the row lock.
 	ReplaceScannerIntro bool

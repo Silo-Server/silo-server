@@ -2,6 +2,7 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -14,6 +15,9 @@ import (
 // they must not hold the run, and the cluster lock, for days. Movies started
 // before the budget runs out finish.
 const movieCreditsRunBudget = 60 * time.Minute
+
+// Leave a bounded window for the final checkpoint even after task cancellation.
+const movieCursorSaveTimeout = 2 * time.Second
 
 // movieRunOptions shapes one analysis of movie files.
 type movieRunOptions struct {
@@ -40,35 +44,59 @@ func (a *Analyzer) runMovies(ctx context.Context, progress func(done int, budget
 		pageSize = movieCandidatePageSize
 	}
 	summary := RunSummary{}
-	var after *movieCandidateCursor
+	after, err := a.repo.LoadMovieCandidateCursor(ctx)
+	if err != nil {
+		return summary, err
+	}
 	for {
-		candidates, next, err := a.repo.ListMovieCandidates(ctx, a.nodeName(), after, pageSize)
+		page, err := a.repo.ListMovieCandidates(ctx, a.nodeName(), after, pageSize)
 		if err != nil {
 			return summary, err
 		}
-		finished := summary.MoviesConsidered
-		summary.MoviesConsidered += len(candidates)
-		if len(candidates) == 0 {
-			break
+		candidates := page.candidates
+		completed := 0
+		if len(candidates) != 0 {
+			finished := summary.MoviesConsidered
+			summary.MoviesConsidered += len(candidates)
+			var analyzed RunSummary
+			analyzed, completed = a.analyzeMovies(ctx, candidates, movieRunOptions{
+				deadline: deadline,
+				progress: func(done int) {
+					if progress != nil {
+						progress(finished+done, min(1, float64(a.clock().Sub(started))/float64(budget)))
+					}
+				},
+			})
+			mergeRunSummary(&summary, analyzed)
 		}
-		mergeRunSummary(&summary, a.analyzeMovies(ctx, candidates, movieRunOptions{
-			deadline: deadline,
-			progress: func(done int) {
-				if progress != nil {
-					progress(finished+done, min(1, float64(a.clock().Sub(started))/float64(budget)))
-				}
-			},
-		}))
-		if summary.MovieBudgetExhausted || ctx.Err() != nil || len(candidates) < pageSize {
-			break
+		resume := page.last
+		if completed < len(candidates) {
+			resume = page.before[completed]
+		} else if !page.more {
+			resume = nil
+		}
+		saveErr := a.saveMovieProgress(ctx, after, resume)
+		if err := errors.Join(ctx.Err(), saveErr); err != nil {
+			return summary, err
+		}
+		if completed < len(candidates) || !page.more {
+			return summary, nil
 		}
 		if a.pastDeadline(deadline) {
 			summary.MovieBudgetExhausted = true
-			break
+			return summary, nil
 		}
-		after = next
+		after = resume
 	}
-	return summary, ctx.Err()
+}
+
+func (a *Analyzer) saveMovieProgress(ctx context.Context, after, resume *movieCandidateCursor) error {
+	if resume == after {
+		return nil
+	}
+	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), movieCursorSaveTimeout)
+	defer cancel()
+	return a.repo.SaveMovieCandidateCursor(saveCtx, resume)
 }
 
 // AnalyzeMovie looks for the credits of a movie item's files again, from
@@ -96,7 +124,8 @@ func (a *Analyzer) analyzeMovieCandidates(ctx context.Context, candidates []Cand
 	if len(candidates) == 0 {
 		return summary, nil
 	}
-	mergeRunSummary(&summary, a.analyzeMovies(ctx, candidates, movieRunOptions{}))
+	analyzed, _ := a.analyzeMovies(ctx, candidates, movieRunOptions{})
+	mergeRunSummary(&summary, analyzed)
 	return summary, ctx.Err()
 }
 
@@ -141,8 +170,10 @@ func (a *Analyzer) movieTailReady(ctx context.Context) bool {
 
 // analyzeMovies looks for the credits of movie candidates on workerCount
 // workers. A worker starts no movie once opts.deadline has passed; the run
-// then reports the movie budget exhausted.
-func (a *Analyzer) analyzeMovies(ctx context.Context, candidates []Candidate, opts movieRunOptions) RunSummary {
+// then reports the movie budget exhausted. The second result counts the
+// contiguous prefix attempted before the first candidate interrupted by
+// cancellation or the budget. Later workers may finish out of order.
+func (a *Analyzer) analyzeMovies(ctx context.Context, candidates []Candidate, opts movieRunOptions) (RunSummary, int) {
 	tailReady := a.movieTailReady(ctx)
 	var (
 		mu      sync.Mutex
@@ -151,30 +182,35 @@ func (a *Analyzer) analyzeMovies(ctx context.Context, candidates []Candidate, op
 		done    int
 		wg      sync.WaitGroup
 	)
-	take := func() (Candidate, bool) {
+	firstDeferred := len(candidates)
+	take := func() (int, bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		if next >= len(candidates) || ctx.Err() != nil {
-			return Candidate{}, false
+			return 0, false
 		}
 		if a.pastDeadline(opts.deadline) {
 			summary.MovieBudgetExhausted = true
-			return Candidate{}, false
+			return 0, false
 		}
 		next++
-		return candidates[next-1], true
+		return next - 1, true
 	}
 	for range min(len(candidates), a.workerCount()) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for {
-				candidate, ok := take()
+				index, ok := take()
 				if !ok {
 					return
 				}
-				movieSummary := a.analyzeMovie(ctx, candidate, tailReady, opts.deadline)
+				movieSummary := a.analyzeMovie(ctx, candidates[index], tailReady, opts.deadline)
+				interrupted := ctx.Err() != nil || movieSummary.MovieBudgetExhausted
 				mu.Lock()
+				if interrupted {
+					firstDeferred = min(firstDeferred, index)
+				}
 				mergeRunSummary(&summary, movieSummary)
 				done++
 				if opts.progress != nil {
@@ -188,7 +224,7 @@ func (a *Analyzer) analyzeMovies(ctx context.Context, candidates []Candidate, op
 	if err := ctx.Err(); err != nil {
 		summary.Errors = append(summary.Errors, err.Error())
 	}
-	return summary
+	return summary, min(next, firstDeferred)
 }
 
 // analyzeMovie places one movie's credits: from a credits chapter when it
@@ -260,10 +296,9 @@ func (a *Analyzer) analyzeMovie(ctx context.Context, candidate Candidate, tailRe
 		}
 		return summary
 	}
-	// A cached tail stored before the file's markers were last invalidated
-	// is stored again with the file's current invalidation time, which
-	// settles the movie once more whether or not it placed credits. A timed
-	// out silence pass settles it too: a failure would not replace the
+	// A cached tail is stored again after a chapter withdrawal or marker
+	// invalidation, which settles the movie whether or not it placed credits.
+	// A timed out silence pass settles it too: a failure would not replace the
 	// complete row, so the movie would otherwise come back every run.
 	if !sampled && !stale {
 		return summary
@@ -285,10 +320,10 @@ func sameInstant(a, b *time.Time) bool {
 // movieTail returns the candidate's movie tail pass, from the cache or by
 // sampling it, and records how it was obtained in summary. sampled reports
 // a tail sampled now, which the caller stores once it has placed the
-// credits. stale reports a cached tail stored with another invalidation time
-// than the file's, which the caller stores again once it has placed the
-// credits. It returns no tail when the tail is unusable, backing off after
-// a failure, fails now, or deadline passed while it waited for ffmpeg.
+// credits. stale reports a cached tail that needs placement after a chapter
+// withdrawal or marker invalidation. It returns no tail when the tail is
+// unusable, backing off after a failure, fails now, or the deadline passed
+// while it waited for ffmpeg.
 func (a *Analyzer) movieTail(ctx context.Context, candidate Candidate, deadline time.Time, summary *RunSummary) (tail *creditsTail, sampled, stale bool) {
 	// Decided from the file's current probe metadata, which a probe repair
 	// can change without changing the file, so it is not stored.
@@ -310,7 +345,8 @@ func (a *Analyzer) movieTail(ctx context.Context, candidate Candidate, deadline 
 	switch {
 	case tail != nil:
 		summary.CreditsTailCacheHits++
-		return tail, false, !sameInstant(candidate.MarkersInvalidatedAt, stored.MarkersInvalidatedAt)
+		return tail, false, stored.Detail == movieTailAwaitingPlacement ||
+			!sameInstant(candidate.MarkersInvalidatedAt, stored.MarkersInvalidatedAt)
 	case state == mediaartifact.Skipped && stored.Status != mediaartifact.StatusFailed:
 		summary.CreditsTailUnusable++
 		return nil, false, false

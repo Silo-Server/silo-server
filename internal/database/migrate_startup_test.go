@@ -316,9 +316,9 @@ func TestStartupMigrationsStopWhenALockSessionEndsDB(t *testing.T) {
 	})
 }
 
-// Upgrade the two real migrations in an isolated database. Holding a writer
-// through startup must leave both pending, while holding an index build
-// must leave just that version pending. The next startup finishes the work.
+// Exercise the real migrations in one database. A held writer can defer
+// both episode sorting and the movie index, while unrelated migrations
+// still apply. A later startup finishes the deferred work.
 func TestBusyEpisodeSortStartupDB(t *testing.T) {
 	ctx := t.Context()
 	pool := startupTestDatabase(t)
@@ -331,7 +331,7 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(migrationTimeoutEnv, "5s")
-	boot := func(lock string, want int64, opts StartupOptions) {
+	withLock := func(lock string, run func()) {
 		t.Helper()
 		if lock != "" {
 			tx, err := pool.Begin(ctx)
@@ -343,23 +343,54 @@ func TestBusyEpisodeSortStartupDB(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := MigrateAtStartup(ctx, pool, migrations.FS, "sql", opts); err != nil {
-			t.Fatal(err)
-		}
-		var got int64
+		run()
+	}
+	check := func(wantEpisode int64, wantMovie bool) {
+		t.Helper()
+		var episode int64
+		var cursor, movie, valid bool
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM goose_db_version
-			WHERE is_applied AND version_id IN (20261228094857, 20261229182459)`).Scan(&got); err != nil || got != want {
-			t.Fatalf("applied %d episode sort migrations, want %d, err = %v", got, want, err)
+			WHERE is_applied AND version_id IN ($1, $2)`, episodeSortKeysVersion, episodeSortIndexesVersion).Scan(&episode); err != nil || episode != wantEpisode {
+			t.Fatalf("applied %d episode sort migrations, want %d, err = %v", episode, wantEpisode, err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT to_regclass('public.movie_marker_scan_cursor') IS NOT NULL,
+		    EXISTS (SELECT FROM goose_db_version WHERE is_applied AND version_id = $1),
+		    EXISTS (SELECT FROM pg_index WHERE indexrelid = to_regclass('public.idx_media_files_movie_marker_scan_order') AND indisvalid)
+		`, movieMarkerScanIndexVersion).Scan(&cursor, &movie, &valid); err != nil || !cursor || movie != wantMovie || valid != wantMovie {
+			t.Fatalf("cursor exists = %t, movie index migration applied = %t, index valid = %t, want cursor table and movie index state %t, err = %v",
+				cursor, movie, valid, wantMovie, err)
 		}
 	}
+	boot := func(lock string, wantEpisode int64, wantMovie bool, opts StartupOptions) {
+		t.Helper()
+		withLock(lock, func() {
+			if err := MigrateAtStartup(ctx, pool, migrations.FS, "sql", opts); err != nil {
+				t.Fatal(err)
+			}
+			check(wantEpisode, wantMovie)
+		})
+	}
 	const writer = "LOCK media_files IN ROW EXCLUSIVE MODE"
-	boot(writer, 0, StartupOptions{})
+	boot(writer, 0, false, StartupOptions{})
 	// On another busy boot, avoid a redundant pre-upgrade backup.
-	boot(writer, 0, StartupOptions{BeforeMigrate: noBackupExpected(t)})
-	boot("", 2, StartupOptions{})
+	boot(writer, 0, false, StartupOptions{BeforeMigrate: noBackupExpected(t)})
+	boot("", 2, true, StartupOptions{})
 	if _, err := p.ApplyVersion(ctx, 20261229182459, false); err != nil {
 		t.Fatal(err)
 	}
-	boot("LOCK episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE", 1, StartupOptions{})
-	boot("", 2, StartupOptions{})
+	boot("LOCK episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE", 1, true, StartupOptions{})
+	boot("", 2, true, StartupOptions{})
+
+	if _, err := p.ApplyVersion(ctx, movieMarkerScanIndexVersion, false); err != nil {
+		t.Fatal(err)
+	}
+	boot(writer, 2, false, StartupOptions{BeforeMigrate: noBackupExpected(t)})
+	withLock(writer, func() {
+		err := MigrateAtStartup(ctx, pool, migrations.FS, "sql", StartupOptions{RequireAll: true})
+		if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "20261230120027") {
+			t.Fatalf("required busy movie index returned %v, want migration timeout", err)
+		}
+		check(2, false)
+	})
+	boot("", 2, true, StartupOptions{})
 }

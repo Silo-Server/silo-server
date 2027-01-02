@@ -33,6 +33,7 @@ type fakeIntroRepository struct {
 	artifactFailures   []mediaartifact.Failure
 	groupListCalls     int
 	movieListCalls     int
+	movieCursor        *movieCandidateCursor
 	// seasonStateHash, when set, is the only analysis hash seasonState
 	// answers for.
 	seasonStateHash string
@@ -107,7 +108,7 @@ func (f *fakeIntroRepository) ListChapterSilenceBackfillCandidates(context.Conte
 
 // ListMovieCandidates pages movieCandidates in order; its cursor holds only
 // the last file's ID.
-func (f *fakeIntroRepository) ListMovieCandidates(_ context.Context, _ string, after *movieCandidateCursor, limit int) ([]Candidate, *movieCandidateCursor, error) {
+func (f *fakeIntroRepository) ListMovieCandidates(_ context.Context, _ string, after *movieCandidateCursor, limit int) (movieCandidatePage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.movieListCalls++
@@ -119,11 +120,29 @@ func (f *fakeIntroRepository) ListMovieCandidates(_ context.Context, _ string, a
 			}
 		}
 	}
-	page := append([]Candidate(nil), f.movieCandidates[start:min(len(f.movieCandidates), start+limit)]...)
-	if len(page) == 0 {
-		return nil, nil, nil
+	page := movieCandidatePage{
+		candidates: append([]Candidate(nil), f.movieCandidates[start:min(len(f.movieCandidates), start+limit)]...),
+		last:       after,
 	}
-	return page, &movieCandidateCursor{fileID: page[len(page)-1].FileID}, nil
+	for _, candidate := range page.candidates {
+		page.before = append(page.before, page.last)
+		page.last = &movieCandidateCursor{fileID: candidate.FileID}
+	}
+	page.more = len(page.candidates) != 0 && len(page.candidates) == limit
+	return page, nil
+}
+
+func (f *fakeIntroRepository) LoadMovieCandidateCursor(context.Context) (*movieCandidateCursor, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.movieCursor, nil
+}
+
+func (f *fakeIntroRepository) SaveMovieCandidateCursor(_ context.Context, cursor *movieCandidateCursor) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.movieCursor = cursor
+	return nil
 }
 
 func (f *fakeIntroRepository) ListMovieCandidatesForItem(_ context.Context, contentID string) ([]Candidate, error) {

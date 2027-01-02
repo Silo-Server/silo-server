@@ -9,11 +9,13 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -75,8 +77,8 @@ type Guard interface {
 
 // StartupOptions configure MigrateAtStartup.
 type StartupOptions struct {
-	// RequireAll makes --migrate-only wait for the optional episode sort
-	// migrations as well. An empty database always requires every version.
+	// RequireAll makes --migrate-only wait for deferrable migrations too.
+	// An empty database always requires every version.
 	RequireAll bool
 	// Wait bounds the wait for the wrapper while another server runs the
 	// sequence. Zero or less waits indefinitely.
@@ -204,12 +206,12 @@ func migrateAtStartup(ctx context.Context, pool *pgxpool.Pool, opts StartupOptio
 		logger.InfoContext(ctx, "new database; no backup before migrations")
 	} else if opts.BeforeMigrate != nil {
 		if !opts.RequireAll {
-			busy, err := onlyBusyEpisodeSort(ctx, provider)
+			busy, err := onlyBusyDeferrableMigrations(ctx, provider)
 			if err != nil {
-				return lostOr(ctx, fmt.Errorf("checking episode sort migration locks: %w", err))
+				return lostOr(ctx, fmt.Errorf("checking deferrable migration locks: %w", err))
 			}
 			if busy {
-				logger.WarnContext(ctx, "episode sorting upgrade deferred before backup because the catalog is busy; retry on the next startup or with --migrate-only")
+				logger.WarnContext(ctx, "database upgrade deferred before backup because the catalog is busy; retry on the next startup or with --migrate-only")
 				return lostOr(ctx, ctx.Err())
 			}
 		}
@@ -239,6 +241,64 @@ func migrateAtStartup(ctx context.Context, pool *pgxpool.Pool, opts StartupOptio
 	// the migrations create them, so reconnect for the binary codecs.
 	pool.Reset()
 	return nil
+}
+
+// CanDeferMigrations reports whether a server can start and accept writes
+// without applying any of these pending versions. In that case the same
+// pending versions on the next start do not prove a failed upgrade.
+func CanDeferMigrations(pending []int64) bool {
+	for _, version := range pending {
+		if version != episodeSortKeysVersion && !isDeferrableIndexMigration(version) {
+			return false
+		}
+	}
+	return len(pending) != 0
+}
+
+// Avoid another pre-upgrade dump on a busy restart while the work can be
+// deferred. A writer arriving after this probe is still handled by the
+// migrations themselves.
+func onlyBusyDeferrableMigrations(ctx context.Context, p *migrationProvider) (bool, error) {
+	statuses, err := p.Status(ctx)
+	if err != nil {
+		return false, err
+	}
+	var pending []int64
+	for _, s := range statuses {
+		if s.State == goose.StatePending {
+			pending = append(pending, s.Source.Version)
+		}
+	}
+	if !CanDeferMigrations(pending) {
+		return false, nil
+	}
+	var probes []string
+	if slices.Contains(pending, episodeSortKeysVersion) {
+		probes = append(probes, `LOCK TABLE public.media_files, public.episodes, public.media_items IN SHARE MODE NOWAIT;
+			LOCK TABLE public.episode_libraries IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+			LOCK TABLE public.episode_catalog_entries IN ACCESS EXCLUSIVE MODE NOWAIT`)
+	} else {
+		if slices.Contains(pending, movieMarkerScanIndexVersion) {
+			// A concurrent build can acquire its table lock alongside a
+			// writer, but it must then wait for that writer's transaction.
+			probes = append(probes, "LOCK TABLE public.media_files IN SHARE MODE NOWAIT")
+		}
+		if slices.Contains(pending, episodeSortIndexesVersion) {
+			probes = append(probes, "LOCK TABLE public.episode_catalog_entries IN SHARE UPDATE EXCLUSIVE MODE NOWAIT")
+		}
+	}
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, strings.Join(probes, "; "))
+	if rollback := tx.Rollback(); rollback != nil {
+		return false, errors.Join(err, rollback)
+	}
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "55P03" {
+		return true, nil
+	}
+	return false, err
 }
 
 // cancelOnLost returns a context canceled with ErrMigrationLockLost once

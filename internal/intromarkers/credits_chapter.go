@@ -9,6 +9,8 @@ import (
 )
 
 var (
+	// The scheduled movie query uses a title prefilter. Keep it broad enough
+	// to admit every movie title recognized here and by explicitEDChapterPattern.
 	creditsChapterPattern = regexp.MustCompile(`(?i)(^|\s)(credits?|end\s+titles?|outro)(\s|:|$)`)
 	// creditsEndPattern matches what follows the keyword in titles such as
 	// "Credits End", which mark where credits stop. RE2 has no lookahead, so

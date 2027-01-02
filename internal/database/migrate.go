@@ -225,6 +225,7 @@ func goMigrations() []*goose.Migration {
 		imageCacheTargetIndexMigration(),
 		episodeFileSortIndexesMigration(),
 		unanchoredEpisodeIndexMigration(),
+		movieMarkerScanIndexMigration(),
 	}
 }
 

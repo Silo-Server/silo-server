@@ -716,6 +716,11 @@ func (r *Repository) WithdrawMarker(ctx context.Context, withdrawal MarkerWithdr
 	if withdrawal.Kind != kindIntro && withdrawal.Kind != kindCredits {
 		return false, fmt.Errorf("marker withdrawal for file %d has no marker kind", withdrawal.FileID)
 	}
+	// A movie chapter withdrawal must reopen placement of its cached
+	// tail. Episode credits use season analysis instead.
+	if withdrawal.Kind == kindCredits && withdrawal.ExpectedFile != nil && withdrawal.ExpectedFile.EpisodeID == "" {
+		return r.withdrawMovieChapterCredits(ctx, withdrawal)
+	}
 	return scanner.NewFileRepository(r.pool).WithdrawScannerMarker(ctx, withdrawal.FileID, withdrawal.Kind.String(), withdrawal.Algorithm, withdrawal.ExpectedFile)
 }
 
@@ -741,6 +746,9 @@ func (patch MarkerPatch) markerUpdate() (scanner.MarkerUpdate, error) {
 	}
 	if patch.Kind == kindCredits {
 		update.CreditsStart, update.CreditsEnd = &patch.Start, &patch.End
+		// A movie's chapter placement and its tail fallback both depend on
+		// the chapters observed before the scanner can update them.
+		update.CheckChapters = patch.ExpectedFile != nil && patch.ExpectedFile.EpisodeID == ""
 	} else {
 		update.IntroStart, update.IntroEnd = &patch.Start, &patch.End
 		update.ReplaceScannerIntro = patch.ReplaceScannerIntro

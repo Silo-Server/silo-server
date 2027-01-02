@@ -828,8 +828,10 @@ below the movie's credits chapter, which re-detection replaces
 - **Chapters.** A credits chapter, by the episode title rules without
   `Ending`, which in a movie is as likely the story's ending, places the
   credits (`credits-chapter:v1`). It needs no ffmpeg. Chapter credits the
-  movie's chapters no longer produce are withdrawn, and the tail pass runs
-  in their place.
+  movie's chapters no longer produce are withdrawn. The withdrawal also
+  marks an existing complete tail as pending placement, so an interrupted
+  fallback can try again from the same tail. Placement and withdrawal
+  check the observed titles and chapter bounds under the file row lock.
 - **Tail pass.** Otherwise the movie's tail window, its last 900 seconds or
   last quarter when that is shorter, is sampled every three seconds: the
   keyframe at or before each time, with the episode tail pass's statistics
@@ -856,9 +858,14 @@ below the movie's credits chapter, which re-detection replaces
 The scheduled run analyzes movies after episodes, under the same cluster
 lock and ffmpeg limit. It lists movies whose movie tail is not stored for the
 file as it is now (complete, unusable, or failed on this server and still
-backing off), newest first; files retried after a failure come last. Once a movie's tail is stored, the run does not
-look at it again until the file changes; admin refresh and playback place its
-credits again from the stored tail. A tail records the file's invalidation
+backing off), newest first within a sweep. Files retried after a failure
+come last.
+A movie with a stored tail can still gain credits from its chapters when the
+chapter rule changes or a rescan supplies new chapters. The run looks for
+likely credits titles in the stored chapters and only queues those movies
+when the chapter rule finds valid credits. It skips their tail pass.
+Admin refresh and playback can place credits again from a stored tail.
+A tail records the file's invalidation
 time it was stored with (see [Versions and caches](#versions-and-caches)),
 and settles the movie only while the file still has that time. After an
 invalidation the run lists the movie, places its credits from the tail
@@ -869,12 +876,15 @@ never stored, and an unusable row an earlier build stored that way does not
 keep a movie out. Such movies, like movies whose credits come from a chapter,
 are listed on every run, but analyzing them reads no artifact and runs no
 ffmpeg. Once the probe metadata no longer rules the tail out, a failed tail
-pass replaces such a row, so the movie backs off like any other failure. The run lists movies 200 at a time, each page starting after the
-last movie of the one before in that order, so a movie analyzed in this run
-that is still eligible is not listed again in it. The run starts no new
-movie, and lists no further page, once 60 minutes have passed since it
-started listing movies, and then reports `movie_budget_exhausted`; the
-remaining movies wait for the next run. When the run has a deadline, such as
+pass replaces such a row, so the movie backs off like any other failure.
+The run seeks by creation time and file ID, first through regular files
+and then through retries. It checks at most 200 files for chapter
+eligibility per page and advances past the last file on a page of rejected
+chapter titles. After 60 minutes the run starts no more movies or pages and
+reports `movie_budget_exhausted`. It saves its position before the first
+unfinished movie so the next run can resume there. Cancellation also saves
+the finished prefix of the current page. A completed sweep clears the
+position for the next sweep. When the run has a deadline, such as
 a scheduled run with a max runtime, the episode pass stops early enough to
 leave the movies that 60 minutes, or half the time left when the run starts if
 that is shorter. It stops where a cancel stops it, keeping the season groups
@@ -882,8 +892,10 @@ it finished, reports `episode_budget_exhausted`, and the movie pass runs. A
 server without Chromaprint, which runs its episodes and then a separate movie
 pass under the cluster lock, leaves the same share when credits are on, even
 if another server then holds the lock and runs the movies. A run without a
-deadline, or one whose movie pass would list no movie, gives the episodes as
-long as they take. Run summaries count
+deadline gives the episodes as long as they take. Before reserving time,
+the scheduler checks for a saved movie position or reads one page. A full
+page can leave pending work even if that page has no eligible movies.
+Run summaries count
 `movies_considered` (the movies the run listed) and
 `movie_credits_markers_written`; the credits tail counters include movies.
 
