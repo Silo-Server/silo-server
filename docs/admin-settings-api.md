@@ -111,15 +111,18 @@ and nothing in the batch is written:
   `internal/config/known_settings.go` decides which keys exist.
 - `server.listen`, `server.mode`, `jellyfin_compat.listen` and `database.url`,
   which only the environment sets. The detail names the variable: `PORT`,
-  `MODE`, `JF_PORT` or `DATABASE_URL`.
+  `MODE`, `JF_PORT`, or `DATABASE_URL` / `DATABASE_URL_FILE`.
 - `userdb.backend` set to `sqlite` on a server that keeps user data in
-  PostgreSQL.
+  PostgreSQL. A server running on SQLite can switch to `postgres`, but the
+  switch copies no user data. Once the server restarts on PostgreSQL, this
+  API can't switch it back.
 
-A row an older version stored can still be sent back unchanged or cleared with
-an empty value, except the endpoint keys AI providers replaced, such as
-`ai.base_url`, which are always refused. That exception skips only this check: a
-key the environment controls is still refused. A selective restore leaves out
-keys the server does not use.
+A stored row can still be sent back unchanged or cleared with an empty value,
+so rows from older versions can be removed. Every other check still applies:
+keys listed in `managed_by_env` and endpoint keys replaced by AI providers
+(such as `ai.base_url`) are refused. `userdb.backend` also can't be
+cleared with an empty value; set `postgres` instead. A selective restore
+leaves out keys the server does not use.
 
 The batch PUT checks `If-Match` before the
 keys, so a stale validator still answers 412. Turning
