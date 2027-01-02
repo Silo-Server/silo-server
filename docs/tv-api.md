@@ -2462,11 +2462,12 @@ blocked on its channels until a save sends `open_unrated: true`.
 administrator reviewed it. Without a review it changes nothing and answers
 `409 live_access_review_required`, with the result in `live_access_review`: for each
 profile the channels added, removed, kept through something else and waiting,
-and changes to which programs play. To save it, repeat the request with the
-review's `token` in `Silo-Live-Access-Review`. The token saves that request only:
-another path or body, or another result by then, answers `409` with a new review. Send `preview` instead of a token
-for the review of any write without saving it. Lists are cut short at 50
-channels and 200 profiles. The counts and the token cover everything.
+and changes to which programs play. To save it, repeat the request with the same
+body, byte for byte, and the review's `token` in `Silo-Live-Access-Review`. Another
+path or body, or another result by then, answers `409` with a new review. Send
+`preview` instead of a token for the review of any write without saving it. Lists
+are cut short at 50 channels and 200 profiles. The counts and the token cover
+everything.
 
 This applies to the setting writes and `allowAdminTVCollectionChannels`; to a
 collection's contents, unlinking and deletion; to a channel's rating, collections
