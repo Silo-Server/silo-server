@@ -3006,6 +3006,9 @@ func (h *PlaybackHandler) startPlannedPlaybackV3(r *http.Request, userID int, pr
 		abort()
 		return playback.DecisionResponseV3{}, &transportErrorV3{reason: "internal_error", message: "Failed to select the playback audio track.", cause: err}
 	}
+	// From here the session holds the start position, which an ordinary stop
+	// saves as watch history and a resume point. A failed start played nothing.
+	abort = discard
 	position := floatOrZeroHandlerV3(req.StartPosition)
 	if err := h.sessionMgr.UpdateProgress(session.ID, position, intent.partyRevision != 0); err != nil {
 		abort()

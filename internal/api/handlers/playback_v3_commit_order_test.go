@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Silo-Server/silo-server/internal/playback"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 type observingSaveAttemptV3 struct {
@@ -73,7 +74,11 @@ func TestStartPlaybackV2PersistsBeforeTransportPublication(t *testing.T) {
 			handler.ItemAccess = allowAllPlaybackItemAccess{}
 			handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
 			presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{Name: "audio_to_aac", RecipeVersion: "2", Available: true}, {Name: "video_to_h264", RecipeVersion: "2", Available: true}}))
+			watched := newPlaybackTestStore(t)
+			handler.StoreProvider = testUserStoreProvider{store: watched}
+			stubCopySeekAnchorV3(handler)
 			start := v3HandlerStartRequest()
+			start.StartPosition = new(300.0)
 			start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{playback.DeliveryClassHLSV3: {Enabled: true, SupportedOnDevice: true}}
 			underlying := handler.PlanStoreV3
 			var sessionID string
@@ -112,6 +117,7 @@ func TestStartPlaybackV2PersistsBeforeTransportPublication(t *testing.T) {
 			if _, err := handler.sessionMgr.GetSession(sessionID); err == nil {
 				t.Fatal("failed start retained live playback session")
 			}
+			requireNothingWatched(t, watched)
 			if shutdown {
 				rr = request()
 				if strings.Contains(rr.Body.String(), `"outcome":"playable"`) || !strings.Contains(rr.Body.String(), "session_expired") {
@@ -120,6 +126,46 @@ func TestStartPlaybackV2PersistsBeforeTransportPublication(t *testing.T) {
 			}
 		})
 	}
+}
+
+// requireNothingWatched fails when profile-1 has watch history or a resume point.
+func requireNothingWatched(t *testing.T, store userstore.UserStore) {
+	t.Helper()
+	if history, err := store.ListHistory(t.Context(), "profile-1", 10, 0); err != nil || len(history) != 0 {
+		t.Errorf("failed start added history %+v, error %v", history, err)
+	}
+	if progress, err := store.ListProgress(t.Context(), "profile-1", "", 10, 0); err != nil || len(progress) != 0 {
+		t.Errorf("failed start saved progress %+v, error %v", progress, err)
+	}
+}
+
+// A viewer who leaves while the transcode is prepared has not played anything,
+// wherever the start was asked to begin.
+func TestStartPlaybackV2CanceledBeforePlaybackAddsNoHistory(t *testing.T) {
+	file := v3HandlerFixtureFile(t)
+	handler := newKeyedPlaybackHandler(playback.NewSessionManager(0, 0), testPlaybackFileResolver{file: file})
+	handler.ItemAccess = allowAllPlaybackItemAccess{}
+	handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+	presetLocalRegistryV3(handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{{Name: "audio_to_aac", RecipeVersion: "2", Available: true}, {Name: "video_to_h264", RecipeVersion: "2", Available: true}}))
+	watched := newPlaybackTestStore(t)
+	handler.StoreProvider = testUserStoreProvider{store: watched}
+	ctx, cancel := context.WithCancel(newAuthorizedPlaybackContext())
+	defer cancel()
+	stubCopySeekAnchorV3(handler)
+	anchor := handler.copySeekAnchor
+	handler.copySeekAnchor = func(ctx context.Context, ffmpegPath, input string, requested float64, segmentDuration int) (float64, int, error) {
+		cancel()
+		return anchor(ctx, ffmpegPath, input, requested, segmentDuration)
+	}
+	start := v3HandlerStartRequest()
+	start.StartPosition = new(0.97 * float64(file.Duration))
+	start.ClientPlaybackContext.Deliveries = map[string]playback.DeliveryCapabilityV3{playback.DeliveryClassHLSV3: {Enabled: true, SupportedOnDevice: true}}
+	rr := httptest.NewRecorder()
+	serveStartPlaybackV2(t, handler, rr, httptest.NewRequest(http.MethodPost, "/api/v2/playback/start", strings.NewReader(marshalV3StartRequest(t, start))).WithContext(ctx))
+	if ctx.Err() == nil || !strings.Contains(rr.Body.String(), "transcode_start_failed") {
+		t.Fatalf("start = %d %s, want a canceled transcode_start_failed", rr.Code, rr.Body.String())
+	}
+	requireNothingWatched(t, watched)
 }
 
 type observingCompleteReplanV3 struct {
@@ -262,9 +308,7 @@ func TestStartPlaybackV2AttemptStoreOutage(t *testing.T) {
 			if !ok || failure.Status != http.StatusServiceUnavailable || failure.Code != "dependency_unavailable" || failure.RetryAfter <= 0 {
 				t.Fatalf("start = %+v, error %+v; want a retryable 503", response, err)
 			}
-			if history, err := watched.ListHistory(t.Context(), "profile-1", 10, 0); err != nil || len(history) != 0 {
-				t.Fatalf("failed start added history %+v, error %v", history, err)
-			}
+			requireNothingWatched(t, watched)
 			response, err = f.handler.StartPlaybackV2(newAuthorizedPlaybackContext(), f.caller, f.request)
 			if err != nil || (response.PlaybackPlan == nil) != tc.unplayable || response.Terminal != nil && response.Terminal.Reason == "internal_error" {
 				t.Fatalf("retry = %+v, error %v; want the decision a healthy start gets", response, err)
