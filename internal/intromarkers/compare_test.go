@@ -174,7 +174,7 @@ func TestUnmatchedSeasonReusesComparisonBuffers(t *testing.T) {
 	}
 	profile := introProfile(DefaultConfig("ffmpeg"))
 	allocs := testing.AllocsPerRun(3, func() {
-		if votes := collectSeasonPairVotes(inputs, profile); len(votes) != 0 {
+		if votes := collectSeasonPairVotes(inputs, profile); len(votes.results) != 0 {
 			t.Fatal("unrelated fingerprints produced matches")
 		}
 	})

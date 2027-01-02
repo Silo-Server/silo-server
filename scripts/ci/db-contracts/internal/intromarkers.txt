@@ -8,3 +8,5 @@
 ./internal/intromarkers TestPartNamedEpisodeIsComparedWithItsSeasonPostgres
 # An episode whose audio has no language is compared with the season's most common language, in the scheduled run and on playback.
 ./internal/intromarkers TestUntaggedAudioIsComparedWithItsSeasonPostgres
+# Moving an intro past a cold open preserves silence backfill and its retry schedule.
+./internal/intromarkers TestColdOpenSilenceBackfillPostgres
