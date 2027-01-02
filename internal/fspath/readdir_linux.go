@@ -44,9 +44,12 @@ type direntReader struct {
 	// lstatType looks name up in the open directory, not by path: another
 	// directory may be mounted there by now.
 	lstatType func(name string) (fs.FileMode, error)
+	// offline names entries never to look up, as that would block. One without
+	// a type is returned as fs.ModeIrregular.
+	offline []string
 }
 
-func newDirReader(dir *os.File) *direntReader {
+func newDirReader(dir *os.File, offline ...string) *direntReader {
 	buf, ok := direntBuffers.Get().(*[direntReadSize]byte)
 	if !ok {
 		buf = new([direntReadSize]byte)
@@ -56,6 +59,7 @@ func newDirReader(dir *os.File) *direntReader {
 		buf:        buf,
 		readDirent: func(buf []byte) (int, error) { return readDirent(dir, buf) },
 		lstatType:  func(name string) (fs.FileMode, error) { return lstatType(dir, name) },
+		offline:    offline,
 	}
 }
 
@@ -121,7 +125,11 @@ func (r *direntReader) next(n int) (entries []os.DirEntry, err error) {
 		n--
 		entry := &dirent{dir: r.dir, name: name}
 		var typed bool
-		if entry.mode, typed = direntMode(kind); !typed {
+		if entry.mode, typed = direntMode(kind); slices.Contains(r.offline, name) {
+			if !typed {
+				entry.mode = fs.ModeIrregular
+			}
+		} else if !typed {
 			r.untyped = true
 			r.looks++
 			entry.mode, err = r.lstatType(entry.name)

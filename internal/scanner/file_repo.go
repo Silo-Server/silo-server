@@ -2940,6 +2940,9 @@ func (r *FileRepository) ClaimUnmatchedByFolderAndPathPrefix(
 			  AND (mf.match_attempted_at IS NULL OR mf.match_attempted_at < $6)
 		`)
 	}
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "mf.file_path", len(args)+1)
+	builder.WriteString(online)
+	args = append(args, onlineArgs...)
 	builder.WriteString(`
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $4
@@ -3035,6 +3038,9 @@ func (r *FileRepository) ClaimUnmatchedNonSeriesByFolderAndPathPrefix(
 			  AND (mf.match_attempted_at IS NULL OR mf.match_attempted_at < $5)
 		`)
 	}
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "mf.file_path", len(args)+1)
+	builder.WriteString(online)
+	args = append(args, onlineArgs...)
 	builder.WriteString(`
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $4
@@ -3103,6 +3109,9 @@ func (r *FileRepository) ClaimUnmatchedMixedByFolderAndPathPrefix(
 			  AND (mf.match_attempted_at IS NULL OR mf.match_attempted_at < $5)
 		`)
 	}
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "mf.file_path", len(args)+1)
+	builder.WriteString(online)
+	args = append(args, onlineArgs...)
 	builder.WriteString(`
 			ORDER BY mf.match_attempted_at ASC NULLS FIRST, mf.id ASC
 			LIMIT $4

@@ -85,6 +85,9 @@
 
 # Without these, files no season lists drop off the list that reports them.
 ./internal/scanner TestListUnlinkedEpisodeFilesDB
+# A library root nested in another hangs with its mount, and the scan of the outer
+# one never finishes.
+./internal/scanner TestScanStaysOutOfOfflineNestedRootDB
 # Films matched while their scan runs use the artwork in their folder instead of
 # downloading provider art, and a folder's poster never goes to one of its films.
 ./internal/scanner TestScanSavesLocationsBeforeMatchingDB
@@ -99,4 +102,3 @@
 
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
-

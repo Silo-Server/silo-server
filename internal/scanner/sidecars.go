@@ -52,6 +52,40 @@ type walkListings struct {
 	// eviction, so on a library larger than the cache the subtitle lookups and
 	// the theme pass don't list nearly every directory again.
 	lacks map[string]listingLacks
+	// offline holds the directories the scan must not touch
+	// (ScanResult.OfflineDirs). Listing the one above must not look them up.
+	offline []string
+}
+
+// leaveOut adds directories that listings must not look up.
+func (l *walkListings) leaveOut(dirs ...string) {
+	if l == nil || len(dirs) == 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.offline = append(l.offline, dirs...)
+}
+
+func (l *walkListings) offlineIn(dir string) []string {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return offlineIn(l.offline, dir)
+}
+
+// offlineIn returns the names of the offline directories directly below any of
+// dirs, which are paths of one directory.
+func offlineIn(offline []string, dirs ...string) []string {
+	var names []string
+	for _, path := range offline {
+		if slices.Contains(dirs, filepath.Dir(path)) {
+			names = append(names, filepath.Base(path))
+		}
+	}
+	return names
 }
 
 // listingLacks says what a directory's listing held nothing of.
@@ -238,7 +272,7 @@ func (l *walkListings) read(dir string) ([]os.DirEntry, error) {
 	if entries, ok := l.get(dir); ok {
 		return entries, nil
 	}
-	return fspath.ReadDir(dir)
+	return fspath.ReadDirAround(dir, l.offlineIn(dir))
 }
 
 // readAndRemember caches directory listings read during the walk and theme pass.
@@ -246,7 +280,7 @@ func (l *walkListings) readAndRemember(dir string) ([]os.DirEntry, error) {
 	if entries, ok := l.get(dir); ok {
 		return entries, nil
 	}
-	entries, err := fspath.ReadDir(dir)
+	entries, err := fspath.ReadDirAround(dir, l.offlineIn(dir))
 	if err == nil && l != nil {
 		l.set(dir, entries)
 	}
@@ -260,7 +294,7 @@ func (l *walkListings) readAncestor(dir string) ([]os.DirEntry, error) {
 	if entries, ok := l.get(dir); ok {
 		return entries, nil
 	}
-	entries, complete, err := scanignore.ListAncestor(dir)
+	entries, complete, err := scanignore.ListAncestor(dir, l.offlineIn(dir)...)
 	if err == nil && complete {
 		l.set(dir, entries)
 	}
@@ -371,6 +405,9 @@ type walkSidecars struct {
 	metadata  SidecarListing
 	trickplay TrickplaySidecarListing
 	bookInfo  bookInfoListing
+	// offline lists links and other aliases of an offline directory that the
+	// walk left unread.
+	offline []string
 }
 
 func newWalkSidecars() *walkSidecars {
@@ -391,6 +428,7 @@ func (l *walkSidecars) into(result *ScanResult) {
 		return
 	}
 	result.Sidecars, result.TrickplaySidecars = l.metadata, l.trickplay
+	result.offlinePaths = append(result.offlinePaths, l.offline...)
 }
 
 // ReadSidecarListing lists the local metadata sidecars in each of dirs the way

@@ -110,13 +110,24 @@ for playback history still go through normal missing-file cleanup.
 A scan never marks files missing where its walk failed: an entry it could not
 read or resolve (permission or I/O error, dangling symlink) protects what is
 cataloged at or under it, and an unreachable or suspect-empty library root
-protects its whole tree. One case is an absence, not a failure: a scan scoped
-to a folder below a library root (a monitor or webhook scan of a deleted movie
-or series folder) whose folder no longer exists (`ENOENT`) walks as empty when
-its parent is still a directory, so its titles leave the library as they would
-on a full library scan (`scopeRootVanished`). A folder whose parent is gone too,
-or that sits below a dangling symlink, stays protected, and the library root's
-own probes still apply to that scan.
+protects its whole tree. In a video library, a walk of an outer root or folder
+does not enter an unreachable root nested in it, a directory above that root
+that does not answer either, or a link whose own target lies there, because
+reading below a hung mount never returns.
+The theme song step and the matching, sidecar and seek preview steps that run
+after the scan leave out the files below them too (`ScanResult.OfflineDirs`,
+`pathscope.WithOffline`). A video whose seek preview links there keeps the state
+last seen. Matching that runs while the scan is still going does not leave them
+out.
+
+One case is an absence, not a failure: a scan scoped to a folder below a library
+root (a monitor or webhook scan of a deleted movie or series folder) whose
+folder no longer exists (`ENOENT`) walks as empty when its parent is still a
+directory, so its titles leave the library as they would on a full library scan
+(`scopeRootVanished`). A folder whose parent is gone too, or that sits below a
+dangling symlink, stays protected, and the library root's own probes still apply
+to that scan. A folder that held another configured library root stays protected
+until a full library scan, because a lost mount looks the same.
 
 Playback marks a file too: a start, replan, or media request on the API server
 that finds the file gone hides it at once instead of waiting for a scan. It

@@ -129,9 +129,11 @@ const localSidecarContentFilter = `mf.missing_since IS NULL AND mf.extra_id IS N
 // a library, each with the folders of all its files in that library.
 func (r *LocalSidecarRepository) ListScopeContents(ctx context.Context, folderID int, scopePath string) ([]localSidecarContent, error) {
 	clauses, args := pathscope.RangeCoverageClauses("file_path", []string{scopePath}, 2)
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "file_path", 2+len(args))
+	args = append(args, onlineArgs...)
 	query := `WITH scoped AS (
 			SELECT DISTINCT content_id FROM media_files
-			WHERE media_folder_id = $1 AND content_id IS NOT NULL AND (` + strings.Join(clauses, " OR ") + `)
+			WHERE media_folder_id = $1 AND content_id IS NOT NULL AND (` + strings.Join(clauses, " OR ") + `)` + online + `
 		)
 		SELECT ` + localSidecarContentColumns + `
 		FROM media_files mf

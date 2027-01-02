@@ -71,16 +71,17 @@ var errWideAncestor = errors.New("directory is larger than one batch")
 // batch it looks the ignore files up by name instead of reading on. complete
 // is false then, and entries holds just those files. The batch it did read
 // shows that the storage is there, so a name that isn't found is absent and
-// not hidden by a lost mount.
-func ListAncestor(dir string) (entries []fs.DirEntry, complete bool, err error) {
-	entries, err = fspath.ReadDirBatched(dir, ancestorBatch, func() error { return errWideAncestor })
+// not hidden by a lost mount. Entries named in offline are not looked up
+// (fspath.ReadDirAround).
+func ListAncestor(dir string, offline ...string) (entries []fs.DirEntry, complete bool, err error) {
+	entries, err = fspath.ReadDirBatchedAround(dir, ancestorBatch, func() error { return errWideAncestor }, offline)
 	if !errors.Is(err, errWideAncestor) {
 		return entries, true, err
 	}
 	if entries, err := ignoreFileEntries(dir); err != nil || spelledExactly(dir, entries) {
 		return entries, false, err
 	}
-	entries, err = fspath.ReadDir(dir)
+	entries, err = fspath.ReadDirAround(dir, offline)
 	return entries, true, err
 }
 

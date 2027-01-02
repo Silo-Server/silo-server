@@ -2539,7 +2539,8 @@ func (r *ItemRepository) buildFuzzySearchCursorSQL(parsed parsedSearchQuery, ite
 // revisit legacy scanner ambiguities after inference heuristics improve. It
 // leaves out items an admin ignored: the matcher would skip them anyway, and
 // the scan would report each one as still unmatched.
-func (r *ItemRepository) buildListUnmatchedByFolderAndPathPrefixSQL(folderID int, pathPrefix string, limit int) (string, []any) {
+func (r *ItemRepository) buildListUnmatchedByFolderAndPathPrefixSQL(ctx context.Context, folderID int, pathPrefix string, limit int) (string, []any) {
+	online, onlineArgs := pathscope.ExcludeOffline(ctx, "mf.file_path", 4)
 	query := `
 		SELECT mi.content_id
 		FROM media_items mi
@@ -2560,20 +2561,20 @@ func (r *ItemRepository) buildListUnmatchedByFolderAndPathPrefixSQL(folderID int
 		  -- exclusion in the ebook enricher's claim query).
 		  AND ` + MangaChapterExclusionWhere("mi") + `
 		  AND mf.missing_since IS NULL
-		  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')
+		  AND (mf.file_path = $2 OR mf.file_path LIKE $3 ESCAPE '\')` + online + `
 		GROUP BY mi.content_id
 		ORDER BY MIN(mf.id) ASC, mi.content_id ASC`
 
-	args := []any{folderID, pathPrefix, pathPrefixLike(pathPrefix)}
+	args := append([]any{folderID, pathPrefix, pathPrefixLike(pathPrefix)}, onlineArgs...)
 	if limit > 0 {
-		query += ` LIMIT $4`
 		args = append(args, limit)
+		query += fmt.Sprintf(` LIMIT $%d`, len(args))
 	}
 	return query, args
 }
 
 func (r *ItemRepository) ListUnmatchedByFolderAndPathPrefix(ctx context.Context, folderID int, pathPrefix string, limit int) ([]string, error) {
-	query, args := r.buildListUnmatchedByFolderAndPathPrefixSQL(folderID, pathPrefix, limit)
+	query, args := r.buildListUnmatchedByFolderAndPathPrefixSQL(ctx, folderID, pathPrefix, limit)
 
 	rows, err := r.pool.Query(ctx, query, args...)
 	if err != nil {

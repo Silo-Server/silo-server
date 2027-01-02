@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"slices"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -48,6 +49,10 @@ type ScanResult struct {
 	// marking them missing would hide working titles from every catalog read
 	// until the next successful scan.
 	UnreachableRoots []string
+	// offlinePaths lists what else the scan left unread around an unreachable
+	// nested root: directories above it that did not answer either, the physical
+	// paths of both, and links that lead to them.
+	offlinePaths []string
 	// SuspectEmptyRoots lists roots that probed reachable but were literally
 	// empty directories while the library still holds cataloged files under
 	// them — the signature of a lost mount exposing its bare mountpoint
@@ -284,4 +289,13 @@ func MarkerUpdateFromPayload(p markers.MarkerUpdatePayload) MarkerUpdate {
 		}
 	}
 	return u
+}
+
+// OfflineDirs returns every path the scan left unread because it leads to a
+// directory that did not answer. Steps after the scan must not read below them.
+func (r *ScanResult) OfflineDirs() []string {
+	if r == nil {
+		return nil
+	}
+	return append(slices.Clone(r.UnreachableRoots), r.offlinePaths...)
 }
