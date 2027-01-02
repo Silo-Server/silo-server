@@ -35,6 +35,8 @@ type MatroskaTrack struct {
 	// Matroska makes it override the legacy ISO 639-2 Language element,
 	// which is all FFprobe reports, so a region or script is lost without it.
 	LanguageBCP47 string
+	// HearingImpaired is the entry's FlagHearingImpaired, false when absent.
+	HearingImpaired bool
 }
 
 const (
@@ -156,7 +158,13 @@ func readMatroskaTracksElement(r io.ReaderAt, off, size int64) ([]MatroskaTrack,
 			return
 		}
 		e := matroska.ParseTrackEntry(entry)
-		tracks = append(tracks, MatroskaTrack{Number: e.Number, Type: e.Type, CodecID: e.CodecID, LanguageBCP47: e.LanguageBCP47})
+		tracks = append(tracks, MatroskaTrack{
+			Number:          e.Number,
+			Type:            e.Type,
+			CodecID:         e.CodecID,
+			LanguageBCP47:   e.LanguageBCP47,
+			HearingImpaired: e.HearingImpaired,
+		})
 	})
 	if len(tracks) > maxTrackEntries {
 		return nil, fmt.Errorf("mediaprobe: Matroska Tracks has more than %d entries", maxTrackEntries)

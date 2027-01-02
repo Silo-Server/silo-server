@@ -87,3 +87,5 @@
 # A failed scan leaves half of a large library's snapshots updated.
 ./internal/scanner TestSnapshotPartsCommitTogetherDB
 
+# Files scanned before Silo read the flag keep SDH subtitles unmarked, are read on every start, or fail a queued download.
+./internal/scanner TestMatroskaTrackBackfillRecordsHearingImpairedDB
