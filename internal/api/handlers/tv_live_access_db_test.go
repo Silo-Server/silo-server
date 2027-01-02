@@ -111,6 +111,29 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 			t.Errorf("%s: handed over: pinned %t, group %d, want the reviewed group %d", state, pinned, group, picks)
 		}
 	}
+	// Unlinked, it moves to the group its provider's rules fall back to.
+	f.exec(`UPDATE plugin_auth_group_mappings SET state = 'on' WHERE plugin_installation_id = $1`, provider)
+	f.exec(`UPDATE users SET access_group_id = $2 WHERE id = $1`, account, closed)
+	var identity int64
+	if err := f.pool.QueryRow(ctx, `SELECT id FROM plugin_auth_identities WHERE user_id = $1`, account).Scan(&identity); err != nil {
+		t.Fatal(err)
+	}
+	unlink := func(token string) error {
+		return auth.NewIdentityService(f.pool).AdminUnlink(f.h.ReviewLiveAccess(ctx, token, false), account, identity, 0, false)
+	}
+	refused, ok := errors.AsType[*tv.AccessReviewError](unlink(""))
+	if !ok || len(refused.Review.Changes) == 0 {
+		t.Fatalf("unlinked without a review (%t)", ok)
+	}
+	if _, group := placed(); group != int64(closed) {
+		t.Fatalf("a refused unlink moved the account to group %d", group)
+	}
+	if err := unlink(refused.Review.Token); err != nil {
+		t.Fatalf("unlinking with the review's token: %v", err)
+	}
+	if _, group := placed(); group != int64(picks) {
+		t.Errorf("unlinked into group %d, want %d", group, picks)
+	}
 	if err := pin(f.h.ReviewLiveAccess(ctx, "", true), true); err == nil {
 		t.Error("a preview of a pin has no review")
 	}

@@ -2471,11 +2471,11 @@ channels and 200 profiles. The counts and the token cover everything.
 This applies to the setting writes and `allowAdminTVCollectionChannels`; to a
 collection's contents, unlinking and deletion; to a channel's rating, collections
 and deletion; to deleting a source or an access group; to moving an account or
-changing its role, or handing it to its sign-in provider's group rules; and to an
-administrator's change to a profile's limits, clearing an override of one
-included. It does
-not apply to creating channels, switching anything on or off, deleting channels by
-filter, saving a sign-in provider's group rules or giving them accounts, creating
+changing its role, handing it to its sign-in provider's group rules or unlinking
+it from that provider; and to an administrator's change to a profile's limits,
+clearing an override of one included. It does not apply to creating channels,
+switching anything on or off, deleting channels by filter, saving a sign-in
+provider's group rules, giving them accounts or turning the provider off, creating
 or deleting an account or a profile, or a household's own changes. An account
 whose provider has yet to report its groups is placed by the rules later, without
 a review.

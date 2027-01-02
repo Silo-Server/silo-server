@@ -640,10 +640,10 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 // administrator set, or hands it back to its sign-in provider's rules, which
 // then apply at once when the provider has reported the account's groups and
 // otherwise at the next scheduled pass, which the unpin asks for. Both are one
-// transaction, so what a review of live TV access shows is what is saved; a
-// placement that waits for the provider is its rules' alone, as at a sign-in.
-// Unpinning an unpinned account applies the rules again, so a repeat finishes
-// one whose application failed. Errors: ErrNotFound.
+// transaction, so what a review of live TV access shows is what is saved, and an
+// account the rules can't place stays pinned. A placement that waits for the
+// provider is its rules' alone, as at a sign-in. Unpinning an unpinned account
+// applies the rules again. Errors: ErrNotFound.
 func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, pinned bool) (AccountGroupManagement, error) {
 	before, err := r.AccountGroupManagement(ctx, userID)
 	if err != nil {
@@ -651,7 +651,6 @@ func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, 
 	}
 	var changed bool
 	var events []*auditEvent
-	var placeErrs []error
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		if err := review.Lock(ctx, tx); err != nil {
 			return err
@@ -686,13 +685,12 @@ func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, 
 			}
 			for _, identity := range identities {
 				event, placeErr, err := placeAccountIn(ctx, tx, before.Provider.InstallationID, identity, userID)
-				if err != nil {
+				if err := errors.Join(err, placeErr); err != nil {
 					return err
 				}
 				if event != nil {
 					events = append(events, event)
 				}
-				placeErrs = append(placeErrs, placeErr)
 			}
 			return nil
 		})
@@ -710,8 +708,7 @@ func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, 
 	for _, event := range events {
 		r.accountPlaced(ctx, userID, event)
 	}
-	current, err := r.AccountGroupManagement(ctx, userID)
-	return current, errors.Join(append(placeErrs, err)...)
+	return r.AccountGroupManagement(ctx, userID)
 }
 
 // GroupMappings is the group mapping administration of the resolver behind

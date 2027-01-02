@@ -1,13 +1,16 @@
 package apiv2
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 
 	"github.com/Silo-Server/silo-server/internal/tv"
 	"github.com/Silo-Server/silo-server/internal/tv/liveaccess"
@@ -41,7 +44,10 @@ type LiveAccessReviewer interface {
 type liveAccessRequestKey struct{}
 
 // liveAccessRequest is what a review needs of a request.
-type liveAccessRequest struct{ header, uri string }
+type liveAccessRequest struct {
+	header, uri string
+	body        *bytes.Buffer
+}
 
 // reviewLiveAccess completes the declaration of an operation that can change
 // who has which channels.
@@ -51,8 +57,12 @@ func reviewLiveAccess(op *Operation) {
 		Schema:      &huma.Schema{Type: huma.TypeString, MaxLength: ptr(64)}})
 	op.Errors = append(op.Errors, http.StatusConflict)
 	op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
-		uri := ctx.URL()
-		next(huma.WithValue(ctx, liveAccessRequestKey{}, liveAccessRequest{header: ctx.Header(liveAccessReviewHeader), uri: ctx.Method() + " " + uri.RequestURI()}))
+		uri, body := ctx.URL(), new(bytes.Buffer)
+		if r, _ := humachi.Unwrap(ctx); r.Body != nil {
+			r.Body = keptBody{io.TeeReader(r.Body, body), r.Body}
+		}
+		next(huma.WithValue(ctx, liveAccessRequestKey{}, liveAccessRequest{header: ctx.Header(liveAccessReviewHeader),
+			uri: ctx.Method() + " " + uri.RequestURI(), body: body}))
 	})
 }
 
@@ -64,7 +74,7 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 		}
 		request, _ := ctx.Value(liveAccessRequestKey{}).(liveAccessRequest)
 		token := request.header
-		refused := &tv.AccessReviewHolder{Request: request.uri + "\n" + requestBody(in)}
+		refused := &tv.AccessReviewHolder{Request: request.uri + "\n" + requestBody(request.body.Bytes())}
 		ctx = tv.HoldAccessReview(reg.deps.LiveAccessReviewer.ReviewLiveAccess(ctx, token, token == liveAccessPreview), refused)
 		out, err := handler(ctx, in)
 		if review := refused.Review(); err != nil && review != nil {
@@ -76,17 +86,26 @@ func withLiveAccessReview[I, O any](reg *Registry, handler func(context.Context,
 	}
 }
 
-// requestBody is the body of an operation's input as text: two writes can do
-// the same to everyone's access today and differ in what they store, such as a
-// playlist group that has no channel yet.
-func requestBody(in any) string {
-	body := reflect.ValueOf(in).Elem().FieldByName("Body")
-	if !body.IsValid() {
-		return ""
+// keptBody is a request's body that keeps what the handler read of it.
+type keptBody struct {
+	io.Reader
+	io.Closer
+}
+
+// requestBody is a JSON body as one text, whatever the order of its members:
+// two writes can do the same to everyone's access today and differ in what they
+// store, such as a playlist group that has no channel yet. It is the body as
+// sent, because an input loses whether a member was null or absent.
+func requestBody(raw []byte) string {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var body any
+	if err := decoder.Decode(&body); err != nil {
+		return string(raw)
 	}
-	data, err := json.Marshal(body.Interface())
+	data, err := json.Marshal(body)
 	if err != nil {
-		return ""
+		return string(raw)
 	}
 	return string(data)
 }

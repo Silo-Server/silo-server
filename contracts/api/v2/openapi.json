@@ -201701,6 +201701,15 @@
         "operationId": "deleteAdminUserIdentity",
         "parameters": [
           {
+            "description": "Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active.",
+            "in": "header",
+            "name": "Silo-Live-Access-Review",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
             "description": "Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted.",
             "in": "header",
             "name": "X-Profile-Id",
@@ -201804,6 +201813,16 @@
               }
             },
             "description": "Not Acceptable"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveAccessReviewProblem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
