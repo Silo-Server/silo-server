@@ -114,10 +114,11 @@ protects its whole tree. In a video library, a walk of an outer root or folder
 does not enter an unreachable root nested in it, a directory above that root
 that does not answer either, or a link whose own target lies there, because
 reading below a hung mount never returns.
-The theme song step and the matching and sidecar steps that run after the scan
-leave out the files below them too (`ScanResult.OfflineDirs`,
-`pathscope.WithOffline`). Matching that runs while the scan is still going does
-not.
+The theme song step and the matching, sidecar and seek preview steps that run
+after the scan leave out the files below them too (`ScanResult.OfflineDirs`,
+`pathscope.WithOffline`). A video whose seek preview links there keeps the state
+last seen. Matching that runs while the scan is still going does not leave them
+out.
 
 One case is an absence, not a failure: a scan scoped to a folder below a library
 root (a monitor or webhook scan of a deleted movie or series folder) whose
