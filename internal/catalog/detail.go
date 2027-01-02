@@ -2326,7 +2326,7 @@ func (s *DetailService) GetItemDetailsByIDsWithOptions(ctx context.Context, cont
 		trickplay = s.prefetchTrickplay(ctx, filesByID)
 	}
 
-	sideTables, err := s.prefetchItemSideTables(ctx, visible, opts)
+	sideTables, err := s.prefetchItemSideTables(ctx, visible, filter, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -2434,12 +2434,12 @@ func (s *DetailService) visibleDetailItems(ctx context.Context, contentIDs []str
 
 // fetchItemVideos returns the item's remote videos in API shape, honoring a
 // batch prefetch when present. Lookup failures degrade to an empty section.
-func (s *DetailService) fetchItemVideos(ctx context.Context, contentID string, pf *itemDetailPrefetch) []ItemVideoInfo {
+func (s *DetailService) fetchItemVideos(ctx context.Context, contentID string, filter AccessFilter, pf *itemDetailPrefetch) []ItemVideoInfo {
 	var videos []models.ItemVideo
 	if pf != nil && pf.haveVideos {
 		videos = pf.videos
 	} else if s.videoRepo != nil {
-		fetched, err := s.videoRepo.GetByContentID(ctx, contentID)
+		fetched, err := s.videoRepo.GetByContentID(ctx, contentID, filter)
 		if err != nil {
 			slog.Log(ctx, ctxerr.LogLevel(ctx, err, slog.LevelWarn), "failed to fetch item videos", "content_id", contentID, "error", err)
 			return nil
@@ -2686,7 +2686,7 @@ func (s *DetailService) buildMediaItemDetail(ctx context.Context, item *models.M
 
 	// Trailers, extras and per-source ratings apply to movies and series only.
 	if item.Type == "movie" || item.Type == "series" {
-		detail.Videos = s.fetchItemVideos(ctx, contentID, pf)
+		detail.Videos = s.fetchItemVideos(ctx, contentID, filter, pf)
 		detail.RatingSources = s.fetchItemRatingSources(ctx, contentID, pf)
 		detail.Extras = s.fetchItemExtras(ctx, contentID, filter, pf)
 	}
