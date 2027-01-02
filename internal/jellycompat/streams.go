@@ -600,7 +600,7 @@ func (h *PlaybackHandler) HandleVideoStream(w http.ResponseWriter, r *http.Reque
 		// (lowercase) and a case-sensitive Get("Static") would miss it, dropping
 		// the client to a 404 "Playback session not found" on every direct play.
 		clientPlaySessionID := newCaseInsensitiveQuery(r.URL.Query()).Get("PlaySessionId")
-		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, clientPlaySessionID)
+		playSession, source, err = h.createStaticPlaySession(r.Context(), session, routeID, mediaSourceID, clientPlaySessionID, compatRequestDeviceID(r))
 	}
 	if err != nil {
 		if writeIfPlaySessionUnreadable(w, r, err) {
@@ -2682,6 +2682,10 @@ func (h *PlaybackHandler) handlePlaybackReport(w http.ResponseWriter, r *http.Re
 			playSession, ok = nil, false
 		}
 	}
+	// The route lookup above can return a session the report doesn't name.
+	if ok && playSession.UpstreamSessionID == "" && playSession.ID == req.PlaySessionID {
+		playSession, ok = h.streamedPlayForReport(playSession, req, stop)
+	}
 	if !ok || playSession.UpstreamSessionID == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -2879,6 +2883,66 @@ func reportMatchesPlaySession(playSession *PlaybackSession, req sessionReportReq
 		return false
 	}
 	return true
+}
+
+var errPlayAliasKept = errors.New("play alias belongs to the client or a newer negotiation")
+
+// streamedPlayForReport returns the direct play a client is streaming when its
+// report names a negotiation that never opened a stream. Infuse reports under
+// the PlaySessionId of its latest PlaybackInfo, but its stream URL carries no
+// id, so the stream stays on a play that started before: one it negotiated a
+// few seconds earlier, or one it opened without PlaybackInfo to make artwork.
+//
+// A Start or Progress report records the new id as the streaming play's alias,
+// as for a client's own generated id. A Stopped report ends the play only
+// through that alias, because one matched by item alone may belong to an
+// earlier play.
+func (h *PlaybackHandler) streamedPlayForReport(negotiated *PlaybackSession, req sessionReportRequest, stop bool) (*PlaybackSession, bool) {
+	if stop {
+		return h.playbackStore.FindFinalizableByClientPlaySessionID(
+			negotiated.CompatToken, negotiated.ID, req.ItemID, req.MediaSourceID,
+		)
+	}
+	if play, ok := h.playbackStore.FindByClientPlaySessionID(negotiated.CompatToken, negotiated.ID); ok {
+		return play, reportMatchesPlaySession(play, req)
+	}
+	play, err := h.playbackStore.FindUnidentifiedPlayback(negotiated.CompatToken, negotiated.RouteItemID, req.MediaSourceID)
+	if err != nil || play == nil || !reportMatchesPlaySession(play, req) {
+		return nil, false
+	}
+	// HLS and remux URLs carry their PlaySessionId, so only a direct play can
+	// stream under another negotiation. One older than the play is left over
+	// from an earlier play, whose late report must not take this one over.
+	// Callers sharing one API key also share a token, so a play whose device is
+	// known takes reports from that device only.
+	if play.UpstreamPlayMethod != string(playback.PlayDirect) || negotiated.CreatedAt.Before(play.CreatedAt) ||
+		(play.ClientDeviceID != "" && play.ClientDeviceID != negotiated.ClientDeviceID) {
+		return nil, false
+	}
+	// The play may offer versions it isn't streaming.
+	if source := findMediaSource(play, req.MediaSourceID); source != nil && !upstreamServesSource(play, *source) {
+		return nil, false
+	}
+	err = h.playbackStore.Update(play.ID, func(current *PlaybackSession) error {
+		// The client's own id stays, and a late report must not take the alias
+		// back from a newer negotiation, which may itself be gone by now.
+		if current.ClientPlaySessionID != "" && current.ClientPlaySessionID != negotiated.ID &&
+			(current.ClientNegotiatedAt.IsZero() || current.ClientNegotiatedAt.After(negotiated.CreatedAt)) {
+			return errPlayAliasKept
+		}
+		current.ClientPlaySessionID = negotiated.ID
+		current.ClientNegotiatedAt = negotiated.CreatedAt
+		return nil
+	})
+	// The play may also have ended since it was found.
+	if errors.Is(err, errPlayAliasKept) || errors.Is(err, ErrSessionNotFound) {
+		return nil, false
+	}
+	if err == nil {
+		play.ClientPlaySessionID = negotiated.ID
+		play.ClientNegotiatedAt = negotiated.CreatedAt
+	}
+	return play, true
 }
 
 // reviveUpstreamForReport recreates the upstream playback session backing a
@@ -4303,8 +4367,9 @@ func (h *PlaybackHandler) compatSegmentDuration() int {
 // createStaticPlaySession builds an on-the-fly play session for Infuse-style
 // Static=true direct play requests that skip PlaybackInfo. clientPlaySessionID
 // is the client's own PlaySessionId (if it sent one) so later playback reports
-// carrying it can resolve this session directly.
-func (h *PlaybackHandler) createStaticPlaySession(ctx context.Context, session *Session, routeID, mediaSourceID, clientPlaySessionID string) (*PlaybackSession, *PlaybackMediaSource, error) {
+// carrying it can resolve this session directly. clientDeviceID keeps another
+// device's reports off the play.
+func (h *PlaybackHandler) createStaticPlaySession(ctx context.Context, session *Session, routeID, mediaSourceID, clientPlaySessionID, clientDeviceID string) (*PlaybackSession, *PlaybackMediaSource, error) {
 	contentID, routeFileID, err := decodeContentOrMediaSourceID(ctx, h.codec, routeID)
 	if err != nil {
 		return nil, nil, ErrSessionNotFound
@@ -4338,6 +4403,7 @@ func (h *PlaybackHandler) createStaticPlaySession(ctx context.Context, session *
 	ps := &PlaybackSession{
 		ID:                  playSessionID,
 		CompatToken:         session.Token,
+		ClientDeviceID:      clientDeviceID,
 		ItemID:              detail.ContentID,
 		RouteItemID:         routeID,
 		ClientPlaySessionID: clientPlaySessionID,
@@ -4496,9 +4562,11 @@ func (h *PlaybackHandler) resolvePlaybackRoute(r *http.Request, compatSession *S
 		// Remember the client's ID only after item and source validation.
 		if h.playbackStore.Update(playSession.ID, func(current *PlaybackSession) error {
 			current.ClientPlaySessionID = clientPlaySessionID
+			current.ClientNegotiatedAt = time.Time{}
 			return nil
 		}) == nil {
 			playSession.ClientPlaySessionID = clientPlaySessionID
+			playSession.ClientNegotiatedAt = time.Time{}
 		}
 	}
 	return playSession, source, nil
