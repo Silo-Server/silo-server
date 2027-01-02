@@ -711,6 +711,16 @@ func (s *Scanner) processExtraFiles(
 		return stats
 	}
 
+	baseTypes := make(map[string]string, len(extras))
+	for _, candidate := range extras {
+		baseTypes[candidate.Path] = extraHoldType
+	}
+	if err := s.releaseRemovedPathHolds(ctx, folder, baseTypes, existingByPath); err != nil {
+		slog.WarnContext(ctx, "scanner: releasing extras held for removed paths failed", "component", "scanner", "folder_id", folder.ID, "error", err)
+		stats.Errors++
+		return stats
+	}
+
 	// Parent binding is scoped by the library's configured roots, not the
 	// (possibly narrower) walk roots of a scoped scan: a movie folder targeted
 	// directly by a subtree scan must still bind its own extras.

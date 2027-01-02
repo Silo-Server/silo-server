@@ -467,7 +467,7 @@ func checkHoldWaitingForLock(t *testing.T, scan *Scanner, folderID int, from str
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if deleted, err := repo.deleteMissingByFolder(ctx, folderID, 0, nil, inventoryAt); err != nil || deleted != 0 {
+	if deleted, err := repo.deleteMissingByFolder(ctx, folderID, nil, 0, nil, inventoryAt); err != nil || deleted != 0 {
 		t.Fatalf("sweep after a blocked renewal deleted %d files, want none: %v", deleted, err)
 	}
 }

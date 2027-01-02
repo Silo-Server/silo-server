@@ -314,6 +314,9 @@ func (s *Scanner) loadScanBatch(ctx context.Context, run *scopeRun, paths []stri
 	for _, f := range existing {
 		existingByPath[f.FilePath] = f
 	}
+	if err := s.releaseRemovedPathHolds(ctx, run.folder, assignedBaseTypes(groupAssignments, paths), existingByPath); err != nil {
+		return nil, err
+	}
 	contentStatuses, err := s.itemRepo.GetStatusByIDs(ctx, collectScanStateContentIDs(existing))
 	if err != nil {
 		return nil, fmt.Errorf("loading item statuses for folder %d path %q: %w", run.folder.ID, run.scope, err)

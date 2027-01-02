@@ -1049,11 +1049,11 @@ func (r *FolderRepository) removeFolderFiles(ctx context.Context, folderID int, 
 		if err != nil {
 			return err
 		}
-		deleted, err := RemoveLibraryFiles(ctx, r.pool, folderID, ids, "")
+		removed, err := RemoveLibraryFiles(ctx, r.pool, folderID, ids, nil, "")
 		if err != nil {
 			return err
 		}
-		stats.MediaFiles += deleted
+		stats.MediaFiles += removed.Deleted
 		// A full batch can consist entirely of transfers.
 		if len(ids) < folderChildDeleteBatch {
 			return nil

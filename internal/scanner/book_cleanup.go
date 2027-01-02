@@ -36,7 +36,7 @@ func (s *Scanner) sweepMissingBooks(ctx context.Context, folder *models.MediaFol
 			if s.emptyTrashAfterScan {
 				trashErr = pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
 					var err error
-					trashed, err = deleteMissingFiles(ctx, savepoint, folder.ID, s.fileRemovalGrace, nil, time.Time{}, scope)
+					trashed, err = deleteMissingFiles(ctx, savepoint, folder.ID, nil, s.fileRemovalGrace, nil, time.Time{}, scope)
 					return err
 				})
 			}
