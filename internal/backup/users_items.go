@@ -10,6 +10,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/catalog"
+	"github.com/Silo-Server/silo-server/internal/contentid"
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 )
 
@@ -22,24 +23,23 @@ const (
 	includeRetainedItems
 )
 
-// itemResolver maps a document's content ids to this server's catalog. A
-// content id this catalog holds is the same item (content ids are
-// deterministic); any other is matched by the provider ids the document
-// recorded, through the history import matcher. Items it cannot map are
-// recorded by title for the report.
+// itemResolver maps a document's content ids to this server's catalog.
+// Missing IDs and episodes whose provider IDs disagree go through the
+// history import matcher. Items it cannot map are reported by title.
 type itemResolver struct {
 	scope     itemScope
 	refs      map[string]ItemRef
 	present   map[string]bool
+	conflicts map[string]bool
 	matched   map[string]string
 	unmatched map[string]string
 	hidden    map[string]string
 }
 
-// newItemResolver checks every ID in one read, then batches provider
-// lookups for remaining refs. Both use q so a transaction never waits on
-// a second connection from the same pool.
-func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope) (*itemResolver, error) {
+// newItemResolver checks IDs and batches provider lookups for remaining
+// refs. All reads use q so a transaction never waits on a second connection
+// from the same pool. sameServer says the refs were written here.
+func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []string, scope itemScope, sameServer bool) (*itemResolver, error) {
 	r := &itemResolver{scope: scope, refs: map[string]ItemRef{}, present: map[string]bool{}, matched: map[string]string{},
 		unmatched: map[string]string{}, hidden: map[string]string{}}
 	ids := map[string]bool{}
@@ -54,6 +54,9 @@ func newItemResolver(ctx context.Context, q queryer, refs []ItemRef, extra []str
 		return r, nil
 	}
 	if err := r.findPresent(ctx, q, slices.Collect(maps.Keys(ids))); err != nil {
+		return nil, err
+	}
+	if err := r.checkEpisodeIDs(ctx, q, sameServer); err != nil {
 		return nil, err
 	}
 	if err := r.matchAll(ctx, q); err != nil {
@@ -85,13 +88,124 @@ func (r *itemResolver) findPresent(ctx context.Context, q queryer, ids []string)
 	return nil
 }
 
-// matchAll matches every ref the catalog does not hold by its provider
-// ids; one without any matches nothing.
+// Two servers can first number a series in different orders and mint the
+// same content ID for different episodes. The first provider ID both know
+// decides, starting with TMDB when an episode order records its numbering:
+// metadata refreshes infer the others from dates and numbers, so one that
+// moved must not undo a match. A series in TMDB's default order records no
+// numbering, so a moved TVDB ID can still leave its episode unmatched.
+//
+// Correcting a series to another show replaces its episodes' provider IDs.
+// A watched episode whose generated ID or dead anchor stays is still the same
+// row, so on the server that wrote the refs its content ID stands when the
+// series' IDs disagree too.
+func (r *itemResolver) checkEpisodeIDs(ctx context.Context, q queryer, sameServer bool) error {
+	var ids []string
+	for id, ref := range r.refs {
+		if r.present[id] && ref.Kind == historyimport.KindEpisode && (ref.TVDBID != "" || ref.TMDBID != "" || ref.IMDbID != "") {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.Query(ctx, `
+		SELECT e.content_id, COALESCE(e.provider_numbering, ''), e.tvdb_id, e.tmdb_id, e.imdb_id,
+			COALESCE(s.tvdb_id, ''), COALESCE(s.tmdb_id, ''), COALESCE(s.imdb_id, '')
+		FROM episodes e LEFT JOIN media_items s ON s.content_id = e.series_id
+		WHERE e.content_id = ANY($1::text[])`, ids)
+	if err != nil {
+		return fmt.Errorf("checking episode IDs: %w", err)
+	}
+	defer rows.Close()
+	r.conflicts = map[string]bool{}
+	for rows.Next() {
+		var id, numbering string
+		var episode, series SeriesRef
+		if err := rows.Scan(&id, &numbering, &episode.TVDBID, &episode.TMDBID, &episode.IMDbID, &series.TVDBID, &series.TMDBID, &series.IMDbID); err != nil {
+			return err
+		}
+		ref := r.refs[id]
+		if !providerIDsDisagree(SeriesRef{TVDBID: ref.TVDBID, TMDBID: ref.TMDBID, IMDbID: ref.IMDbID}, episode, numbering) ||
+			sameServer && ref.Series != nil && providerIDsDisagree(*ref.Series, series, "") {
+			continue
+		}
+		delete(r.present, id)
+		r.conflicts[id] = true
+	}
+	if err := rows.Err(); err != nil || len(r.conflicts) == 0 {
+		return err
+	}
+	return r.matchConflicts(ctx, q)
+}
+
+// providerIDsDisagree reports whether the first provider ID a and b both
+// have differs: TMDB's when numbering names it, else in the order a
+// series is matched by.
+func providerIDsDisagree(a, b SeriesRef, numbering string) bool {
+	if numbering == contentid.ProviderTMDB && a.TMDBID != "" && b.TMDBID != "" {
+		return catalog.NormalizeTMDBID(a.TMDBID) != catalog.NormalizeTMDBID(b.TMDBID)
+	}
+	ids := func(r SeriesRef) map[string]string {
+		return map[string]string{contentid.ProviderTVDB: r.TVDBID, contentid.ProviderTMDB: r.TMDBID, contentid.ProviderIMDB: r.IMDbID}
+	}
+	return catalog.IdentityProviderIDsContradict(historyimport.KindSeries, ids(a), ids(b))
+}
+
+// Provider disagreement is about identity, even when one candidate is
+// outside all current libraries. Check eligibility only after matching.
+func (r *itemResolver) matchConflicts(ctx context.Context, q queryer) error {
+	var sources []string
+	var records []historyimport.Record
+	for source := range r.conflicts {
+		ref := r.refs[source]
+		for _, rec := range []historyimport.Record{{TVDBID: ref.TVDBID}, {TMDBID: ref.TMDBID}, {IMDbID: ref.IMDbID}} {
+			if rec.TVDBID != "" || rec.TMDBID != "" || rec.IMDbID != "" {
+				rec.Kind = historyimport.KindEpisode
+				sources, records = append(sources, source), append(records, rec)
+			}
+		}
+	}
+	matches, err := historyimport.MatchAllForRestore(ctx, q, records)
+	if err != nil {
+		return fmt.Errorf("matching items: %w", err)
+	}
+	ambiguous := map[string]bool{}
+	for i, source := range sources {
+		if matches[i] == nil {
+			continue
+		}
+		id := matches[i].MediaItemID
+		if previous := r.matched[source]; previous != "" && previous != id {
+			ambiguous[source] = true
+		}
+		r.matched[source] = id
+	}
+	for source := range ambiguous {
+		delete(r.matched, source)
+	}
+
+	if r.scope == listedItems && len(r.matched) != 0 {
+		listed, err := catalog.FilterListedContentIDs(ctx, q, slices.Collect(maps.Values(r.matched)), access.Scope{})
+		if err != nil {
+			return err
+		}
+		for source, id := range r.matched {
+			if !listed[id] {
+				delete(r.matched, source)
+			}
+		}
+	}
+	return nil
+}
+
+// matchAll handles missing ids. A conflicting episode already had its
+// provider check and must never fall back to a number match.
 func (r *itemResolver) matchAll(ctx context.Context, q queryer) error {
 	var sources []string
 	var records []historyimport.Record
 	for _, source := range slices.Sorted(maps.Keys(r.refs)) {
-		if r.present[source] {
+		if r.present[source] || r.conflicts[source] {
 			continue
 		}
 		record, matchable := matchRecord(r.refs[source])

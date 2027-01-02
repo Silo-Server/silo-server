@@ -706,7 +706,7 @@ func pendingWatchHistory(ctx context.Context, tx pgx.Tx, target userdata.Target,
 	var res userdata.Result
 	var batch pgx.Batch
 	var parts []pendingPart
-	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), pendingPlays(target, doc.History, &res), pendingHidden(target, doc.Hidden)} {
+	for _, part := range []pendingPart{pendingProgress(target, doc.Progress, &res), pendingPlays(target, doc.History, &res), pendingHidden(target, doc.Hidden, &res)} {
 		if part.n > 0 {
 			batch.Queue(part.sql, part.args...)
 			parts = append(parts, part)
@@ -767,6 +767,7 @@ func changedRows(rows pgx.Rows, err error) (added, updated []string, _ error) {
 func pendingProgress(target userdata.Target, entries []watchProgressEntry, res *userdata.Result) pendingPart {
 	newest := map[string]time.Time{}
 	for _, e := range entries {
+		e.Item = target.PendingID(e.Item)
 		if prev, seen := newest[e.Item]; !seen || e.UpdatedAt.After(prev) {
 			newest[e.Item] = e.UpdatedAt
 		}
@@ -789,6 +790,7 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 	var times []time.Time
 	var completed []bool
 	for _, e := range entries {
+		e.Item = target.PendingID(e.Item)
 		at := e.WatchedAt.UTC().Truncate(time.Second)
 		key := playKey(e.Item, at, e.Completed)
 		if seen[key] {
@@ -807,11 +809,20 @@ func pendingPlays(target userdata.Target, entries []watchPlayEntry, res *userdat
 			  AND (h.completed OR NOT x.completed))`}
 }
 
-func pendingHidden(target userdata.Target, entries []watchHiddenEntry) pendingPart {
+func pendingHidden(target userdata.Target, entries []watchHiddenEntry, res *userdata.Result) pendingPart {
 	items := make([]string, 0, len(entries))
 	hidden, removed := make([]pgtype.Timestamptz, 0, len(entries)), make([]pgtype.Timestamptz, 0, len(entries))
+	at := make(map[string]int, len(entries))
 	for _, e := range entries {
-		items, hidden, removed = append(items, e.Item), append(hidden, e.HiddenBefore), append(removed, e.removedBefore())
+		item := target.PendingID(e.Item)
+		if i, seen := at[item]; seen {
+			// Two backup items that match one here merge, as in importHidden.
+			res.Unchanged++
+			hidden[i], removed[i] = laterCutoff(hidden[i], e.HiddenBefore), laterCutoff(removed[i], e.removedBefore())
+			continue
+		}
+		at[item] = len(items)
+		items, hidden, removed = append(items, item), append(hidden, e.HiddenBefore), append(removed, e.removedBefore())
 	}
 	return pendingPart{what: "history hides", n: len(items), args: []any{target.UserID, target.ProfileID, items, hidden, removed}, sql: `
 		SELECT x.item, h.media_item_id IS NULL

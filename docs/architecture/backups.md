@@ -1492,8 +1492,21 @@ nothing else can hold the locks of an id its transaction has not committed.
 
 **Items** are named by content id; each document lists every item its data
 names with its kind, title, year, and IMDb, TMDB, and TVDB ids (an episode
-with its series' ids and numbers). A content id this catalog holds is the same
-item. Every other one the document lists is matched up front, before any
+with its series' ids and numbers). Servers that first numbered a series in
+different orders can assign the same content id to different episodes. The
+first provider id both know decides: TMDB's when an episode order here records
+TMDB's numbering (`provider_numbering`), else TVDB, TMDB, then IMDb. The others
+are often inferred, so one that moved does not undo the match. A series in
+TMDB's default order records no numbering, so a TVDB id that moved can still
+leave its episode unmatched. On the server that wrote
+the document, a content id still here also stands when the series' own ids
+disagree. Correcting a series to another show replaces its episodes' provider
+ids, and most of their content ids too, but a generated id or one on a dead
+anchor stays with the row a user watched. In any other conflict, the
+resolver accepts only a unique match by episode provider id. This can be the
+original episode if another provider still identifies it. It
+skips the season and episode number fallback in that case. Other direct
+matches stand. Every missing item is matched up front, before any
 data type reads it, by the restore provider-ID matcher (`historyimport.MatchAllForRestore`), which
 follows the history import matching rules and still matches retained items
 without library membership. Its provider-id lookups are collected for all
@@ -1615,9 +1628,12 @@ document with its rows in set-based queries (watch history's three in one
 round trip, a profile's settings read at once), by content id, and only the
 entries that would change are resolved through the profile's visibility
 (`userdata.SettleChanged`), so a comparison that finds nothing to change
-asks the catalog about nothing. Items resolve by content id and visibility
-only, without the provider-id fallback an import has, so on another server
-an item only that fallback finds counts as not here. A setting here is
+asks the catalog about nothing. Missing content ids count as absent in
+preview even when a restore might match them by provider id. When an
+episode id conflicts, preview compares the matching episode instead. Once
+its progress is current, preview no longer offers the same change.
+
+A setting here is
 compared as the settings contract normalizes it, as the backup's value is
 (a stored `"eng"` and a normalized `"en"` are the same value, and the import
 does not rewrite it either), and a page layout here is compared without the

@@ -801,6 +801,28 @@ func TestUserTablesCoveredDB(t *testing.T) {
 	}
 }
 
+// testCorrectedEpisode adds a series with one episode, in library when it is
+// not 0. correct names another show on both rows and keeps their content ids,
+// as correcting a series does for generated ids and dead anchors.
+func testCorrectedEpisode(t *testing.T, pool *pgxpool.Pool, prefix string, library int) (episode string, correct func()) {
+	t.Helper()
+	series := prefix + "-show"
+	episode = series + "-1x1"
+	dbExec(t, pool, `INSERT INTO media_items (content_id, type, title, tvdb_id, status) VALUES ($1, 'series', $1, $1, 'matched')`, series)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, series)
+	})
+	dbExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, tvdb_id) VALUES ($1, $2, 1, 1, $1)`, episode, series)
+	if library != 0 {
+		dbExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, library)
+		dbExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, episode, library)
+	}
+	return episode, func() {
+		dbExec(t, pool, `UPDATE media_items SET tvdb_id = 'corrected-' || tvdb_id WHERE content_id = $1`, series)
+		dbExec(t, pool, `UPDATE episodes SET tvdb_id = 'corrected-' || tvdb_id WHERE content_id = $1`, episode)
+	}
+}
+
 // TestProfileTransferDB exports one profile and imports it into others of
 // the same account, as the signed-in profile does with its own file:
 //
@@ -903,6 +925,19 @@ func TestProfileTransferDB(t *testing.T) {
 		t.Fatalf("unmatched = %v, hidden = %v", res.Unmatched, res.Hidden)
 	}
 	checkCollectionSorts(t, pool, user, map[string][]string{dst: {elsewhere, shown}, kid: {shown}})
+
+	episode, correct := testCorrectedEpisode(t, pool, "bkpt-"+sfx, lib1)
+	dbExec(t, pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 60, 600, $4)`, user, src, episode, at)
+	if data, err = transfer.Export(ctx, ProfileImportScope{UserID: user, ProfileID: src}); err != nil {
+		t.Fatal(err)
+	}
+	correct()
+	if _, err := transfer.Import(ctx, ProfileImportScope{UserID: user, ProfileID: dst}, data); err != nil {
+		t.Fatal(err)
+	}
+	if countRows(t, pool, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, user, dst, episode) != 1 {
+		t.Fatal("the import lost progress on an episode whose series was corrected here")
+	}
 	if _, err := transfer.Import(ctx, ProfileImportScope{UserID: other, ProfileID: dst}, data); !errors.Is(err, ErrProfileNotFound) {
 		t.Fatalf("importing into another account's profile = %v, want not found", err)
 	}
@@ -991,10 +1026,13 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 			dbExec(t, f.pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 30, 300, now())`, account, p, m)
 		}
 	}
+	episode, correct := testCorrectedEpisode(t, f.pool, "bkss-"+sfx, 0)
+	dbExec(t, f.pool, `INSERT INTO user_watch_progress (user_id, profile_id, media_item_id, position_seconds, duration_seconds, updated_at) VALUES ($1, $2, $3, 30, 300, now())`, account, keep, episode)
 	source, err := backupUnderLock(t, f.svc, KindManual)
 	if err != nil {
 		t.Fatal(err)
 	}
+	correct()
 	dbExec(t, f.pool, `DELETE FROM user_profiles WHERE user_id = $1 AND id = $2`, account, gone)
 	dbExec(t, f.pool, `DELETE FROM user_watch_progress WHERE user_id = $1`, account)
 	preview, err := f.svc.Preview(ctx, source.ID, false)
@@ -1005,6 +1043,11 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	if item.Account.Match != MatchAccountID || len(item.Account.Profiles) != 2 ||
 		item.Account.Profiles[0].Match != MatchProfileID || item.Account.Profiles[1].Match != MatchNew {
 		t.Fatalf("same-server preview = %+v %+v", item.Account, item.Account.Profiles)
+	}
+	for _, dt := range item.Account.Profiles[0].DataTypes {
+		if dt.ID == userdata.WatchHistory && (dt.Pending == nil || *dt.Pending != 3) {
+			t.Fatalf("pending watch history = %+v, want both movies and the corrected episode", dt)
+		}
 	}
 	selection := []UserSelection{{Account: strconv.Itoa(account), Target: strconv.Itoa(account), Profiles: []ProfileSelection{
 		{Profile: keep, Target: keep, DataTypes: []string{userdata.WatchHistory}},
@@ -1017,7 +1060,7 @@ func TestUserRestoreSameServerDB(t *testing.T) {
 	}
 	newGone := restored.Account.Profiles[1].LocalID
 	if newGone == gone || countRows(t, f.pool, `SELECT count(*) FROM user_profiles WHERE user_id = $1 AND id = $2 AND pin_hash = $3 AND excluded_tags = '{gore}'`, account, newGone, fakeHash("pin")) != 1 ||
-		countRows(t, f.pool, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1`, account) != 3 ||
+		countRows(t, f.pool, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1`, account) != 4 ||
 		countRows(t, f.pool, `SELECT count(*) FROM user_watch_progress WHERE user_id = $1 AND profile_id = $2 AND media_item_id = $3`, account, newGone, mature) != 0 {
 		t.Fatalf("restored profile %s: its progress is missing, or it gained the R-rated movie", newGone)
 	}
@@ -1104,13 +1147,138 @@ func TestEpisodeRefsUseProviderNumbersDB(t *testing.T) {
 
 	source := "episode-elsewhere-" + suffix
 	r, err := newItemResolver(ctx, pool, []ItemRef{{ContentID: source, Kind: "episode", Season: 2, Episode: 2,
-		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil, includeRetainedItems)
+		Series: &SeriesRef{ContentID: "series-elsewhere-" + suffix, Title: "Reordered", Year: 2001, TVDBID: tvdb}}}, nil, includeRetainedItems, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, ok, err := r.find(ctx, source); err != nil || !ok || got != second {
 		t.Fatalf("matching 2x2 = %q, %v, %v; want %q", got, ok, err, second)
 	}
+
+	// Different initial orders can mint the same content ID for different
+	// episodes. A number match must not undo a provider ID conflict.
+	library := testLibrary(t, pool, "episodes-"+suffix)
+	dbExec(t, pool, `INSERT INTO media_item_libraries (content_id, media_folder_id) VALUES ($1, $2)`, series, library)
+	dbExec(t, pool, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $3), ($2, $3)`, second, third, library)
+	dbExec(t, pool, `UPDATE episodes SET tvdb_id = content_id, tmdb_id = 'tmdb-' || content_id WHERE series_id = $1`, series)
+	for _, scope := range []itemScope{listedItems, includeRetainedItems} {
+		for _, tc := range []struct{ provider, tmdb, want string }{
+			{second, "", second}, {"missing-" + suffix, "", ""}, {"", "", third},
+			// A later provider's ID can move without undoing the match.
+			{third, "tmdb-" + second, third},
+			// A corrected provider ID can leave the original episode as
+			// the only match. Two different matches are still ambiguous.
+			{"missing-" + suffix, "tmdb-" + third, third}, {second, "tmdb-" + third, ""},
+		} {
+			ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: tc.provider, TMDBID: tc.tmdb, Season: 2, Episode: 3,
+				Series: &SeriesRef{ContentID: series, TVDBID: tvdb}}
+			resolver, err := newItemResolver(ctx, pool, []ItemRef{ref}, nil, scope, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, ok, err := resolver.Resolve(ctx, third); err != nil || ok != (tc.want != "") || got != tc.want {
+				t.Errorf("scope %d TVDB %q TMDB %q resolved to %q, %v, %v, want %q", scope, tc.provider, tc.tmdb, got, ok, err, tc.want)
+			}
+		}
+	}
+
+	// TMDB decides for a series it numbers.
+	dbExec(t, pool, `UPDATE episodes SET provider_numbering = 'tmdb' WHERE series_id = $1`, series)
+	for _, tc := range []struct{ provider, tmdb, want string }{{second, "tmdb-" + third, third}, {third, "tmdb-" + second, ""}} {
+		ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: tc.provider, TMDBID: tc.tmdb}
+		resolver, err := newItemResolver(ctx, pool, []ItemRef{ref}, nil, listedItems, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := resolver.Resolve(ctx, third); err != nil || ok != (tc.want != "") || got != tc.want {
+			t.Errorf("numbered by TMDB, TVDB %q TMDB %q resolved to %q, %v, %v, want %q", tc.provider, tc.tmdb, got, ok, err, tc.want)
+		}
+	}
+	dbExec(t, pool, `UPDATE episodes SET provider_numbering = NULL WHERE series_id = $1`, series)
+
+	// Correcting the series to another show replaces the provider IDs of
+	// the rows a user watched. Only this server can still trust their IDs.
+	for _, tc := range []struct {
+		sameServer bool
+		series     string
+		want       bool
+	}{{true, "corrected-" + suffix, true}, {false, "corrected-" + suffix, false}, {true, tvdb, false}} {
+		ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: "missing-" + suffix, Series: &SeriesRef{ContentID: series, TVDBID: tc.series}}
+		resolver, err := newItemResolver(ctx, pool, []ItemRef{ref}, nil, listedItems, tc.sameServer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := resolver.Resolve(ctx, third); err != nil || ok != tc.want {
+			t.Errorf("same server %v, series %q resolved to %q, %v, %v, want %v", tc.sameServer, tc.series, got, ok, err, tc.want)
+		}
+	}
+
+	t.Run("retained episode contradicts listed self match", func(t *testing.T) {
+		removed := "removed-" + suffix
+		dbExec(t, pool, `INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Removed')`, removed)
+		t.Cleanup(func() {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, removed)
+		})
+		dbExec(t, pool, `INSERT INTO episodes (content_id, series_id, season_number, episode_number, tvdb_id)
+			VALUES ($1, $2, 1, 1, $1)`, removed+"-1", removed)
+		for _, provider := range []string{"tmdb-" + third, ""} {
+			ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: removed + "-1", TMDBID: provider}
+			resolver, err := newItemResolver(ctx, pool, []ItemRef{ref}, nil, listedItems, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, ok, err := resolver.Resolve(ctx, third); err != nil || ok {
+				t.Errorf("listed match with TMDB %q = %q, %v, %v, want none", provider, got, ok, err)
+			}
+		}
+	})
+
+	t.Run("preview compares progress on the matched episode", func(t *testing.T) {
+		user := testAccount(t, pool, "pending-"+suffix, "h", nil, nil)
+		profile := "preview-" + suffix
+		testProfile(t, pool, user, profile, "Viewer", true, "")
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+		ref := ItemRef{ContentID: third, Kind: "episode", TVDBID: second}
+		known, err := newItemResolver(ctx, tx, []ItemRef{ref}, nil, includeRetainedItems, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := &accountPlan{localID: user, doc: &UserDocument{}}
+		pp := &profilePlan{localID: profile, preview: PreviewProfile{DataTypes: []PreviewDataType{{ID: userdata.WatchHistory}}},
+			entry: &ProfileEntry{
+				Data: map[string]json.RawMessage{userdata.WatchHistory: json.RawMessage(`{"progress":[{"item":"` + third + `","position_seconds":30,"duration_seconds":300,"updated_at":"2025-01-01T00:00:00Z"}],
+					"history":[{"item":"` + third + `","watched_at":"2025-01-01T00:00:00Z","completed":true,"source":"playback"}],
+					"hidden":[{"item":"` + third + `","hidden_before":"2025-01-01T00:00:00Z"},{"item":"` + second + `","hidden_before":"2025-01-01T00:00:00Z"}]}`)},
+				validated: map[string]userdata.Summary{userdata.WatchHistory: {Items: []string{third}}},
+			}}
+		u := &userPlanner{pending: &pendingCompare{tx: tx, allowUnrated: true, phases: map[string]time.Duration{}, decodes: &pendingDecodes{}}}
+		// A newer position on the reused ID must not hide a missing
+		// position on the match. Once restored it must not be offered again.
+		// Hides of both ids are one change to the match.
+		for i, id := range []string{third, second} {
+			for _, sql := range []string{
+				`INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,position_seconds,updated_at)
+				VALUES ($1,$2,$3,30,'2025-01-02T00:00:00Z')`,
+				`INSERT INTO user_watch_history (id,user_id,profile_id,media_item_id,watched_at,completed)
+				VALUES ('play-'||$3,$1,$2,$3,'2025-01-01T00:00:00Z',true)`,
+				`INSERT INTO user_history_hidden_items (user_id,profile_id,media_item_id,hidden_before)
+				VALUES ($1,$2,$3,'2025-01-02T00:00:00Z')`,
+			} {
+				if _, err := tx.Exec(ctx, sql, user, profile, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := 3 - 3*i
+			total, unmatched, err := u.profilePending(ctx, plan, pp, nil, known)
+			if err != nil || total != want || unmatched != 0 {
+				t.Errorf("preview %d: got %d pending and %d unmatched, %v, want %d", i+1, total, unmatched, err, want)
+			}
+		}
+	})
 }
 
 // A saved profile export may outlive a library. Neither a direct ID nor

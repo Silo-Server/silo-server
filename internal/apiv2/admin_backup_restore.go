@@ -130,7 +130,7 @@ type AdminBackupRestoreProfile struct {
 type AdminBackupRestoreDataType struct {
 	ID      string `json:"id" enum:"watch_history,ratings,favorites,collections,dismissals,preferences,notifications"`
 	Count   int    `json:"count" doc:"Entries the backup holds"`
-	Pending *int   `json:"pending,omitempty" doc:"For a profile matched here: how many entries restoring this data type would add or change, by the same merge rules a restore applies. Items are matched by content id only, so an item a restore would match by provider ids counts as not here. Absent for a profile a restore creates"`
+	Pending *int   `json:"pending,omitempty" doc:"For a profile matched here: how many entries restoring this data type would add or change, by the same merge rules a restore applies. An episode whose id conflicts here is compared as the one episode its provider ids match, or counts as not here without one. Any other item is matched by content id only, so one a restore would match by provider ids counts as not here. Absent for a profile a restore creates"`
 }
 
 type AdminBackupRestoreSection struct {

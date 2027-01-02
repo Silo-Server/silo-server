@@ -792,6 +792,9 @@ func (BackupData) Pending(ctx context.Context, tx pgx.Tx, target userdata.Target
 // pendingCollectionChanges reports whether importing c into the collection
 // here would add an item this server has, a share, or its group.
 func pendingCollectionChanges(ctx context.Context, tx pgx.Tx, target userdata.Target, collectionID string, c personalCollection) (bool, error) {
+	for i, id := range c.Items {
+		c.Items[i] = target.PendingID(id)
+	}
 	rows, err := tx.Query(ctx, `
 		SELECT x.item FROM unnest($3::text[]) AS x(item)
 		WHERE NOT EXISTS (SELECT 1 FROM user_personal_collection_items i

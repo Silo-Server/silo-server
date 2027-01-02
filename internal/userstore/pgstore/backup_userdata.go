@@ -281,6 +281,7 @@ func (DismissalsBackupData) Pending(ctx context.Context, tx pgx.Tx, target userd
 	seen := map[string]bool{}
 	var surfaces, items []string
 	for _, d := range doc.Home {
+		d.Item = target.PendingID(d.Item)
 		key := d.Surface + "\x00" + d.Item
 		if seen[key] {
 			res.Unchanged++

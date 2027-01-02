@@ -420,7 +420,9 @@ Kind-specific details:
   `ratings`, `favorites`, `collections`, `dismissals`, `preferences`,
   `notifications`): `count` is the entries the backup holds, and `pending`,
   for a matched profile only, how many of them a restore would add or
-  change by its merge rules. Items are matched by content id only for the
+  change by its merge rules. An episode whose id conflicts here is
+  compared as the one episode its provider ids match, or counts as not
+  here without one. Any other item is matched by content id only for the
   count, so an item a restore would match by provider ids counts as not
   here.
   A matched account stays as it is, gains the profiles it lacks, and merges
@@ -635,6 +637,13 @@ Interactive `POST /api/v2/profile/import` matches only current library items
 for catalog IDs and provider IDs. Episodes follow their series, library and
 maturity limits still apply, and removed titles appear in `unmatched` alongside
 missing titles. Admin backup restores still match retained titles.
+In both cases, an episode ID conflicts when the first provider ID that the
+document and this server both have for it differs. TMDB comes first when
+the series has an episode order here that uses TMDB's numbering, otherwise the
+order is TVDB, TMDB, then IMDb. Then only a unique match by episode provider ID
+can receive the record, and otherwise the episode appears in `unmatched`. On
+the server that wrote the document, an episode that kept its ID while its
+series was corrected to another show still matches by that ID.
 
 `POST /profile/import` takes that document (at most 64 MiB) and merges it
 into the acting profile in one transaction: newer progress wins, plays,
