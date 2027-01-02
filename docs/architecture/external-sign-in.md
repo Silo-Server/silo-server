@@ -1032,7 +1032,9 @@ refreshing. The host therefore asks the provider again.
   plugin removal), the session stops sliding and ends
   `auth.refresh_token_expiry` (default 30 days) after `provider_since`.
   Chaining device sign-ins therefore cannot extend access past the
-  approver's limit. A remote-playback handoff approval records the
+  approver's limit. An Audiobookshelf session (beta) is the exception: renewing
+  its tokens still extends its login session, and the scheduled pass bounds it
+  instead while the identity remains. A remote-playback handoff approval records the
   approver's chain the same way. Only a login session may approve a device: an API key
   would turn a credential no refresh re-checks into a refreshing session,
   and an impersonation session would hand the device a session with no trace

@@ -116,7 +116,15 @@ local password sign-in rechecks the password hash before opening its login
 session. Audiobookshelf-compatible sign-in and refresh hold the account row
 `FOR SHARE` while they check the login session the sign-in opened, the refresh
 token being rotated (revoked in that transaction), or, for a refresh repeated
-within the grace period, the token that replaced it, then store their tokens. An
+within the grace period, the token that replaced it, then store their tokens.
+Each token records the login session its sign-in opened
+(`abs_sessions.auth_session_id`) and is live only while that session is, so
+ending the session by any path ends the app's access and refresh. A sign-in
+made on a server older than that column, during a rolling update, has no
+recorded session: only its access token counts as live, until it expires, and
+its sockets and playback end with it. Storing
+tokens extends the session to outlast them. Sign-ins made before tokens
+recorded it were each given a login session of their own by the migration. An
 Audiobookshelf-compatible logout locks the same row before it revokes the
 profile's tokens; a restricted demo account's logout ends only the caller's own
 sign-in and locks that sign-in's token rows instead. A credentials-plugin

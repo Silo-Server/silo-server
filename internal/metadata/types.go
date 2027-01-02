@@ -447,8 +447,8 @@ type MetadataResult struct {
 	EpisodeLabels string
 	// Videos are remote promotional/supplemental videos (trailers, teasers,
 	// ...) hosted on external sites. Accumulated across providers with
-	// (Provider, ProviderKey) dedup, gated by FieldVideos and the library's
-	// trailer_kinds allow-list at persist time.
+	// (Provider, ProviderKey) dedup, gated by FieldVideos and the
+	// trailer_kinds of the item's libraries at persist time.
 	Videos []RemoteVideo
 }
 
