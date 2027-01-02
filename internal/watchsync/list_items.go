@@ -28,4 +28,11 @@ type ListItemState struct {
 	// TitleIDs are, on a watchlist title row, the prefixed IDs ("tmdb:550",
 	// "imdb:tt0137523", "tvdb:121361") the title has held. Writes add to them.
 	TitleIDs []string
+	// KeepRemoval preserves a local removal or re-add marker unless the
+	// upsert still has the observed RowVersion.
+	KeepRemoval bool
+	// RowVersion identifies the shadow row seen before reading list presence.
+	// PostgreSQL supplies it from xmin. Removal times also carry provider
+	// ordering information and may be identical for distinct removals.
+	RowVersion string
 }

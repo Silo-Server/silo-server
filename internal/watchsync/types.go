@@ -277,6 +277,7 @@ type Connection struct {
 	UserID                       int
 	ProfileID                    string
 	ProviderAccountID            string
+	ListBindingGeneration        int64
 	ProviderUsername             string
 	AccessToken                  string
 	RefreshToken                 string
