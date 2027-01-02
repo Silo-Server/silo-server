@@ -96,6 +96,8 @@ func (s *Service) processMarkers(ctx context.Context, file *models.MediaFile, re
 				continue
 			}
 			reason = "marker_upload_failed"
+		} else if noFrameAtSeek(reason, err) {
+			reason = reasonChapterNoFrame
 		}
 		recordChapterFailure(&marker.MediaChapter, now, reason, err)
 		slog.WarnContext(ctx, "marker thumbnail generation failed", "component", "chapterthumbs", "file_id", file.ID, "kind", marker.Kind, "start_seconds", marker.StartSeconds, "reason", reason, "error", err)

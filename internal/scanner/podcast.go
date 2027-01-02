@@ -2,6 +2,8 @@ package scanner
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,6 +23,9 @@ type parsedPodcastShow struct {
 	Author   string
 	Year     int
 	Episodes []parsedPodcastEpisode
+	// Fingerprint identifies the files the show was read from, "" when one of
+	// them was still being written.
+	Fingerprint string
 }
 
 type parsedPodcastEpisode struct {
@@ -54,6 +59,7 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 
 	show := &parsedPodcastShow{}
 	var changing error
+	files := make([]os.FileInfo, 0, len(audioFiles))
 	for idx, path := range audioFiles {
 		probed, info, err := probeStablePodcastFile(ctx, ffprobePath, path)
 		if errors.Is(err, errPodcastFileChanging) {
@@ -69,6 +75,7 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 		if err != nil {
 			return nil, err
 		}
+		files = append(files, info)
 		tags := probed.FormatTags
 		if show.Title == "" {
 			show.Title = firstNonEmpty(tags["album"], tags["show"], filepath.Base(folderPath))
@@ -99,7 +106,22 @@ func parsePodcastShow(ctx context.Context, ffprobePath string, folderPath string
 	if len(show.Episodes) == 0 && changing != nil {
 		return nil, changing
 	}
+	if changing == nil {
+		show.Fingerprint = podcastFingerprint(files)
+	}
 	return show, nil
+}
+
+// podcastFingerprint identifies a show's listed files by name, size and
+// modification time. An episode without a track number is numbered by its
+// place in the listing, and the show takes its title from the first file, so
+// a show has to be read again when any file in the listing differs.
+func podcastFingerprint(files []os.FileInfo) string {
+	digest := sha256.New()
+	for _, info := range files {
+		_, _ = fmt.Fprintf(digest, "%q %d %d\n", info.Name(), info.Size(), normalizeFileModifiedAt(info.ModTime()).UnixMicro())
+	}
+	return hex.EncodeToString(digest.Sum(nil))
 }
 
 // errPodcastFileChanging marks an episode file that kept changing across

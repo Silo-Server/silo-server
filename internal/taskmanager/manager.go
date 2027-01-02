@@ -414,30 +414,28 @@ func (m *TaskManager) triggerLoop(ctx context.Context, w *taskWorker) {
 			}
 		}
 
-		// fired carries the trigger that fired: its config gives the run's
-		// max runtime, and its due time names the firing to claim.
-		fired := make(chan Trigger, 1)
+		// fired carries the triggers that fired: a config gives the run's
+		// max runtime, and a due time names the firing to claim. It holds one
+		// firing of each, so none that comes at the same moment is lost.
+		fired := make(chan Trigger, len(trigs))
 		done := make(chan struct{})
+		var forwarders sync.WaitGroup
 
 		for _, tr := range trigs {
-			tr := tr
-			go func() {
+			forwarders.Go(func() {
 				select {
 				case <-done:
-					return
 				case _, ok := <-tr.C():
 					if ok {
-						select {
-						case fired <- tr:
-						default:
-						}
+						fired <- tr
 					}
 				}
-			}()
+			})
 		}
 
 		firedTrigger, wait := m.awaitFiring(ctx, w, gen, fired)
 		close(done)
+		forwarders.Wait()
 		if wait == firingStop {
 			return
 		}
@@ -464,7 +462,7 @@ func (m *TaskManager) triggerLoop(ctx context.Context, w *taskWorker) {
 		if !m.acquireRunSlot() {
 			return
 		}
-		execCtx, cancel, err := m.reserveFiring(ctx, w, gen, firedTrigger)
+		execCtx, cancel, err := m.reserveFiring(ctx, w, gen, firedTrigger, fired)
 		if err != nil {
 			m.runWG.Done()
 			switch {
@@ -492,8 +490,11 @@ var (
 
 // reserveFiring serializes the claim and local reservation with schedule
 // edits, retirement, and manual admission. Any retirement after admission
-// cancels a reserved run, which still records an execution result.
-func (m *TaskManager) reserveFiring(ctx context.Context, w *taskWorker, gen uint64, trigger Trigger) (context.Context, context.CancelFunc, error) {
+// cancels a reserved run, which still records an execution result. alsoFired
+// holds the triggers that fired at the same moment. A run covers them all, also
+// one on the server that claimed trigger's firing, except those that claim
+// nothing: this server owes them a run of its own.
+func (m *TaskManager) reserveFiring(ctx context.Context, w *taskWorker, gen uint64, trigger Trigger, alsoFired <-chan Trigger) (context.Context, context.CancelFunc, error) {
 	w.scheduleMu.Lock()
 	defer w.scheduleMu.Unlock()
 	if w.isRetired() {
@@ -508,7 +509,12 @@ func (m *TaskManager) reserveFiring(ctx context.Context, w *taskWorker, gen uint
 	if !idle {
 		return nil, nil, ErrTaskAlreadyRunning
 	}
-	if !m.claimFiring(ctx, w, trigger) {
+	due := m.claimFiring(ctx, w, trigger)
+	for !due && len(alsoFired) > 0 {
+		trigger = <-alsoFired
+		due = !claimsFiring(w.task, trigger.Config())
+	}
+	if !due {
 		return nil, nil, errFiringNotClaimed
 	}
 	return w.reserve(ctx, trigger.Config().MaxRuntime())

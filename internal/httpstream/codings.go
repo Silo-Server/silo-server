@@ -92,7 +92,12 @@ func (c *coding) get(dst io.Writer) encoder {
 	return e
 }
 
-func (c *coding) put(e encoder) { c.pool.Put(e) }
+func (c *coding) put(e encoder) {
+	// Detach the previous destination (such as an http.ResponseWriter or held
+	// buffer) before pooling so an idle encoder does not keep it reachable.
+	e.Reset(io.Discard)
+	c.pool.Put(e)
+}
 
 // codingIndex returns the index in codings of the coding with this name (or
 // alias), or -1.
@@ -131,9 +136,6 @@ func EncodeBody(codingName string, body []byte) ([]byte, error) {
 	if closeErr := enc.Close(); err == nil {
 		err = closeErr
 	}
-	// Point the pooled encoder away from out so it does not keep the
-	// caller's result reachable until its next use.
-	enc.Reset(io.Discard)
 	c.put(enc)
 	if err != nil {
 		return nil, err

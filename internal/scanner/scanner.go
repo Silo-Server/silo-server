@@ -27,6 +27,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/models"
 	"github.com/Silo-Server/silo-server/internal/naming"
 	"github.com/Silo-Server/silo-server/internal/pathscope"
+	"github.com/Silo-Server/silo-server/internal/procmem"
 	"github.com/Silo-Server/silo-server/internal/rootcheck"
 	"github.com/Silo-Server/silo-server/internal/scanignore"
 	"github.com/Silo-Server/silo-server/internal/themesongs"
@@ -268,6 +269,17 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 	s.ebookEnrichmentQueue = queue
 }
 
+const scanBurstMinChanges = 8
+
+func noteScanBurst(res *ScanResult) {
+	if res == nil {
+		return
+	}
+	if res.New+res.Updated+res.Missing+res.FilesDeleted+res.ItemsDeleted >= scanBurstMinChanges {
+		procmem.NoteBurst()
+	}
+}
+
 // ScanFolder walks a media folder's directory tree, discovers media files,
 // probes them for technical data, and upserts them into the database.
 // Files previously in the DB that no longer exist on disk are marked as missing.
@@ -275,7 +287,8 @@ func (s *Scanner) SetEbookEnrichmentQueue(queue EbookEnrichmentQueue) {
 // Audiobook libraries are handled by ScanAudiobookFolder and podcast
 // libraries by ScanPodcastFolder; both bypass the per-file movie/TV
 // pipeline entirely.
-func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*ScanResult, error) {
+func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (res *ScanResult, retErr error) {
+	defer func() { noteScanBurst(res) }()
 	watchCtx, stopWatch := s.watchFolderContext(ctx, folder.ID)
 	defer stopWatch()
 
@@ -323,7 +336,8 @@ func (s *Scanner) ScanFolder(ctx context.Context, folder *models.MediaFolder) (*
 // files that live beneath that subtree. subtreePath must lie under one of
 // folder's roots. A podcast library scans the whole show folder that holds
 // the subtree (see scanPodcastSubtree).
-func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (*ScanResult, error) {
+func (s *Scanner) ScanSubtree(ctx context.Context, folder *models.MediaFolder, subtreePath string) (res *ScanResult, retErr error) {
+	defer func() { noteScanBurst(res) }()
 	cleanSubtree := filepath.Clean(subtreePath)
 	if err := requirePathInLibrary(cleanSubtree, folder); err != nil {
 		return nil, err
@@ -1421,7 +1435,7 @@ func (s *Scanner) scanPaths(
 		return result, ctx.Err()
 	}
 
-	extraStats := s.processExtraFiles(ctx, folder, extraCandidates, existingByPath, result.Sidecars, nil)
+	extraStats := s.processScopedExtras(ctx, folder, extraCandidates, existingByPath, result.Sidecars)
 	extraStats.addTo(result)
 
 	if err := s.syncPresentPathState(ctx, folder.ID, reconcileRoots[0]); err != nil {
@@ -3196,7 +3210,7 @@ func (s *Scanner) ScanFile(ctx context.Context, filePath string, folder *models.
 	// A local extra (Trailers/ dir, -trailer suffix, ...) bypasses identity
 	// inference and matching entirely.
 	if candidate, isExtra := newWatchExtrasClassifier(folder.Type, folder.Paths).classify(cleanFile); isExtra {
-		stats := s.processExtraFiles(ctx, folder, []extraCandidate{candidate}, existingByPath, nil, nil)
+		stats := s.processScopedExtras(ctx, folder, []extraCandidate{candidate}, existingByPath, nil)
 		// File scans have no later folder drain to hand off a pending owner.
 		var result ScanResult
 		stats.addTo(&result)
@@ -3658,13 +3672,23 @@ func (s *Scanner) processFile(
 	var externalSubs []ExternalSubtitleInfo
 	externalSubsLoaded := false
 	externalSubsChecked := false
+	trustWalk := true
 	loadExternalSubs := func() []ExternalSubtitleInfo {
 		if externalSubsLoaded {
 			return externalSubs
 		}
 		externalSubsLoaded = true
+		// Only an unchanged video without stored subtitles takes the walk's
+		// word that it still has none.
+		detect := subtitleCache.Detect
+		stored := existingByPath[filePath]
+		trustWalk = trustWalk && stored != nil && stored.MissingSince == nil && len(stored.ExternalSubtitlePaths) == 0 &&
+			stored.FileSize == fileSize && sameFileModifiedAt(stored.FileModifiedAt, fileModifiedAt)
+		if trustWalk {
+			detect = subtitleCache.DetectUnchanged
+		}
 		var subErr error
-		externalSubs, subErr = subtitleCache.Detect(filePath)
+		externalSubs, subErr = detect(filePath)
 		if subErr != nil {
 			// Keep what was found (sidecars beside the video when only a
 			// Subs/ folder failed), but leave the set unchecked so the
@@ -3680,6 +3704,10 @@ func (s *Scanner) processFile(
 	// stores. After a failed listing it keeps the stored sidecars the scan
 	// could not see instead of storing only the ones it found.
 	externalSubsToStore := func() ([]models.ExternalSubtitle, error) {
+		if trustWalk {
+			// Another scan may have stored a subtitle since the walk.
+			trustWalk, externalSubsLoaded = false, false
+		}
 		found := externalSubtitleModels(loadExternalSubs())
 		if externalSubsChecked {
 			return found, nil
@@ -3828,7 +3856,7 @@ func (s *Scanner) processFile(
 					// preserve. Continue through the normal upsert path.
 				}
 			} else {
-				s.confirmAfterFailedProbe(ctx, folder.ID, filePath, fileSize, fileModifiedAt)
+				s.confirmLeftAlone(ctx, folder.ID, []*scanStateFile{existing})
 				return actionUnchanged, updateReasons, nil
 			}
 		}

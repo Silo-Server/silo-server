@@ -3007,6 +3007,18 @@
       "value": "Jasność jest zapisywana tylko na tym urządzeniu. Inne urządzenia używają ustawień profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Wybierz preferowany język napisów. Bez niego mogą się wyświetlać tylko napisy wymuszone."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Wybierz język napisów"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Jasność napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Używany, gdy tytuł nie ma napisów w preferowanym języku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Zapasowy język napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Brak"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -122523,6 +122553,48 @@
       "value": "Kolejność kanałów"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtr widzą tylko profile z bezpośrednim dostępem. Inne profile mogą nadal oglądać kanały, do których mają dostęp."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "To ustawienie decyduje też o rzędzie „Teraz na antenie” tej kolekcji na ekranie głównym. Nie zmienia dostępu do kanałów, którym zarządzasz w sekcjach Użytkownicy i Grupy dostępu."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika tylko dla profili z bezpośrednim dostępem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Pokazuj domyślnie"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profile widzą filtr, jeśli mogą oglądać kanał z tej kolekcji. Profile dziecięce zawsze potrzebują bezpośredniego dostępu."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika domyślnie widoczny"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122867,6 +122939,12 @@
       "value": "Podgląd"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Te udostępnienia są też widoczne w sekcji Użytkownicy, w uprawnieniach Live każdego profilu. Profile dziecięce potrzebują bezpośredniego dostępu. Limity kategorii wiekowej i bibliotek nadal obowiązują."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122879,6 +122957,34 @@
     {
       "type": 0,
       "value": ". Usuń niektóre profile przed zapisaniem."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Uprawnienia profili"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Zmień kolejność: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Lista kolekcji się zmieniła. Sprawdź najnowszą kolejność i spróbuj ponownie."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać kolejności kolekcji."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -204056,6 +204162,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Zapasowe napisy: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -1831,6 +1831,43 @@ func (f *versionChangeFixtureV3) replan(t *testing.T, previous playback.Decision
 	return response
 }
 
+// A failed seek recovers on the mounted file, so a 1080p version the server
+// would rather transcode can't take the encode and must not end playback.
+func TestSeekFailureRecoveryEncodesTheMountedVersion(t *testing.T) {
+	f := newVersionChangeFixtureV3(t, func(f *versionChangeFixtureV3) {
+		f.handler.PlaybackConfig = playbackTestConfig(writePlaybackTestFFmpeg(t), t.TempDir())
+		presetLocalRegistryV3(f.handler, playback.NewTransformationRegistryV3([]playback.TransformationSpecV3{
+			{Name: playback.TransformationAudioToAACV3, RecipeVersion: playback.TransformationAudioToAACRecipeVersionV3, Available: true},
+			{Name: playback.TransformationVideoToH264V3, RecipeVersion: playback.TransformationVideoToH264RecipeVersionV3, Available: true},
+		}))
+		f.handler.SettingsRepo = &mutablePlaybackSettingsV3{values: map[string]string{"allow_4k_transcode": "true", config.PlaybackPreferLowerVersionTranscodeSettingKey: "true"}}
+		f.source.CodecVideo = "hevc"
+		f.source.VideoTracks[0].Codec, f.source.VideoTracks[0].Profile, f.source.VideoTracks[0].Level = "hevc", "main", 150
+		// The device plays 4K HEVC as it is but takes H.264 only up to 1080p.
+		caps := &f.startRequest.Capabilities
+		caps.CodecsVideo, caps.CodecsVideoHardware = []string{"h264", "hevc"}, []string{"h264", "hevc"}
+		h264, hevc := caps.VideoDecode[0], caps.VideoDecode[0]
+		h264.Levels, h264.MaxWidth, h264.MaxHeight = []int{42}, 1920, 1080
+		hevc.Codec, hevc.Profiles, hevc.Levels = "hevc", []string{"main"}, []int{153}
+		caps.VideoDecode = []playback.VideoDecodeCapabilityV3{h264, hevc}
+		hls := f.startRequest.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3]
+		hls.VideoCodecs = []string{"h264"}
+		f.startRequest.ClientPlaybackContext.Deliveries[playback.DeliveryClassHLSV3] = hls
+	})
+	if f.started.PlaybackPlan.Delivery != playback.DeliveryOriginalHTTPV3 {
+		t.Fatalf("started on %s, want the 4K original", f.started.PlaybackPlan.Delivery)
+	}
+	t.Cleanup(func() {
+		if ts := f.handler.tm.GetTranscodeSession(f.started.SessionID); ts != nil {
+			_ = ts.Close()
+		}
+	})
+	plan := f.replan(t, f.started, "seek-failure", playback.ReplanOperationSeekFailureRecoveryV3, "auto", f.started.PlaybackPlan.SelectedTracks).PlaybackPlan
+	if plan.EffectiveMediaFileID != f.source.ID || plan.EffectiveRecipe.Height == nil || *plan.EffectiveRecipe.Height != 1080 {
+		t.Fatalf("recovered file %d with recipe %+v, want file %d at 1080 lines", plan.EffectiveMediaFileID, plan.EffectiveRecipe, f.source.ID)
+	}
+}
+
 // uhdSourceFileV3 is the fixture file as a 2160p, 32 Mbps level-5.1 source.
 func uhdSourceFileV3(t *testing.T) *models.MediaFile {
 	source := v3HandlerFixtureFile(t)

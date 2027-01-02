@@ -2919,6 +2919,18 @@
       "value": "Яркостта се запазва само на това устройство. Другите устройства използват настройките на профила."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Изберете предпочитан език на субтитрите. Без него могат да се показват само принудителни субтитри."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Изберете език на субтитрите"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Яркост на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Използва се, когато дадено заглавие няма субтитри на предпочитания от вас език."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Резервен език на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Няма"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -103723,6 +103753,48 @@
       "value": "Ред на каналите"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Само профилите с пряко разрешение виждат филтъра. Другите профили продължават да могат да гледат каналите, до които имат достъп."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Тази настройка управлява и реда „Сега в ефир“ на колекцията в екрана „Начало“. Тя не променя достъпа до каналите, който управлявате в разделите „Потребители“ и „Групи за достъп“."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Филтър в програмата само за профили с пряко разрешение"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Показване по подразбиране"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Профилите виждат филтъра, ако могат да гледат канал от колекцията. Детските профили винаги се нуждаят от пряко разрешение."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Филтърът в програмата се показва по подразбиране"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Филтър в програмата"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -104011,6 +104083,12 @@
       "value": "Визуализация"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Тези разрешения се показват и в раздела „Потребители“, в разрешенията за Live на всеки профил. Детските профили се нуждаят от пряко разрешение. Възрастовите ограничения и ограниченията за библиотеки продължават да се прилагат."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -104023,6 +104101,34 @@
     {
       "type": 0,
       "value": ". Премахнете някои профили, преди да запазите."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Разрешения за профили"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Пренареждане на колекцията "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Списъкът с колекции е променен. Прегледайте най-новия ред и опитайте отново."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се запази редът на колекциите."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -173790,6 +173896,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Резервни субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

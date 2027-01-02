@@ -3007,6 +3007,18 @@
       "value": "Svetlost je shranjena samo v tej napravi. Druge naprave uporabljajo nastavitve profila."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Izberite prednostni jezik podnapisov. Brez njega so lahko prikazani samo prisilni podnapisi."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Izberite jezik podnapisov"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Svetlost podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Uporablja se, kadar naslov nima podnapisov v vašem prednostnem jeziku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Nadomestni jezik podnapisov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Brez"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -121673,6 +121703,48 @@
       "value": "Vrstni red kanalov"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filter vidijo samo profili z neposrednim dovoljenjem. Drugi profili lahko še vedno gledajo kanale, do katerih imajo dostop."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Ta nastavitev določa tudi vrstico „Zdaj na sporedu“ te zbirke na zaslonu Domov. Ne spremeni dostopa do kanalov, ki ga upravljate v razdelkih Uporabniki in Skupine za dostop."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filter vodnika samo za profile z dovoljenjem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Privzeto prikaži"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profili vidijo filter, če lahko gledajo kateri koli kanal v zbirki. Otroški profili vedno potrebujejo neposredno dovoljenje."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filter vodnika je privzeto prikazan"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filter vodnika"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122017,6 +122089,12 @@
       "value": "Predogled"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ta dovoljenja so prikazana tudi v razdelku Uporabniki med dovoljenji Live posameznega profila. Otroški profili potrebujejo neposredno dovoljenje. Starostne omejitve in omejitve knjižnic še vedno veljajo."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122029,6 +122107,34 @@
     {
       "type": 0,
       "value": ". Pred shranjevanjem odstranite nekaj profilov."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Dovoljenja profilov"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Prerazvrsti zbirko "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Seznam zbirk se je spremenil. Preglejte najnovejši vrstni red in poskusite znova."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Vrstnega reda zbirk ni bilo mogoče shraniti."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -203253,6 +203359,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Nadomestni podnapisi: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

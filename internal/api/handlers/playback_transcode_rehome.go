@@ -396,6 +396,7 @@ func (h *PlaybackHandler) moveTranscodeOffNodeV3(
 			TranscodeEligible:    eligible,
 			ExcludedShapeIDs:     excludedShapes,
 			TranscodesAudio:      playback.TranscodesAudio(card.TargetCodecAudio),
+			DryRun:               atLimit,
 		})
 		if resolveErr != nil {
 			return resolveErr

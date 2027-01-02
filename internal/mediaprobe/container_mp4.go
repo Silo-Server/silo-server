@@ -711,6 +711,7 @@ func (f mp4ProbeFile) audioStream(entry string, b []byte, t mp4ProbeTrack) (Stre
 			first = byteSpan{}
 		}
 		s, ok = aacStream(f.reader, first, config)
+		ok = ok && s.Profile == aacLCProfile // FFprobe settles HE-AAC in MP4.
 	case mp4Opus:
 		s, ok = mp4OpusStream(config)
 	case mp4FLAC:

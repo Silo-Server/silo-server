@@ -114,7 +114,7 @@ func (m *ArtifactManager) deleteInUse(ctx context.Context, a *Artifact) (string,
 	if a.OriginArtifactID != "" {
 		linked, result, err = m.repo.RequeueRemote(ctx, a)
 	} else {
-		linked, result, err = m.repo.RecoverMissing(ctx, a.ID, 0)
+		linked, result, err = m.repo.RecoverMissing(ctx, a, 0)
 	}
 	if err != nil {
 		return "", err
@@ -156,6 +156,10 @@ func (m *ArtifactManager) removeExpiredLocalBytes(ctx context.Context, a *Artifa
 	}
 	if err := m.serverDir.Remove(ctx, storageDirTimeout, a.OutputPath, a.OutputPath+".part"); err != nil {
 		return fmt.Errorf("removing prepared file: %w", err)
+	}
+	if err := m.repo.ReleaseExpiredPath(ctx, a); err != nil {
+		// The hold lapses by itself; until then a new request waits.
+		slog.WarnContext(ctx, "releasing removed prepared file's path failed", "component", "downloads", "artifact_id", a.ID, "error", err)
 	}
 	return nil
 }

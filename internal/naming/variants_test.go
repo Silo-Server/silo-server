@@ -18,6 +18,20 @@ func TestMixedLibraryEpisodeParts(t *testing.T) {
 	}
 }
 
+func TestEpisodeRangeReadsDateBuiltNumbers(t *testing.T) {
+	for name, want := range map[string][2]int{
+		"s2016e031398-e031399 - Trailer.mp4":      {31398, 31399},
+		"s2016e031398-s2016e031399 - Trailer.mp4": {31398, 31399},
+		"Show S01E05-20160313.mp4":                {0, 0},
+		"Show S01E05 E1234567.mp4":                {0, 0},
+	} {
+		got := ParseVariantHints("/tv/Show/Season 2016/"+name, "series", "/tv")
+		if got.MultiEpisodeStart != want[0] || got.MultiEpisodeEnd != want[1] {
+			t.Errorf("%s covers %d-%d, want %v", name, got.MultiEpisodeStart, got.MultiEpisodeEnd, want)
+		}
+	}
+}
+
 func TestParseVariantHintsEditionScopingAndPrecedence(t *testing.T) {
 	runEditionHintCases(t, []editionHintCase{
 		{

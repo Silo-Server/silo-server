@@ -341,6 +341,16 @@ handing HDR frames to software tone mapping (`hwdownload,format=p010le`).
   converting in software with `tonemap.SoftwareConversionFilter` (no HDR
   side-data deletion, since MJPEG writes no HDR side data and stock FFmpeg 6.1
   lacks `DOVI_RPU_BUFFER` in `sidedata`).
+- `ToneMap.Profile81RPU` marks a `SourcePQ` input that carries a Dolby Vision
+  Profile 8.1 RPU. The `silo_tonemap` filters then apply it, for images and
+  sheets; every other filter converts the base layer. Sheets, and software and
+  OpenCL images with a `Width`, scale frames down before the filter. CUDA and
+  VideoToolbox images, and images without a `Width`, convert at source size.
+  Scaled to 320x180 first, four scenes of Dolby's sample measured 46 to 53 dB
+  luma PSNR against a full-size conversion with the RPU, and 32 to 46 dB without
+  it. A node that predates the field ignores it and converts the base layer.
+  When a chapter image fails on the GPU and software tone mapping is off,
+  `chapterthumbs.ExtractFrame` tries the GPU once more on the base layer.
 - A hardware attempt with an empty `Source` treats the input as `SourcePQ`.
   An older core talking to a newer transcode node during a rolling upgrade
   sends no `Source`, and the current core sends none for an HDR file whose
@@ -380,7 +390,10 @@ refused before ffmpeg started (`ErrToneMapUnsupported` or `capabilities`);
 every other failure (including a missing render device or an unsupported codec)
 moves on to the next planned attempt. When a frame was extracted but encoding
 or storing its image fails, the chapter records `chapter_upload_failed` and
-backs off on its own; the file is not marked failed.
+backs off on its own; the file is not marked failed. A chapter or marker that
+starts after the last video frame records `chapter_no_frame`. After the usual
+backoff, and two such results in a row, it is tried once every 30 days until the
+file changes.
 
 One extracted frame is bounded twice. `-max_pixels` before `-i` stops the
 decoder on a picture over `MaxImagePixels` (100 megapixels), and the runner
@@ -820,12 +833,15 @@ background run. Intro detection sizes its limiter from
 
 ## Process priority
 
-`Request.Background` marks work nobody is waiting on. On Linux, a background
-run's ffmpeg starts at nice 19 and in the idle I/O class, so it only gets CPU
-and disk time that playback and the API leave free. Other platforms run it
-like any other request. Intro detection sets `Background` for scheduled runs
-and admin refreshes, and leaves it unset for analysis started from playback
-(`intromarkers.WithPlaybackPriority`).
+`Request.Background` marks work that should yield CPU and disk time to
+playback and the API. On Linux, a background run's ffmpeg starts at nice 19
+and in the idle I/O class. Nice 19 leaves the process a small share of a busy
+CPU, not zero. The idle I/O class works only under disk schedulers that honor
+it (`bfq` and `mq-deadline`), not `none` and not network filesystems. Other
+platforms run it like any other request. Intro detection sets `Background` on
+every analysis run (scheduled, admin refresh, and playback-triggered).
+`intromarkers.WithPlaybackPriority` still grants playback-triggered runs the
+limiter's reserved slot.
 
 How it works: Linux keeps nice and I/O priority per thread, and a forked child
 inherits them from the thread that forked it. The runner starts a background
@@ -930,6 +946,17 @@ a `complete` or `unusable` row for the same file identity, except an
 `unusable` row whose `detail` the failure lists as replaceable: a verdict an
 earlier build stored that the kind no longer trusts and no current writer
 stores. A later success clears the failure.
+
+Credits analysis, chapter silence refinement, and subtitle sync set
+`recorded_by` through `mediaartifact.Recorder` to identify a single replica.
+`SILO_NODE_NAME` takes precedence, followed by `NODE_NAME`. When neither is
+set, `Recorder` reads or creates a UUID in `@media-analysis/id` under
+`SILO_PLUGIN_CACHE_DIR`, which both Docker layouts persist across container
+replacement. Servers that share or copy that cache directory need distinct
+explicit node names to keep their retry delays separate. Without
+`SILO_PLUGIN_CACHE_DIR` or on error, `Recorder` falls back to the hostname and
+then to a generated UUID. Existing failures recorded under a different name
+may be retried once on upgrade.
 
 `unusable` and `failed` rows carry an empty payload and, for intro
 fingerprints, no Chromaprint format. Binaries that predate artifact statuses

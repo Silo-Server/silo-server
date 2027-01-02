@@ -87,6 +87,7 @@ import (
 	"github.com/Silo-Server/silo-server/internal/historyimport"
 	"github.com/Silo-Server/silo-server/internal/idgen"
 	"github.com/Silo-Server/silo-server/internal/imagecache"
+	"github.com/Silo-Server/silo-server/internal/imageutil"
 	"github.com/Silo-Server/silo-server/internal/intromarkers"
 	"github.com/Silo-Server/silo-server/internal/jellycompat"
 	"github.com/Silo-Server/silo-server/internal/keptsub"
@@ -1003,6 +1004,8 @@ func main() {
 	transcodeNode := transcodeNodeMode(*envFile) && serving
 	// After transcodeNodeMode, which loads .env: it can set GOGC and
 	// GOMEMLIMIT, for a migration too.
+	procmem.RegisterNativeTrim(imageutil.TrimNativeMemory)
+	procmem.RegisterQuietHook(database.ResetOpenPools)
 	procmem.Configure()
 	if serving {
 		go procmem.ReleaseWhenQuiet(ctx)
@@ -1239,11 +1242,12 @@ func main() {
 	// the recommendations engine: forgetting the builder call at a construction
 	// site fails silently (unrated titles hidden, no error).
 	unratedContent := config.NewUnratedContentPolicy(settingsRepo)
-	// One snapshot of the administrator's setting defaults (the Next Up and
-	// title-art defaults), shared by every resolver on this node so Home,
-	// Jellyfin clients and the settings pages agree. Admin writes refresh it in
-	// the router; other nodes' writes refresh it from the settings-changed event
-	// subscribed below, before clients are told to re-read.
+	// One snapshot of the administrator's setting defaults (Next Up, title-art,
+	// poster overlays, and playback progress thresholds), shared across this
+	// node so Home, playback, Jellyfin clients, and the settings pages agree.
+	// Admin writes refresh it in the router; other nodes' writes refresh it
+	// from the settings-changed event subscribed below, before clients are
+	// told to re-read.
 	adminDefaults := config.NewAdminDefaults(settingsRepo)
 	nodeID := resolveNodeIdentity()
 	// Lease a Sonyflake machine ID before anything generates IDs, so replicas
@@ -1372,7 +1376,7 @@ func main() {
 		case cache.EventScanComplete:
 			sections.InvalidateResolvedListCache()
 		case cache.EventMetadataUpdated:
-			sections.NoteResolvedListCatalogChange()
+			sections.EvictResolvedLists()
 		case cache.EventCatalogItemChanged:
 			sections.EvictResolvedListItems(event.Payload)
 		}
@@ -2856,7 +2860,8 @@ func main() {
 		if policySystem != nil {
 			return policy.NewViewerResolver(users, userStoreProvider, tokens, policySystem.PDP(), accessGroupStore).
 				WithUnratedContentPolicy(unratedContent).
-				WithAdminDefaults(adminDefaults)
+				WithAdminDefaults(adminDefaults).
+				WithSharedTables(deps.DB)
 		}
 		// Legacy resolver: proxy/test wiring without a policy system. Production integrated/api modes always take the policy path. Removed with the legacy cleanup phase.
 		return access.NewResolver(users, userStoreProvider, tokens, accessGroupStore).
@@ -4830,6 +4835,7 @@ func main() {
 				}()
 			}
 			slog.Info("deferred startup init completed", "steps", len(backgroundInit), "duration", time.Since(start))
+			procmem.ReleaseNow()
 		}()
 	}
 

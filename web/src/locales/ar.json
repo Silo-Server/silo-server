@@ -3068,6 +3068,18 @@
       "value": "يُحفظ السطوع على هذا الجهاز فقط. تستخدم الأجهزة الأخرى إعدادات الملف الشخصي."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "اختر لغة الترجمة المفضّلة. بدونها، لا يمكن أن تظهر إلا الترجمة الإجبارية."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "اختيار لغة الترجمة"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3612,6 +3624,24 @@
     {
       "type": 0,
       "value": "سطوع الترجمة"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "تُستخدم عندما لا تتوفر للعنوان ترجمة بلغتك المفضّلة."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "لغة الترجمة الاحتياطية"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "بلا"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -136526,6 +136556,48 @@
       "value": "ترتيب القنوات"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "لا يرى عامل التصفية إلا الملفات الشخصية التي لديها منح مباشر. ولا يزال بإمكان الملفات الشخصية الأخرى مشاهدة القنوات التي يمكنها الوصول إليها."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "يتحكم هذا الإعداد أيضًا في صف «يُعرض الآن» الخاص بالمجموعة في الرئيسية. ولا يغيّر الوصول إلى القنوات، الذي تديره من «المستخدمون» و«مجموعات الوصول»."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "عامل تصفية الدليل للملفات الشخصية الممنوح لها فقط"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "العرض افتراضيًا"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "ترى الملفات الشخصية عامل التصفية إذا كان بإمكانها مشاهدة قناة في المجموعة. وتحتاج الملفات الشخصية للأطفال دائمًا إلى منح مباشر."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "عامل تصفية الدليل معروض افتراضيًا"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "عامل تصفية الدليل"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -136890,6 +136962,12 @@
       "value": "معاينة"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "تظهر هذه المنح أيضًا في «المستخدمون» ضمن أذونات البث المباشر لكل ملف شخصي. وتحتاج الملفات الشخصية للأطفال إلى منح مباشر. ولا تزال حدود التصنيف العمري والمكتبة سارية."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -136902,6 +136980,34 @@
     {
       "type": 0,
       "value": " من الملفات الشخصية. أزل بعض الملفات الشخصية قبل الحفظ."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "أذونات الملف الشخصي"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "إعادة ترتيب "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "تغيّرت قائمة المجموعات. راجع أحدث ترتيب وحاول مرة أخرى."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "تعذّر حفظ ترتيب المجموعات."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -227170,6 +227276,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "الترجمة الاحتياطية: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

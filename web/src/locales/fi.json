@@ -2919,6 +2919,18 @@
       "value": "Kirkkaus tallennetaan vain tälle laitteelle. Muut laitteet käyttävät profiilin asetuksia."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Valitse ensisijainen tekstityskieli. Ilman sitä vain pakotetut tekstitykset voivat näkyä."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Valitse tekstityskieli"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Tekstityksen kirkkaus"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Käytetään, kun nimikkeessä ei ole tekstitystä ensisijaisella kielelläsi."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Toissijainen tekstityskieli"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Ei mitään"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -103395,6 +103425,48 @@
       "value": "Kanavajärjestys"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Vain profiilit, joilla on suora oikeus, näkevät suodattimen. Muut profiilit voivat silti katsoa kanavia, joihin niillä on käyttöoikeus."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Tämä asetus määrää myös kokoelman Nyt tv:ssä -rivin Etusivulla. Se ei muuta kanavien käyttöoikeuksia, joita hallitset kohdissa Käyttäjät ja Käyttöoikeusryhmät."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Ohjelmaoppaan suodatin vain sallituille profiileille"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Näytä oletuksena"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiilit näkevät suodattimen, jos ne voivat katsoa jotakin kokoelman kanavaa. Lapsiprofiilit tarvitsevat aina suoran oikeuden."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Ohjelmaoppaan suodatin näytetään oletuksena"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Ohjelmaoppaan suodatin"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103683,6 +103755,12 @@
       "value": "Esikatselu"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Nämä oikeudet näkyvät myös kohdassa Käyttäjät kunkin profiilin Live-oikeuksissa. Lapsiprofiilit tarvitsevat suoran oikeuden. Ikärajat ja kirjastorajoitukset ovat silti voimassa."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103695,6 +103773,38 @@
     {
       "type": 0,
       "value": " profiilille. Poista profiileja ennen tallentamista."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profiilien oikeudet"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Muuta kokoelman "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " järjestystä"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Kokoelmaluettelo on muuttunut. Tarkista uusin järjestys ja yritä uudelleen."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Kokoelmien järjestyksen tallentaminen epäonnistui."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -173500,6 +173610,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Toissijainen tekstitys: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

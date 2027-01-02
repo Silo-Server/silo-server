@@ -2887,6 +2887,18 @@
       "value": "亮度只會儲存在此裝置上。其他裝置會使用個人檔案的設定。"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "選擇偏好的字幕語言。若未選擇，只有強制字幕可能會顯示。"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "選擇字幕語言"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3431,6 +3443,24 @@
     {
       "type": 0,
       "value": "字幕亮度"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "當作品沒有你偏好語言的字幕時使用。"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "備用字幕語言"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "無"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -95315,6 +95345,48 @@
       "value": "頻道順序"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "只有獲得直接授權的個人檔案才會看到此篩選器。其他個人檔案仍可觀看自己有權存取的頻道。"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "此設定也會控制首頁上此合輯的「正在播出」列。此設定不會變更頻道存取權；頻道存取權請在使用者和存取群組中管理。"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "僅向獲得授權的個人檔案顯示節目表篩選器"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "預設顯示"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "如果個人檔案可以觀看合輯中的頻道，就會看到此篩選器。兒童個人檔案一律需要直接授權。"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "預設顯示節目表篩選器"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "節目表篩選器"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -95571,6 +95643,12 @@
       "value": "預覽"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "這些授權也會顯示在使用者中各個人檔案的直播權限下。兒童個人檔案需要直接授權。分級和媒體庫限制仍然適用。"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -95583,6 +95661,34 @@
     {
       "type": 0,
       "value": " 個個人檔案存取權。請先移除一些個人檔案再儲存。"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "個人檔案權限"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "重新排序 "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "合輯清單已變更。請檢查最新的順序，然後再試一次。"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "無法儲存合輯順序。"
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -160050,6 +160156,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "備用字幕："
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

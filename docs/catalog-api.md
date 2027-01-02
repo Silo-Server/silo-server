@@ -186,19 +186,49 @@ How clients look up a `title_key` in the shared translation catalog is in
 ## People search
 
 `GET /api/v2/catalog/people` (`listPeople`) accepts a name query in `q` and
-`limit` from 1 to 100 (default 20). Each whitespace-separated word of `q` must
-start a word of the person's name, case-insensitively and in any order. A word
-starts the name or follows a character that is not a letter or digit, so `hacks`
-matches "Lark Hackshaw" but not "Chad Thackston", and `luc` matches "Jean-Luc".
-A partial last word still matches, which keeps typeahead working. A name
-written without separators, as many Chinese, Japanese, and Korean names are,
-matches only from its start. Only the first eight distinct words count, and a
-word repeated exactly, with the same case, counts once. `%` and `_` are literal. Case-insensitive exact name
-matches come first. Other matches sort by how many credits the person has that
-the viewer can see within `media_scope`, most first, then by name, with person
-ID breaking ties. A query that matches more names than the server ranks, such as
-a single letter, sorts its other matches by name only. Ranking happens before
-applying the limit.
+`limit` from 1 to 100 (default 20). Matching ignores accents, case, and
+punctuation on both sides: `penelope cruz` finds "Penélope Cruz" and
+`samuel l jackson` finds "Samuel L. Jackson". A query with no letter or digit,
+such as `%`, matches nobody. Every whitespace-separated word of `q` must start
+a word of the person's name, in any order. A word starts the name or follows a
+character that is not a letter or digit, so `hacks` matches "Lark Hackshaw" but
+not "Chad Thackston", and `luc` matches "Jean-Luc". A partial last word still
+matches, which keeps typeahead working. A name written without separators, as
+many Chinese, Japanese, and Korean names are, matches only from its start. Only
+the first eight distinct words count.
+
+Exact name matches come first (names with the query's own accents before the
+rest). Next, if `q` has accents or punctuation, names spelled that way come
+before other matches. The rest sort by how many credits the person has that the
+viewer can see within `media_scope`, most first, then by name, then by person
+ID. A query matching more than 1,000 names is not ranked by credits: exact
+names come first, then name order. If that query has accents or punctuation,
+people spelled that way still come first, ranked by credits when at most 1,000
+match. Ranking happens before applying `limit`.
+
+When nobody the viewer can see matches as typed, the server runs a typo pass.
+It never adds people to a list that already has someone, because a half-typed
+name would pick up strangers. Access rules and `media_scope` apply the same way
+as to other matches; people the viewer cannot see do not stop the typo pass, so
+its absence reveals nothing. A typo is one letter added, left out, or replaced,
+two neighboring letters swapped, or a space missing or added. Every query word
+must match its own word of the name in the same order; a word spelled right may
+be partial. Queries of more than five words get no typo pass. Otherwise:
+
+- Words of one or two letters, common words such as `the` and `of`, and words
+  with a digit take no typo.
+- Three or four letters take one typo only if the rest of the query is whole
+  words spelled right: `idris eba` finds "Idris Elba", while `eba` alone finds
+  nobody.
+- Five to seven letters take one typo; eight or more take two.
+- A one-word query needs six letters for one typo and twelve for two, and its
+  first letter must be right, because clients send title searches here too and
+  `alien` would list every Allen.
+
+Typo matches sort by fewest typos, then most visible credits, then name, with
+person ID breaking ties. When more than 1,000 people are a typo away, credits
+are not counted: they come by fewest typos, then name. Ranking happens before
+applying `limit`.
 
 The optional `media_scope` parameter limits results to people credited on items
 in that scope. It accepts `video` (movies and series), `video_with_episodes` (movies,
@@ -243,6 +273,52 @@ the person without `prefetch` when the user actually opens them.
 `GET /api/v2/catalog/search/capabilities` advertises `person_prefetch: true` when
 the server accepts the parameter. Check it first: `/api/v2` rejects unknown query
 parameters, so an older server answers a prefetch read with `422`.
+
+## A person's titles outside the library
+
+`GET /api/v2/catalog/people/{id}/missing-titles` (`listPersonMissingTitles`)
+lists the movies and series TMDB credits a person on that no enabled library on
+the server has. A person the viewer cannot see answers `404`, as person detail does.
+
+The list exists only where the viewer can use requests. Read
+`GET /api/v2/capabilities/person-missing-titles` and hide the list, and anything
+that leads to it, unless `state` is `available` and `allowed` is `true`:
+
+| Requests are | Capability | List |
+|---|---|---|
+| on | `state: available`, `allowed: true` | `200` |
+| off for the server | `state: disabled`, `allowed: false` | `409 capability_disabled` |
+| off for this viewer | `state: available`, `allowed: false` | `403 permission_denied` |
+
+"Off for this viewer" follows `allowed` in `GET /api/v2/requests/status`: the
+account, its access group or limits, or the profile is blocked from requests. If
+the list answers that `409` or `403` while it is open, return to the person's
+library titles and read the capability again. Neither is an error to show.
+
+Each item is a Discover card (`RequestMediaResult`) with `roles`, the person's
+characters and then crew jobs as display text in TMDB's wording. Items are newest
+first, undated titles last. `media_type` is `movie`, `series` or `all`.
+
+- **Pages.** A page holds at most 20 titles, whatever `limit` says, and can hold
+  fewer while `page.has_more` is true. It can even be empty when a strict rating
+  limit hides hundreds of titles in a row. Follow `page.next_cursor` until it is
+  absent. TMDB can change the filmography between pages, so drop a `media_type`
+  and `tmdb_id` pair already shown. On `400 invalid_cursor`, start again from the
+  first page.
+- **Credits.** The list keeps cast billed in a movie's top 20, directing, writing
+  and production crew, and series creators. It leaves out other series credits
+  for fewer than three episodes, appearances as themselves, every cast credit on
+  news, reality and talk shows, archive footage and adult titles. For a series
+  this only estimates who the library would credit.
+- **Library match.** Titles are matched as on Discover, across every enabled
+  library. A title held only in a library the viewer cannot open is left out.
+  Unlike Discover, reading the list does not save TMDB IDs on library titles.
+- **Rating limit.** Titles above the profile's limit are left out, and so are
+  titles without a US rating. An advisory-age limit has no effect here because
+  TMDB has no advisory ages.
+- **TMDB.** `tmdb_linked: false` means the person has no TMDB ID. When TMDB cannot
+  be reached the list answers `503 dependency_unavailable` with `Retry-After`.
+  Each server process keeps a person's credits for up to two hours.
 
 ## Filter values
 
@@ -677,6 +753,13 @@ device, so a device-scoped override wins over the profile value. Without the
 header they resolve the profile's preferences alone. Clients that set
 device overrides should send the header so the detail page matches what playback
 picks.
+
+`effective_subtitle_fallback_language` is the resolved
+`playback.subtitle_fallback_language`, on `getCatalogItem` and `getWatchState`. It
+is absent when no scope stores one and empty when the stored choice is None. The
+server doesn't combine it with `effective_subtitle_language`: the client picks the
+track, under the rules in
+[Fallback subtitle language](settings-api.md#fallback-subtitle-language).
 
 `effective_audio_track_index` does not know the playing device's capabilities.
 A playback start that names no audio track can play another track in the same
