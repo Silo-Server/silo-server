@@ -40,11 +40,12 @@ type absMounter interface {
 func newAudiobookshelfListener(listen string, handler absMounter, artwork http.Handler, ipResolver *clientip.Resolver, ingressTokens *netaccess.Registry) *http.Server {
 	absRouter := chi.NewRouter()
 	absRouter.Use(httpstream.NoSniff)
-	if ipResolver != nil {
-		absRouter.Use(clientip.Middleware(ipResolver))
-	}
+	// Before client IP resolution, which trusts a provider's forwarding headers.
 	if ingressTokens != nil {
 		absRouter.Use(netaccess.Middleware(ingressTokens))
+	}
+	if ipResolver != nil {
+		absRouter.Use(clientip.Middleware(ipResolver))
 	}
 	absRouter.Use(chimiddleware.Recoverer)
 	absRouter.Use(httpstream.CompressExcept(abs.SkipMediaCompression))

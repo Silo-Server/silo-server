@@ -802,8 +802,8 @@ budget wherever they run: the native API, and for `login` and the device budgets
 Jellyfin-compatible listener too. A budget counts per client address. That is the address
 taken from `X-Forwarded-For` or `X-Real-IP` when the connection comes from a trusted proxy
 (`clientip.trusted_proxies`; by default the RFC 1918 IPv4 ranges, `127.0.0.0/8` and
-`::1`), otherwise the
-connection's own address. A public IPv6 address counts by its /64, because one home line or
+`::1`), or from `X-Forwarded-For` when it comes through a network access provider
+the server validated, otherwise the connection's own address. A public IPv6 address counts by its /64, because one home line or
 server usually holds a whole /64; this applies to every per-address budget, including the
 per-address request budget of authenticated routes. Every other address counts on its own:
 IPv4, unique local and link-local IPv6 (which only come from the local network, like
@@ -2220,10 +2220,10 @@ Where a flow ends:
 linking flow, success or failure, carries `iss`, the flow's start origin:
 the origin the native start first arrived on, derived from the host a
 trusted proxy names in a single `X-Forwarded-Host` (else the `Host` header)
-and the scheme of the connection or the one a trusted proxy names
-(`X-Forwarded-Proto`), serialized as `scheme://host[:port]` (scheme and host
-in lower case, the scheme's default port left out, IPv6 in brackets, no
-path, no trailing slash). A start that arrives on the public URL names the
+and the scheme of the connection or the one a trusted proxy or a validated
+network access provider names (`X-Forwarded-Proto`), serialized as
+`scheme://host[:port]` (scheme and host in lower case, the scheme's default
+port left out, IPv6 in brackets, no path, no trailing slash). A start that arrives on the public URL names the
 public origin; a start on the app's saved LAN address names that address,
 even though the browser finishes the flow on the public URL. A start on
 another origin than the public URL is refused with a plain-text 400 unless

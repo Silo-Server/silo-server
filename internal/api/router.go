@@ -4304,6 +4304,14 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 	// Server-generated request ID; never adopts a client-supplied one.
 	r.Use(apimw.RequestID)
 
+	// Ingress token from network access provider plugins: validated and
+	// stripped before anything can log or forward it; an unknown token is
+	// refused outright. Requests without it stay on the default access path.
+	// Client IP resolution trusts a provider's forwarding headers, so it follows.
+	if deps.NetworkAccess != nil {
+		r.Use(netaccess.Middleware(deps.NetworkAccess.Registry))
+	}
+
 	// Client IP resolution must run before request logging.
 	if deps.ClientIPResolver != nil {
 		r.Use(clientip.Middleware(deps.ClientIPResolver))
@@ -4313,13 +4321,6 @@ func useBaseMiddleware(r chi.Router, deps Dependencies) {
 	// client and request it is there.
 	if deps.liveCore != nil {
 		r.Use(adoptLiveHop(deps.liveCore))
-	}
-
-	// Ingress token from network access provider plugins: validated and
-	// stripped before anything can log or forward it; an unknown token is
-	// refused outright. Requests without it stay on the default access path.
-	if deps.NetworkAccess != nil {
-		r.Use(netaccess.Middleware(deps.NetworkAccess.Registry))
 	}
 
 	r.Use(apimw.RequestLogger(deps.NodeID))

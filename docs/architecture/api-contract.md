@@ -890,7 +890,9 @@ are part of the foundation contract.
 
 Its one per-request member is `request_origin`: the origin the request reached, serialized and
 derived exactly like the OAuth `iss` (`clientip.RequestOrigin`) — the transport scheme and `Host`,
-replaced by `X-Forwarded-Proto` and `X-Forwarded-Host` only from a configured trusted proxy. A
+replaced by `X-Forwarded-Proto` only from a configured trusted proxy or a network access
+provider with a valid ingress token, and by `X-Forwarded-Host` only from a configured trusted
+proxy. A
 client that must not send credentials to an origin it did not configure (the Roku client follows
 redirects silently and re-sends a request body on 307) compares it with its configured origin
 before signing in. Because of that member the response is `Cache-Control: private, no-cache`, so a

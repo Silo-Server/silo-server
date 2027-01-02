@@ -32,6 +32,9 @@ const forwardedClientUnknownKey contextKey = "forwarded_client_unknown"
 // client cannot forge — rate limiters, abuse controls — has to read
 // PeerFromContext rather than RemoteAddr, since a resolved IP is only as
 // trustworthy as the forwarding headers it came from.
+//
+// A listener that accepts network access providers mounts netaccess.Middleware
+// before this one, so the resolver knows which requests a provider forwarded.
 func Middleware(resolver *Resolver) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -62,10 +65,10 @@ func FromContext(ctx context.Context) string {
 
 // ForwardedClientUnknown reports whether the request was forwarded for a
 // client the resolver could not identify, so FromContext holds a forwarder's
-// own address. That happens when a peer outside the trusted proxies sends
-// forwarding headers, when a trusted proxy names an untrusted hop that itself
-// forwarded for someone, and when a trusted proxy's headers name no usable
-// address. False when Middleware did not run.
+// own address. That happens when a peer that is neither a trusted proxy
+// nor a network access provider sends forwarding headers, when a trusted proxy
+// or provider names an untrusted hop that itself forwarded for someone, and when
+// the headers of either name no usable address. False when Middleware did not run.
 func ForwardedClientUnknown(ctx context.Context) bool {
 	unknown, _ := ctx.Value(forwardedClientUnknownKey).(bool)
 	return unknown
@@ -108,8 +111,8 @@ func SetContext(ctx context.Context, ip string) context.Context {
 }
 
 // RequestScheme returns the transport scheme or the scheme asserted by a trusted
-// proxy before RemoteAddr was rewritten. Empty means ambiguous proxy metadata.
-// Without Middleware, forwarding headers are never consulted.
+// proxy or a network access provider before RemoteAddr was rewritten. Empty means
+// ambiguous proxy metadata. Without Middleware, forwarding headers are never consulted.
 func RequestScheme(r *http.Request) string {
 	if scheme, ok := r.Context().Value(requestSchemeKey).(string); ok {
 		return scheme
@@ -142,8 +145,8 @@ func ForwardedHost(r *http.Request) string {
 
 // RequestOrigin is the origin r arrived on, scheme://host[:port] as
 // SerializeOrigin writes it: the host from RequestHost and the scheme from
-// RequestScheme, so forwarding headers count only from a trusted proxy and
-// only after Middleware ran. Ambiguous proxy scheme metadata names the
+// RequestScheme, so forwarding headers count only as they do there and only
+// after Middleware ran. Ambiguous proxy scheme metadata names the
 // transport's scheme; a client that compares this origin with the one it
 // configured then sees a mismatch and refuses, never a false match.
 func RequestOrigin(r *http.Request) string {

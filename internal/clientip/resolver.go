@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/Silo-Server/silo-server/internal/netaccess"
 )
 
 // Resolver resolves the real client IP from an HTTP request, accounting for
@@ -18,7 +20,8 @@ type Resolver struct {
 }
 
 // NewResolver creates a Resolver with the given trusted proxy CIDRs.
-// If trusted is nil or empty, forwarding headers never name the client.
+// If trusted is nil or empty, forwarding headers name the client only on a
+// request from a validated network access provider (see viaProvider).
 func NewResolver(trusted []*net.IPNet) *Resolver {
 	return &Resolver{trusted: trusted}
 }
@@ -27,7 +30,8 @@ func NewResolver(trusted []*net.IPNet) *Resolver {
 // The returned value is always normalized via net.ParseIP().String().
 //
 // Forwarding headers name the client only when the transport peer is a
-// trusted proxy.
+// trusted proxy, or the request came through a network access provider
+// (see viaProvider).
 // X-Forwarded-For is read across all of its header lines in order, because
 // some proxies (HAProxy's option forwardfor) add their own line after the
 // client's instead of appending to it. Each entry was written by the hop to
@@ -56,7 +60,8 @@ func (r *Resolver) resolve(req *http.Request) (net.IP, bool) {
 	remoteIP := parseRemoteAddr(req.RemoteAddr)
 
 	// If the connecting IP is not a trusted proxy, ignore forwarding headers.
-	if !r.isTrusted(remoteIP) {
+	trusted := r.isTrusted(remoteIP)
+	if !trusted && !viaProvider(req) {
 		return remoteIP, HasForwardingHeaders(req.Header)
 	}
 
@@ -64,7 +69,8 @@ func (r *Resolver) resolve(req *http.Request) (net.IP, bool) {
 		return ip, forwarded
 	}
 
-	if realIP := req.Header.Values("X-Real-IP"); len(realIP) == 1 {
+	// A provider's token does not cover X-Real-IP (see viaProvider).
+	if realIP := req.Header.Values("X-Real-IP"); trusted && len(realIP) == 1 {
 		if parsed := parseForwardedAddr(strings.TrimSpace(realIP[0])); parsed != nil {
 			return parsed, false
 		}
@@ -215,7 +221,7 @@ func (r *Resolver) requestScheme(req *http.Request) string {
 	if req.TLS != nil {
 		scheme = "https"
 	}
-	if !r.peerTrusted(req) {
+	if !viaProvider(req) && !r.peerTrusted(req) {
 		return scheme
 	}
 	values := req.Header.Values("X-Forwarded-Proto")
@@ -242,7 +248,8 @@ func (r *Resolver) requestScheme(req *http.Request) string {
 
 // forwardedHost is the single X-Forwarded-Host value a trusted proxy sent, or
 // "" when there is none to accept. A list, several headers or a value that is
-// not a bare host[:port] is ambiguous and counts as none. Like requestScheme
+// not a bare host[:port] is ambiguous and counts as none. A network access
+// provider's token is not enough here (see viaProvider). Like requestScheme
 // it must run before Middleware replaces the transport peer address.
 func (r *Resolver) forwardedHost(req *http.Request) string {
 	if !r.peerTrusted(req) {
@@ -257,6 +264,18 @@ func (r *Resolver) forwardedHost(req *http.Request) string {
 		return ""
 	}
 	return host
+}
+
+// viaProvider reports whether req carried a network access provider's ingress
+// token, which netaccess.Middleware validated before this package's Middleware.
+// The SDK's proxy contract has the provider set X-Forwarded-For and
+// X-Forwarded-Proto itself, so they count whatever the trusted proxy list
+// holds. It keeps Host, and the contract does not mention X-Forwarded-Host or
+// X-Real-IP, so a value there could be the viewer's own and does not count.
+// The token proves this for one request; the provider's loopback address would
+// not, since any local forwarder shares it.
+func viaProvider(req *http.Request) bool {
+	return !netaccess.PathFromContext(req.Context()).IsDefault()
 }
 
 // peerTrusted reports whether the transport peer of req is a trusted proxy.

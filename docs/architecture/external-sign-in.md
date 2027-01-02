@@ -725,7 +725,8 @@ only sees the server's https callback.
 2. The server records the flow's start origin: the origin the start arrived
    on, derived like the public-origin check (the host a trusted proxy names
    in a single `X-Forwarded-Host`, else the `Host` header, and the scheme of
-   the connection or the one a trusted proxy names in `X-Forwarded-Proto`)
+   the connection or the one a trusted proxy or a validated network access
+   provider names in `X-Forwarded-Proto`)
    and serialized as `scheme://host[:port]` (lower case, default port
    omitted, IPv6 in brackets, no path).
    - On the public origin, the server stores the flow (challenge,

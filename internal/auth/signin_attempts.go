@@ -467,8 +467,8 @@ func signInRetryAfterSeconds(d time.Duration) int {
 
 // signInClientAttrs is where a refused sign-in came from: client_ip as the
 // request log gives it and, on an overlay, the peer the network access
-// provider vouched for (overlay_peer), since client_ip is then the
-// provider's own connection, shared by every overlay user.
+// provider vouched for (overlay_peer), which is what the sign-in budget
+// counts (signInSource). client_ip is only the address it forwarded.
 func signInClientAttrs(ctx context.Context) []any {
 	attrs := []any{"client_ip", clientip.FromContext(ctx)}
 	if path := netaccess.PathFromContext(ctx); !path.IsDefault() && path.Peer.IsValid() {

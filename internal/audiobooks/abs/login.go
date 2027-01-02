@@ -302,8 +302,9 @@ func setRefreshCookie(w http.ResponseWriter, r *http.Request, refresh string, tt
 
 // refreshCookieSecure reports whether the client reached the server over
 // HTTPS. A TLS-terminating proxy leaves r.TLS nil, so the scheme comes from
-// clientip.RequestScheme: X-Forwarded-Proto counts only from a trusted proxy,
-// and without clientip.Middleware only the connection's own TLS state does.
+// clientip.RequestScheme: X-Forwarded-Proto counts only from a trusted proxy
+// or a network access provider, and without clientip.Middleware only the
+// connection's own TLS state does.
 // Ambiguous proxy metadata (an empty scheme) falls back to the connection's
 // TLS state, so a TLS connection always gets a Secure cookie.
 // Login and logout share it so the deleting Set-Cookie carries the same Secure

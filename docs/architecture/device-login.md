@@ -36,9 +36,10 @@ requests to a secret it keeps; see [Session binding](#session-binding).
 `<base>/activate?code=<8 digits>`, which keeps the TV's QR code small. `<base>`
 is `server.public_url` when it is configured and a valid origin, because a
 phone off the TV's network can't open a LAN address; otherwise it is the origin
-the device used, from `clientip.RequestOrigin`: `X-Forwarded-Proto` and
-`X-Forwarded-Host` count only when a trusted proxy sent them. There is no
-shared short URL: each server's link is its own.
+the device used, from `clientip.RequestOrigin`: `X-Forwarded-Host` counts only
+when a trusted proxy sent it, and `X-Forwarded-Proto` when a trusted proxy or a
+validated network access provider did. There is no shared short URL: each
+server's link is its own.
 
 ## Lifetimes
 

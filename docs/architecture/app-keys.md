@@ -98,8 +98,8 @@ stays true after the identity row is deleted.
 Each key row also records `enrolled_ip_address`, the client address of the
 request that enrolled it. It is the value the login session that request opens
 records as `ip_address`: the address the client-address middleware resolved,
-which reads forwarding headers only from `clientip.trusted_proxies` and
-otherwise takes the connection's peer. Replacing the person key opens no
+which reads forwarding headers only from `clientip.trusted_proxies` or a network
+access provider with a valid ingress token, and otherwise takes the connection's peer. Replacing the person key opens no
 session and records the same resolved address. The one difference from the
 session row: when the resolver could not tell the client and answered the
 unspecified address (`0.0.0.0` or `::`), the key row stores none, where the

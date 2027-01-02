@@ -77,7 +77,8 @@ plugin's loopback source is indistinguishable from any other local proxy.
   `X-Silo-Ingress-Peer` with the overlay peer's IP when it can identify that
   peer on its overlay.
 - `netaccess.Middleware` runs on all four listeners (API, Jellyfin, ABS and
-  the proxy node's) before logging or any handler. It validates the token in
+  the proxy node's) before logging or any handler, and on the three that accept
+  a provider also before client IP resolution. It validates the token in
   constant time, strips both ingress headers, and records `netaccess.Path`
   (the provider, its installation, and the peer when the provider named
   exactly one valid IP) on the request context. A peer header without a
@@ -85,8 +86,15 @@ plugin's loopback source is indistinguishable from any other local proxy.
   An unknown token is `403`; a request without the header is on the default
   path. The route inventory classifies it as infrastructure middleware: it
   never grants or changes authorization.
-- `clientip` already trusts loopback, so the forwarded headers are honoured.
-  Operators who narrow `clientip.trusted_proxies` must keep loopback.
+- `clientip` honours the forwarded address and scheme of a request with a valid
+  token, whatever `clientip.trusted_proxies` holds, so an operator can narrow
+  that list without keeping loopback for a provider. The token does not cover
+  `X-Forwarded-Host` or `X-Real-IP`: the SDK's proxy contract has a provider keep
+  `Host` and does not mention those headers, so a value could be the viewer's
+  own. They count only when the peer is also in the list. Loopback itself is not
+  always trusted: a raw TCP tunnel to the server also arrives from there and
+  passes its client's headers through unchanged. A reverse proxy on the server's own
+  host still needs its address in the list.
 - The OAuth start accepts the overlay origins of providers currently
   connected on this host (`StatusCache.ConnectedOrigins`) as known start
   origins, next to `server.public_url`.
