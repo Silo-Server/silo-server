@@ -44,7 +44,7 @@ func (d *DailyTrigger) SetStartSpread(spread time.Duration) {
 // change makes 23 or 25 hours long keeps the configured wall-clock time.
 func (d *DailyTrigger) calcNextRun(now time.Time) time.Time {
 	for days := 0; ; days++ {
-		if slot := wallClock(now, days, d.hour, d.minute); slot.After(now) {
+		if slot := taskmanager.WallClock(now, days, d.hour, d.minute); slot.After(now) {
 			return spreadStart(slot, d.spread)
 		}
 	}
