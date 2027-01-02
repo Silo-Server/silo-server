@@ -323,6 +323,8 @@ interface VideoPlayerProps {
     currentPosition: number,
     buffering?: BufferingReplan,
     onAdopt?: (planRevision?: number, sent?: boolean) => void,
+    /** A lower rung the player offered, not a pick from the Quality menu. */
+    offered?: boolean,
   ) => void;
   /** `track_change` replan for a subtitle the server has to render. */
   onSubtitleTrackChange?: (
@@ -364,8 +366,8 @@ interface VideoPlayerProps {
    * Reports whether the replan landed a plan at the requested position.
    */
   onReanchorSeek?: (positionSeconds: number) => boolean | Promise<boolean>;
-  /** A seek the player made inside the stream it has, without a replan. */
-  onSeek?: (positionSeconds: number) => void;
+  /** A local seek. Return true if a queued change owns its fallback. */
+  onSeek?: (positionSeconds: number) => boolean | void;
   preferredSubtitleLanguage?: string | null;
   fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
@@ -385,11 +387,13 @@ interface VideoPlayerProps {
   /** Effective profile mode, seeded by the host before its settings read resolves. */
   bufferingMode?: BufferingMode;
   /**
-   * The bitrate cap the session's replans send. It changes when the link
+   * The saved bitrate cap the session's replans send. It changes when the link
    * turns metered or unmetered and the other quality pair applies: a quality
    * change, so the controller starts over and drops its kept estimate.
    */
   bandwidthCapKbps?: number | null;
+  /** A quality picked in the player ignores that cap, so a new cap changes nothing. */
+  bandwidthCapIgnored?: boolean;
   /** Bumped when a network-tier quality replan is adopted, even at an equal cap. */
   networkTierRevision?: number;
   onBufferingSummary?: (
@@ -447,6 +451,12 @@ interface VideoPlayerProps {
   onPictureInPictureChange?: (change: PlayerPictureInPictureChange) => void;
   autoEnterPictureInPicture?: boolean;
   onPlaybackStateChange?: (state: PlayerPlaybackStateChange) => void;
+  /** Returns the position when a frame confirms a seek or playback progress. */
+  onFramePosition?: (
+    positionSeconds: number,
+    canAdvance: boolean,
+    retainedSeek?: number,
+  ) => number | undefined;
   onPlaybackTransportReady?: (transport: PlayerPlaybackTransport | null) => void;
   /** Called each time a newly loaded transport shows its first frame. */
   onFirstFrame?: () => void;
@@ -604,6 +614,15 @@ function readStringPayload(
   return null;
 }
 
+// Until a remux starts, the element can read the stream origin. Once playing,
+// it can reach a carried seek by playing forward from its start to the target.
+function hasReachedCarriedSeek(position: number, start: number, target: number): boolean {
+  const settled = (seconds: number) =>
+    resolvePendingSeekTime(position, seconds).pendingSeekTime === null;
+  const started = settled(start) || position >= start;
+  return started && (settled(target) || (target >= start && position >= target));
+}
+
 export function VideoPlayer({
   title,
   year,
@@ -655,6 +674,7 @@ export function VideoPlayer({
   showMarkerSource = false,
   bufferingMode = "always",
   bandwidthCapKbps,
+  bandwidthCapIgnored = false,
   networkTierRevision = 0,
   bufferingTitleId,
   onBufferingSummary,
@@ -691,6 +711,7 @@ export function VideoPlayer({
   onPictureInPictureChange,
   autoEnterPictureInPicture = false,
   onPlaybackStateChange,
+  onFramePosition,
   onPlaybackTransportReady,
   onFirstFrame,
   onReturnFromPostRoll,
@@ -1387,12 +1408,13 @@ export function VideoPlayer({
   // The viewer's newest seek while a replan of this session was in flight, and
   // the plan revision it was made on. The replanned stream starts there
   // instead of where the replan was asked for. A later seek replaces it; a
-  // replan that settles without a new stream drops it, unless the stream
-  // playing never took it (`carriedFrom`), which then asks for a stream there.
+  // replan that settles without a new stream drops it. The session retries
+  // seeks folded into queued changes until a frame confirms the position.
   const replanSeekRef = useRef<{
     sessionId: string;
     revision: number;
     seconds: number;
+    retryBy: "player" | "session";
     // Where the stream that never took the seek started.
     carriedFrom?: number;
   } | null>(null);
@@ -1404,21 +1426,14 @@ export function VideoPlayer({
     const replanSeek = replanSeekRef.current;
     if (replanSeekChangeInFlight || replanSeek?.revision !== planRevision) return;
     replanSeekRef.current = null;
+    if (replanSeek.retryBy === "session") return;
     const from = replanSeek.carriedFrom;
     const video = videoRef.current;
     if (from === undefined || !video || replanSeek.sessionId !== sessionIdRef.current) return;
-    // A stream that has reached its own start, started before the seek and
-    // played up to it took it. Until the stream loads, its clock reads the
-    // stream's origin, which can be short of its start.
     const position = toMediaTime(video.currentTime, timelineOffsetRef.current);
-    const settled = (target: number) =>
-      resolvePendingSeekTime(position, target).pendingSeekTime === null;
-    const started = settled(from) || position >= from;
-    const reached =
-      started &&
-      (settled(replanSeek.seconds) ||
-        (replanSeek.seconds >= from && position >= replanSeek.seconds));
-    if (!reached) reanchorAtRef.current(replanSeek.seconds);
+    if (!hasReachedCarriedSeek(position, from, replanSeek.seconds)) {
+      reanchorAtRef.current(replanSeek.seconds);
+    }
   }, [planRevision, replanSeekChangeInFlight]);
   // The menu is the plan's. The session's preference decides whether Auto is
   // lit, since `auto` names no rung; otherwise the plan names the entry it
@@ -1922,10 +1937,10 @@ export function VideoPlayer({
   // replan is in flight, where the stream that replan brings starts. The
   // newest seek replaces an older one either way.
   const noteViewerSeek = useCallback(
-    (seconds: number) => {
+    (seconds: number, retryBy: "player" | "session") => {
       rememberPendingSeek(seconds);
       replanSeekRef.current = replanningRef.current
-        ? { sessionId: sessionIdRef.current, revision: planRevisionRef.current, seconds }
+        ? { sessionId: sessionIdRef.current, revision: planRevisionRef.current, seconds, retryBy }
         : null;
       setCurrentTime(seconds);
     },
@@ -1946,7 +1961,7 @@ export function VideoPlayer({
         endStateRef.current = seekFromEnd;
         setHasEnded(false);
       }
-      noteViewerSeek(seconds);
+      noteViewerSeek(seconds, "session");
       const finish = (ok: boolean) => {
         if (!ok) {
           releasePendingSeek(seconds);
@@ -1989,8 +2004,8 @@ export function VideoPlayer({
       // behind it, resume there too.
       const takeSeek = () => {
         if (seconds < durationRef.current) resumeAfterEnd();
-        noteViewerSeek(seconds);
-        onSeek?.(seconds);
+        const folded = onSeek?.(seconds);
+        noteViewerSeek(seconds, folded ? "session" : "player");
       };
 
       // The original's metadata handler seeks there once the clock's origin
@@ -3414,22 +3429,22 @@ export function VideoPlayer({
         replanTarget = unheldPendingSeek() ?? replanSeek.seconds;
       }
     }
-    if (replanTarget !== null) {
+    if (replanTarget !== null && replanSeek) {
       const planStart = toMediaTime(effectiveInitialPosition, planTimelineOffsetRef.current);
-      if (canSeekAnywhereRef.current) {
-        if (!pendingSeekIsHeld()) rememberPendingSeek(replanTarget);
-      } else if (resolvePendingSeekTime(planStart, replanTarget).pendingSeekTime === null) {
-        // The plan's start already settles the seek.
-      } else if (replanningRef.current) {
-        // Another change is already in flight; the stream it brings takes the
-        // seek instead of this one.
+      const needsStream =
+        !canSeekAnywhereRef.current &&
+        resolvePendingSeekTime(planStart, replanTarget).pendingSeekTime !== null;
+      if (canSeekAnywhereRef.current && !pendingSeekIsHeld()) rememberPendingSeek(replanTarget);
+      if (replanningRef.current) {
+        // Keep following the seek through every intermediate stream. A
+        // stream that can take it may play on before the next one arrives.
         replanSeekRef.current = {
-          sessionId: sessionIdRef.current,
+          ...replanSeek,
           revision: planRevision,
           seconds: replanTarget,
-          carriedFrom: planStart,
+          carriedFrom: needsStream ? planStart : undefined,
         };
-      } else {
+      } else if (needsStream) {
         // This stream starts where the replan was asked for and cannot seek
         // anywhere: ask for one anchored at the seek.
         reanchorAtRef.current(replanTarget);
@@ -4024,6 +4039,35 @@ export function VideoPlayer({
     // counting it would cancel the render: no loading overlay, a startup
     // guard marked started, and the new transport's first frame never seen.
     const hasCurrentFrame = () => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+    const reportFramePosition = (position: number, event: "timeupdate" | "seeked") => {
+      if (hasCurrentFrame() && !video.seeking && !directPlayOriginPendingRef.current) {
+        const seek = replanSeekRef.current;
+        const currentSeek =
+          seek?.revision === planRevisionRef.current && seek.sessionId === sessionIdRef.current
+            ? seek
+            : null;
+        // An intermediate remux can play while the next stream still owes
+        // the viewer a seek. Its clock cannot move that target until it lands.
+        if (
+          currentSeek?.carriedFrom !== undefined &&
+          !hasReachedCarriedSeek(position, currentSeek.carriedFrom, currentSeek.seconds)
+        ) {
+          return;
+        }
+        // A seeked event can settle a target but cannot prove playback advanced.
+        const confirmedPosition = onFramePosition?.(
+          position,
+          event === "timeupdate" && !video.paused && !video.ended,
+          currentSeek?.seconds,
+        );
+        // Playback can advance past a local seek before the viewer queues
+        // another change. Keep the replacement's start in sync either way.
+        if (currentSeek && confirmedPosition !== undefined) {
+          currentSeek.seconds = confirmedPosition;
+          currentSeek.retryBy = "player";
+        }
+      }
+    };
     // Until an original file's clock origin is known the element has no media;
     // its events are load resets. They must not settle a held seek or move the
     // shown position off where playback is heading.
@@ -4045,6 +4089,7 @@ export function VideoPlayer({
     };
     const onTimeUpdate = () => {
       const nextTime = toMediaTime(video.currentTime, timelineOffsetRef.current);
+      reportFramePosition(nextTime, "timeupdate");
       releaseHeldSeekAt(nextTime);
       const resolved = resolveSeekAt(nextTime);
       setCurrentTime(resolved.currentTime);
@@ -4069,6 +4114,7 @@ export function VideoPlayer({
     };
     const onSeeked = () => {
       const seekedTime = toMediaTime(video.currentTime, timelineOffsetRef.current);
+      reportFramePosition(seekedTime, "seeked");
       releaseHeldSeekAt(seekedTime);
       const resolved = resolveSeekAt(seekedTime);
       setCurrentTime(resolved.currentTime);
@@ -4236,6 +4282,7 @@ export function VideoPlayer({
   }, [
     applyElementDuration,
     holdRoomSeek,
+    onFramePosition,
     rememberPendingSeek,
     reportConnectionLost,
     reportCurrentPlanFailure,
@@ -5570,13 +5617,13 @@ export function VideoPlayer({
 
   // The id is the plan's own quality label, handed back to the server verbatim.
   const handleQualitySelect = useCallback(
-    (id: string, onAdopt?: (planRevision?: number) => void) => {
+    (id: string, onAdopt?: (planRevision?: number) => void, offered = false) => {
       // A new quality replaces the stream; reload pacing from the old one
       // does not apply to it.
       roomReloadBudgetRef.current = createRoomReloadBudget();
       roomIssuedSeekRef.current = null;
       roomSeekCorrectorRef.current = createRoomSeekCorrector();
-      if (onQualitySelect) onQualitySelect(id, replanPosition(), undefined, onAdopt);
+      if (onQualitySelect) onQualitySelect(id, replanPosition(), undefined, onAdopt, offered);
       else onAdopt?.(undefined);
     },
     [onQualitySelect, replanPosition],
@@ -5776,8 +5823,9 @@ export function VideoPlayer({
       cap: capForBuffering,
       tierRevision: networkTierRevision,
     };
+    if (bandwidthCapIgnored && prev.tierRevision === networkTierRevision) return;
     answerBufferingPill("quality_changed");
-  }, [answerBufferingPill, capForBuffering, networkTierRevision]);
+  }, [answerBufferingPill, bandwidthCapIgnored, capForBuffering, networkTierRevision]);
   // An answer removes the pill; focus that was on it moves to the transport.
   const answerBuffering = useCallback(
     (answer: BufferingAnswer) => {
@@ -5861,7 +5909,7 @@ export function VideoPlayer({
           // A replan can change the ladder while the offer shows; choose the
           // step down from what is available when the viewer accepts.
           const lower = lowerQualityChoiceRef.current();
-          if (lower) handleQualitySelectRef.current(lower.id);
+          if (lower) handleQualitySelectRef.current(lower.id, undefined, true);
         },
         translate("web.player.room.lowerQuality"),
       ),
@@ -6818,11 +6866,14 @@ export function VideoPlayer({
           isTranscoding={replanning}
           qualityError={replanError}
           onQualitySelect={(id) => {
-            // Picking the quality already playing changes nothing. Any pill
-            // goes as the pick is made, but a pick the session refuses is no
-            // quality change: it counts once its plan is adopted, which the
-            // session tells before it renders.
-            if (id === activeQualityId) return;
+            // A capped rung may already be marked after a lower-quality offer.
+            // Picking it in the menu still changes its cap policy.
+            if (
+              id === activeQualityId &&
+              (id === "auto" || bandwidthCapIgnored || pendingPickRef.current !== null)
+            ) {
+              return;
+            }
             sendBufferingPick((onAdopt) => handleQualitySelect(id, onAdopt));
           }}
           versionLocked={!!watchTogetherRoomId}

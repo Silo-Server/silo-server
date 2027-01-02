@@ -43,6 +43,7 @@ import { reportSessionRouteEventV2 } from "../route-events-v2";
 import { replanV2 } from "../lifecycle-v2";
 import { takePlaybackIntent } from "../first-frame";
 import { buildPlayerStreamUrl } from "../stream-url";
+import { resolvePendingSeekTime } from "../utils/pendingSeek";
 import { t } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
 import {
@@ -236,6 +237,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   browserEngine: EngineCapabilities | null;
   /** What the media element itself plays from an untouched original. */
   nativeOriginalSupport: NativeOriginalSupport;
+  /** The quality in use was picked in the player, so the saved bitrate cap does not apply. */
+  savedCapIgnored: boolean;
   /** Starts a fresh session against another file (edition/version switch). */
   /**
    * Switches to another version of the title. `onAdopt` gets the adopted
@@ -278,6 +281,8 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
      * was refused before it was sent.
      */
     onAdopt?: (planRevision?: number, sent?: boolean) => void,
+    /** A lower rung the player offered: it keeps the session's bitrate cap. */
+    offered?: boolean,
   ) => void;
   /**
    * The step-down estimate of the latest Auto lowering, or undefined. The
@@ -312,15 +317,22 @@ export interface UsePlaybackSessionResult extends PlaybackSessionState {
   /**
    * The player moved to `positionSeconds` inside the stream it has, without a
    * replan. A quality, track or output change queued behind the replan in
-   * flight then resumes there rather than where it was asked for.
+   * flight then resumes there. Returns true when the session owns the
+   * fallback if that change fails before the seek lands.
    */
-  reportSeek: (positionSeconds: number) => void;
+  reportSeek: (positionSeconds: number) => boolean;
   /** Re-reads the subtitle inventory by replanning with the selection unchanged. */
   refreshSubtitles: (currentPosition: number) => void;
   /** Folds a realtime-delivered inventory entry in without a server round trip. */
   applySubtitleTrack: (track: SubtitleInventoryItemV3) => void;
   /** Keeps transport state current for output-capability replans. */
   updatePlaybackState: (positionSeconds: number, playing: boolean) => void;
+  /** Returns the position when a frame confirms a seek or playback progress. */
+  reportFramePosition: (
+    positionSeconds: number,
+    canAdvance: boolean,
+    retainedSeek?: number,
+  ) => number | undefined;
   /**
    * Called when a transport shows its first frame. Reports `first_frame` once
    * per playback attempt, with `first_frame_ms` measured from the viewer's
@@ -576,6 +588,40 @@ interface ReplanFailurePolicy {
 
 const NO_RETIRE_POLICY: ReplanFailurePolicy = {};
 
+function carriesQueuedSeek(operation: ReplanOptions["operation"]): boolean {
+  return (
+    operation === "quality_change" || operation === "track_change" || operation === "output_change"
+  );
+}
+
+/** A quality and whether the saved bitrate cap goes with it on every start and replan. */
+interface QualitySelection {
+  quality: string;
+  /**
+   * Set for an entry picked in the Quality menu, which plays as it does for a
+   * viewer with no saved cap: the server holds a rung to its listed rate and
+   * to the administrator's limit either way. Sending the listed rate as the
+   * cap instead would cost picture under that limit, which then takes audio
+   * and container out of it, and would transcode a version its row plays
+   * unchanged, because the row lists the video track's rate alone.
+   */
+  uncapped?: boolean;
+}
+
+/** Who asked for a quality change, and which selection it is about. */
+interface QualityIntent {
+  selection: QualitySelection;
+  manual: boolean;
+  seq: number;
+}
+
+function selectionCapKbps(
+  selection: QualitySelection,
+  savedCapKbps: number | null | undefined,
+): number | null {
+  return selection.uncapped ? null : (savedCapKbps ?? null);
+}
+
 function mergeReplanFailurePolicy(
   existing: ReplanFailurePolicy,
   incoming: ReplanFailurePolicy,
@@ -723,7 +769,9 @@ export function usePlaybackSession(
   const requestedEstimateRef = useRef<number | null | undefined>(undefined);
   const requestedCapRef = useRef<number | null>(maxBitrateKbps ?? null);
   const requestedTierRef = useRef<PlaybackNetworkTier | undefined>(networkTier);
-  const requestedQualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
+  const requestedQualityRef = useRef<QualitySelection>({
+    quality: normalizeQualityPreferenceV3(qualityPreference),
+  });
   // The capability report the adopted plan was requested with. A request sent
   // while a new display is still being probed carries a report that never
   // settles as such.
@@ -741,7 +789,15 @@ export function usePlaybackSession(
   const activeQualityOwnerSeqRef = useRef(0);
   const userPickedQualityRef = useRef(false);
   const pendingManualQualityRef = useRef(false);
-  const inFlightQualityRef = useRef<{ quality: string; manual: boolean; seq: number } | null>(null);
+  const inFlightQualityRef = useRef<QualityIntent | null>(null);
+  const startingRef = useRef<{
+    previousSessionId: string | null;
+    qualitySeq: number;
+    pendingQuality?: {
+      send: () => void;
+      onFailure: () => void;
+    };
+  } | null>(null);
   const latestQualitySettingsRef = useRef({
     qualityPreference: normalizeQualityPreferenceV3(qualityPreference),
     maxBitrateKbps: maxBitrateKbps ?? null,
@@ -776,6 +832,14 @@ export function usePlaybackSession(
   });
   const hasAdoptedPlanRef = useRef(false);
   const awaitingInitialPlayerPositionRef = useRef(false);
+  // A seek or playback progress can supersede a queued request's position.
+  // Keep that position across queue replacements and transport startup.
+  const replanPositionRef = useRef<
+    | { source: "playback" }
+    | { source: "seek"; revision: number; reanchor: boolean; retryRevision?: number }
+    | null
+  >(null);
+  const lastFramePositionRef = useRef<number | null>(null);
   const playbackPlayingRef = useRef(true);
   const playbackStartedRef = useRef(false);
   // Whether the viewer means playback to run, as of the current plan. Until
@@ -850,7 +914,7 @@ export function usePlaybackSession(
     subtitleInventory: readonly SubtitleInventoryItemV3[];
     onAdopt?: (planRevision: number) => void;
     onFailure?: () => void;
-    qualityIntent?: { quality: string; manual: boolean; seq: number };
+    qualityIntent?: QualityIntent;
   } | null>(null);
   const issueReplanRef = useRef<
     (
@@ -859,11 +923,13 @@ export function usePlaybackSession(
       reconnect?: boolean,
       onAdopt?: (planRevision: number) => void,
       onFailure?: () => void,
-      qualityIntent?: { quality: string; manual: boolean; seq: number },
+      qualityIntent?: QualityIntent,
     ) => Promise<boolean>
   >(async () => false);
-  const qualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
-  const adoptedQualityRef = useRef(normalizeQualityPreferenceV3(qualityPreference));
+  const qualityRef = useRef<QualitySelection>({
+    quality: normalizeQualityPreferenceV3(qualityPreference),
+  });
+  const adoptedQualityRef = useRef(qualityRef.current);
   // The running mid-stream reconnect, if any. `generation` invalidates the
   // timer and any request of a cycle that has ended, so nothing it started can
   // act after the viewer left, a new start took over, or a plan was adopted.
@@ -905,6 +971,13 @@ export function usePlaybackSession(
     if (recovered) reconnect.recoveredAt = Date.now();
   }, []);
 
+  const discardQueuedReplan = useCallback(() => {
+    const displaced = pendingReplanRef.current;
+    pendingReplanRef.current = null;
+    displaced?.onFailure?.();
+    displaced?.resolve(false);
+  }, []);
+
   const beginAdoption = useCallback((loadSequence: number) => {
     const inFlight = adoptionsInFlightRef.current;
     inFlight.set(loadSequence, (inFlight.get(loadSequence) ?? 0) + 1);
@@ -926,6 +999,17 @@ export function usePlaybackSession(
       return;
     }
     inFlight.delete(loadSequence);
+    // A refused seek or retry leaves the same transport running. Let its
+    // clock take over once no queued request still needs the target.
+    const owner = replanPositionRef.current;
+    if (
+      loadSequence === loadSequenceRef.current &&
+      owner?.source === "seek" &&
+      ((owner.reanchor && owner.revision === planRevisionRef.current) ||
+        owner.retryRevision === planRevisionRef.current)
+    ) {
+      replanPositionRef.current = null;
+    }
     const waiters = adoptionWaitersRef.current;
     if (waiters.length === 0) return;
     const settled = waiters.filter((waiter) => !inFlight.has(waiter.loadSequence));
@@ -1087,6 +1171,20 @@ export function usePlaybackSession(
           ? { ...answered, stream: playing.stream, timeline: playing.timeline }
           : answered;
       if (!inPlace) {
+        // A local seek can land and keep playing on the outgoing file while
+        // the version starts. Keep that position until the new remux reaches
+        // it, even if the viewer hasn't picked a quality yet.
+        if (
+          startingRef.current &&
+          replanPositionRef.current?.source === "playback" &&
+          !plan.timeline.can_seek_anywhere
+        ) {
+          replanPositionRef.current = {
+            source: "seek",
+            revision: planRevisionRef.current,
+            reanchor: false,
+          };
+        }
         // Any other adopted plan proves the server is reachable and replaces
         // the transport, so it also ends a reconnect in progress. The new
         // transport plays only if the viewer was playing when the connection
@@ -1139,20 +1237,25 @@ export function usePlaybackSession(
         activeQualityCapRef.current = requestedCapRef.current;
         activePlanTierRef.current = requestedTierRef.current;
         adoptedQualityRef.current = requestedQualityRef.current;
-        if (pendingReplanRef.current?.options.operation !== "quality_change") {
+        // The playing plan owns its cap, but a newer pick owns the menu
+        // and the next request, even while a replacement start is adopting.
+        if (
+          (!startingRef.current ||
+            startingRef.current.qualitySeq === activeQualityOwnerSeqRef.current) &&
+          pendingReplanRef.current?.options.operation !== "quality_change"
+        ) {
           qualityRef.current = requestedQualityRef.current;
         }
       }
-      if (
-        !inPlace &&
-        Number.isFinite(plan.timeline.source_start_seconds) &&
-        plan.timeline.source_start_seconds >= 0
-      ) {
-        // Replan positions use the source timeline. Seed it immediately so an
-        // output refresh before the first timeupdate preserves server-resolved
-        // resume state instead of falling back to the caller's default zero.
-        playbackPositionRef.current = plan.timeline.source_start_seconds;
-        awaitingInitialPlayerPositionRef.current = plan.timeline.source_start_seconds > 0;
+      // Recovery may adopt another plan before the first frame. Its start
+      // position must not replace a seek still owed to the viewer.
+      const resumePosition = plan.timeline.source_start_seconds;
+      if (!inPlace && Number.isFinite(resumePosition) && resumePosition >= 0) {
+        lastFramePositionRef.current = null;
+        if (!replanPositionRef.current) {
+          playbackPositionRef.current = resumePosition;
+          awaitingInitialPlayerPositionRef.current = resumePosition > 0;
+        }
       }
 
       // Told before the state update, so the caller hears of the adoption
@@ -1164,7 +1267,7 @@ export function usePlaybackSession(
           sessionId ?? null,
           playbackAttemptIdRef.current ?? "",
           planRevisionRef.current,
-          qualityRef.current,
+          qualityRef.current.quality,
           playbackPlayingRef.current,
           config,
         ),
@@ -1198,15 +1301,16 @@ export function usePlaybackSession(
       playbackAttemptId: string,
       subtitleTrackIndex: number | undefined,
       audioTrackIndex: number | null | undefined = explicitAudioTrackIndex,
-      startQuality: string = qualityRef.current,
+      startQuality: QualitySelection = qualityRef.current,
     ): Promise<DecisionResponseV3> => {
       // The playing plan's summary goes first: the server applies its
       // recovery before it plans this start, and the kept readings take it
       // before the estimate below is read.
       planSummaryFlushRef.current?.();
       const bandwidthEstimateKbps = detectBandwidthEstimateKbpsV3();
+      const bandwidthCapKbps = selectionCapKbps(startQuality, maxBitrateKbps);
       requestedEstimateRef.current = bandwidthEstimateKbps;
-      requestedCapRef.current = maxBitrateKbps ?? null;
+      requestedCapRef.current = bandwidthCapKbps;
       requestedTierRef.current = latestNetworkTierRef.current;
       requestedQualityRef.current = startQuality;
       requestedAppliesCapRef.current = true;
@@ -1219,7 +1323,7 @@ export function usePlaybackSession(
         fileId: targetFileId,
         profileId: config.getProfileId() ?? "",
         playbackAttemptId,
-        qualityPreference: startQuality,
+        qualityPreference: startQuality.quality,
         allowAlternateVersions: allowAlternateVersions && !versionPinnedRef.current,
         position,
         // A channel's position is never a resume point the server may replace.
@@ -1231,7 +1335,7 @@ export function usePlaybackSession(
         subtitleTrackIndex,
         bandwidthEstimateKbps,
         bandwidthEstimateSource: bandwidthEstimateKbps === undefined ? undefined : "probe",
-        bandwidthCapKbps: maxBitrateKbps,
+        bandwidthCapKbps,
         learnedLimit: clearOwed ? "clear" : bufferingMode === "never" ? "ignore" : undefined,
         clientCapabilities,
         clientPlaybackContext,
@@ -1364,6 +1468,7 @@ export function usePlaybackSession(
       const previousSessionId = sessionIdRef.current;
       const hasExistingSession = !!previousState.sessionId && !!previousState.streamUrl;
       const loadSequence = ++loadSequenceRef.current;
+      replanPositionRef.current = null;
       // A start takes ownership of the quality it sends and supersedes any
       // in-flight quality replan from the previous session so its refusal
       // cannot roll back the replacement session's displayed preference.
@@ -1373,6 +1478,16 @@ export function usePlaybackSession(
       activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       const startQuality = qualityRef.current;
       const adoptedManualPick = pendingManualQualityRef.current;
+      // The old request can still hold the replan queue, but its quality
+      // can no longer be restored if a pick on the new session is displaced.
+      inFlightQualityRef.current = null;
+      // A superseding start already includes the latest selection.
+      startingRef.current?.pendingQuality?.onFailure();
+      startingRef.current = { previousSessionId, qualitySeq: qualitySelectionSeq };
+      // The old queue can no longer dispatch on this load. In particular,
+      // its recovery must not outrank a pick for the replacement session.
+      discardQueuedReplan();
+      subtitleRefreshOwedRef.current = false;
       const previousAttempt = {
         playbackAttemptId: playbackAttemptIdRef.current,
         planAttemptId: planAttemptIdRef.current,
@@ -1523,7 +1638,9 @@ export function usePlaybackSession(
           return { kind: "superseded" };
         }
 
+        // A replan of the previous session can have run while this start waited.
         requestedQualityRef.current = startQuality;
+        requestedCapRef.current = selectionCapKbps(startQuality, maxBitrateKbps);
         requestedAppliesCapRef.current = true;
         requestedAppliesQualityPolicyRef.current = true;
         const adopted = adoptDecision(
@@ -1560,7 +1677,9 @@ export function usePlaybackSession(
             ...current,
             loading: false,
             replacing: false,
-            ...(rollbackQuality !== undefined ? { qualityPreference: rollbackQuality } : {}),
+            ...(rollbackQuality !== undefined
+              ? { qualityPreference: rollbackQuality.quality }
+              : {}),
             errorTitle: previousState.errorTitle,
             errorReason: previousState.errorReason,
             error: previousState.error,
@@ -1600,7 +1719,9 @@ export function usePlaybackSession(
             ...current,
             loading: false,
             replacing: false,
-            ...(rollbackQuality !== undefined ? { qualityPreference: rollbackQuality } : {}),
+            ...(rollbackQuality !== undefined
+              ? { qualityPreference: rollbackQuality.quality }
+              : {}),
           }));
           return { kind: "failed", error: err };
         }
@@ -1616,6 +1737,13 @@ export function usePlaybackSession(
         );
         return { kind: "failed", error: err };
       } finally {
+        if (startingRef.current?.qualitySeq === qualitySelectionSeq) {
+          const { pendingQuality } = startingRef.current;
+          startingRef.current = null;
+          // Dispatch before waking tier changes so they see the whole chain.
+          if (loadSequence === loadSequenceRef.current) pendingQuality?.send();
+          else pendingQuality?.onFailure();
+        }
         endAdoption(loadSequence);
       }
     },
@@ -1623,10 +1751,12 @@ export function usePlaybackSession(
       adoptDecision,
       beginAdoption,
       capabilityRequestKey,
+      discardQueuedReplan,
       endAdoption,
       endReconnect,
       initialBitmapSubtitleTrackIndexByFileId,
       initialSubtitleTrackIndexByFileId,
+      maxBitrateKbps,
       requestStart,
       selectFileId,
       stopSession,
@@ -1657,7 +1787,7 @@ export function usePlaybackSession(
       fileId !== undefined && explicitAudioTrackIndex != null
         ? { fileId, index: explicitAudioTrackIndex }
         : null;
-    const initialQuality = normalizeQualityPreferenceV3(qualityPreference);
+    const initialQuality = { quality: normalizeQualityPreferenceV3(qualityPreference) };
     qualityRef.current = initialQuality;
     adoptedQualityRef.current = initialQuality;
     // A channel starts where it is now, not where it was when the page rendered.
@@ -1751,15 +1881,20 @@ export function usePlaybackSession(
       reconnect = false,
       onAdopt?: (planRevision: number) => void,
       onFailure?: () => void,
-      qualityIntent?: { quality: string; manual: boolean; seq: number },
+      qualityIntent?: QualityIntent,
     ): Promise<boolean> {
       const plan = planRef.current;
       const sessionId = sessionIdRef.current;
       const playbackAttemptId = playbackAttemptIdRef.current;
-      if (
-        options.operation === "failure_recovery" ||
-        options.operation === "seek_failure_recovery"
-      ) {
+      const isFailureRecovery =
+        options.operation === "failure_recovery" || options.operation === "seek_failure_recovery";
+      if (isFailureRecovery) {
+        // A late failure from the outgoing transport cannot be recovered
+        // with the replacement's attempt id, even if the old audio finishes first.
+        if (startingRef.current?.previousSessionId === sessionId) {
+          onFailure?.();
+          return false;
+        }
         failedTransportRevisionRef.current = planRevisionRef.current;
       }
       if (!plan || !sessionId || !playbackAttemptId) {
@@ -1773,8 +1908,6 @@ export function usePlaybackSession(
         // Whatever happens to a Restore here, its `clear` is owed to the next
         // request that goes out.
         if (options.learnedLimit === "clear") clearOwedRef.current = true;
-        const isPendingFailureRecovery =
-          options.operation === "failure_recovery" || options.operation === "seek_failure_recovery";
         const isPendingOutputChange = options.operation === "output_change";
         const queuedOperation = pendingReplanRef.current?.options.operation;
         const hasQueuedFailureRecovery =
@@ -1803,19 +1936,21 @@ export function usePlaybackSession(
           return false;
         }
         const shouldQueue =
-          isPendingFailureRecovery ||
+          isFailureRecovery ||
           (isPendingUserIntent && !hasQueuedFailureRecovery) ||
           (isPendingOutputChange && !hasQueuedFailureRecovery && !hasQueuedUserIntent) ||
           (options.operation === "seek_reanchor" && !hasQueuedFailureRecovery);
         if (shouldQueue) {
-          const displaced = pendingReplanRef.current;
-          pendingReplanRef.current = null;
-          displaced?.onFailure?.();
-          displaced?.resolve(false);
+          // The in-flight replan can belong to the previous session. Count
+          // this request on its own load sequence while it waits, so a tier
+          // change cannot displace a pick when the replacement start lands.
+          const loadSequence = loadSequenceRef.current;
+          beginAdoption(loadSequence);
+          discardQueuedReplan();
           return new Promise<boolean>((resolve) => {
             pendingReplanRef.current = {
               options,
-              loadSequence: loadSequenceRef.current,
+              loadSequence,
               failurePolicy,
               resolve,
               planId: plan.plan_id,
@@ -1825,14 +1960,12 @@ export function usePlaybackSession(
               onFailure,
               qualityIntent,
             };
-          });
+          }).finally(() => endAdoption(loadSequence));
         }
         onFailure?.();
         return false;
       }
 
-      const isFailureRecovery =
-        options.operation === "failure_recovery" || options.operation === "seek_failure_recovery";
       if (isFailureRecovery && attemptCountRef.current > MAX_ATTEMPT_COUNT_V3) {
         setState((current) => ({
           ...current,
@@ -1875,15 +2008,16 @@ export function usePlaybackSession(
       // only: a replan never sends it, so it cannot raise or hold quality
       // mid-title.
       const kept =
-        options.bandwidthEstimateKbps === undefined && qualityRef.current === "auto"
+        options.bandwidthEstimateKbps === undefined && qualityRef.current.quality === "auto"
           ? keptEstimateRef.current
           : undefined;
       const bandwidthEstimateKbps =
         options.bandwidthEstimateKbps !== undefined ? options.bandwidthEstimateKbps : kept;
       const bandwidthEstimateSource =
         options.bandwidthEstimateKbps !== undefined ? options.bandwidthEstimateSource : undefined;
+      const bandwidthCapKbps = selectionCapKbps(qualityRef.current, maxBitrateKbps);
       requestedEstimateRef.current = bandwidthEstimateKbps;
-      requestedCapRef.current = maxBitrateKbps ?? null;
+      requestedCapRef.current = bandwidthCapKbps;
       requestedTierRef.current = latestNetworkTierRef.current;
       requestedQualityRef.current = qualityRef.current;
       // Non-seek replans enforce bandwidthCapKbps server-side even though only
@@ -1897,25 +2031,35 @@ export function usePlaybackSession(
         options.learnedLimit ??
         (clearOwedRef.current ? "clear" : bufferingMode === "never" ? "ignore" : undefined);
       clearOwedRef.current = false;
+      // Resolve this at dispatch: a failure or a newer choice can displace
+      // the request that originally carried the seek.
+      const revisionAtDispatch = planRevisionRef.current;
+      const positionOwner = replanPositionRef.current;
+      const positionSeconds = positionOwner ? playbackPositionRef.current : options.positionSeconds;
       const body = buildReplanRequestV3({
         ...options,
+        positionSeconds,
         extraClientFeatures: VIDEO_CLIENT_FEATURES_V3,
         plan,
         playbackAttemptId,
         replanRequestId: randomUUID(),
         planAttemptId: planAttemptIdRef.current,
-        qualityPreference: qualityRef.current,
+        qualityPreference: qualityRef.current.quality,
         attemptedPlanKeys,
         attemptCount,
         bandwidthEstimateKbps,
         bandwidthEstimateSource,
-        bandwidthCapKbps: maxBitrateKbps,
+        bandwidthCapKbps,
         learnedLimit,
         clientCapabilities,
         clientPlaybackContext,
       });
 
       const loadSequence = loadSequenceRef.current;
+      // A replan issued while a version starts shares its load sequence
+      // but still addresses the outgoing session until the start lands.
+      const stillCurrent = () =>
+        loadSequence === loadSequenceRef.current && sessionId === sessionIdRef.current;
       // Sampled now, not when the request fails: a transport that failed is
       // torn down, and the pause that forces is not the viewer's.
       const playIntent = planTransportShownRef.current
@@ -1936,9 +2080,7 @@ export function usePlaybackSession(
       try {
         const decision = await replanV2(config, sessionId, body, serverFeaturesRef.current);
 
-        // A version switch or a fresh start that landed while this was in
-        // flight owns the session now; this plan is already superseded.
-        if (loadSequence !== loadSequenceRef.current) return false;
+        if (!stillCurrent()) return false;
 
         if (isFailureRecovery) {
           attemptedPlanKeysRef.current = attemptedPlanKeys;
@@ -2000,7 +2142,7 @@ export function usePlaybackSession(
         }
         return adopted;
       } catch (err) {
-        if (loadSequence !== loadSequenceRef.current) return false;
+        if (!stillCurrent()) return false;
         if (reconnect) throw err;
         const endReason = playbackSessionEndReason(err);
         if (endReason) {
@@ -2037,7 +2179,7 @@ export function usePlaybackSession(
           // it, or no longer has its session: the connection failed, not
           // necessarily the route. Reconnect rather than strand the viewer on
           // an error.
-          beginReconnectRef.current(options.positionSeconds, playIntent, false);
+          beginReconnectRef.current(positionSeconds, playIntent, false);
           return false;
         }
         const nextError = describePlaybackSessionError(
@@ -2133,6 +2275,36 @@ export function usePlaybackSession(
           pendingReplan?.onFailure?.();
           pendingReplan?.resolve(false);
         }
+        // A refusal and an in-place subtitle change both leave the same
+        // transport running. Only settle the last request's own seek.
+        if (
+          planRevisionRef.current === revisionAtDispatch &&
+          !pendingReplan &&
+          carriesQueuedSeek(options.operation) &&
+          positionOwner?.source === "seek" &&
+          (positionOwner.reanchor ||
+            (positionOwner.revision !== revisionAtDispatch && !plan.timeline.can_seek_anywhere)) &&
+          positionOwner === replanPositionRef.current &&
+          stillCurrent() &&
+          !sessionEndedRef.current
+        ) {
+          if (plan.timeline.can_seek_anywhere) {
+            // Return control to the element. An immediate tier change
+            // still needs the seek if no direct frame has arrived.
+            replanPositionRef.current = null;
+            playbackPositionRef.current = lastFramePositionRef.current ?? positionSeconds;
+          } else if (
+            positionOwner.retryRevision === undefined &&
+            (positionOwner.revision === planRevisionRef.current ||
+              resolvePendingSeekTime(plan.timeline.source_start_seconds, positionSeconds)
+                .pendingSeekTime !== null)
+          ) {
+            // Consume the retry without excluding this replacement's frames.
+            // Playback can reach the target while the retry is in flight.
+            positionOwner.retryRevision = planRevisionRef.current;
+            void issueReplanRef.current({ operation: "seek_reanchor", positionSeconds });
+          }
+        }
         // Last: a queued replan dispatched just above has already counted
         // itself in, so waiters are not woken between the two links of a chain.
         endAdoption(loadSequence);
@@ -2145,6 +2317,7 @@ export function usePlaybackSession(
       clientCapabilities,
       clientPlaybackContext,
       config,
+      discardQueuedReplan,
       endAdoption,
       maxBitrateKbps,
       bufferingMode,
@@ -2254,10 +2427,16 @@ export function usePlaybackSession(
       }
       if (!planRef.current || !sessionIdRef.current) return;
 
-      const { qualityPreference: tierQuality, maxBitrateKbps: tierCap } =
-        latestQualitySettingsRef.current;
-      const nextQuality = userPickedQualityRef.current ? adoptedQualityRef.current : tierQuality;
-      const qualityChanged = nextQuality !== adoptedQualityRef.current;
+      // An entry picked in the menu ignores the saved cap on every network.
+      // Auto and the saved quality take the cap of the network they are on.
+      const nextSelection: QualitySelection = userPickedQualityRef.current
+        ? adoptedQualityRef.current
+        : { quality: latestQualitySettingsRef.current.qualityPreference };
+      const nextQuality = nextSelection.quality;
+      const nextCap = () =>
+        selectionCapKbps(nextSelection, latestQualitySettingsRef.current.maxBitrateKbps);
+      const tierCap = nextCap();
+      const qualityChanged = nextQuality !== adoptedQualityRef.current.quality;
       const capChanged =
         tierCap !== activeBandwidthCapRef.current || tierCap !== activeQualityCapRef.current;
       const leavingMetered =
@@ -2269,6 +2448,7 @@ export function usePlaybackSession(
         (activePlanTierRef.current === "low_data" && activeNetworkTierRef.current === "metered");
       const reselectSiblingOnRelaxedTier =
         tierRelaxed &&
+        !nextSelection.uncapped &&
         planRef.current.effective_media_file_id !== planRef.current.requested_media_file_id;
       const clearMeteredEstimate = leavingMetered && keptEstimateRef.current !== undefined;
       if (
@@ -2282,24 +2462,24 @@ export function usePlaybackSession(
       }
 
       const stillTightened = () => {
-        const currentCap = latestQualitySettingsRef.current.maxBitrateKbps;
+        const currentCap = nextCap();
         return (
           currentCap !== null &&
           (activeBandwidthCapRef.current === null || currentCap < activeBandwidthCapRef.current)
         );
       };
       const capTightened = stillTightened();
-      const ownsQuality = qualityChanged || qualityRef.current !== nextQuality;
+      const ownsQuality = qualityChanged || qualityRef.current.quality !== nextQuality;
       const qualitySelectionSeq = ownsQuality
         ? ++qualitySelectionSeqRef.current
         : activeQualityOwnerSeqRef.current;
       if (ownsQuality) {
         activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       }
-      if (qualityRef.current !== nextQuality) {
-        qualityRef.current = nextQuality;
+      if (qualityRef.current.quality !== nextQuality) {
         setState((current) => ({ ...current, qualityPreference: nextQuality }));
       }
+      qualityRef.current = nextSelection;
       void issueReplanRef.current(
         {
           operation: "quality_change",
@@ -2308,7 +2488,7 @@ export function usePlaybackSession(
         capTightened ? { retireWhileTightened: stillTightened } : NO_RETIRE_POLICY,
         false,
         () => {
-          adoptedQualityRef.current = nextQuality;
+          adoptedQualityRef.current = nextSelection;
           networkTierRevisionRef.current += 1;
         },
         () => {
@@ -2323,11 +2503,11 @@ export function usePlaybackSession(
           qualityRef.current = rollbackPreference;
           setState((current) =>
             current.qualityPreference === nextQuality
-              ? { ...current, qualityPreference: rollbackPreference }
+              ? { ...current, qualityPreference: rollbackPreference.quality }
               : current,
           );
         },
-        { quality: nextQuality, manual: false, seq: qualitySelectionSeq },
+        { selection: nextSelection, manual: false, seq: qualitySelectionSeq },
       );
     };
     applyTierChange();
@@ -2394,6 +2574,7 @@ export function usePlaybackSession(
       currentPosition: number,
       buffering?: BufferingReplan,
       onAdopt?: (planRevision?: number, sent?: boolean) => void,
+      offered = false,
     ) => {
       // A lowering waits for nothing: refused while another replan is in
       // flight, it is not sent, and the controller rearms. A Restore waits
@@ -2401,18 +2582,32 @@ export function usePlaybackSession(
       if (
         buffering &&
         buffering.learned_limit !== "clear" &&
-        (replanInFlightRef.current || !planRef.current || !sessionIdRef.current)
+        (startingRef.current ||
+          replanInFlightRef.current ||
+          !planRef.current ||
+          !sessionIdRef.current)
       ) {
         onAdopt?.(undefined, false);
         return;
       }
       const normalized = normalizeQualityPreferenceV3(label);
+      // Auto always goes back to the saved cap, and an entry picked from the
+      // plan's menu drops it. A step-down for buffering, or one the player
+      // offered, keeps the cap of what is playing.
+      const picked =
+        !buffering &&
+        !offered &&
+        planRef.current?.available_qualities.some((entry) => entry.label === normalized);
+      const selection: QualitySelection = {
+        quality: normalized,
+        uncapped: normalized !== "auto" && (picked || adoptedQualityRef.current.uncapped),
+      };
       const qualitySelectionSeq = ++qualitySelectionSeqRef.current;
       activeQualityOwnerSeqRef.current = qualitySelectionSeq;
       if (!buffering) {
         pendingManualQualityRef.current = true;
       }
-      qualityRef.current = normalized;
+      qualityRef.current = selection;
       setState((current) => ({ ...current, qualityPreference: normalized }));
       let settled = false;
       const handleFailure = () => {
@@ -2424,10 +2619,10 @@ export function usePlaybackSession(
         if (surviving) {
           activeQualityOwnerSeqRef.current = surviving.seq;
           pendingManualQualityRef.current = surviving.manual;
-          qualityRef.current = surviving.quality;
+          qualityRef.current = surviving.selection;
           setState((current) =>
             current.qualityPreference === normalized
-              ? { ...current, qualityPreference: surviving.quality }
+              ? { ...current, qualityPreference: surviving.selection.quality }
               : current,
           );
           return;
@@ -2439,7 +2634,7 @@ export function usePlaybackSession(
         qualityRef.current = rollbackPreference;
         setState((current) =>
           current.qualityPreference === normalized
-            ? { ...current, qualityPreference: rollbackPreference }
+            ? { ...current, qualityPreference: rollbackPreference.quality }
             : current,
         );
       };
@@ -2447,7 +2642,7 @@ export function usePlaybackSession(
       // refusal or displacement runs handleFailure synchronously before any
       // queued replan reads qualityRef.
       const send = () =>
-        void replan(
+        void issueReplanRef.current(
           {
             operation: "quality_change",
             positionSeconds: currentPosition,
@@ -2464,7 +2659,7 @@ export function usePlaybackSession(
           false,
           (planRevision) => {
             settled = true;
-            adoptedQualityRef.current = normalized;
+            adoptedQualityRef.current = selection;
             if (!buffering) {
               userPickedQualityRef.current = true;
               if (qualitySelectionSeq === activeQualityOwnerSeqRef.current) {
@@ -2474,21 +2669,25 @@ export function usePlaybackSession(
             onAdopt?.(planRevision);
           },
           handleFailure,
-          { quality: normalized, manual: !buffering, seq: qualitySelectionSeq },
+          { selection, manual: !buffering, seq: qualitySelectionSeq },
         );
-      // A Restore sent during a start would replan the plan that start
-      // replaces, so it goes out against the plan the start leaves.
-      const sendAfterStarts = () => {
-        const settling =
-          buffering?.learned_limit === "clear" && !replanInFlightRef.current
-            ? awaitAdoptionSettled()
-            : null;
-        if (settling) void settling.then(sendAfterStarts);
-        else send();
-      };
-      sendAfterStarts();
+      // Replanning the outgoing session would lose the pick when the start
+      // lands. Keep only the latest pick and apply it to the replacement.
+      const starting = startingRef.current;
+      if (starting) {
+        starting.pendingQuality?.onFailure();
+        starting.pendingQuality = {
+          send,
+          onFailure: () => {
+            if (buffering?.learned_limit === "clear") clearOwedRef.current = true;
+            handleFailure();
+          },
+        };
+      } else {
+        send();
+      }
     },
-    [awaitAdoptionSettled, replan],
+    [],
   );
 
   const recoverFromFailure = useCallback(
@@ -2781,35 +2980,55 @@ export function usePlaybackSession(
     [awaitAdoptionSettled, replan, reportEvent],
   );
 
+  const recordSeek = useCallback((positionSeconds: number, reanchor: boolean) => {
+    playbackPositionRef.current = positionSeconds;
+    awaitingInitialPlayerPositionRef.current = false;
+    const deferred = !!startingRef.current?.pendingQuality;
+    // A seek outside this stream's window needs another transport, even
+    // when this stream has yet to show its first frame.
+    if (
+      reanchor ||
+      startingRef.current ||
+      pendingReplanRef.current ||
+      (!planTransportShownRef.current && playbackStartedRef.current)
+    ) {
+      replanPositionRef.current = { source: "seek", revision: planRevisionRef.current, reanchor };
+    } else {
+      replanPositionRef.current = null;
+    }
+    return deferred;
+  }, []);
+
   const reanchorSeek = useCallback(
     (positionSeconds: number): Promise<boolean> => {
+      if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return Promise.resolve(false);
       reconnectRef.current.reopened = null;
-      playbackPositionRef.current = positionSeconds;
-      awaitingInitialPlayerPositionRef.current = false;
+      const deferred = recordSeek(positionSeconds, true);
       reportEvent("seek_reanchor_requested");
+      // Like a seek folded into a queued replan, this opens no separate route.
+      if (deferred) return Promise.resolve(false);
       return replan({ operation: "seek_reanchor", positionSeconds });
     },
-    [replan, reportEvent],
+    [recordSeek, replan, reportEvent],
   );
 
-  const reportSeek = useCallback((positionSeconds: number) => {
-    // A drop after a seek inside the buffer is not at the point the reopened
-    // remux could not read past, even at an earlier position.
-    reconnectRef.current.reopened = null;
-    const pending = pendingReplanRef.current;
-    if (!pending || !Number.isFinite(positionSeconds) || positionSeconds < 0) return;
-    // A recovery or reanchor names a position of its own; the other queued
-    // operations only carry where the viewer was when they were asked for.
-    const { operation } = pending.options;
-    if (
-      operation !== "quality_change" &&
-      operation !== "track_change" &&
-      operation !== "output_change"
-    ) {
-      return;
-    }
-    pendingReplanRef.current = { ...pending, options: { ...pending.options, positionSeconds } };
-  }, []);
+  const reportSeek = useCallback(
+    (positionSeconds: number) => {
+      // A drop after a seek inside the buffer is not at the point the reopened
+      // remux could not read past, even at an earlier position.
+      reconnectRef.current.reopened = null;
+      if (!Number.isFinite(positionSeconds) || positionSeconds < 0) return false;
+      if (recordSeek(positionSeconds, false)) return true;
+      const pending = pendingReplanRef.current;
+      if (!pending) return false;
+      // A recovery or reanchor names a position of its own; the other queued
+      // operations only carry where the viewer was when they were asked for.
+      if (!carriesQueuedSeek(pending.options.operation)) return false;
+      pendingReplanRef.current = { ...pending, options: { ...pending.options, positionSeconds } };
+      return true;
+    },
+    [recordSeek],
+  );
 
   /**
    * Re-reads the subtitle inventory.
@@ -2873,6 +3092,68 @@ export function usePlaybackSession(
     [config, refreshSubtitles],
   );
 
+  const reportFramePosition = useCallback(
+    (seconds: number, canAdvance: boolean, retainedSeek?: number) => {
+      const owner = replanPositionRef.current;
+      const starting = startingRef.current;
+      if (
+        (starting && !owner) ||
+        state.planRevision !== planRevisionRef.current ||
+        (owner?.source === "seek" && owner.reanchor && owner.revision === state.planRevision) ||
+        !Number.isFinite(seconds) ||
+        seconds < 0
+      ) {
+        return;
+      }
+      const timeline = planRef.current?.timeline;
+      const start = timeline?.source_start_seconds ?? 0;
+      if (owner?.source === "seek" && owner.revision !== state.planRevision) {
+        const target = playbackPositionRef.current;
+        if (!timeline?.can_seek_anywhere) {
+          // A remux can play forward to a target. Starting beyond a backward
+          // seek and moving farther away cannot confirm it.
+          if (
+            seconds < target ||
+            (start > target && resolvePendingSeekTime(start, target).pendingSeekTime !== null)
+          ) {
+            return;
+          }
+        } else if (owner.reanchor && seconds < target) {
+          // Keep the direct stream's actual clock in case the pick fails.
+          lastFramePositionRef.current = seconds;
+          return;
+        }
+      }
+      // The first decoded frame may be slightly off the plan's anchor.
+      // Use the player's seek tolerance until the clock has left startup.
+      const last = lastFramePositionRef.current;
+      const settling =
+        last === null && resolvePendingSeekTime(seconds, start).pendingSeekTime === null;
+      const advanced = canAdvance && !settling && seconds > (last ?? start);
+      // A local seek can land before another pick queues, or on a new
+      // transport while a second change is still in flight.
+      const target = owner?.source === "seek" ? playbackPositionRef.current : retainedSeek;
+      const reachedTarget =
+        target !== undefined &&
+        (owner?.source !== "playback" || last === null) &&
+        resolvePendingSeekTime(seconds, target).pendingSeekTime === null;
+      // During a version switch, only a local seek that actually landed
+      // gives the outgoing file a clock the replacement should follow.
+      if (starting && owner?.source === "seek" && !reachedTarget) return;
+      const confirmed = advanced || reachedTarget;
+      const retain = !!starting || !!pendingReplanRef.current || retainedSeek !== undefined;
+      if (owner || retain) {
+        if (!confirmed) return;
+        playbackPositionRef.current = seconds;
+        awaitingInitialPlayerPositionRef.current = false;
+        replanPositionRef.current = retain ? { source: "playback" } : null;
+      }
+      lastFramePositionRef.current = seconds;
+      return confirmed ? seconds : undefined;
+    },
+    [state.planRevision],
+  );
+
   const updatePlaybackState = useCallback((positionSeconds: number, playing: boolean) => {
     if (Number.isFinite(positionSeconds) && positionSeconds >= 0) {
       const isUninitializedPlayerZero =
@@ -2880,7 +3161,8 @@ export function usePlaybackSession(
         !playing &&
         positionSeconds === 0 &&
         playbackPositionRef.current > 0;
-      if (!isUninitializedPlayerZero) {
+      // A file change or seek preview can republish the previous clock.
+      if (!replanPositionRef.current && !isUninitializedPlayerZero) {
         playbackPositionRef.current = positionSeconds;
         awaitingInitialPlayerPositionRef.current = false;
       }
@@ -2964,6 +3246,7 @@ export function usePlaybackSession(
     ...state,
     browserEngine: browserEngine.capabilities,
     nativeOriginalSupport,
+    savedCapIgnored: adoptedQualityRef.current.uncapped === true,
     switchVersion,
     versionPinned,
     switchAudioTrack,
@@ -2979,6 +3262,7 @@ export function usePlaybackSession(
     refreshSubtitles,
     applySubtitleTrack,
     updatePlaybackState,
+    reportFramePosition,
     reportFirstFrame,
     reportEvent,
     planSummaryFlushRef,

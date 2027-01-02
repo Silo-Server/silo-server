@@ -54,6 +54,7 @@ const controls = vi.hoisted(() => ({
     liveEdge?: number;
     versionLocked?: boolean;
     onSwitchVersion?: (fileId: number) => void;
+    onQualitySelect: (id: string) => void;
     playerConfig?: unknown;
     subtitleSync?: unknown;
   },
@@ -315,6 +316,7 @@ vi.mock("./PlayerControls", () => ({
       onFullscreenToggle?: () => void;
       videoFit?: VideoFitMode;
       onVideoFitToggle?: () => void;
+      onQualitySelect: (id: string) => void;
       companionButton?: React.ReactNode;
     }) => {
       controls.current = props;
@@ -709,6 +711,108 @@ describe("VideoPlayer room catch-up", () => {
   });
 });
 
+describe("VideoPlayer playback that keeps buffering", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  const plan = fixturePlanV3({
+    ...directPlan,
+    active_quality: "1080p-high",
+    available_qualities: [
+      { label: "1080p-high", preserves_source: false, height: 1080, bitrate_kbps: 10_000 },
+      { label: "1080p-medium", preserves_source: false, height: 1080, bitrate_kbps: 6_000 },
+    ],
+  });
+
+  /** Plays 1080p High; `stall` runs the video dry for `ms`, then plays on. */
+  async function playPicked(overrides: Partial<Parameters<typeof VideoPlayer>[0]>) {
+    const rendered = renderPlayer({ plan, qualityPreference: "1080p-high", ...overrides });
+    const video = rendered.container.querySelector("video")!;
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    const resume = async () => {
+      markReady(video);
+      await act(async () => {
+        fireEvent.canPlay(video);
+        fireEvent.playing(video);
+      });
+    };
+    await resume();
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    const stall = async (ms: number) => {
+      Object.defineProperty(video, "readyState", {
+        configurable: true,
+        value: HTMLMediaElement.HAVE_CURRENT_DATA,
+      });
+      await act(async () => fireEvent.waiting(video));
+      await act(() => vi.advanceTimersByTimeAsync(ms));
+      await resume();
+    };
+    return { ...rendered, stall };
+  }
+
+  // Data Saver turning on gives Auto a lower cap, but a picked quality plays on
+  // unchanged, so the viewer's answer still stands.
+  it.each([
+    [true, "keeps the viewer's answer for a picked quality"],
+    [false, "asks again for a quality the cap changes"],
+  ])("when the saved cap changes (ignored: %s), %s", async (bandwidthCapIgnored) => {
+    const props = { bufferingMode: "ask" as const, bandwidthCapKbps: 10_000, bandwidthCapIgnored };
+    const { rerenderPlayer, stall } = await playPicked(props);
+    await stall(7_000);
+    fireEvent.click(screen.getByRole("button", { name: "Keep quality" }));
+
+    rerenderPlayer({ plan, qualityPreference: "1080p-high", ...props, bandwidthCapKbps: 2_000 });
+    await stall(7_000);
+
+    expect(screen.queryAllByRole("button", { name: "Keep quality" })).toHaveLength(
+      bandwidthCapIgnored ? 0 : 1,
+    );
+  });
+
+  it("allows a manual pick of the same rung after a capped Watch Party offer", async () => {
+    const onQualitySelect =
+      vi.fn<NonNullable<Parameters<typeof VideoPlayer>[0]["onQualitySelect"]>>();
+    const { rerenderPlayer, stall } = await playPicked({
+      onQualitySelect,
+      bandwidthCapKbps: 2_000,
+      watchTogetherRoomId: "room-1",
+      watchTogetherConnection: roomConnection(),
+    });
+    await stall(3_000);
+    await stall(3_000);
+
+    fireEvent.click(screen.getByRole("button", { name: "Lower quality" }));
+
+    const offeredPlan = { ...plan, active_quality: "1080p-medium" };
+    rerenderPlayer({ plan: offeredPlan, planRevision: 2, qualityPreference: "1080p-medium" });
+    act(() => controls.current!.onQualitySelect("1080p-medium"));
+    expect(onQualitySelect.mock.calls.map(([label, , , , offered]) => [label, offered])).toEqual([
+      ["1080p-medium", true],
+      ["1080p-medium", false],
+    ]);
+
+    act(() => onQualitySelect.mock.calls[1]?.[3]?.(3));
+    rerenderPlayer({
+      plan: offeredPlan,
+      planRevision: 3,
+      qualityPreference: "1080p-medium",
+      bandwidthCapIgnored: true,
+    });
+    act(() => controls.current!.onQualitySelect("1080p-medium"));
+    expect(onQualitySelect).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("VideoPlayer plan failure recovery", () => {
   beforeEach(() => {
     realtimeOptions.current = null;
@@ -1024,12 +1128,15 @@ describe("VideoPlayer source timeline", () => {
           expect.objectContaining({ startPosition: 30 }),
         );
 
-        const selectQuality = (
-          controls.current as unknown as { onQualitySelect: (id: string) => void }
-        ).onQualitySelect;
-        act(() => selectQuality("480p"));
+        act(() => controls.current!.onQualitySelect("480p"));
 
-        expect(onQualitySelect).toHaveBeenCalledWith("480p", 30, undefined, expect.any(Function));
+        expect(onQualitySelect).toHaveBeenCalledWith(
+          "480p",
+          30,
+          undefined,
+          expect.any(Function),
+          false,
+        );
       },
     );
 
