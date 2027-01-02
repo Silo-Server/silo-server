@@ -165,6 +165,38 @@ func TestACarriedTargetStaysStrictDB(t *testing.T) {
 	}
 }
 
+// TestATokenSavesTheRequestReviewedDB refuses a token on another request that
+// does the same to everyone today: one that also adds a playlist group without
+// a channel would give what the group gets later, which nobody reviewed.
+func TestATokenSavesTheRequestReviewedDB(t *testing.T) {
+	f := newLiveAccessFixture(t)
+	toons := liveaccess.Target{Kind: liveaccess.TargetChannel, ChannelID: f.toons}
+	save := func(request, token string) *AccessReview {
+		t.Helper()
+		ctx := HoldAccessReview(t.Context(), &AccessReviewHolder{Request: request})
+		err := f.repo.inTx(ctx, func(tx *Repository) error {
+			return tx.Reviewed(ctx, AccessFacts{LiveOffered: true}, token, false, func() error { return f.add(toons)(tx) })
+		})
+		if refused, ok := errors.AsType[*AccessReviewError](err); ok {
+			return refused.Review
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return nil
+	}
+	first := save("one", "")
+	if first == nil {
+		t.Fatal("saved without a review")
+	}
+	if again := save("another", first.Token); again == nil || again.Token == first.Token {
+		t.Errorf("another request with the first one's token: %+v, want a review of its own", again)
+	}
+	if review := save("one", first.Token); review != nil {
+		t.Errorf("the reviewed request: %+v, want it saved", review)
+	}
+}
+
 // TestAnAnswerIsForThePlaylistGroupReviewedDB moves a waiting channel to
 // another group of the same collection between its review and the save, which
 // then needs a new review though it lists the same channel.

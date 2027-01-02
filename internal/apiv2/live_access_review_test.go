@@ -230,3 +230,22 @@ func declaredForLiveAccess(t *testing.T) (ids []string) {
 	}
 	return ids
 }
+
+// TestAReviewIsOfTheWholeBody holds what names a request to its body: two
+// writes that differ only in what they store are two.
+func TestAReviewIsOfTheWholeBody(t *testing.T) {
+	type input struct {
+		ID   string `path:"id"`
+		Body struct {
+			Targets []string `json:"targets"`
+		}
+	}
+	one, two := &input{}, &input{}
+	two.Body.Targets = []string{"sports"}
+	if requestBody(one) == "" || requestBody(one) == requestBody(two) {
+		t.Errorf("bodies %q and %q", requestBody(one), requestBody(two))
+	}
+	if got := requestBody(&struct{ ID string }{"3"}); got != "" {
+		t.Errorf("a request without a body: %q", got)
+	}
+}
