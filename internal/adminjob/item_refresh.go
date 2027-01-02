@@ -729,7 +729,6 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	// list-cache generation, so emitting it earlier lets a rail rebuild from
 	// pre-refresh titles/posters and serve them for the whole cache TTL.
 	e.publish(cache.EventScanComplete, strconv.Itoa(req.ScanFolderID))
-	e.publish(cache.EventMetadataUpdated, refreshContentID)
 	// scan_complete only rotates Recently Added. Every other cached home rail
 	// that lists the item would keep its pre-refresh values, for example the
 	// manual edits a Reset to Provider just replaced. Evict this node's rails

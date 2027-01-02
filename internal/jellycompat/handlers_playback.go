@@ -270,6 +270,11 @@ func (h *PlaybackHandler) recordNodeRoutingAssignment(ctx context.Context, playS
 	assignment.NetworkProvider = new(netaccess.PathFromContext(ctx).Provider)
 	if h.playbackStore != nil {
 		if err := h.playbackStore.Update(playSessionID, func(current *PlaybackSession) error {
+			// A late playlist must not bind a worker the play has left.
+			if assignment.Execution == string(noderouting.ExecutionTranscode) && (current.UpstreamSessionID != sessionID ||
+				current.Recipe == nil || !sameCompatNode(current.Recipe.TranscodeNodeURL, assignment.ExecutionNodeURL)) {
+				return errUpstreamReplaced
+			}
 			committed := assignment
 			current.RoutingAssignment = &committed
 			return nil
@@ -1848,6 +1853,12 @@ func (h *PlaybackHandler) startRemoteTranscode(
 	)
 }
 
+// compatRemoteStartLock keys the lifecycle lock remote starts of one upstream
+// session share. It is not the session's own lock, which a local start takes.
+func compatRemoteStartLock(upstreamSessionID string) string {
+	return "compat-remote-start\x00" + upstreamSessionID
+}
+
 // startRemoteTranscodeWithToneMapMode is startRemoteTranscode with a required
 // tone-map mode. requireKeyframePlan rejects a node that keeps FFmpeg's
 // playlist: a restart of a session whose player holds the planned one.
@@ -1867,7 +1878,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	// so a local software fallback can still proceed and win through the normal
 	// session lifecycle fence while a node request is slow.
 	if h.tm != nil {
-		remoteStartUnlock := h.tm.LockSessionLifecycle("compat-remote-start\x00" + upstreamSessionID)
+		remoteStartUnlock := h.tm.LockSessionLifecycle(compatRemoteStartLock(upstreamSessionID))
 		defer remoteStartUnlock()
 		if h.tm.GetTranscodeSession(upstreamSessionID) != nil {
 			return errRemoteStartAdoptedLocal
@@ -2065,7 +2076,7 @@ func (h *PlaybackHandler) startRemoteTranscodeWithToneMapMode(
 	}
 	if compatHLSCopiesVideo(source) {
 		reqBody.TargetCodecVideo = compatCopyCodec
-		reqBody.VideoSampleEntry, reqBody.VideoBitstreamFilter = compatCopyVideoRecipe(source, file.PrimaryDVProfile())
+		reqBody.VideoSampleEntry, reqBody.VideoBitstreamFilter = compatCopyVideoRecipe(source, file)
 		reqBody.CopyVideoMPEGTS = source.HLSRemuxMPEGTS
 		reqBody.KeyframePlaylist = source.KeyframePlaylist
 		reqBody.CopyFMP4RecipeVersion = playback.CopyFMP4RecipeVersion

@@ -46,13 +46,12 @@ revoking it, changing a managed download's quality, and a late `completed` repor
 retire the old job at once, in the statement that checks no in-flight download still
 needs it. For downloads removed any other way, a job nothing has used for ten minutes
 counts as abandoned: the claim query skips it, its worker's next heartbeat fails, and
-the preparation run retires it. The heartbeat matters on a busy replica, whose
-preparation run waits for its running encodes. Asking for an expired file again
-counts as a use. An expired row keeps its id and output path, so
-retiring a running job leaves an unowned lease, as a pause does: the stopped worker may
-write until its next heartbeat, and a prepare-again waits that out before a new
-attempt claims the job. A create that read the job before it was retired links its
-download to the expired row, and confirming the link queues the job again.
+the preparation run retires it. Asking for an expired file again counts as a use. An
+expired row keeps its id and output path, so retiring a running job leaves an unowned
+lease, as a pause does: the stopped worker may write until its next heartbeat, and a
+prepare-again waits that out before a new attempt claims the job. A create that read the
+job before it was retired links its download to the expired row, and confirming the link
+queues the job again.
 
 ## Locations, budgets, and the disk ceiling
 
@@ -63,19 +62,19 @@ transcode node (`node:<id>`). Each has a budget: the node's
 the node applies it at its next restart.
 
 With `download.artifact_dir` blank, the API server's directory is
-`silo-download-artifacts` beside `playback.transcode_dir` (`/tmp/silo-download-artifacts`
-by default), never inside it: the orphaned-transcode sweep deletes unknown
-subdirectories of the transcode directory. A node with no directory set uses
+`silo-download-artifacts` beside `playback.transcode_dir`
+(`/tmp/silo-download-artifacts` by default), never inside it. A `download.artifact_dir`
+inside the transcode directory is safe: the orphaned-transcode sweep deletes only
+folders named after a playback session. A node with no directory set uses
 `download-artifacts` inside its own transcode directory. Because the server's default
-sits outside the transcode mount, the default `docker-compose.yml` mounts it
-separately under `SILO_DATA_ROOT`; without that mount the files live in the
-container layer and every container recreation sends them through missing-file
-recovery.
+sits outside the transcode mount, the default `docker-compose.yml` mounts it separately
+under `SILO_DATA_ROOT`; without that mount the files live in the container layer and
+every container recreation sends them through missing-file recovery.
 
-Maintenance runs every five minutes on one replica at a time, under the session
-advisory lock `pg_try_advisory_lock(0x5110d1, 1)`. The lock is held on a dedicated
-session outside the pool, so the pass's own queries work even with
-`database.max_connections` at 1. Each pass, per location:
+Maintenance runs every five minutes, also while files are being prepared, on one
+replica at a time, under the session advisory lock `pg_try_advisory_lock(0x5110d1, 1)`.
+The lock is held on a dedicated session outside the pool, so the pass's own queries work
+even with `database.max_connections` at 1. Each pass, per location:
 
 1. Expire cached files past the cache period.
 2. Once cache expiry has run everywhere, if ready bytes exceed the budget, or the
@@ -97,6 +96,10 @@ ceiling acts only on a measurement newer than 15 minutes and newer than the last
 removal of any kind on that disk recorded in history before the pass began, so a
 measurement that still counts removed bytes is never acted on, by this replica or
 another. Grouping two identical disks by mistake only delays one of them by a pass.
+
+Expiring a server file leaves its row an unowned lease until the file is deleted, or
+for 30 seconds if that fails. Without it, a request for the same file could start
+encoding to a path that clean-up is about to delete.
 
 A server file counts as freed only once it is deleted. One that cannot be deleted has
 no ready row left, so the next reconciliation reports it as untracked. When an

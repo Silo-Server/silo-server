@@ -6,7 +6,7 @@ import { AdvancedSection } from "@/components/settings/AdvancedSection";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppIntlProvider, createAppIntl } from "@/i18n";
-import { revealSetting } from "./settingReveal";
+import { revealSetting as startReveal } from "./settingReveal";
 
 const row = (label: string) => (
   <SettingRow key={label} label={label} control={(id) => <input id={id} />} />
@@ -16,12 +16,23 @@ const marked = () => document.querySelector("[data-setting-revealed]");
 const scrolledTo = vi.fn<(element: Element) => void>();
 const { scrollIntoView } = Element.prototype;
 
+// Like the page does when it goes away, every test stops the reveals it started:
+// one left running scrolls on its next frame, which can land in a later test.
+const reveals: (() => void)[] = [];
+const revealSetting: typeof startReveal = (...args) => {
+  const stop = startReveal(...args);
+  reveals.push(stop);
+  return stop;
+};
+
 beforeEach(() => {
   Element.prototype.scrollIntoView = function (this: Element) {
     scrolledTo(this);
   };
 });
 afterEach(() => {
+  // Before the real timers are back: a fake frame can only be cancelled on the fake clock.
+  act(() => reveals.splice(0).forEach((stop) => stop()));
   Element.prototype.scrollIntoView = scrollIntoView;
   scrolledTo.mockReset();
   localStorage.clear();

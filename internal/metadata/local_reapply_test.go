@@ -72,3 +72,31 @@ func TestEnrichLocalPeopleFailsWhenStoredCreditsCannotLoad(t *testing.T) {
 		t.Fatal("enrichLocalPeople succeeded without the stored credits, want an error")
 	}
 }
+
+// People without an ID share one row per name. Once an NFO names an actor's own
+// ID, that row's photo may be another actor's, and it would block the actor's own.
+func TestEnrichLocalPeopleLeavesSharedPhotoOfNamesake(t *testing.T) {
+	stored := models.ItemPerson{
+		Person: models.Person{Name: "Alex", PhotoPath: "people/7.webp", PhotoSourcePath: "file:///media/other/.actors/alex.jpg", PhotoThumbhash: "other"},
+		Kind:   models.PersonKindActor, Character: "Hero",
+	}
+	enrich := func(stored models.ItemPerson) models.ItemPerson {
+		t.Helper()
+		s := &MetadataService{itemRepo: &peopleItemRepo{fakeItemRepo: newFakeItemRepo(), people: []models.ItemPerson{stored}}}
+		people := []models.ItemPerson{{Person: models.Person{Name: "Alex", TmdbID: "42"}, Kind: models.PersonKindActor}}
+		if err := s.enrichLocalPeople(t.Context(), "movie-1", people); err != nil {
+			t.Fatal(err)
+		}
+		return people[0]
+	}
+
+	if got := enrich(stored); got.PhotoPath != "" || got.PhotoSourcePath != "" || got.PhotoThumbhash != "" || got.Character != "Hero" {
+		t.Errorf("newly identified actor = %+v, want the title's role and no shared photo", got)
+	}
+	// A stored credit with an ID of its own is one person, so the title's only
+	// Alex is still them.
+	stored.ImdbID = "nm0000042"
+	if got := enrich(stored); got.PhotoPath != stored.PhotoPath || got.ImdbID != stored.ImdbID {
+		t.Errorf("actor identified by another provider = %+v, want the stored photo and ID", got)
+	}
+}

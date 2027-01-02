@@ -193,8 +193,30 @@ func (s *MetadataService) enrichLocalPeople(ctx context.Context, contentID strin
 	if err != nil {
 		return fmt.Errorf("loading stored credits of %s: %w", contentID, err)
 	}
-	enrichPeople(people, stored)
+	enrichPeople(people, withoutSharedPhotos(stored, people))
 	return nil
+}
+
+// withoutSharedPhotos returns stored without the photos that may show somebody
+// else. Credits without an ID share one person per name across the library, so
+// that person's photo says nothing about the one the files now identify.
+func withoutSharedPhotos(stored, people []models.ItemPerson) []models.ItemPerson {
+	hasID := func(credit models.ItemPerson) bool {
+		return len(personIDKeys(credit.Person, creditGroup(credit.Kind))) > 0
+	}
+	identified := make(map[string]bool)
+	for _, credit := range people {
+		if hasID(credit) {
+			identified[personNameKey(credit)] = true
+		}
+	}
+	stored = slices.Clone(stored)
+	for i, credit := range stored {
+		if !hasID(credit) && identified[personNameKey(credit)] {
+			stored[i].PhotoPath, stored[i].PhotoSourcePath, stored[i].PhotoThumbhash = "", "", ""
+		}
+	}
+	return stored
 }
 
 // reapplyLocalSeriesChildren applies the changed local metadata of a series'

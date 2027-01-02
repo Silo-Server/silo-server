@@ -95,6 +95,15 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
   becomes the episode: `Season 21/301.mkv` is S21E301. A folder that agrees keeps the compact
   reading: `Season 3/301.mkv` is S3E1. A season in the file name beats the folder.
   `TestEpisodeNamingCompactCodeRespectsContainingSeason` holds these cases.
+- A series library reads a fansub-style number after a spaced dash (`[Group] Show - 05 (1080p)
+  [CRC]`) as an episode with no season. When no folder gives a season and only release tags follow
+  the number, a label that ends the show title sets it: `Show S2 - 05`, `Show Season 2 - 05`, and
+  `Show 2nd Season - 05` are S2E05. Release groups split seasons differently from the providers, so
+  a season folder wins over the label, and a name with an episode title links by that title, as
+  below. The one-letter `S` takes its number directly, and a label that completes the show
+  folder's title (`Open Season 2/Open Season 2 - 05`) stays part of the title. The label doesn't
+  make an extra an episode: `Show S2 - 01-trailer` stays a trailer.
+  `TestFansubEpisodeNames` holds these cases.
 
 ## Linking files that have no season
 
@@ -102,27 +111,44 @@ title, not a season, and so is a folder the file's own title names (`Drama/Seaso
 episode number but no known season through `unseasonedEpisodeIndex`
 (`internal/metadata/unseasoned_episode.go`):
 
-- The index leaves out season 0, episode 0, and rows whose `MetadataSource` is
-  `scanner_fallback` or empty without a provider match. Fallback episodes can never establish
-  a season.
+- The index reads every stored episode of the series (`ListAllBySeries`), not only those that
+  already hold a file: this link is what gives an episode its first file.
+- The index leaves out season 0, episode 0, rows the series' order doesn't list
+  (`episodes.unlisted`), and rows whose `MetadataSource` is `scanner_fallback` or empty without a
+  provider match. Fallback episodes can never establish a season.
 - A distinctive title (`isDistinctiveSingleEpisodeTitle`: not generic, at least 10 characters
   and two words) links the file when exactly one indexed episode has that title. If some episode
   carries the file's number, the matched episode must have that number too.
-- Otherwise the number must match exactly one indexed episode, in season 1, where absolute and
-  per-season numbering read the same. A non-generic title in the file name must match that
-  episode's title. Requiring season 1 also defers the link until season 1 metadata is stored.
+- Otherwise the number links to season 1's episode with that number, where absolute and
+  per-season numbering read the same. Requiring season 1 also defers the link until season 1
+  metadata is stored. A non-generic title in the file name must match that episode's title;
+  release details such as `(1080p)` are not a title.
+- How the file names its show (`unseasonedShowName`) limits that last rule, because a wrong link
+  plays the wrong episode:
+  - The series' title or original title links even when later seasons have the number too. A file
+    that gives no title (`05.mkv`) goes by its show folder.
+  - A title the series doesn't carry, such as a romanized one, links only when the file and its
+    folder agree on it, it doesn't end like a later season's or an extra's, and no other season has
+    the number.
+  - Anything else never links by number: a later season numbered from 1 (`Show II - 05`), another
+    year's show (`Show (2024) - 05` for a 2019 series), an extra (`Show - NCOP 1`,
+    `Show - 01 [OVA]`, the recap `Show - 05.5`), and any file in a folder that says more than the
+    series' title, such as `Show II` or `Show [OVA]`. The series' year, give or take one, release
+    tags and a batch range (`Show (01-12)`) don't count.
 - Nothing derives a cumulative absolute order from season lengths, because stored seasons may be
   incomplete, unless an admin chose the series' episode order
   ([episode-ordering.md](episode-ordering.md)). Then the number counts through the regular
-  episodes of the provider's default order (`absoluteEpisodePositions`): `Show - 045` is its
-  45th episode. A file that fails these rules stays unlinked; it is not moved to season 0.
+  episodes of the provider's default order (`absoluteEpisodePositions`), whether or not the
+  library has their files: `Show - 045` is its 45th episode. Names in the last group above still
+  don't link, and neither do a file titled like another episode and a multi-episode file, whose
+  range is read in its season's numbers. A file that fails these rules stays unlinked; it is not
+  moved to season 0.
 - A file named by season and episode (`S02E05`) links by the numbers its name gives in the order
   the series' files are named in, which episodes record in `file_season_number` and
   `file_episode_number` when they differ from the numbers the series shows.
 
-`TestUnseasonedEpisodeResolution`, `TestUnseasonedEpisodeLinksUseProviderEvidence`,
-`TestUnseasonedEpisodeRetriesWhenProviderMetadataArrives` and `TestUnseasonedAbsoluteNumbers`
-cover these rules.
+`TestEnsureSeriesEpisodeLinks_UnseasonedNumbers`, `TestUnseasonedAbsoluteNumbers` and
+`TestUnseasonedFilesCountMissingEpisodesDB` cover these rules.
 
 Air-date names link through `selectAirDateEpisodeCandidate` in the same file: one candidate
 links; several are narrowed by the series' TVDB, then TMDB, then IMDb ID; a date that stays

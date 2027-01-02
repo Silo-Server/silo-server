@@ -27,7 +27,7 @@ func TestSampleCreditsTailWithRealFFmpeg(t *testing.T) {
 		t.Skipf("ffmpeg capabilities unavailable: %v", err)
 	}
 	candidate := Candidate{FileID: 1, DurationSeconds: 100, CodecVideo: "h264", CodecAudio: "aac"}
-	if err := caps.Require(creditsTailRequest(ctx, candidate, tailWindow(candidate), false)); err != nil {
+	if err := caps.Require(creditsTailRequest(candidate, tailWindow(candidate), false)); err != nil {
 		t.Skipf("ffmpeg cannot run the tail pass: %v", err)
 	}
 	for _, filter := range []string{"drawbox", "noise", "concat", "aevalsrc"} {

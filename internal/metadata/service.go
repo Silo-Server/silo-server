@@ -190,6 +190,7 @@ type metadataEpisodeRepo interface {
 	ListBySeriesAndAirDates(ctx context.Context, seriesID string, airDates []string) (map[string][]*models.Episode, error)
 	ListBySeriesAndNumbers(ctx context.Context, seriesID string, seasonNumbers, episodeNumbers []int32) ([]*models.Episode, error)
 	ListBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error)
+	ListAllBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error)
 	ListBySeasonID(ctx context.Context, seasonID string) ([]*models.Episode, error)
 	Upsert(ctx context.Context, ep *models.Episode) error
 	BulkUpsert(ctx context.Context, seriesID string, episodes []*models.Episode) error
@@ -242,6 +243,7 @@ type metadataFolderRepo interface {
 // *catalog.VideoRepository satisfies this.
 type metadataVideoRepo interface {
 	ReplaceByContentID(ctx context.Context, contentID string, videos []models.ItemVideo) error
+	ReplaceFromProviders(ctx context.Context, contentID string, videos []models.ItemVideo, providers []string, allowedKinds []string) error
 }
 
 // metadataRatingSourceRepo persists per-source ratings. The concrete
@@ -1145,10 +1147,27 @@ func (s *MetadataService) resolveFolderLanguage(ctx context.Context, folderID in
 	return strings.TrimSpace(folder.MetadataLanguage)
 }
 
-// resolveAllowedVideoKinds returns the union of trailer_kinds across the
-// libraries containing the item, or just the scoped folder's when a folder id
-// is provided. The union (most-permissive) mirrors the multi-library language
-// posture. A nil return means "allow all": unknown scope or a transient
+// itemVideoLibraries returns the libraries whose trailer_kinds decide which
+// videos an item stores: every library containing it, plus folderID, which a
+// first match may not have linked yet. Videos are stored once per item, so a
+// refresh of one library must keep what the others allow.
+func (s *MetadataService) itemVideoLibraries(ctx context.Context, contentID string, folderID int) ([]int, error) {
+	var folderIDs []int
+	if s.libraryRepo != nil {
+		ids, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
+		if err != nil {
+			return nil, err
+		}
+		folderIDs = ids
+	}
+	if folderID > 0 && !slices.Contains(folderIDs, folderID) {
+		folderIDs = append(folderIDs, folderID)
+	}
+	return folderIDs, nil
+}
+
+// resolveAllowedVideoKinds returns the union of trailer_kinds across
+// folderIDs. A nil return means "allow all": unknown scope or a transient
 // lookup failure must never wipe stored trailers.
 //
 // The empty (non-nil) result is load-bearing in the other direction — it means
@@ -1160,23 +1179,8 @@ func (s *MetadataService) resolveFolderLanguage(ctx context.Context, folderID in
 // Any lookup failure therefore degrades the whole answer to unknown scope. A
 // folder that is genuinely gone is not a failure and is simply skipped — a
 // library that no longer exists cannot be the one enabling trailers.
-func (s *MetadataService) resolveAllowedVideoKinds(ctx context.Context, contentID string, folderID int) map[models.ExtraKind]bool {
-	if s.folderRepo == nil {
-		return nil
-	}
-	var folderIDs []int
-	if folderID > 0 {
-		folderIDs = []int{folderID}
-	} else if s.libraryRepo != nil {
-		ids, err := s.libraryRepo.GetFolderIDsForItem(ctx, contentID)
-		if err != nil {
-			slog.WarnContext(ctx, "metadata: resolving item libraries for video kinds failed", "component", "metadata",
-				"content_id", contentID, "error", err)
-			return nil
-		}
-		folderIDs = ids
-	}
-	if len(folderIDs) == 0 {
+func (s *MetadataService) resolveAllowedVideoKinds(ctx context.Context, contentID string, folderIDs []int) map[models.ExtraKind]bool {
+	if s.folderRepo == nil || len(folderIDs) == 0 {
 		return nil
 	}
 	allowed := make(map[models.ExtraKind]bool)
@@ -1202,7 +1206,7 @@ func (s *MetadataService) resolveAllowedVideoKinds(ctx context.Context, contentI
 	return allowed
 }
 
-// filterVideosByKinds applies the per-library allow-list; a nil map allows
+// filterVideosByKinds applies the libraries' allow-list; a nil map allows
 // everything, an empty map filters everything (remote videos disabled).
 func filterVideosByKinds(videos []RemoteVideo, allowed map[models.ExtraKind]bool) []RemoteVideo {
 	if allowed == nil || len(videos) == 0 {
@@ -1215,6 +1219,29 @@ func filterVideosByKinds(videos []RemoteVideo, allowed map[models.ExtraKind]bool
 		}
 	}
 	return filtered
+}
+
+// videoProviders lists the providers that returned videos.
+func videoProviders(videos []RemoteVideo) []string {
+	var providers []string
+	for _, v := range videos {
+		if !slices.Contains(providers, v.Provider) {
+			providers = append(providers, v.Provider)
+		}
+	}
+	return providers
+}
+
+// videoKindNames lists an allow-list's kinds, keeping nil as "allow all".
+func videoKindNames(allowed map[models.ExtraKind]bool) []string {
+	if allowed == nil {
+		return nil
+	}
+	names := make([]string, 0, len(allowed))
+	for kind := range allowed {
+		names = append(names, string(kind))
+	}
+	return names
 }
 
 // itemVideosFromRemote converts pipeline videos into item_videos rows with a
@@ -1794,6 +1821,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 	quarantinedProviderIDKeys := make(map[string]struct{})
 	replacedProviderIDKeys := make(map[string]struct{})
 	rejectedIdentityIDs := make(providerIDValueSet)
+	// omitShared checks each answer's IDs as it arrives. Only an ordinary
+	// refresh of a matched item leaves any out (omitSharedCrossReferences).
+	omitShared := func(native []string, supplied, ids map[string]string) error { return nil }
 	// skipLocalProvider leaves the local (identity-hint) provider out of every
 	// item-level phase: an Identify, and a refresh whose local files conflict
 	// with an admin's Identify choice.
@@ -2376,6 +2406,17 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			searchQuery.ProviderIDs = accumulatedIDs
 			rejectIdentityProviderIDs(rejectedIdentityIDs, hinted, storedIdentityProviderIDs(existing), req.durableProviderIDs)
 		}
+		if isConfirmedOwnershipStatus(existing.Status) && !req.identityCorrection && !req.clearsUnsentValues() {
+			conflicts := false
+			omitShared = func(native []string, supplied, ids map[string]string) error {
+				if conflicts {
+					return nil
+				}
+				var err error
+				conflicts, err = s.omitSharedCrossReferences(ctx, existing, req.durableProviderIDs, wonHints, native, supplied, ids)
+				return err
+			}
+		}
 		searchQuery = suppressTitleYearFallbackForTrustedIDs(searchQuery)
 		allResults := make([]SearchResult, 0)
 		for _, p := range itemChain {
@@ -2427,6 +2468,11 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 		if winner != nil {
 			maps.Copy(replacedProviderIDKeys,
 				applyCandidateProviderIDConsensus(accumulatedIDs, winner, quarantinedProviderIDKeys))
+			// Sources can lack a provider whose own ID the winner took over.
+			native := slices.AppendSeq(slices.Clone(winner.Sources), maps.Keys(winner.ConfirmedProviderIDs))
+			if err := omitShared(native, winner.ProviderIDs, accumulatedIDs); err != nil {
+				return nil, fmt.Errorf("checking the IDs found for %s: %w", req.ContentID, err)
+			}
 		}
 	}
 	if req.Mode != ModeIdentify {
@@ -2548,6 +2594,9 @@ func (s *MetadataService) processInternal(ctx context.Context, req ProcessReques
 			nfoVerifiedIDs = recordVerifiedIDs(nfoVerifiedIDs, result.ProviderIDs, nfoHintIDs)
 		}
 		foldProviderResult(accumulator, result, req.Language, p.Slug(), isIdentityHinter, quarantinedProviderIDKeys)
+		if err := omitShared([]string{p.Slug()}, result.ProviderIDs, accumulator.ProviderIDs); err != nil {
+			return nil, fmt.Errorf("checking the IDs %s sent for %s: %w", p.Slug(), req.ContentID, err)
+		}
 		// Bootstrap: feed new IDs to subsequent providers.
 		accumulatedIDs = accumulator.ProviderIDs
 	}
@@ -3926,15 +3975,22 @@ func (s *MetadataService) mergeAndPersist(
 	// answers it fetches supply the claims again. Ids read from the book's own
 	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
-	// A correction empties what it keeps outside the item row. The credits go
-	// before the new identity is stored: afterwards a retry is no correction,
-	// and nothing would clear them. Credits the new match does list replace the
-	// stored ones later on. The localized text and artwork go with the
-	// identity write.
+	// A correction empties what it keeps outside the item row. The credits and
+	// videos go before the new identity is stored: afterwards a retry is no
+	// correction, and nothing would clear them. Credits and videos the new match
+	// does list replace the stored ones later on. The localized text and artwork
+	// go with the identity write.
 	var clearLocalizations *localizationClear
 	if corrected {
 		if err := s.clearUnlistedCredits(ctx, contentID, item, mergeLocked); err != nil {
 			return nil, err
+		}
+		if s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) {
+			// A later refresh of one library keeps the videos of providers that
+			// return none, so it would keep the previous match's.
+			if err := s.videoRepo.ReplaceByContentID(ctx, contentID, nil); err != nil {
+				return nil, fmt.Errorf("clearing the previous match's videos: %w", err)
+			}
 		}
 		clearLocalizations = &localizationClear{keepText: isFieldLocked(locked, FieldOverview)}
 	}
@@ -4181,17 +4237,37 @@ func (s *MetadataService) mergeAndPersist(
 		}
 	}
 
-	// Persist remote videos (trailers etc.), filtered by the library's
-	// trailer_kinds allow-list. Replace-unlocked refreshes replace the whole
-	// set — including clearing it — so narrowing the allow-list converges on
-	// the next refresh; fill-empty refreshes only write when providers
-	// returned something, so a transient provider failure cannot wipe data.
+	// Persist remote videos (trailers etc.), keeping the kinds any of the
+	// item's libraries allows; reads narrow them to the viewer's libraries.
+	// Replace-unlocked refreshes replace the whole set — including clearing
+	// it — so narrowing the allow-lists converges on the next refresh;
+	// fill-empty refreshes only write when providers returned something, so a
+	// transient provider failure cannot wipe data. One library's refresh asks
+	// only that library's providers, so on an item other libraries hold too it
+	// replaces only the videos of the providers that returned some, unless the
+	// item's identity or stored values are being replaced.
 	// An enrichment write skips them for the same reason as people.
-	if !req.writesFieldsOnly() && isCanonicalWrite && s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) {
-		allowed := s.resolveAllowedVideoKinds(ctx, contentID, parseProcessFolderID(req.FolderID))
+	if !req.writesFieldsOnly() && isCanonicalWrite && s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) &&
+		(len(accumulator.Videos) > 0 || mergeMode == MergeReplaceUnlocked) {
+		folderID := parseProcessFolderID(req.FolderID)
+		libraries, librariesErr := s.itemVideoLibraries(ctx, contentID, folderID)
+		if librariesErr != nil {
+			slog.WarnContext(ctx, "metadata: resolving item libraries for video kinds failed", "component", "metadata",
+				"content_id", contentID, "error", librariesErr)
+		}
+		allowed := s.resolveAllowedVideoKinds(ctx, contentID, libraries)
 		filtered := filterVideosByKinds(accumulator.Videos, allowed)
 		if len(filtered) > 0 || mergeMode == MergeReplaceUnlocked {
-			if err := s.videoRepo.ReplaceByContentID(ctx, contentID, itemVideosFromRemote(contentID, filtered)); err != nil {
+			rows := itemVideosFromRemote(contentID, filtered)
+			replacesItem := req.Mode == ModeIdentify || corrected || resetsRow || rebuildsRow
+			shared := folderID > 0 && (len(libraries) > 1 || librariesErr != nil)
+			var err error
+			if shared && !replacesItem {
+				err = s.videoRepo.ReplaceFromProviders(ctx, contentID, rows, videoProviders(accumulator.Videos), videoKindNames(allowed))
+			} else {
+				err = s.videoRepo.ReplaceByContentID(ctx, contentID, rows)
+			}
+			if err != nil {
 				slog.WarnContext(ctx, "metadata: failed to replace item videos", "component", "metadata", "content_id", contentID, "error", err)
 				// A failed write is invisible in ProcessResult by design (the
 				// rest of the refresh still succeeded), so tell any observer
@@ -4889,8 +4965,9 @@ const (
 	// TrailerRefreshStatusCooldown means the item was refreshed within the
 	// cooldown window; NextAllowedAt says when the next request may win.
 	TrailerRefreshStatusCooldown = "cooldown"
-	// TrailerRefreshStatusDisabled means every library containing the item has
-	// remote videos turned off, so a refresh could not produce trailers.
+	// TrailerRefreshStatusDisabled means every library that contains the item
+	// and that the viewer can open has remote videos turned off, or the item's
+	// videos are locked, so a refresh could not show them new trailers.
 	TrailerRefreshStatusDisabled = "disabled"
 )
 
@@ -4969,7 +5046,8 @@ func reportVideoPersistFailure(ctx context.Context, err error) {
 // Ordering matters, and each step is a way to answer without burning the
 // item's weekly slot on work that will not happen:
 //   - the disabled check runs first, so an item whose libraries have remote
-//     videos turned off never consumes a slot;
+//     videos turned off never consumes a slot. Only the libraries viewer can
+//     open count, since item detail hides what the others allow;
 //   - the in-process dedup claim runs next, so a request that lands while an
 //     equivalent refresh is already in flight reports "queued" (truthfully —
 //     one is running) and leaves the slot for a real retry;
@@ -4978,7 +5056,7 @@ func reportVideoPersistFailure(ctx context.Context, err error) {
 //
 // A refresh that succeeds but finds no videos keeps the slot: that is the
 // accepted "nothing to find, come back next week" outcome.
-func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID string) (TrailerRefreshOutcome, error) {
+func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID string, viewer catalog.AccessFilter) (TrailerRefreshOutcome, error) {
 	if s == nil {
 		return TrailerRefreshOutcome{}, ErrMetadataNotFound
 	}
@@ -5001,10 +5079,21 @@ func (s *MetadataService) RequestTrailersRefresh(ctx context.Context, contentID 
 		return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
 	}
 
-	// A non-nil empty allow-list means every containing library disabled
-	// remote videos. A nil map means allow-all (unknown scope or a transient
-	// lookup failure) and must not short-circuit.
-	if allowed := s.resolveAllowedVideoKinds(ctx, contentID, 0); allowed != nil && len(allowed) == 0 {
+	// A non-nil empty allow-list means every containing library the viewer can
+	// open disabled remote videos. A nil map means allow-all (unknown scope or
+	// a transient lookup failure) and must not short-circuit.
+	libraries, err := s.itemVideoLibraries(ctx, contentID, 0)
+	if err != nil {
+		slog.WarnContext(ctx, "metadata: resolving item libraries for video kinds failed", "component", "metadata",
+			"content_id", contentID, "error", err)
+	}
+	if len(libraries) > 0 {
+		var none bool
+		if libraries, none = viewer.LibraryScope(libraries); none {
+			return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
+		}
+	}
+	if allowed := s.resolveAllowedVideoKinds(ctx, contentID, libraries); allowed != nil && len(allowed) == 0 {
 		return TrailerRefreshOutcome{Status: TrailerRefreshStatusDisabled}, nil
 	}
 
@@ -5554,6 +5643,9 @@ func (s *MetadataService) syncRefreshDebtForItem(ctx context.Context, contentID 
 		if err != nil {
 			return err
 		}
+		if err := LoadEpisodeMatches(ctx, s.episodeRepo, episodes...); err != nil {
+			return err
+		}
 		for _, episode := range episodes {
 			if EpisodeHasActionableMetadataDebt(episode, now) {
 				actionable = append(actionable, episode)
@@ -5598,6 +5690,9 @@ func (s *MetadataService) syncRefreshDebtForSeason(ctx context.Context, seasonID
 		}
 		return err
 	}
+	if err := LoadEpisodeMatches(ctx, s.episodeRepo, episodes...); err != nil {
+		return err
+	}
 	reasonMask := int64(0)
 	now := time.Now().UTC()
 	var actionable []*models.Episode
@@ -5635,6 +5730,9 @@ func (s *MetadataService) syncRefreshDebtForEpisode(ctx context.Context, episode
 		if errors.Is(err, catalog.ErrEpisodeNotFound) {
 			return s.refreshDebtRepo.DeleteTargetDebt(ctx, RefreshTargetEpisode, episodeID)
 		}
+		return err
+	}
+	if err := LoadEpisodeMatches(ctx, s.episodeRepo, episode); err != nil {
 		return err
 	}
 	reasonMask := int64(0)
@@ -8156,6 +8254,7 @@ func (s *MetadataService) persistSeasonAndEpisodeRows(
 				ImdbID:                  providerEpisode.ProviderIDs["imdb"],
 				TmdbID:                  providerEpisode.ProviderIDs["tmdb"],
 				TvdbID:                  providerEpisode.ProviderIDs["tvdb"],
+				CustomProviderIDs:       ep.customIDs,
 				StillPath:               providerEpisode.StillPath,
 				StillSourcePath:         providerEpisode.StillSourcePath,
 				StillThumbhash:          providerEpisode.StillThumbhash,
@@ -8929,7 +9028,10 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 
 	var unseasonedEpisodes unseasonedEpisodeIndex
 	if needsUnseasonedLookup {
-		seriesEpisodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
+		// Every stored episode, not just those holding a file: this link is
+		// what gives an episode its first one, and an absolute number counts
+		// through episodes the library lacks too.
+		seriesEpisodes, err := s.episodeRepo.ListAllBySeries(ctx, seriesID)
 		if err != nil {
 			return fmt.Errorf("loading episodes for unseasoned file matching: %w", err)
 		}
@@ -8939,16 +9041,10 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		if err != nil {
 			return err
 		}
-		if order.Override {
-			if seriesEpisodes, err = s.episodesOfCurrentNumbering(ctx, seriesID, seriesEpisodes); err != nil {
-				return err
-			}
-		}
 		unseasonedEpisodes = newUnseasonedEpisodeIndex(seriesEpisodes, order.Override)
 	}
 
 	episodesByAirDate := map[string][]*models.Episode{}
-	var seriesItem *models.MediaItem
 	if len(airDateSet) > 0 {
 		airDates := make([]string, 0, len(airDateSet))
 		for airDate := range airDateSet {
@@ -8960,17 +9056,23 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 		if lookupErr != nil {
 			return fmt.Errorf("loading episodes by air date: %w", lookupErr)
 		}
-		if s.itemRepo != nil {
-			if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
-				seriesItem = item
-			} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
-				slog.WarnContext(ctx, "metadata: failed to load series item for air-date episode preference", "component", "metadata",
-					"series_id", seriesID,
-					"error", itemErr)
-			}
+	}
+	// The series item narrows same-day air-date candidates and says which
+	// show titles an unseasoned filename may give.
+	var seriesItem *models.MediaItem
+	if (len(airDateSet) > 0 || needsUnseasonedLookup) && s.itemRepo != nil {
+		if item, itemErr := s.itemRepo.GetByID(ctx, seriesID); itemErr == nil {
+			seriesItem = item
+		} else if !errors.Is(itemErr, catalog.ErrItemNotFound) {
+			slog.WarnContext(ctx, "metadata: failed to load series item for episode linking", "component", "metadata",
+				"series_id", seriesID,
+				"error", itemErr)
 		}
 	}
 
+	// One file's error does not keep the others from linking, but the caller
+	// must know the pass is unfinished.
+	var firstErr error
 	// Ambiguous dates are reported once per series on each pass: the same
 	// unlinked files come back every pass until their metadata or names change.
 	ambiguousFiles := 0
@@ -9009,8 +9111,11 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			seasonNum = episode.SeasonNumber
 			episodeNum = episode.EpisodeNumber
 		} else if !hint.seasonKnown {
-			selected, ok := unseasonedEpisodes.resolve(hint.episodeNum, extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...))
-			if !ok {
+			selected, ok := unseasonedEpisodes.resolve(hint.episodeNum, extractEpisodeMatchTitle(file.FilePath, rootsByFolder[file.MediaFolderID]...), unseasonedShowName(hint, seriesItem))
+			// A multi-episode file serves the later episodes its range names in
+			// its first one's season. An absolute range (Show - 13-14) names
+			// others there.
+			if !ok || unseasonedEpisodes.byAbsolute != nil && file.MultiEpisodeEnd > file.MultiEpisodeStart {
 				continue
 			}
 			episode = selected
@@ -9022,6 +9127,9 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			if err != nil {
 				if suppressMissing && errors.Is(err, catalog.ErrEpisodeNotFound) {
 					continue
+				}
+				if firstErr == nil && !errors.Is(err, catalog.ErrEpisodeNotFound) {
+					firstErr = fmt.Errorf("resolving episode for file %d: %w", file.ID, err)
 				}
 				slog.WarnContext(ctx, "metadata: failed to resolve episode for file", "component", "metadata",
 					"series_id", seriesID,
@@ -9039,6 +9147,9 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			err = s.linkMovedEpisodeFile(ctx, linker, seriesID, file, hint, episode.ContentID, seasonNum, episodeNum, rootsByFolder[file.MediaFolderID]...)
 		}
 		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("linking file %d to episode %s: %w", file.ID, episode.ContentID, err)
+			}
 			slog.WarnContext(ctx, "metadata: failed to link file to episode", "component", "metadata",
 				"series_id", seriesID,
 				"file_id", file.ID,
@@ -9055,7 +9166,7 @@ func (s *MetadataService) linkSeriesFilesToEpisodesWithOptions(ctx context.Conte
 			"example_file_id", exampleAmbiguous.ID,
 			"example_air_date", exampleAmbiguousAirDate)
 	}
-	return nil
+	return firstErr
 }
 
 // linkMovedEpisodeFile handles an episode link refused because a scan moved
@@ -9245,7 +9356,12 @@ type episodeLinkHint struct {
 	airDate     string
 	// title is the episode title a by-date filename carries after its date.
 	title string
-	ok    bool
+	// showTitle, folderTitle and extra say how a file with no season names its
+	// show (unseasonedShowName): the titles its name and show folder give, and
+	// whether the text after its number marks an extra.
+	showTitle, folderTitle string
+	extra                  bool
+	ok                     bool
 }
 
 // episodeMetadataStateWriter stores only a series' episode-metadata state.
@@ -9303,6 +9419,9 @@ func (s *MetadataService) refreshSeriesEpisodeMetadataState(ctx context.Context,
 	}
 
 	episodes, err := s.episodeRepo.ListBySeries(ctx, seriesID)
+	if err == nil {
+		err = LoadEpisodeMatches(ctx, s.episodeRepo, episodes...)
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "metadata: failed to list series episodes for completeness check", "component", "metadata",
 			"series_id", seriesID, "error", err)
@@ -9593,12 +9712,17 @@ func parseEpisodeLinkHint(file *models.MediaFile, libraryRoots ...string) episod
 		return episodeLinkHint{seasonNum: file.SeasonNumber, seasonKnown: true, episodeNum: file.EpisodeNumber, ok: true}
 	}
 
-	fnh := naming.ParseFilename(file.FilePath, "series", libraryRoots...)
+	fnh := naming.ResolvePathContext(file.FilePath, "series", libraryRoots...)
 	if fnh == nil {
 		return episodeLinkHint{}
 	}
 	if fnh.EpisodeNum != 0 {
-		return episodeLinkHint{seasonNum: fnh.SeasonNum, seasonKnown: fnh.SeasonKnown, episodeNum: fnh.EpisodeNum, ok: true}
+		hint := episodeLinkHint{seasonNum: fnh.SeasonNum, seasonKnown: fnh.SeasonKnown, episodeNum: fnh.EpisodeNum, ok: true}
+		if !fnh.SeasonKnown {
+			hint.showTitle, hint.folderTitle = fnh.EpisodeShowTitle, fnh.ShowFolderTitle
+			hint.extra = marksExtra(naming.EpisodeTitleSuffix(file.FilePath, libraryRoots...))
+		}
+		return hint
 	}
 	if fnh.AirDate != "" {
 		// A by-date name has no episode number, but its season folder and

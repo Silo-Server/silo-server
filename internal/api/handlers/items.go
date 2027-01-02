@@ -58,9 +58,9 @@ type MetadataRefreshRequester interface {
 
 // TrailerRefreshRequester starts a viewer-triggered trailer fetch for one item
 // and reports whether it was queued, in cooldown, or disabled by every
-// containing library. Implemented by *metadata.MetadataService.
+// containing library the viewer can open. Implemented by *metadata.MetadataService.
 type TrailerRefreshRequester interface {
-	RequestTrailersRefresh(ctx context.Context, contentID string) (metadata.TrailerRefreshOutcome, error)
+	RequestTrailersRefresh(ctx context.Context, contentID string, viewer catalog.AccessFilter) (metadata.TrailerRefreshOutcome, error)
 }
 
 // trailerItemAccess resolves and authorizes the item behind the trailer
@@ -272,6 +272,11 @@ func (h *ItemsHandler) maybeRequestStaleEpisodeMetadataRefresh(ctx context.Conte
 	if h == nil || h.metadataRefreshRequester == nil || episode == nil {
 		return
 	}
+	if err := metadata.LoadEpisodeMatches(ctx, h.episodeRepo, episode); err != nil {
+		slog.WarnContext(ctx, "catalog: failed to check episode matches", "component", "api",
+			"content_id", episode.ContentID, "error", err)
+		return
+	}
 	if metadata.EpisodeHasActionableMetadataDebt(episode, time.Now()) {
 		h.requestStaleMetadataRefresh(ctx, "episode", episode.ContentID)
 	}
@@ -279,6 +284,11 @@ func (h *ItemsHandler) maybeRequestStaleEpisodeMetadataRefresh(ctx context.Conte
 
 func (h *ItemsHandler) maybeRequestStaleSeasonMetadataRefresh(ctx context.Context, seasonID string, episodes []*models.Episode) {
 	if h == nil || h.metadataRefreshRequester == nil || strings.TrimSpace(seasonID) == "" {
+		return
+	}
+	if err := metadata.LoadEpisodeMatches(ctx, h.episodeRepo, episodes...); err != nil {
+		slog.WarnContext(ctx, "catalog: failed to check episode matches", "component", "api",
+			"content_id", seasonID, "error", err)
 		return
 	}
 	now := time.Now()

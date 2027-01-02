@@ -38,6 +38,27 @@ func (r *ExtraRepository) Upsert(ctx context.Context, extra models.MediaExtra) (
 	return upsertExtra(ctx, r.pool, extra, nil)
 }
 
+// GetByIDs returns the stored extras with these content IDs, by content ID.
+// Their still path and thumbhash are left out.
+func (r *ExtraRepository) GetByIDs(ctx context.Context, contentIDs []string) (map[string]models.MediaExtra, error) {
+	//nolint:rowserrcheck // pgx.ForEachRow answers the rows' error
+	rows, err := r.pool.Query(ctx, `
+		SELECT content_id, parent_id, kind, title, sort_order, still_source
+		FROM media_extras WHERE content_id = ANY($1)`, contentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query media extras: %w", err)
+	}
+	extras := make(map[string]models.MediaExtra, len(contentIDs))
+	var extra models.MediaExtra
+	if _, err := pgx.ForEachRow(rows, []any{&extra.ContentID, &extra.ParentID, &extra.Kind, &extra.Title, &extra.SortOrder, &extra.StillSource}, func() error {
+		extras[extra.ContentID] = extra
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("read media extras: %w", err)
+	}
+	return extras, nil
+}
+
 // UpsertTx returns the previous owner for change notifications. If an insert
 // races the initial lookup, the conditional upsert retries via the queue
 // instead of silently replacing an owner we never observed.
