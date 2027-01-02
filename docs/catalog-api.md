@@ -491,9 +491,10 @@ Both collection capability documents, `getCollectionCapabilities` and
   offset changes with daylight saving time, so read it with the schedule rather than
   storing it. A cron `sync_schedule` with a `TZ=` or `CRON_TZ=` prefix runs in the zone
   the prefix names instead. The server refuses a cron schedule no date matches, such as
-  `0 0 31 2 *`, as it does an invalid one. A leap-day schedule is valid. A stored schedule
-  that never runs keeps its `sync_schedule`, and its next sync time is cleared. A selective
-  restore brings a collection back in that state too.
+  `0 0 31 2 *`, as it does an invalid one. A leap-day schedule is valid. A synced list whose
+  stored schedule never runs keeps its `sync_schedule`, and the scheduler clears its next
+  sync time instead of syncing it. A selective restore from a verified backup brings a
+  collection back in that state too.
 
 `getCollectionCapabilities` also reports `mdblist_account_lists`; see
 [Private MDBList lists](#private-mdblist-lists).
