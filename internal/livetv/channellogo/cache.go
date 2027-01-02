@@ -122,7 +122,7 @@ func (c *diskCache) load() {
 			if infoErr == nil && d.Type().IsRegular() && c.cutShort(name, info) {
 				stray = append(stray, name)
 			}
-			return nil //nolint:nilerr // a file that cannot be read is no image
+			return nil
 		}
 		found[digest] = append(found[digest], info)
 		return nil
