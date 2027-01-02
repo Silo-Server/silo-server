@@ -134,3 +134,64 @@ func TestRefreshKeepsVideosOtherLibrariesAllowDB(t *testing.T) {
 		})
 	}
 }
+
+// TestCorrectedMatchDropsPreviousFilmsVideosDB corrects a movie in two libraries
+// through the one whose language is not the movie's own, which stores no videos.
+// Refreshing the other library then keeps the videos of providers that return
+// none, so the correction itself must have removed the wrong film's.
+func TestCorrectedMatchDropsPreviousFilmsVideosDB(t *testing.T) {
+	pool := chainBuiltinTestPool(t)
+	ctx := context.Background()
+	contentID := strconv.FormatInt(time.Now().UnixNano(), 10)
+	if _, err := pool.Exec(ctx, `INSERT INTO media_items (content_id, type, title, genres) VALUES ($1, 'movie', 'Title', '{}')`, contentID); err != nil {
+		t.Fatalf("seed item: %v", err)
+	}
+	t.Cleanup(func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, contentID); err != nil {
+			t.Errorf("delete item: %v", err)
+		}
+	})
+	video := func(provider, key string) RemoteVideo {
+		return RemoteVideo{Provider: provider, ProviderKey: key, Kind: models.ExtraKindTrailer, Site: "youtube", SiteKey: key}
+	}
+	repo := catalog.NewVideoRepository(pool)
+	if err := repo.ReplaceByContentID(ctx, contentID, itemVideosFromRemote(contentID, []RemoteVideo{video("tvdb", "wrong film")})); err != nil {
+		t.Fatalf("seed videos: %v", err)
+	}
+
+	h := newTestHarness()
+	seedMovieIdentity(t, h, contentID, "100", "")
+	h.itemRepo.items[contentID].DefaultMetadataLanguage = "en"
+	h.service.videoRepo = repo
+	h.service.folderRepo = &fakeMetadataFolderRepo{folders: map[int]*models.MediaFolder{
+		1: {ID: 1, Enabled: true, TrailerKinds: []string{"trailer"}},
+		2: {ID: 2, Enabled: true, TrailerKinds: []string{"trailer"}},
+	}}
+	for id := 1; id <= 2; id++ {
+		if err := h.libraryRepo.Upsert(ctx, contentID, id, time.Now()); err != nil {
+			t.Fatalf("seed library: %v", err)
+		}
+	}
+	for _, step := range []struct {
+		library, language string
+		mode              RefreshMode
+	}{{"1", "fr", ModeIdentify}, {"2", "en", ModeManualRefresh}} {
+		if _, err := h.service.ProcessWithProviders(ctx, ProcessRequest{
+			ContentID: contentID, FolderID: step.library, Language: step.language, Mode: step.mode,
+			ProviderIDs: map[string]string{"tmdb": "200"},
+		}, []Provider{&searchMetadataProvider{slug: "tmdb", metadataResult: &MetadataResult{
+			HasMetadata: true, Title: "Right Film", Year: 2007, ProviderIDs: map[string]string{"tmdb": "200"},
+			Videos: []RemoteVideo{video("tmdb", "right film")},
+		}}}); err != nil {
+			t.Fatalf("refresh library %s: %v", step.library, err)
+		}
+	}
+
+	rows, err := repo.GetByContentID(ctx, contentID, catalog.AccessFilter{})
+	if err != nil {
+		t.Fatalf("read videos: %v", err)
+	}
+	if len(rows) != 1 || rows[0].ProviderKey != "right film" {
+		t.Errorf("stored videos = %+v, want only the right film's", rows)
+	}
+}

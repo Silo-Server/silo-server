@@ -3975,15 +3975,22 @@ func (s *MetadataService) mergeAndPersist(
 	// answers it fetches supply the claims again. Ids read from the book's own
 	// files are not the match's and stay (DeleteWorkClaimsTx).
 	clearsWorkClaims := resetsRow || corrected || (req.Mode == ModeIdentify && bookid.HasWorkIDs(item.Type))
-	// A correction empties what it keeps outside the item row. The credits go
-	// before the new identity is stored: afterwards a retry is no correction,
-	// and nothing would clear them. Credits the new match does list replace the
-	// stored ones later on. The localized text and artwork go with the
-	// identity write.
+	// A correction empties what it keeps outside the item row. The credits and
+	// videos go before the new identity is stored: afterwards a retry is no
+	// correction, and nothing would clear them. Credits and videos the new match
+	// does list replace the stored ones later on. The localized text and artwork
+	// go with the identity write.
 	var clearLocalizations *localizationClear
 	if corrected {
 		if err := s.clearUnlistedCredits(ctx, contentID, item, mergeLocked); err != nil {
 			return nil, err
+		}
+		if s.videoRepo != nil && !isFieldLocked(locked, FieldVideos) {
+			// A later refresh of one library keeps the videos of providers that
+			// return none, so it would keep the previous match's.
+			if err := s.videoRepo.ReplaceByContentID(ctx, contentID, nil); err != nil {
+				return nil, fmt.Errorf("clearing the previous match's videos: %w", err)
+			}
 		}
 		clearLocalizations = &localizationClear{keepText: isFieldLocked(locked, FieldOverview)}
 	}

@@ -55,7 +55,7 @@ func TestItemVideosFollowTheViewersLibrariesDB(t *testing.T) {
 		{"two of the libraries", shared, AccessFilter{AllowedLibraryIDs: []int{off, trailers}}, []string{"a"}},
 		{"a disabled library", shared, AccessFilter{DisabledLibraryIDs: []int{clips}}, []string{"a"}},
 		{"opened from one library", shared, AccessFilter{PresentationLibraryID: &clips}, []string{"b"}},
-		{"opened from a library out of reach", shared, AccessFilter{AllowedLibraryIDs: []int{off}, PresentationLibraryID: &clips}, nil},
+		{"opened from a library out of reach", shared, AccessFilter{AllowedLibraryIDs: []int{off, trailers}, PresentationLibraryID: &clips}, []string{"a"}},
 		{"in no library", orphan, AccessFilter{}, []string{"a", "b"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

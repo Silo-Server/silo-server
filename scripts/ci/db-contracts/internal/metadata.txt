@@ -9,6 +9,9 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# After Identify corrects a movie in two libraries, its page keeps trailers of the
+# wrong film.
+./internal/metadata TestCorrectedMatchDropsPreviousFilmsVideosDB
 # A plugin's own episode ID is lost on refresh, leaving complete episodes
 # and their series in debt.
 ./internal/metadata TestCustomEpisodeMatchClearsDebtDB

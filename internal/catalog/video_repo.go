@@ -165,14 +165,17 @@ const videoLibraryConditionSQL = `(
 	)`
 
 // videoLibraryScope resolves the libraries whose trailer_kinds apply to a
-// read: the presentation library when the item is opened from one, otherwise
-// every library the viewer can open. none means no library is in scope.
+// read: the presentation library when the item is opened from one the viewer
+// can open, otherwise every library they can open. none means no library is in
+// scope. Any library ID can be sent as the presentation library, so one out of
+// reach must not change the answer: that would tell whether it holds the item.
 func videoLibraryScope(filter AccessFilter) (ids []int, none bool) {
-	var requested []int
 	if filter.PresentationLibraryID != nil {
-		requested = []int{*filter.PresentationLibraryID}
+		if ids, none = filter.LibraryScope([]int{*filter.PresentationLibraryID}); !none {
+			return ids, false
+		}
 	}
-	return filter.LibraryScope(requested)
+	return filter.LibraryScope(nil)
 }
 
 // GetByContentID returns the item's videos that the viewer's libraries allow,
