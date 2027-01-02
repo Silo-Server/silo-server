@@ -465,6 +465,20 @@ func (stats extrasScanStats) addTo(result *ScanResult) {
 	result.deferredExtras = append(result.deferredExtras, stats.Deferred...)
 }
 
+// processScopedExtras is processExtraFiles for a scan of part of a library.
+// That writes no file row for an unchanged extra or one without an owner.
+func (s *Scanner) processScopedExtras(ctx context.Context, folder *models.MediaFolder, extras []extraCandidate, existingByPath map[string]*scanStateFile, sidecars SidecarListing) extrasScanStats {
+	stats := s.processExtraFiles(ctx, folder, extras, existingByPath, sidecars, nil)
+	var known []*scanStateFile
+	for _, extra := range extras {
+		if existing := existingByPath[extra.Path]; existing != nil {
+			known = append(known, existing)
+		}
+	}
+	s.confirmLeftAlone(withScopedScan(ctx, false), folder.ID, known)
+	return stats
+}
+
 // RetryDeferredExtras gives files whose parent was unknown during the walk
 // one more chance after the match queue drains. Ambiguous owners still wait
 // for a future scan.
