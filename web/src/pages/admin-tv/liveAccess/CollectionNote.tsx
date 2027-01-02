@@ -14,7 +14,8 @@ export function CollectionNote({
   const t = useT();
   const parts = [
     t(ticked ? "web.admin.tv.liveAccess.editor.accessTo" : "web.admin.tv.liveAccess.editor.adds", {
-      ready_text: numberText(collection.ready),
+      // Adding it gives no channel the profile already has through its limit.
+      ready_text: numberText(ticked ? collection.ready : collection.adds),
       total_text: numberText(collection.channels),
     }),
   ];

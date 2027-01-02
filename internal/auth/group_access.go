@@ -544,34 +544,9 @@ func (r *AccountResolver) SweepProviderAccessGroups(ctx context.Context, counts 
 func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, identityID int64, userID int) (bool, error) {
 	var event *auditEvent
 	var placeErr error
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if err := lockAccessGroups(ctx, tx); err != nil {
-			return err
-		}
-		user, err := lockUser(ctx, tx, userID)
-		if err != nil {
-			return err
-		}
-		// Before this mapping's row: placeElsewhere takes another one.
-		placed, placedEvent, err := placeElsewhere(ctx, tx, user, installationID, "sweep")
-		if errors.Is(err, errHandOverPending) {
-			placeErr = err
-			return nil
-		}
-		if err != nil || placed {
-			event = placedEvent
-			return err
-		}
-		m, err := loadGroupMapping(ctx, tx, installationID, true)
-		if err != nil || m == nil {
-			return err
-		}
-		if m.releases() {
-			event, err = releaseToFallback(ctx, tx, user, installationID, groupReasonReleased)
-			return err
-		}
-		_, event, placeErr = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
-		return nil
+	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) (err error) {
+		event, placeErr, err = placeAccountIn(ctx, tx, installationID, identityID, userID)
+		return err
 	})
 	if err == nil {
 		err = placeErr
@@ -579,11 +554,47 @@ func (r *AccountResolver) placeAccount(ctx context.Context, installationID int, 
 	if err != nil || event == nil {
 		return false, err
 	}
+	r.accountPlaced(ctx, userID, event)
+	return true, nil
+}
+
+// placeAccountIn is placeAccount in the caller's transaction. placeErr is a
+// failed placement, whose pending mark the caller commits; after err it rolls
+// back. Once committed, event goes to accountPlaced.
+func placeAccountIn(ctx context.Context, tx pgx.Tx, installationID int, identityID int64, userID int) (event *auditEvent, placeErr, err error) {
+	if err := lockAccessGroups(ctx, tx); err != nil {
+		return nil, nil, err
+	}
+	user, err := lockUser(ctx, tx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Before this mapping's row: placeElsewhere takes another one.
+	placed, event, err := placeElsewhere(ctx, tx, user, installationID, "sweep")
+	if errors.Is(err, errHandOverPending) {
+		return nil, err, nil
+	}
+	if err != nil || placed {
+		return event, nil, err
+	}
+	m, err := loadGroupMapping(ctx, tx, installationID, true)
+	if err != nil || m == nil {
+		return nil, nil, err
+	}
+	if m.releases() {
+		event, err = releaseToFallback(ctx, tx, user, installationID, groupReasonReleased)
+		return event, nil, err
+	}
+	_, event, placeErr = syncProviderAccessGroup(ctx, tx, user, groupSyncInput{InstallationID: installationID, IdentityID: identityID, Method: "sweep"})
+	return event, placeErr, nil
+}
+
+// accountPlaced audits a committed placement and tells the account's sessions.
+func (r *AccountResolver) accountPlaced(ctx context.Context, userID int, event *auditEvent) {
 	auditAuthEvent(ctx, event.event, event.attrs...)
 	if r.onScopeChanged != nil {
 		r.onScopeChanged(ctx, []int{userID})
 	}
-	return true, nil
 }
 
 // finishReleases turns off every mapping that releases (releasesSQL) none

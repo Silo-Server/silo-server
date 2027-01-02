@@ -134,6 +134,8 @@ func TestLimitedAndCeiling(t *testing.T) {
 	}
 	want(t, "a child without a limit", Ceiling(true, "", ""), "PG")
 	want(t, "a child with a looser one", Ceiling(true, "R", ""), "R")
+	want(t, "a child without a limit, and a request with a looser one", Ceiling(true, "", "PG-13"), "PG")
+	want(t, "a child without a limit, and a request with a stricter one", Ceiling(true, "", "G"), "G")
 	want(t, "a policy's stricter one", Ceiling(false, "PG-13", "G"), "G")
 	want(t, "a policy cannot loosen it", Ceiling(false, "G", "R"), "G")
 }

@@ -74,22 +74,50 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, `INSERT INTO plugin_installations (plugin_id, version, install_path, enabled) VALUES ($1, '1', '', true) RETURNING id`, f.prefix+"sso").Scan(&provider); err != nil {
 		t.Fatal(err)
 	}
+	f.exec(`INSERT INTO plugin_auth_bindings (plugin_installation_id, capability_id, enabled) VALUES ($1, 'sign-in', true)`, provider)
 	f.exec(`INSERT INTO plugin_auth_group_mappings (plugin_installation_id, state, fallback_access_group_id, source) VALUES ($1, 'on', $2, 'test')`, provider, closed)
 	f.exec(`INSERT INTO plugin_auth_group_rules (plugin_installation_id, position, provider_group_id, access_group_id) VALUES ($1, 0, 'tv', $2)`, provider, picks)
 	f.exec(`INSERT INTO plugin_auth_identities (plugin_installation_id, external_subject, user_id, group_membership, group_membership_source, group_membership_seen_at)
 		VALUES ($1, 'x', $2, '[{"id":"tv"}]', 'test', now())`, provider, account)
 	f.exec(`UPDATE users SET access_group_pinned = true WHERE id = $1`, account)
-	unpin := func(ctx context.Context) error {
-		_, err := auth.NewAccountResolver(f.pool, nil, nil).SetAccessGroupPinned(ctx, account, false)
+	pin := func(ctx context.Context, pinned bool) error {
+		_, err := auth.NewAccountResolver(f.pool, nil, nil).SetAccessGroupPinned(ctx, account, pinned)
 		return err
 	}
-	if refused, ok := errors.AsType[*tv.AccessReviewError](unpin(f.h.ReviewLiveAccess(ctx, "", false))); !ok || len(refused.Review.Changes) == 0 {
-		t.Fatalf("handed to the provider's rules without a review: %+v", refused)
+	placed := func() (pinned bool, group int64) {
+		t.Helper()
+		if err := f.pool.QueryRow(ctx, `SELECT access_group_pinned, access_group_id FROM users WHERE id = $1`, account).Scan(&pinned, &group); err != nil {
+			t.Fatal(err)
+		}
+		return pinned, group
 	}
-	var pinned bool
-	if err := f.pool.QueryRow(ctx, `SELECT access_group_pinned FROM users WHERE id = $1`, account).Scan(&pinned); err != nil || !pinned {
-		t.Fatalf("a refused handover unpinned the account (%v)", err)
+	// By its rules, and by the group it falls back to while they are turned off.
+	for _, state := range []string{"on", "releasing"} {
+		f.exec(`UPDATE users SET access_group_pinned = true, access_group_id = $2 WHERE id = $1`, account, closed)
+		if state == "releasing" {
+			f.exec(`UPDATE plugin_auth_group_mappings SET state = 'releasing', fallback_access_group_id = $2 WHERE plugin_installation_id = $1`, provider, picks)
+		}
+		refused, ok := errors.AsType[*tv.AccessReviewError](pin(f.h.ReviewLiveAccess(ctx, "", false), false))
+		if !ok || len(refused.Review.Changes) == 0 {
+			t.Fatalf("%s: handed to the provider's rules without a review: %+v", state, refused)
+		}
+		if pinned, group := placed(); !pinned || group != int64(closed) {
+			t.Fatalf("%s: a refused handover is stored: pinned %t, group %d", state, pinned, group)
+		}
+		if err := pin(f.h.ReviewLiveAccess(ctx, refused.Review.Token, false), false); err != nil {
+			t.Fatalf("%s: with the review's token: %v", state, err)
+		}
+		if pinned, group := placed(); pinned || group != int64(picks) {
+			t.Errorf("%s: handed over: pinned %t, group %d, want the reviewed group %d", state, pinned, group, picks)
+		}
 	}
+	if err := pin(f.h.ReviewLiveAccess(ctx, "", true), true); err == nil {
+		t.Error("a preview of a pin has no review")
+	}
+	if pinned, _ := placed(); pinned {
+		t.Error("a preview pinned the account")
+	}
+	f.exec(`UPDATE users SET access_group_pinned = true, access_group_id = $2 WHERE id = $1`, account, closed)
 	f.exec(`DELETE FROM plugin_installations WHERE id = $1`, provider)
 	// What a profile set of the person's app holds, put back by an
 	// administrator: the profile's update is within the set's write.

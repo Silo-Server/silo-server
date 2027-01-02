@@ -639,64 +639,79 @@ func (r *AccountResolver) AccountGroupManagement(ctx context.Context, userID int
 // SetAccessGroupPinned pins an account's access group to what an
 // administrator set, or hands it back to its sign-in provider's rules, which
 // then apply at once when the provider has reported the account's groups and
-// otherwise at the next scheduled pass, which the unpin asks for in its own
-// transaction. Unpinning an unpinned account applies the rules again, so a
-// repeat finishes one whose application failed. Errors: ErrNotFound.
+// otherwise at the next scheduled pass, which the unpin asks for. Both are one
+// transaction, so what a review of live TV access shows is what is saved; a
+// placement that waits for the provider is its rules' alone, as at a sign-in.
+// Unpinning an unpinned account applies the rules again, so a repeat finishes
+// one whose application failed. Errors: ErrNotFound.
 func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, pinned bool) (AccountGroupManagement, error) {
-	if !pinned {
-		// The rules place the account in transactions of their own, later on
-		// for one whose groups the provider has yet to report. What they
-		// come to now is reviewed first.
-		expected, err := r.AccountGroupManagement(ctx, userID)
-		if err != nil {
-			return AccountGroupManagement{}, err
-		}
-		if p := expected.Provider; p != nil && p.MappingState == GroupMappingOn && p.ExpectedGroup != 0 {
-			if err := review.Check(ctx, r.pool, func(tx pgx.Tx) error {
-				_, err := tx.Exec(ctx, `UPDATE users SET access_group_id = $2 WHERE id = $1 AND role = 'user'`, userID, p.ExpectedGroup)
-				return err
-			}); err != nil {
-				return AccountGroupManagement{}, err
-			}
-		}
+	before, err := r.AccountGroupManagement(ctx, userID)
+	if err != nil {
+		return AccountGroupManagement{}, err
 	}
 	var changed bool
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
-		if err := lockAccessGroups(ctx, tx); err != nil {
+	var events []*auditEvent
+	var placeErrs []error
+	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := review.Lock(ctx, tx); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = $2, updated_at = NOW()
-			WHERE id = $1 AND access_group_pinned <> $2`, userID, pinned)
-		if err != nil {
-			return fmt.Errorf("changing the access group pin: %w", err)
-		}
-		changed = tag.RowsAffected() > 0
-		if pinned {
+		return review.Run(ctx, tx, func() error {
+			if err := lockAccessGroups(ctx, tx); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = $2, updated_at = NOW()
+				WHERE id = $1 AND access_group_pinned <> $2`, userID, pinned)
+			if err != nil {
+				return fmt.Errorf("changing the access group pin: %w", err)
+			}
+			changed = tag.RowsAffected() > 0
+			if pinned {
+				return nil
+			}
+			if err := requestGroupRecheck(ctx, tx, 0, []int{userID}, false); err != nil {
+				return err
+			}
+			if before.Provider == nil {
+				return nil
+			}
+			rows, err := tx.Query(ctx, `SELECT id FROM plugin_auth_identities
+				WHERE plugin_installation_id = $1 AND user_id = $2 AND group_membership_seen_at IS NOT NULL ORDER BY id`, before.Provider.InstallationID, userID)
+			if err != nil {
+				return fmt.Errorf("finding the provider's account: %w", err)
+			}
+			identities, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+			if err != nil {
+				return fmt.Errorf("finding the provider's account: %w", err)
+			}
+			for _, identity := range identities {
+				event, placeErr, err := placeAccountIn(ctx, tx, before.Provider.InstallationID, identity, userID)
+				if err != nil {
+					return err
+				}
+				if event != nil {
+					events = append(events, event)
+				}
+				placeErrs = append(placeErrs, placeErr)
+			}
 			return nil
-		}
-		return requestGroupRecheck(ctx, tx, 0, []int{userID}, false)
+		})
 	})
 	if err != nil {
 		return AccountGroupManagement{}, err
 	}
-	current, err := r.AccountGroupManagement(ctx, userID)
-	if err != nil {
-		return current, err
-	}
 	if changed {
 		attrs := []any{auditUserID, userID, "pinned", pinned, auditMethod, "pin"}
-		if current.Provider != nil {
-			attrs = append(attrs, auditInstallationID, current.Provider.InstallationID)
+		if before.Provider != nil {
+			attrs = append(attrs, auditInstallationID, before.Provider.InstallationID)
 		}
 		auditAuthEvent(ctx, "access_group_pin_changed", attrs...)
 	}
-	if pinned || current.Provider == nil {
-		return current, nil
+	for _, event := range events {
+		r.accountPlaced(ctx, userID, event)
 	}
-	if err := r.applyGroupMapping(ctx, current.Provider.InstallationID, []int{userID}); err != nil {
-		return current, err
-	}
-	return r.AccountGroupManagement(ctx, userID)
+	current, err := r.AccountGroupManagement(ctx, userID)
+	return current, errors.Join(append(placeErrs, err)...)
 }
 
 // GroupMappings is the group mapping administration of the resolver behind
