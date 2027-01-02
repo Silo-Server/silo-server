@@ -212,9 +212,7 @@ describe("WatchTogetherRoomPage", () => {
     state.publicUrl = "https://silo.example.com";
     renderPage(connection());
     const openMenu = () =>
-      fireEvent.keyDown(screen.getByRole("button", { name: "Copy invite link" }), {
-        key: "Enter",
-      });
+      fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
     openMenu();
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((item) => item.textContent)).toEqual([

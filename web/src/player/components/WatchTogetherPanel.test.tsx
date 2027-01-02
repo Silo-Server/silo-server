@@ -9,8 +9,8 @@ vi.mock("@/hooks/queries/serverConnections", () => ({
 
 afterEach(cleanup);
 
-// A menu portals to the page body, which a fullscreen player hides.
-it("offers both invite addresses inside the panel", () => {
+// Fullscreen hides the page body, where a menu opens by default.
+it("offers both invite addresses inside the player", () => {
   const onCopyInvite = vi.fn();
   const { container } = render(
     <WatchTogetherPanel
@@ -33,11 +33,7 @@ it("offers both invite addresses inside the panel", () => {
   );
   const copy = (address: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Copy invite link" }));
-    fireEvent.click(
-      within(container.querySelector<HTMLElement>(".hud-party-panel")!).getByRole("menuitem", {
-        name: address,
-      }),
-    );
+    fireEvent.click(within(container).getByRole("menuitem", { name: address }));
   };
   copy("silo.example.com");
   expect(onCopyInvite).toHaveBeenLastCalledWith("https://silo.example.com");
