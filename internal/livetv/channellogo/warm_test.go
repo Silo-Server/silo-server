@@ -417,3 +417,59 @@ func TestWarmingNeverEvictsWhatViewersSee(t *testing.T) {
 		t.Errorf("warming fetched %d logos into a cache bounded to about 30", n)
 	}
 }
+
+// Saving ahead fills its share of the limit with one day's programs. The next
+// day's take the place of those no guide names any more, and not of one a
+// viewer saw since.
+func TestSavingAheadMakesRoomForTheNextDay(t *testing.T) {
+	var mu sync.Mutex
+	served := 0
+	up := newLogoHost(t, func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		served++
+		picture := pngOf(t, 40+served%50, 40+served/50)
+		mu.Unlock()
+		_, _ = w.Write(picture)
+	})
+	day := func(name string) (ids []string, named map[string][]Candidate) {
+		named = map[string][]Candidate{}
+		for i := range 60 {
+			id := fmt.Sprintf("%s-%d", name, i)
+			ids = append(ids, id)
+			named[id] = []Candidate{playlistLogo(up.URL + "/" + id + ".png")}
+		}
+		return ids, named
+	}
+	first, firstNamed := day("first")
+	second, secondNamed := day("second")
+	warm := newFakeWarm()
+	warm.set("guide:g", "1", first)
+	h := newHarnessOf(t, func(h *harness, cfg *Config) {
+		cfg.Kind, cfg.Warm, cfg.warmEvery = ProgramImageKind, warm, testWarmEvery
+		cfg.MaxBytes = 20_000
+		maps.Copy(h.candidates.byID, firstNamed)
+		maps.Copy(h.candidates.byID, secondNamed)
+	})
+	saved := func(ids []string) (n int) {
+		for _, id := range ids {
+			if h.svc.stored(h.svc.signer.digest(h.candidates.byID[id][0].identity())) {
+				n++
+			}
+		}
+		return n
+	}
+	waitFor(t, "the first day to fill warming's share", func() bool { return strings.Contains(h.logText(), "not warmed further") })
+	before := saved(first)
+	if before == 0 || before == len(first) {
+		t.Fatalf("%d of the first day's saved; the test needs some and not all", before)
+	}
+	h.advance(25 * time.Hour)
+	if _, err := h.get(h.urlOf(first[0]), "", nil); err != nil {
+		t.Fatal(err)
+	}
+	warm.set("guide:g", "2", second)
+	waitFor(t, "the next day's programs to be saved", func() bool { return saved(second) >= before/2 })
+	if saved(first[:1]) != 1 {
+		t.Error("what a viewer just saw made room")
+	}
+}

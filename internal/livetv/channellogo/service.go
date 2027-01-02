@@ -183,6 +183,8 @@ type Service struct {
 	storedReads singleflight.Group
 
 	storageWarned atomic.Int64
+	// tuneMu serializes tune, as liveMu does readLive.
+	tuneMu sync.Mutex
 	// tuned is the last Tuning read.
 	tuned atomic.Pointer[Tuning]
 }
@@ -433,6 +435,8 @@ func (s *Service) tune(ctx context.Context) {
 	if s.cfg.Tune == nil || cache == nil {
 		return
 	}
+	s.tuneMu.Lock()
+	defer s.tuneMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, liveReadTimeout)
 	defer cancel()
 	tuning, err := s.cfg.Tune(ctx)

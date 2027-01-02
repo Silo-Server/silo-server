@@ -23,7 +23,11 @@ func folderPicture(fill string) map[int][]byte {
 // filling, clearing and leaving the cache touches none of them.
 func TestTheCacheLeavesOtherFilesInItsFolder(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "chosen")
-	theirs := []string{"notes.txt", "movies/film.mkv", "ab/photo.webp", "ab/" + strings.Repeat("c", 32) + ".320.webp"}
+	theirs := []string{"notes.txt", "movies/film.mkv", "ab/photo.webp", "ab/" + strings.Repeat("c", 32) + ".320.webp",
+		"ab/ab" + strings.Repeat("1", 30) + ".jpg", "ab/ab" + strings.Repeat("2", 30) + ".320.webp.bak",
+		"ab/ab" + strings.Repeat("3", 62), "zz/keep.txt",
+		// A channel logo's, and another server's write under way.
+		"ab/ab" + strings.Repeat("4", 30) + ".256.webp", "ab/ab" + strings.Repeat("5", 30) + ".320.webp.0123456789abcdef.tmp"}
 	for _, name := range theirs {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700); err != nil {
 			t.Fatal(err)
@@ -33,8 +37,16 @@ func TestTheCacheLeavesOtherFilesInItsFolder(t *testing.T) {
 		}
 	}
 	digest := "ab" + strings.Repeat("0", 30)
-	left := digest[:2] + "/" + digest + ".320.webp.0011.tmp"
+	left := digest[:2] + "/" + digest + ".320.webp.00112233aabbccdd.tmp"
 	if err := os.WriteFile(filepath.Join(dir, left), []byte("cut short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	yesterday := time.Now().Add(-24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, left), yesterday, yesterday); err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(dir, "zy")
+	if err := os.Mkdir(empty, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	cache, err := openDiskCacheFor(dir, 1<<20, time.Now, ProgramImageKind.Sizes)
@@ -58,6 +70,9 @@ func TestTheCacheLeavesOtherFilesInItsFolder(t *testing.T) {
 		if data, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(data) != "theirs" {
 			t.Errorf("%s: %q, %v; want it untouched", name, data, err)
 		}
+	}
+	if _, err := os.Stat(empty); err != nil {
+		t.Errorf("an empty folder that is not the cache's: %v", err)
 	}
 }
 
@@ -88,7 +103,7 @@ func TestAFormerCacheFolderIsRemoved(t *testing.T) {
 func TestCheckDirWritesAndLeavesNothing(t *testing.T) {
 	root := t.TempDir()
 	missing := filepath.Join(root, "new")
-	if err := CheckDir(missing); err != nil {
+	if err := CheckDir(filepath.Join(missing, "under", "it")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(missing); !errors.Is(err, fs.ErrNotExist) {

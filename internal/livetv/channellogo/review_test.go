@@ -371,8 +371,9 @@ func TestAFetchNobodyWaitsForIsDropped(t *testing.T) {
 	}
 }
 
-// A cache entry that is not a regular file is not a logo.
-func TestLoadRemovesWhatIsNotARegularFile(t *testing.T) {
+// A cache entry that is not a regular file is not a logo, and the cache did not
+// write it: it stays until a logo takes its name.
+func TestLoadPassesOverWhatIsNotARegularFile(t *testing.T) {
 	dir := t.TempDir() + "/logos"
 	cache, err := openDiskCacheFor(dir, 1<<20, time.Now, Sizes)
 	if err != nil {
@@ -395,8 +396,18 @@ func TestLoadRemovesWhatIsNotARegularFile(t *testing.T) {
 	if logos, _ := reopened.stats(); logos != 0 {
 		t.Errorf("%d logos made of links", logos)
 	}
-	if _, err := os.Lstat(dir + "/" + variantName(d, 64)); err == nil {
-		t.Error("the link is still there")
+	if _, err := os.Lstat(dir + "/" + variantName(d, 64)); err != nil {
+		t.Errorf("the link, which is not the cache's: %v", err)
+	}
+	variants := map[int][]byte{}
+	for _, size := range Sizes {
+		variants[size] = []byte("a logo")
+	}
+	if err := reopened.putAt(d, variants, time.Time{}, nil); err != nil || !reopened.holds(d, variants) {
+		t.Errorf("a logo stored under the link's name: %v", err)
+	}
+	if data, err := reopened.root.ReadFile("target"); err != nil || string(data) != "x" {
+		t.Errorf("what the link named: %q, %v; want it untouched", data, err)
 	}
 }
 

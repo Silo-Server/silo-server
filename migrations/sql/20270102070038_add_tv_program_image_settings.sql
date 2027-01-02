@@ -7,9 +7,11 @@ ALTER TABLE public.tv_image_objects ADD COLUMN bytes bigint NOT NULL DEFAULT 0 C
 -- Program images are kept on the server unless an administrator chooses the
 -- bucket. A server that keeps them in its bucket already goes on doing so.
 INSERT INTO public.server_settings (key, value)
-SELECT 'tv.program_image_storage', 'bucket'
-WHERE EXISTS (SELECT 1 FROM public.tv_image_objects WHERE kind = 'program-image' AND original_key <> '')
+VALUES ('tv.program_image_storage', 'bucket')
 ON CONFLICT (key) DO NOTHING;
+DELETE FROM public.server_settings
+WHERE key = 'tv.program_image_storage'
+  AND NOT EXISTS (SELECT 1 FROM public.tv_image_objects WHERE kind = 'program-image' AND original_key <> '');
 
 -- +goose Down
 DELETE FROM public.server_settings WHERE key IN ('tv.program_image_storage', 'tv.program_image_dir', 'tv.program_image_saving',

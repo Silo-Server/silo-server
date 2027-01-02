@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,19 +97,13 @@ func variantName(digest string, size int) string {
 }
 
 // load builds the index from what the directory holds. A logo missing any
-// variant, and every entry that is not a variant file, is removed: a write
-// that was cut short, a temporary file, a size the server no longer makes,
-// or anything that is not a regular file. It runs before the cache is
-// shared.
+// variant is removed, and so is a temporary file a write that was cut short
+// left. Anything else stays: the folder can be one an administrator chose,
+// with files of their own in it, or hold the images of another kind. It runs
+// before the cache is shared.
 func (c *diskCache) load() {
 	found := map[string][]fs.FileInfo{}
 	var stray []string
-	// Only what this cache could have written is ever removed. The folder can
-	// be one an administrator chose, with files of their own in it.
-	ours := func(name string) bool {
-		dir, file := path.Split(name)
-		return len(file) > digestHexLen && validDigest(file[:digestHexLen]) && dir == file[:2]+"/"
-	}
 	_ = fs.WalkDir(c.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || name == "." {
 			// An entry that cannot be read is passed over, and the walk goes
@@ -123,16 +119,16 @@ func (c *diskCache) load() {
 		digest, size, ok := parseVariantName(name)
 		info, infoErr := d.Info()
 		if !ok || infoErr != nil || !d.Type().IsRegular() || !slices.Contains(c.sizes, size) {
-			if ours(name) {
+			if infoErr == nil && d.Type().IsRegular() && c.cutShort(name, info) {
 				stray = append(stray, name)
 			}
-			return nil //nolint:nilerr // a file that cannot be read is removed as a stray
+			return nil //nolint:nilerr // a file that cannot be read is no image
 		}
 		found[digest] = append(found[digest], info)
 		return nil
 	})
 	for _, name := range stray {
-		_ = c.root.RemoveAll(name)
+		_ = c.root.Remove(name)
 	}
 	// Files linked under several digests, by what links share.
 	type linkKey struct{ size, modified int64 }
@@ -167,6 +163,27 @@ func (c *diskCache) load() {
 		}
 		c.holdLocked(digest, entry)
 	}
+}
+
+// tempSuffixBytes is the random part of a temporary file's name (putAt), and
+// tempKept is how old one is before it counts as left behind: another server
+// may be writing to the same folder.
+const (
+	tempSuffixBytes = 8
+	tempKept        = time.Hour
+)
+
+// cutShort reports whether name is a temporary file of this cache's that a
+// write left behind.
+func (c *diskCache) cutShort(name string, info fs.FileInfo) bool {
+	rest, ok := strings.CutSuffix(name, ".tmp")
+	dot := strings.LastIndexByte(rest, '.')
+	if !ok || dot < 0 || c.now().Sub(info.ModTime()) < tempKept {
+		return false
+	}
+	suffix, err := hex.DecodeString(rest[dot+1:])
+	_, size, variant := parseVariantName(rest[:dot])
+	return err == nil && len(suffix) == tempSuffixBytes && variant && slices.Contains(c.sizes, size)
 }
 
 // sizeOf is the variant size a file's name carries.
@@ -382,7 +399,7 @@ func (c *diskCache) putAt(digest string, variants map[int][]byte, fetched time.T
 	if err := c.root.MkdirAll(digest[:2], 0o700); err != nil {
 		return err
 	}
-	suffix := make([]byte, 8)
+	suffix := make([]byte, tempSuffixBytes)
 	_, _ = rand.Read(suffix)
 	temps := make(map[int]string, len(c.sizes))
 	removeTemps := func() {
@@ -517,26 +534,72 @@ func (c *diskCache) removeFilesLocked(digest string) {
 	}
 }
 
+// dropBatch is how many images are removed under one hold of the lock, when
+// many can go: every guide page and every image served waits for it.
+const dropBatch = 50
+
 // setMax changes the cache's bound, and evicts down to it.
 func (c *diskCache) setMax(maxBytes int64) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if maxBytes > 0 && maxBytes != c.max {
-		c.max = maxBytes
-		c.evictLocked()
+	if maxBytes <= 0 || maxBytes == c.max {
+		c.mu.Unlock()
+		return
 	}
+	over := c.total - maxBytes/10*9
+	used := map[string]time.Time{}
+	if c.total > maxBytes {
+		for digest, entry := range c.entries {
+			used[digest] = entry.used
+		}
+	}
+	c.mu.Unlock()
+	// Most of it goes in batches, before the new bound has any write evict the
+	// rest at once.
+	order := slices.SortedFunc(maps.Keys(used), func(a, b string) int { return used[a].Compare(used[b]) })
+	for batch := range slices.Chunk(order, dropBatch) {
+		if over <= 0 {
+			break
+		}
+		c.mu.Lock()
+		before := c.total
+		for _, digest := range batch {
+			if before-c.total >= over {
+				break
+			}
+			if entry, ok := c.entries[digest]; ok && entry.used.Equal(used[digest]) {
+				c.dropLocked(digest)
+			}
+		}
+		over -= before - c.total
+		c.mu.Unlock()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.max = maxBytes
+	c.evictLocked()
 }
 
 // drop removes the images gone answers true for, and says how many.
 func (c *diskCache) drop(gone func(*cacheEntry) bool) int {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	n := 0
+	var digests []string
 	for digest, entry := range c.entries {
 		if gone(entry) {
-			c.dropLocked(digest)
-			n++
+			digests = append(digests, digest)
 		}
+	}
+	c.mu.Unlock()
+	n := 0
+	for batch := range slices.Chunk(digests, dropBatch) {
+		c.mu.Lock()
+		for _, digest := range batch {
+			// It can have been fetched again, or asked for, since.
+			if entry, ok := c.entries[digest]; ok && gone(entry) {
+				c.dropLocked(digest)
+				n++
+			}
+		}
+		c.mu.Unlock()
 	}
 	return n
 }
@@ -568,7 +631,7 @@ func RemoveCache(dir string, kind Kind) error {
 	c.drop(func(*cacheEntry) bool { return true })
 	_ = fs.WalkDir(c.root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err == nil && d.IsDir() && name != "." {
-			if len(name) == 2 {
+			if len(name) == 2 && strings.Trim(name, "0123456789abcdef") == "" {
 				_ = c.root.Remove(name) // only when empty
 			}
 			return fs.SkipDir
@@ -581,10 +644,21 @@ func RemoveCache(dir string, kind Kind) error {
 }
 
 // CheckDir reports whether images can be kept in dir: it is made when
-// missing, as the cache makes it, and a file is written to it and removed. A
-// folder made for the check goes again.
+// missing, as the cache makes it, and a file is written to it and removed. The
+// folders made for the check go again.
 func CheckDir(dir string) error {
-	_, missing := os.Lstat(dir)
+	var made []string
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		made = append(made, d)
+	}
+	defer func() {
+		for _, d := range made {
+			_ = os.Remove(d) // only when empty
+		}
+	}()
 	root, err := privatedir.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -597,9 +671,6 @@ func CheckDir(dir string) error {
 		err = removeErr
 	}
 	_ = root.Close()
-	if errors.Is(missing, fs.ErrNotExist) {
-		_ = os.Remove(dir)
-	}
 	return err
 }
 
