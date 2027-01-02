@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/access/review"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -208,24 +209,30 @@ func (s *IdentityService) AdminLink(ctx context.Context, in AdminLinkInput) (*Li
 
 // AdminUnlink removes an identity from an account. The administrator may
 // leave the account without a sign-in method: setting a password for it
-// turns its local password sign-in back on.
+// turns its local password sign-in back on. The access group it then has is
+// reviewed for live TV access (review.Run).
 func (s *IdentityService) AdminUnlink(ctx context.Context, userID int, identityID int64, actorID int, scopedAPIKey bool) error {
 	var removed *LinkedIdentity
 	var ended []string
 	var released *auditEvent
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockAccessGroups(ctx, tx); err != nil {
+		if err := review.Lock(ctx, tx); err != nil {
 			return err
 		}
-		user, err := lockAdminIdentityTarget(ctx, tx, userID, actorID, scopedAPIKey)
-		if err != nil {
+		return review.Run(ctx, tx, func() error {
+			if err := lockAccessGroups(ctx, tx); err != nil {
+				return err
+			}
+			user, err := lockAdminIdentityTarget(ctx, tx, userID, actorID, scopedAPIKey)
+			if err != nil {
+				return err
+			}
+			if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
+				return err
+			}
+			released, err = releaseProviderAccessGroup(ctx, tx, user, removed.InstallationID, "unlinked")
 			return err
-		}
-		if removed, ended, err = deleteIdentity(ctx, tx, userID, identityID); err != nil {
-			return err
-		}
-		released, err = releaseProviderAccessGroup(ctx, tx, user, removed.InstallationID, "unlinked")
-		return err
+		})
 	})
 	if err != nil {
 		return err

@@ -393,12 +393,8 @@ func (s *AccessState) withoutSource(sourceID string) *AccessState {
 func judgeAccess(ctx context.Context, before, after *AccessState, token string, preview bool) error {
 	review := &AccessReview{Approvals: liveaccess.Approve(&before.State, &after.State)}
 	review.Changes = liveaccess.Diff(&before.State, &after.State)
-	var request string
-	if holder, ok := ctx.Value(accessReviewKey{}).(*AccessReviewHolder); ok {
-		request = holder.Request
-	}
 	// Marshal cannot fail: these hold strings, numbers and booleans.
-	data, _ := json.Marshal([]any{review, newlyAllowed(&before.State, &after.State), request})
+	data, _ := json.Marshal([]any{review, newlyAllowed(&before.State, &after.State), ReviewedRequest(ctx)})
 	review.Token = reviewToken(data)
 	if !preview && (!review.Needed() || token == review.Token) {
 		return nil
@@ -450,6 +446,14 @@ type AccessReviewHolder struct {
 	Request string
 
 	review atomic.Pointer[AccessReview]
+}
+
+// ReviewedRequest is what names the write that ctx's holder is for.
+func ReviewedRequest(ctx context.Context) string {
+	if holder, ok := ctx.Value(accessReviewKey{}).(*AccessReviewHolder); ok {
+		return holder.Request
+	}
+	return ""
 }
 
 // Review is the review that refused the write, or nil.
