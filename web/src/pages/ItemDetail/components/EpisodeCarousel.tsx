@@ -2,7 +2,7 @@ import { type ReactNode, useLayoutEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { buildItemHref } from "@/lib/mediaNavigation";
 import { ChevronLeft, ChevronRight, Ellipsis, RotateCcw } from "lucide-react";
-import type { EpisodeListItem, Season } from "@/api/types";
+import type { EpisodeListItem, ItemDetail, Season } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { useCarouselEmbla } from "@/hooks/useCarouselEmbla";
 import { useEpisodeSpoilerPrefs } from "@/hooks/useEpisodeSpoilerPrefs";
@@ -20,7 +20,11 @@ import {
   slideEpisode,
   slideKey,
 } from "../seriesNavigation";
-import { episodeLinkLibraryId, formatSeasonProgress } from "../itemDetailLayout";
+import {
+  episodeLinkLibraryId,
+  formatSeasonProgress,
+  resolveLeafPrimaryAction,
+} from "../itemDetailLayout";
 import EpisodeCard from "./EpisodeCard";
 import EpisodePicker from "./EpisodePicker";
 import SeasonDetails from "../SeasonDetails";
@@ -36,6 +40,12 @@ interface Props {
   unscopedPending: boolean;
   retryPlayback?: () => void;
   selectedId?: string;
+  /**
+   * The episode the page above shows. Its card draws this position, the one Play
+   * resumes from: the list can be older after the player is minimized, and has
+   * no position for the later episodes of a multi-episode video.
+   */
+  selectedEpisode?: Pick<ItemDetail, "user_data">;
   playId?: string;
   episodeLabels?: string;
   libraryId?: number;
@@ -53,6 +63,7 @@ export default function EpisodeCarousel({
   unscopedPending,
   retryPlayback,
   selectedId,
+  selectedEpisode,
   playId,
   episodeLabels,
   libraryId,
@@ -311,6 +322,10 @@ export default function EpisodeCarousel({
                     episode={slide}
                     playbackEpisode={playback?.get(slide.content_id) ?? slide}
                     current={slide === selected}
+                    progress={
+                      resolveLeafPrimaryAction((slide === selected && selectedEpisode) || slide)
+                        .progress
+                    }
                     preserveScroll={!!selectedId}
                     libraryId={libraryId}
                     episodeLabels={episodeLabels}

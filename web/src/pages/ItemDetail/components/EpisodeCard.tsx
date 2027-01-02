@@ -23,6 +23,7 @@ export default function EpisodeCard({
   episode,
   playbackEpisode,
   current,
+  progress,
   preserveScroll,
   seriesId,
   libraryId,
@@ -34,6 +35,8 @@ export default function EpisodeCard({
   episode: EpisodeListItem;
   playbackEpisode: EpisodeListItem;
   current: boolean;
+  /** Watched percent while there is a resume position, rewatches included. */
+  progress?: number;
   preserveScroll: boolean;
   seriesId: string;
   libraryId?: number;
@@ -109,20 +112,11 @@ export default function EpisodeCard({
               prefs={overlayPrefs}
               userState={toEpisodeUserState(episode.user_data)}
               variant="wide"
-              hasProgressBar={hasPartialProgress}
+              hasProgressBar={progress !== undefined}
             />
             {/* Hover dim behind the play button */}
             {playable && <div className="media-card-hover-dim absolute inset-0" />}
-            {hasPartialProgress && (
-              <WatchProgressBar
-                percent={
-                  ((episode.user_data?.position_seconds ?? 0) /
-                    (episode.user_data?.duration_seconds ?? 1)) *
-                  100
-                }
-                animate
-              />
-            )}
+            {progress !== undefined && <WatchProgressBar percent={progress} animate />}
           </div>
         </ViewTransitionLink>
         {playable && (
