@@ -152,13 +152,6 @@ type UserStore interface {
 	// full ListProgress listing would return, in no particular order, in one
 	// read instead of one sorted read per page.
 	ListProgressItemIDs(ctx context.Context, profileID string) ([]string, error)
-	// ListCompletedProgressSince returns at most limit completed rows, with the
-	// hidden-item exclusion, whose updated_at at whole-second precision (the
-	// precision WatchProgress.UpdatedAt carries) is after since and, when until
-	// is non-zero, not after until, newest first. It replaces offset paging for
-	// walks bounded by a cutoff; until lets a walk extend to an older cutoff
-	// without re-reading the rows it already holds.
-	ListCompletedProgressSince(ctx context.Context, profileID string, since, until time.Time, limit int) ([]WatchProgress, error)
 	// ListProgressFiltered is ListProgress with an additional SQL pre-filter on
 	// the backing catalog item's type and/or library, so the watched-items path
 	// no longer scans the whole status set before discarding non-matching rows.

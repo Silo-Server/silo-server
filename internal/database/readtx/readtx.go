@@ -18,6 +18,11 @@ const (
 	// plan instead of planning again for each call's values. Use it only for
 	// a statement whose generic plan suits every value it is called with.
 	GenericPlan = "SET LOCAL plan_cache_mode = force_generic_plan"
+	// NoSeqScan and NoSort hold a statement to its indexes when the tables'
+	// statistics lag a bulk import. With NoSort, a subquery that orders by an
+	// index's key reads through that index, whatever the row estimates say.
+	NoSeqScan = "SET LOCAL enable_seqscan = off"
+	NoSort    = "SET LOCAL enable_sort = off"
 )
 
 // Query runs query after the SET LOCAL settings and hands its rows to read.

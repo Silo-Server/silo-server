@@ -397,16 +397,15 @@ func playableTargetProgressIDs(candidates map[string][]string, hints map[string]
 	return ids
 }
 
-// listPlayableTargetProgress fetches progress in batches: the PostgreSQL store
-// binds one parameter per ID and PostgreSQL rejects more than 65535 bind
-// parameters in a single statement, which one page of long series can exceed.
+// listPlayableTargetProgress fetches progress in batches to stay below the
+// stores' SQL parameter limits, even for a page of long series.
 func listPlayableTargetProgress(
 	ctx context.Context,
 	store PlayableTargetProgressStore,
 	profileID string,
 	ids []string,
 ) (map[string]userstore.WatchProgress, error) {
-	progress := make(map[string]userstore.WatchProgress, len(ids))
+	progress := make(map[string]userstore.WatchProgress)
 	for start := 0; start < len(ids); start += playableTargetProgressBatchSize {
 		batch, err := store.ListProgressByMediaItems(ctx, profileID, ids[start:min(start+playableTargetProgressBatchSize, len(ids))])
 		if err != nil {

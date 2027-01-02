@@ -1,11 +1,7 @@
 package catalog
 
 import (
-	"context"
-
-	"strconv"
 	"testing"
-	"time"
 
 	"github.com/Silo-Server/silo-server/internal/userstore"
 )
@@ -63,99 +59,4 @@ func TestHomeDismissalIndexFilterProgressDropsOnlyMatchingTimestamps(t *testing.
 			t.Fatalf("filtered = %v, want %v", got, want)
 		}
 	}
-}
-
-type progressListCall struct {
-	profileID string
-	status    string
-	limit     int
-	offset    int
-}
-
-type stubProgressLister struct {
-	entries []userstore.WatchProgress
-	calls   []progressListCall
-}
-
-func (s *stubProgressLister) ListProgress(_ context.Context, profileID, status string, limit, offset int) ([]userstore.WatchProgress, error) {
-	s.calls = append(s.calls, progressListCall{
-		profileID: profileID,
-		status:    status,
-		limit:     limit,
-		offset:    offset,
-	})
-	if offset >= len(s.entries) {
-		return nil, nil
-	}
-	end := offset + limit
-	if end > len(s.entries) {
-		end = len(s.entries)
-	}
-	return s.entries[offset:end], nil
-}
-
-// completedWalkFixture builds n completed rows ordered updated_at DESC, the
-// order ListProgress("completed") returns them in.
-func completedWalkFixture(n int) []userstore.WatchProgress {
-	entries := make([]userstore.WatchProgress, n)
-	for i := range entries {
-		entries[i] = userstore.WatchProgress{
-			MediaItemID: "done-" + strconv.Itoa(i),
-			UpdatedAt:   time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(n-i) * time.Minute).Format(time.RFC3339),
-		}
-	}
-	return entries
-}
-
-func TestCompletedProgressCacheFallsBackForADifferentProfile(t *testing.T) {
-	t.Parallel()
-
-	entries := completedWalkFixture(10)
-	store := &stubProgressLister{entries: entries}
-	cache := NewCompletedProgressCache()
-
-	if _, err := cache.snapshots(context.Background(), store, "p1", time.Time{}); err != nil {
-		t.Fatalf("first profile: %v", err)
-	}
-	got, err := cache.snapshots(context.Background(), store, "p2", time.Time{})
-	if err != nil {
-		t.Fatalf("second profile: %v", err)
-	}
-	if len(got) != len(entries) {
-		t.Fatalf("snapshots for p2 = %d, want %d from an uncached walk", len(got), len(entries))
-	}
-	last := store.calls[len(store.calls)-1]
-	if last.profileID != "p2" || last.offset != 0 {
-		t.Fatalf("last call = %+v, want a fresh offset-0 read for p2", last)
-	}
-}
-
-// stubSinceLister serves ListCompletedProgressSince from the same fixture as
-// the offset walk, so the two forms can be compared.
-type stubSinceLister struct {
-	stubProgressLister
-	sinceCalls []int
-	sinceAt    []time.Time
-	rowsRead   int
-}
-
-func (s *stubSinceLister) ListCompletedProgressSince(_ context.Context, _ string, since, until time.Time, limit int) ([]userstore.WatchProgress, error) {
-	s.sinceCalls = append(s.sinceCalls, limit)
-	s.sinceAt = append(s.sinceAt, since)
-	var out []userstore.WatchProgress
-	for _, entry := range s.entries {
-		updatedAt, _ := time.Parse(time.RFC3339, entry.UpdatedAt)
-		if !until.IsZero() && updatedAt.After(until) {
-			continue
-		}
-		if !updatedAt.After(since) {
-			break
-		}
-		if len(out) == limit {
-			break
-		}
-		out = append(out, entry)
-	}
-	s.rowsRead += len(out)
-	return out, nil
 }

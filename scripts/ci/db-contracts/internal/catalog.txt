@@ -82,6 +82,9 @@
 ./internal/catalog TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB
 # A library page lists titles of another library.
 ./internal/catalog TestSingleLibraryCursorPagesStayInLibraryDB
+# Continue Watching keeps a stale card for an episode the profile watched past,
+# or another profile's history hides a card.
+./internal/catalog TestSupersededEpisodesBothStoresDB
 # Viewers see a title from a wrong match, lose a translated description, or
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB

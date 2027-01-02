@@ -102,10 +102,6 @@
 # active show's whole history, and still matches the full query.
 ./internal/catalog TestRecentTVListNewestReadsRecentArrivalsOnly
 
-# Continue Watching: only an in-progress episode sets how far back the
-# superseded walk reads the profile's completed rows.
-./internal/catalog TestSupersededCutoffIgnoresInProgressMoviesPostgres
-
 # Filter panel of an episode view: the lists read each show once, not every
 # episode, and name only shows with an episode the viewer can see.
 ./internal/catalog TestEpisodeFilterListsReadShowsDB
