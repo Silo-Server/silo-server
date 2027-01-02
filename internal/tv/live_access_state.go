@@ -371,7 +371,11 @@ func judgeAccess(ctx context.Context, before, after *AccessState, token string, 
 	review := &AccessReview{Approvals: liveaccess.Approve(&before.State, &after.State)}
 	review.Changes = liveaccess.Diff(&before.State, &after.State)
 	// Marshal cannot fail: these hold strings, numbers and booleans.
-	data, _ := json.Marshal([]any{review, newlyAllowed(&before.State, &after.State), ReviewedRequest(ctx)})
+	data, _ := json.Marshal(struct {
+		Review  *AccessReview
+		Allowed [][3]string
+		Request string
+	}{review, newlyAllowed(&before.State, &after.State), ReviewedRequest(ctx)})
 	review.Token = reviewToken(data)
 	if !preview && (!review.Needed() || token == review.Token) {
 		return nil
