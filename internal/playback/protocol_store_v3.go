@@ -105,6 +105,10 @@ type StopReceiptV3 struct {
 	// effects (see ProgressStoreV3.ClaimStopFinalization). Zero when nobody
 	// holds the claim.
 	FinalizingUntil time.Time `json:"finalizing_until,omitempty"`
+	// AdminStopRequested records that an administrator's stop was pending
+	// when this stop won the attempt (see MarkAdminStop): a client stop then
+	// is the player carrying out the administrator's.
+	AdminStopRequested bool `json:"admin_stop_requested,omitempty"`
 	// AcceptedSampleAt survives finalizer takeover. No timestamp is available
 	// for an attempt without a sample or one written before stamping began.
 	AcceptedSampleAt time.Time `json:"accepted_sample_at,omitzero"`
@@ -112,6 +116,9 @@ type StopReceiptV3 struct {
 	// or its start. It orders the stop's position against other sessions, on
 	// whichever server finishes it. A stop an older server sealed has none.
 	PlayedAt time.Time `json:"played_at,omitzero"`
+	// Previous is the report, accepted at PlayedAt, that the stop's own newer
+	// final sample replaced as the attempt's latest; nil when it replaced none.
+	Previous *ProgressSampleV3 `json:"previous,omitempty"`
 }
 
 // ProgressStoreV3 is the durable per-attempt progress and stop sequencing.
@@ -462,8 +469,18 @@ type MemoryPlanStoreV3 struct {
 	replans      map[string]memoryReplanV3
 	stopReceipts map[string]StopReceiptV3
 	pausedAt     map[string]time.Time
-	events       []RouteEventRecordV3
+	// adminStops is each live session's pending administrator stops, by
+	// command id, with when each was sent.
+	adminStops map[string]map[string]time.Time
+	events     []RouteEventRecordV3
 }
+
+// AdminStopPendingFor is how long an administrator's stop counts as pending
+// after it was sent (MarkAdminStop). The player's own stop follows the
+// command within moments; the bound keeps a mark whose command was lost (a
+// server restart, a failed fallback, a refusal that reached another server)
+// from turning a much later viewer stop into the administrator's.
+const AdminStopPendingFor = 30 * time.Second
 
 func NewMemoryPlanStoreV3() *MemoryPlanStoreV3 {
 	return &MemoryPlanStoreV3{
@@ -541,6 +558,7 @@ func (s *MemoryPlanStoreV3) deleteAttemptLocked(attemptID string) {
 	}
 	delete(s.stopReceipts, record.SessionID)
 	delete(s.pausedAt, record.SessionID)
+	delete(s.adminStops, record.SessionID)
 	for key := range s.replans {
 		if strings.HasPrefix(key, record.SessionID+":") {
 			delete(s.replans, key)
@@ -894,9 +912,16 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	}
 	if record.PartyPreparationRevision == 0 && final != nil && final.Sequence > record.LastSequence {
 		applied := *final
+		receipt.Previous = record.LastSample
 		record.LastSequence, record.LastSample = final.Sequence, &applied
 		receipt.AcceptedSampleAt = now
 	}
+	for _, at := range s.adminStops[sessionID] {
+		if now.Sub(at) < AdminStopPendingFor {
+			receipt.AdminStopRequested = true
+		}
+	}
+	delete(s.adminStops, sessionID)
 	record.StoppedAt = &now
 	record.StopID = stopID
 	record.LastSampleAt = now
@@ -911,6 +936,36 @@ func (s *MemoryPlanStoreV3) StopAttempt(_ context.Context, sessionID, stopID str
 	}
 	s.stopReceipts[sessionID] = receipt
 	return receipt, true, nil
+}
+
+// MarkAdminStop records that commandID, an administrator's stop, was sent
+// to the player of a live attempt. A gone or stopped attempt is left alone.
+func (s *MemoryPlanStoreV3) MarkAdminStop(_ context.Context, sessionID, commandID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, record := s.findAttemptLocked(sessionID); record == nil || record.StoppedAt != nil {
+		return nil
+	}
+	if s.adminStops == nil {
+		s.adminStops = make(map[string]map[string]time.Time)
+	}
+	if s.adminStops[sessionID] == nil {
+		s.adminStops[sessionID] = make(map[string]time.Time)
+	}
+	s.adminStops[sessionID][commandID] = time.Now()
+	return nil
+}
+
+// ClearAdminStop withdraws commandID's mark, and no other command's.
+func (s *MemoryPlanStoreV3) ClearAdminStop(_ context.Context, sessionID, commandID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pending := s.adminStops[sessionID]
+	delete(pending, commandID)
+	if len(pending) == 0 {
+		delete(s.adminStops, sessionID)
+	}
+	return nil
 }
 
 func (s *MemoryPlanStoreV3) RecordStopReceipt(_ context.Context, sessionID string, receipt StopReceiptV3) error {

@@ -1,11 +1,18 @@
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { captureProfileRequestContext } from "@/api/client";
-import { adminTvScope, captureAdminTvAuthority, listAdminTvChannelPage } from "@/api/v2/adminTv";
+import {
+  adminTvScope,
+  captureAdminTvAuthority,
+  listAdminTvChannelPage,
+  type Guarded,
+} from "@/api/v2/adminTv";
 import { listAdminTvSourceGroups } from "@/api/v2/adminTvLive";
 import { adminTvKeys, useAdminTvSettings } from "@/hooks/queries/admin/tv";
 import {
   accessSubjectKey,
+  accessSubjectRefOf,
+  type AdminTvAccessAllowances,
   explainAdminTvAccess,
   getAdminTvAccess,
   getAdminTvAccessReach,
@@ -39,8 +46,8 @@ export function useAdminTvAccess(subject: AccessSubjectRef) {
   return useQuery({
     ...accessQuery(subject, context),
     enabled: context !== null,
-    // Reopening the profile dialog should pick up recent changes, including child status.
-    staleTime: subject.kind === "profile" ? 0 : STALE_TIME,
+    // A different editor or admin may have changed the target since it was last opened.
+    staleTime: 0,
   });
 }
 
@@ -118,10 +125,15 @@ export function useAdminTvAccessExplanation(question: {
   });
 }
 
-/** The write supplies the edited set. Only the summaries, counts and explanation need new reads. */
-export function useInvalidateAdminTvAccess() {
+/** Collections and Users share the saved permissions and the validator for the next edit. */
+export function useAdoptAdminTvAccess() {
   const queryClient = useQueryClient();
-  return (subject: AccessSubjectRef, scope: string) => {
+  return (record: Guarded<AdminTvAccessAllowances>) => {
+    const subject = accessSubjectRefOf(record.value.subject);
+    const scope = adminTvScope(record.profileContext);
+    const queryKey = adminTvAccessKeys.subject(subject, scope);
+    void queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, record);
     void queryClient.invalidateQueries({ queryKey: adminTvAccessKeys.summaries(scope) });
     void queryClient.invalidateQueries({ queryKey: adminTvKeys.settings(scope) });
     // Reset cancels even a pending first answer and repeats the open question.

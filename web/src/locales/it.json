@@ -112312,6 +112312,48 @@
       "value": "Ordine dei canali"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Il filtro è visibile solo ai profili con un’autorizzazione diretta. Gli altri profili possono comunque guardare i canali a cui hanno accesso."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Questa impostazione controlla anche la riga “In onda ora” della raccolta nella Home. Non modifica l’accesso ai canali, che gestisci in Utenti e Gruppi di accesso."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtro della guida solo per profili autorizzati"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Mostra per impostazione predefinita"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "I profili vedono il filtro se possono guardare un canale della raccolta. I profili per bambini richiedono sempre un’autorizzazione diretta."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtro della guida mostrato per impostazione predefinita"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtro della guida"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112628,6 +112670,12 @@
       "value": "Anteprima"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Queste autorizzazioni compaiono anche in Utenti, tra le autorizzazioni Live di ogni profilo. I profili per bambini richiedono un’autorizzazione diretta. I limiti di classificazione per età e della libreria restano validi."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112640,6 +112688,34 @@
     {
       "type": 0,
       "value": " profili. Rimuovi alcuni profili prima di salvare."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Autorizzazioni dei profili"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Riordina "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "L’elenco delle raccolte è cambiato. Controlla l’ordine più recente e riprova."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Impossibile salvare l’ordine delle raccolte."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
