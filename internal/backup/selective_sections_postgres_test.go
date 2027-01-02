@@ -49,6 +49,7 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 	}
 	targets.TemplateCollectionCreated = func(context.Context, string) error { return nil }
 	targets.CheckSection = (&handlers.SectionHandler{}).CheckRestoredSection
+	targets.CheckCollection = bundles.CheckRestoredCollection
 	f.svc.SetRestoreTargets(targets)
 
 	suffix := randomHex(t, 4)
@@ -87,14 +88,20 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 		}
 		return created.ID
 	}
+	// A schedule no date matches, which an older build accepted: each kind of
+	// collection comes back with it, never due.
+	never := "0 0 31 2 *"
+	scheduled := collection(catalog.CreateLibraryCollectionInput{LibraryID: library, Slug: "scheduled-" + suffix, Title: "Scheduled " + suffix,
+		CollectionType: "tmdb", SourceConfig: json.RawMessage(`{"mode":"tmdb_list","url":"https://www.themoviedb.org/list/310"}`), SyncSchedule: &never})
 	input := template("tmdb_popular_movies")
+	input.SyncSchedule = &never
 	input.Title, input.SortOrder, input.Visibility = "My popular "+suffix, 7, "hidden"
 	customized := collection(input)
 	input = template("tmdb_top_rated_movies")
 	input.Description = "Backup description"
 	kept := collection(input)
 	managedCollection := collection(catalog.CreateLibraryCollectionInput{LibraryID: library, Slug: "managed-" + suffix, Title: "Managed " + suffix,
-		ManagementMode: managementSection, ManagementSource: "sections", ManagementKey: "managed-" + suffix})
+		ManagementMode: managementSection, ManagementSource: "sections", ManagementKey: "managed-" + suffix, SyncSchedule: &never})
 	for i, id := range items {
 		if err := repo.AddItem(ctx, managedCollection, id, i); err != nil {
 			t.Fatal(err)
@@ -109,7 +116,7 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	dbExec(t, pool, `DELETE FROM page_sections WHERE id = ANY($1)`, []string{featured, managed})
-	dbExec(t, pool, `DELETE FROM library_collections WHERE id = ANY($1)`, []string{customized, managedCollection})
+	dbExec(t, pool, `DELETE FROM library_collections WHERE id = ANY($1)`, []string{scheduled, customized, managedCollection})
 	dbExec(t, pool, `UPDATE page_sections SET title = 'Renamed', section_type = 'recently_released' WHERE id = $1`, recent)
 	dbExec(t, pool, `UPDATE library_collections SET title = 'Renamed later', description = '' WHERE id = $1`, kept)
 
@@ -122,7 +129,7 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 		t.Fatalf("section of a lost collection = %+v", got)
 	}
 	req := RestoreRequest{BackupID: source.ID, Digest: preview.Digest, Selection: map[string][]string{
-		SectionCollections:  {templateCollectionItemID(customized), templateCollectionItemID(kept)},
+		SectionCollections:  {collectionItemID(scheduled), templateCollectionItemID(customized), templateCollectionItemID(kept)},
 		SectionHomeSections: {homeSectionItemID(featured), homeSectionItemID(managed), homeSectionItemID(recent)},
 	}}
 	report := f.restoreRequest(t, req)
@@ -144,6 +151,9 @@ func TestTemplateCollectionsAndHomeSectionsDB(t *testing.T) {
 	if n := countRows(t, pool, `SELECT count(*) FROM library_collections WHERE id = $1 AND management_key = $2 AND title = $3 AND visibility = 'hidden' AND sort_order = 7`,
 		shown(featured), TemplateManagementKey("core_defaults", "tmdb_popular_movies", library), "My popular "+suffix); n != 1 {
 		t.Fatalf("home section shows %q, want the recreated template collection with the admin's changes", shown(featured))
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM library_collections WHERE library_id = $1 AND sync_schedule = $2 AND next_sync_at IS NULL`, library, never); n != 3 {
+		t.Fatalf("%d collections came back paused on the schedule that never runs, want 3", n)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM library_collection_items WHERE collection_id = $1`, shown(managed)); n != len(items) {
 		t.Fatalf("managed section's collection has %d items, want %d", n, len(items))

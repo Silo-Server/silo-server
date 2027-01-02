@@ -425,8 +425,14 @@ func normalizeAdminCollectionInput(in *catalog.CreateLibraryCollectionInput) err
 
 // CheckRestoredCollection applies the admin collection create command's
 // checks (normalizeAdminCollectionInput) to a collection a backup restore
-// writes, so a restore stores nothing the editor would refuse.
+// writes, so a restore stores nothing the editor would refuse, except a sync
+// schedule that never runs. An older build accepted one, and refusing it would
+// lose the whole collection: it comes back with the schedule and no next sync,
+// for an admin to correct.
 func (h *LibraryCollectionHandler) CheckRestoredCollection(in catalog.CreateLibraryCollectionInput) error {
+	if in.SyncSchedule != nil && errors.Is(catalog.ParseCronExpression(*in.SyncSchedule), catalog.ErrScheduleNeverRuns) {
+		in.SyncSchedule = nil
+	}
 	return restoreCheckError(normalizeAdminCollectionInput(&in))
 }
 

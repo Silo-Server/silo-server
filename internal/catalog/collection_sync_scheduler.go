@@ -92,7 +92,8 @@ func (s *CollectionSyncScheduler) RunOnce(ctx context.Context) (json.RawMessage,
 	return marshalResult(result), nil
 }
 
-// syncOne syncs a single collection and advances its next_sync_at.
+// syncOne syncs a single collection and advances its next_sync_at. A
+// collection whose schedule never runs is paused instead.
 func (s *CollectionSyncScheduler) syncOne(ctx context.Context, collection *models.LibraryCollection, mu *sync.Mutex, result *CollectionSyncResult) {
 	// Guard against concurrent sync of the same collection (e.g., manual trigger).
 	if _, loaded := s.inFlight.LoadOrStore(collection.ID, struct{}{}); loaded {
@@ -109,6 +110,25 @@ func (s *CollectionSyncScheduler) syncOne(ctx context.Context, collection *model
 
 	startedAt := time.Now()
 
+	if collection.SyncSchedule != nil && ComputeNextSyncAtFrom(*collection.SyncSchedule, startedAt) == nil {
+		if err := s.repo.UpdateNextSyncAt(ctx, collection.ID, *collection.SyncSchedule, nil); err != nil {
+			s.logger.ErrorContext(ctx, "collection sync scheduler: failed to pause a schedule that never runs",
+				"collection_id", collection.ID,
+				"error", err,
+			)
+		} else {
+			s.logger.WarnContext(ctx, "collection sync scheduler: paused a schedule that never runs",
+				"collection_id", collection.ID,
+				"title", collection.Title,
+				"schedule", *collection.SyncSchedule,
+			)
+		}
+		mu.Lock()
+		result.Skipped++
+		mu.Unlock()
+		return
+	}
+
 	syncCtx, cancel := context.WithTimeout(ctx, collectionutil.SyncTimeout)
 	_, syncErr := s.service.SyncCollection(syncCtx, collection.ID)
 	cancel()
@@ -119,7 +139,7 @@ func (s *CollectionSyncScheduler) syncOne(ctx context.Context, collection *model
 	// natural cron schedule rather than every poll interval.
 	if collection.SyncSchedule != nil {
 		next := ComputeNextSyncAtFrom(*collection.SyncSchedule, completedAt)
-		if err := s.repo.UpdateNextSyncAt(ctx, collection.ID, next); err != nil {
+		if err := s.repo.UpdateNextSyncAt(ctx, collection.ID, *collection.SyncSchedule, next); err != nil {
 			s.logger.ErrorContext(ctx, "collection sync scheduler: failed to advance schedule",
 				"collection_id", collection.ID,
 				"error", err,

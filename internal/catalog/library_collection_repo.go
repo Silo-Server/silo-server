@@ -1695,13 +1695,16 @@ func (r *LibraryCollectionRepository) ListDueForSync(ctx context.Context) ([]*mo
 	return scanLibraryCollections(rows)
 }
 
-// UpdateNextSyncAt advances a collection's next scheduled sync time.
-func (r *LibraryCollectionRepository) UpdateNextSyncAt(ctx context.Context, id string, next *time.Time) error {
+// UpdateNextSyncAt advances a collection's next scheduled sync time. next was
+// computed from schedule, so a collection whose schedule was edited since keeps
+// the time the edit wrote. A nil next stops scheduled syncs and keeps the
+// schedule.
+func (r *LibraryCollectionRepository) UpdateNextSyncAt(ctx context.Context, id, schedule string, next *time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE library_collections
-		SET next_sync_at = $2, updated_at = NOW()
-		WHERE id = $1
-	`, id, next)
+		SET next_sync_at = $3, updated_at = NOW()
+		WHERE id = $1 AND sync_schedule = $2
+	`, id, schedule, next)
 	if err != nil {
 		return fmt.Errorf("updating next sync at: %w", err)
 	}

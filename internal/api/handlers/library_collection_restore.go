@@ -83,7 +83,7 @@ func (h *LibraryCollectionHandler) TemplateCollectionRestored(ctx context.Contex
 	}
 	if collection.SyncSchedule != nil && strings.TrimSpace(*collection.SyncSchedule) != "" {
 		next := catalog.ComputeNextSyncAtFrom(*collection.SyncSchedule, time.Now())
-		if err := h.repo.UpdateNextSyncAt(ctx, collectionID, next); err != nil {
+		if err := h.repo.UpdateNextSyncAt(ctx, collectionID, *collection.SyncSchedule, next); err != nil {
 			return err
 		}
 	}

@@ -949,9 +949,10 @@ meets the editor's own checks, run through restore targets so they are the
 editor's code: the library create command's (`CheckRestoredLibrary`), the
 admin collection create command's (`CheckRestoredCollection`), and the
 section editor's (`CheckRestoredSection`). One the editor would refuse is not
-offered, with its message. No entry may encode to more than the v2 API's
-request body cap (1 MiB; a collection's item list is not counted), as no
-editor request could write more for one.
+offered, with its message, except a collection whose sync schedule never runs:
+it keeps the schedule with no next sync. No entry may encode to more than the
+v2 API's request body cap (1 MiB; a collection's item list is not counted), as
+no editor request could write more for one.
 
 Any of those failures refuses the whole set. An entry whose own values no
 restore could write is left out instead, and the rest stays readable
