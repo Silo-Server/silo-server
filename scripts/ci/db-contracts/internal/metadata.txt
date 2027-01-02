@@ -54,5 +54,9 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
+# A series root job that stops or fails after it gives a file its series still
+# links the file's episode later, and leaves no queue row behind.
+./internal/metadata TestUnfinishedSeriesRootJobLinksLaterDB
+
 # A canceled library scan takes connections meant for the people browsing.
 ./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB
