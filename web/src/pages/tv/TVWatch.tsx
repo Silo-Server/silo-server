@@ -935,8 +935,9 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   const seekPreferences = useSeekPreferences("video");
 
   const tunedProgram = onAir?.tune.program ?? liveProgram;
-  // Nothing on that the guide names: no details to show, now or when something is on again.
-  if (detailsOpen && !tunedProgram) setDetailsOpen(false);
+  // Nothing on that the guide names, or a channel whose own record is missing: no
+  // details to show, now or later. Left open, they would hold the picture inert.
+  if (detailsOpen && !(channel && tunedProgram)) setDetailsOpen(false);
   // The tune names the year of what it plays, so the title has it from the
   // first frame. With none there, the channel's own read may have it, in the
   // summary of the same program.
@@ -1099,7 +1100,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
         listOpen={listOpen}
         onListOpenChange={showList}
         detailsOpen={detailsOpen}
-        onDetails={openDetails}
+        onDetails={channel ? openDetails : undefined}
         skipSeconds={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
         onExit={exitToGuide}
         onGuide={() => openGuide()}
