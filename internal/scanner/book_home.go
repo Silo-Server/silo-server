@@ -228,6 +228,8 @@ type audiobookPlace struct{ contentID, root string }
 
 // audiobooksAtPlace returns the item whose present rows are at the place of a
 // book, and those that were there before: by missing rows or the root's claim.
+// OFFSET 0 keeps its lookup of each item apart. A first scan runs this before
+// PostgreSQL has statistics, and a plain join then reads every audiobook.
 func (s *Scanner) audiobooksAtPlace(ctx context.Context, q bookQueryer, folderID int, folderPath, physical string, files []audiobookDiskFile) (here audiobookPlace, former []string, err error) {
 	rows, err := q.Query(ctx, `
 		SELECT known.content_id, known.present, known.root FROM (
@@ -236,7 +238,9 @@ func (s *Scanner) audiobooksAtPlace(ctx context.Context, q bookQueryer, folderID
 			UNION ALL
 			SELECT content_id, false, '', 0 FROM media_item_roots
 			WHERE media_folder_id = $1 AND canonical_root_path = $2
-		) known JOIN media_items mi ON mi.content_id = known.content_id
+		) known CROSS JOIN LATERAL (
+			SELECT type FROM media_items WHERE content_id = known.content_id OFFSET 0
+		) mi
 		WHERE mi.type = 'audiobook'
 		ORDER BY known.present DESC, known.root = $3 DESC, known.id
 	`, folderID, physical, folderPath)

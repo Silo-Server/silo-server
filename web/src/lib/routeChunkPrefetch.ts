@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { speculationAllowed } from "@/lib/intentPrefetch";
 
 /**
@@ -9,25 +10,23 @@ import { speculationAllowed } from "@/lib/intentPrefetch";
  * the chunk downloads. Warming the handful of routes practically every session
  * reaches keeps the split and removes that stall.
  *
- * Chunks are fetched one at a time, each on its own idle callback, so the
- * warm-up never competes with the first screen's data requests.
+ * Each idle callback starts one import, which can fetch many chunks in parallel.
  */
 export type RouteChunkImport = () => Promise<unknown>;
 
 /** Upper bound on how long a warm-up may sit waiting for an idle window. */
 export const ROUTE_CHUNK_IDLE_TIMEOUT_MS = 2_000;
 
-/** Schedules `task` and returns a canceller for it. */
-export type RouteChunkScheduler = (task: () => void) => () => void;
-
 /**
- * Fetches each import in order, one per idle window. Returns a canceller that
- * stops the remaining warm-ups; imports already in flight are left alone since
- * their result lands in the module cache either way.
+ * Fetches each import in order, one per idle window with no request in flight,
+ * for as long as `wanted` holds. Returns a canceller that stops the remaining
+ * warm-ups; imports already in flight are left alone since their result lands
+ * in the module cache either way.
  */
-export function prefetchRouteChunks(
+export function prefetchRoutes(
   imports: readonly RouteChunkImport[],
-  schedule: RouteChunkScheduler = scheduleWhenIdle,
+  client: QueryClient,
+  wanted: () => boolean,
 ): () => void {
   if (!speculationAllowed()) return () => {};
 
@@ -37,9 +36,21 @@ export function prefetchRouteChunks(
   const warmFrom = (index: number) => {
     const load = imports[index];
     if (cancelled || !load || !speculationAllowed()) return;
-    cancelPending = schedule(() => {
+    cancelPending = scheduleWhenIdle(() => {
       cancelPending = null;
-      if (cancelled || !speculationAllowed()) return;
+      if (cancelled || !wanted() || !speculationAllowed()) return;
+      // Completing a partial row and other reads can start after the page's
+      // main reads settle. Yield to those requests, then retry this import.
+      if (client.isFetching() > 0) {
+        const stop = client.getQueryCache().subscribe(({ type }) => {
+          if (type !== "updated" && type !== "removed") return;
+          if (client.isFetching() > 0) return;
+          stop();
+          warmFrom(index);
+        });
+        cancelPending = stop;
+        return;
+      }
       void load()
         .catch(() => {
           // A failed warm-up is not an error worth reporting: the route retries

@@ -738,7 +738,8 @@ type VideoDecodeCapabilityV3 struct {
 //     of failing conservative. Software entries require an explicit feature.
 //   - declared: boolean support statements (web MediaSource.isTypeSupported).
 //     Copy routes are granted on codec+container+range match from the flat
-//     codec lists; no strict direct claims are made.
+//     codec lists; no strict direct claims are made. Decode entries can only
+//     narrow: their bounds limit copies and H.264 encodes alike.
 type CapabilityEvidenceV3 string
 
 const (

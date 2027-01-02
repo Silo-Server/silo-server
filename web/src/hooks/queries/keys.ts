@@ -64,6 +64,8 @@ export const itemKeys = {
 
 export const catalogKeys = {
   all: ["catalog"] as const,
+  onDeck: ["catalog", "on-deck"] as const,
+  onDeckDetail: (id: string) => [...catalogKeys.itemDetail(id), "on-deck"] as const,
   list: (params: CatalogParams) => ["catalog", "list", params] as const,
   filters: (params: Omit<CatalogParams, "limit">) => ["catalog", "filters", params] as const,
   allLetters: ["catalog", "letters"] as const,
@@ -173,6 +175,12 @@ export const requestKeys = {
     mediaType: string | undefined,
     sort: string,
   ) => ["requests", "discover", "browse", kind, slug, mediaType ?? "", sort] as const,
+  // A browse list like the others, so a request or an access change re-reads
+  // it with them. A new TMDB ID is another list.
+  personMissing: (personId: string, tmdbId: string, mediaType: string | undefined) =>
+    ["requests", "discover", "browse", "person", personId, tmdbId, mediaType ?? ""] as const,
+  personMissingAll: () => ["requests", "discover", "browse", "person"] as const,
+  personMissingCapability: () => ["requests", "person-missing-capability"] as const,
   search: (mediaType: string, query: string, page: number, viewerKey: string) =>
     ["requests", "search", viewerKey, mediaType, query, page] as const,
   detail: (mediaType: string, tmdbID: number) => ["requests", "detail", mediaType, tmdbID] as const,

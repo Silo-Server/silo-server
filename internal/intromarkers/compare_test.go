@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-func TestCompareFingerprintsFindsSharedRangeWithOffset(t *testing.T) {
-	left := make([]uint32, 700)
-	right := make([]uint32, 700)
+func sharedIntroPoints() (left, right []uint32) {
+	left = make([]uint32, 700)
+	right = make([]uint32, 700)
 	for i := range left {
 		left[i] = 0xAAAAAAAA ^ uint32(i)
 		right[i] = 0x55555555 ^ uint32(i*3)
@@ -19,6 +19,11 @@ func TestCompareFingerprintsFindsSharedRangeWithOffset(t *testing.T) {
 		left[i] = point
 		right[i+160] = point
 	}
+	return left, right
+}
+
+func TestCompareFingerprintsFindsSharedRangeWithOffset(t *testing.T) {
+	left, right := sharedIntroPoints()
 
 	segments := CompareFingerprints([]fingerprintInput{
 		{Candidate: Candidate{FileID: 1, EpisodeID: "ep1", DurationSeconds: 1200}, Points: left},

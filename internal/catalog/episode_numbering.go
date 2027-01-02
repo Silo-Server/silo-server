@@ -66,14 +66,10 @@ type EpisodeProvider struct {
 	Metadata     json.RawMessage
 }
 
-// Season requests and episode date writes must see the same enabled
-// installations, including legacy chains and manifest-ranked fallbacks.
-const episodeProviderCandidatesSQL = `
-		WITH folders AS (
-			SELECT f.id, f.episode_order_provider, f.sort_order
-			FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
-			WHERE mil.content_id = $1 AND f.enabled
-		), entries AS (
+// episodeProviderCandidates resolves the per-level or legacy episode chain
+// for folders(id) and installations(id, kind). Default providers need their manifest
+// checked by metadata.
+const episodeProviderCandidates = `entries AS (
 			SELECT c.* FROM library_provider_chains c JOIN folders f ON f.id = c.media_folder_id
 			WHERE c.capability_type = 'metadata_provider.v1'
 			  AND c.content_level = CASE WHEN EXISTS (
@@ -85,17 +81,28 @@ const episodeProviderCandidatesSQL = `
 		), candidates AS (
 			SELECT e.media_folder_id AS folder, pi.id AS installation, e.capability_id AS slug,
 			       pi.kind = 'builtin' AS builtin, e.priority, false AS fallback, NULL::jsonb AS metadata
-			FROM entries e JOIN plugin_installations pi ON pi.id = e.plugin_installation_id
-			WHERE e.enabled AND pi.enabled
+			FROM entries e JOIN installations pi ON pi.id = e.plugin_installation_id
+			WHERE e.enabled
 			UNION ALL
 			SELECT f.id, pi.id, pc.capability_id, pi.kind = 'builtin', 0, true, pc.metadata
 			FROM fallback f CROSS JOIN plugin_capabilities pc
-			JOIN plugin_installations pi ON pi.id = pc.plugin_installation_id
-			WHERE pc.capability_type = 'metadata_provider.v1' AND pi.enabled
+			JOIN installations pi ON pi.id = pc.plugin_installation_id
+			WHERE pc.capability_type = 'metadata_provider.v1'
 			  AND NOT (pi.kind = 'builtin' AND EXISTS (
 			    SELECT 1 FROM entries e WHERE e.media_folder_id = f.id
 			      AND e.plugin_installation_id = pi.id AND e.capability_id = pc.capability_id))
 		)`
+
+// Season requests and episode date writes must see the same enabled
+// installations, including legacy chains and manifest-ranked fallbacks.
+const episodeProviderCandidatesSQL = `
+		WITH folders AS (
+			SELECT f.id, f.episode_order_provider, f.sort_order
+			FROM media_item_libraries mil JOIN media_folders f ON f.id = mil.media_folder_id
+			WHERE mil.content_id = $1 AND f.enabled
+		), installations AS (
+			SELECT id, kind FROM plugin_installations WHERE enabled
+		), ` + episodeProviderCandidates
 
 const episodeProviderChainSQL = `COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text
 		              FROM candidates c), '')`

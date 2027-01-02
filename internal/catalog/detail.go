@@ -389,13 +389,15 @@ type ItemDetail struct {
 
 	// Effective subtitle defaults for episode playback derived from
 	// profile, library, and series-level preferences.
-	EffectiveSubtitleLanguage       string                            `json:"-"`
-	HasEffectiveSubtitleLang        bool                              `json:"-"`
-	EffectiveSubtitleMode           string                            `json:"-"`
-	HasEffectiveSubtitleMode        bool                              `json:"-"`
-	EffectiveShowForcedSubtitles    bool                              `json:"-"`
-	HasEffectiveShowForcedSubtitles bool                              `json:"-"`
-	EffectiveSubtitleTrackSignature *userstore.SubtitleTrackSignature `json:"effective_subtitle_track_signature,omitempty"`
+	EffectiveSubtitleLanguage         string                            `json:"-"`
+	HasEffectiveSubtitleLang          bool                              `json:"-"`
+	EffectiveSubtitleFallbackLanguage string                            `json:"-"`
+	HasEffectiveSubtitleFallbackLang  bool                              `json:"-"`
+	EffectiveSubtitleMode             string                            `json:"-"`
+	HasEffectiveSubtitleMode          bool                              `json:"-"`
+	EffectiveShowForcedSubtitles      bool                              `json:"-"`
+	HasEffectiveShowForcedSubtitles   bool                              `json:"-"`
+	EffectiveSubtitleTrackSignature   *userstore.SubtitleTrackSignature `json:"effective_subtitle_track_signature,omitempty"`
 
 	// Effective version defaults for episode playback derived from
 	// series-level sticky preferences.
@@ -784,27 +786,29 @@ type SeasonUserData struct {
 
 // WatchDetail is the playback-oriented payload for /watch/{id}.
 type WatchDetail struct {
-	ContentID                       string            `json:"content_id"`
-	Type                            string            `json:"type"`
-	Title                           string            `json:"title"`
-	Year                            int               `json:"year,omitempty"`
-	Overview                        string            `json:"overview,omitempty"`
-	EffectiveSubtitleLanguage       string            `json:"-"`
-	HasEffectiveSubtitleLang        bool              `json:"-"`
-	EffectiveSubtitleMode           string            `json:"-"`
-	HasEffectiveSubtitleMode        bool              `json:"-"`
-	EffectiveShowForcedSubtitles    bool              `json:"-"`
-	HasEffectiveShowForcedSubtitles bool              `json:"-"`
-	Versions                        []FileVersion     `json:"versions"`
-	PlaybackVariants                []PlaybackVariant `json:"playback_variants,omitempty"`
-	Subtitles                       []SubtitleInfo    `json:"subtitles"`
-	Intro                           *Marker           `json:"intro,omitempty"`
-	Credits                         *Marker           `json:"credits,omitempty"`
-	Recap                           *Marker           `json:"recap,omitempty"`
-	Preview                         *Marker           `json:"preview,omitempty"`
-	UserData                        *SeasonUserData   `json:"user_data,omitempty"`
-	SeriesID                        string            `json:"series_id,omitempty"`
-	SeriesTitle                     string            `json:"series_title,omitempty"`
+	ContentID                         string            `json:"content_id"`
+	Type                              string            `json:"type"`
+	Title                             string            `json:"title"`
+	Year                              int               `json:"year,omitempty"`
+	Overview                          string            `json:"overview,omitempty"`
+	EffectiveSubtitleLanguage         string            `json:"-"`
+	HasEffectiveSubtitleLang          bool              `json:"-"`
+	EffectiveSubtitleFallbackLanguage string            `json:"-"`
+	HasEffectiveSubtitleFallbackLang  bool              `json:"-"`
+	EffectiveSubtitleMode             string            `json:"-"`
+	HasEffectiveSubtitleMode          bool              `json:"-"`
+	EffectiveShowForcedSubtitles      bool              `json:"-"`
+	HasEffectiveShowForcedSubtitles   bool              `json:"-"`
+	Versions                          []FileVersion     `json:"versions"`
+	PlaybackVariants                  []PlaybackVariant `json:"playback_variants,omitempty"`
+	Subtitles                         []SubtitleInfo    `json:"subtitles"`
+	Intro                             *Marker           `json:"intro,omitempty"`
+	Credits                           *Marker           `json:"credits,omitempty"`
+	Recap                             *Marker           `json:"recap,omitempty"`
+	Preview                           *Marker           `json:"preview,omitempty"`
+	UserData                          *SeasonUserData   `json:"user_data,omitempty"`
+	SeriesID                          string            `json:"series_id,omitempty"`
+	SeriesTitle                       string            `json:"series_title,omitempty"`
 	// EpisodeLabels and AirDate let the v2 player label an episode of a
 	// date-labeled series by its air date. Not part of the frozen v1 contract.
 	EpisodeLabels                   string                            `json:"-"`
@@ -882,18 +886,22 @@ func (d WatchDetail) MarshalJSON() ([]byte, error) {
 }
 
 type subtitleDefaults struct {
-	Language       string
-	HasLanguage    bool
-	Mode           string
-	HasMode        bool
-	ShowForced     bool
-	HasShowForced  bool
-	TrackSignature *userstore.SubtitleTrackSignature
+	Language            string
+	HasLanguage         bool
+	FallbackLanguage    string
+	HasFallbackLanguage bool
+	Mode                string
+	HasMode             bool
+	ShowForced          bool
+	HasShowForced       bool
+	TrackSignature      *userstore.SubtitleTrackSignature
 }
 
 func (d subtitleDefaults) applyToItemDetail(detail *ItemDetail) {
 	detail.EffectiveSubtitleLanguage = d.Language
 	detail.HasEffectiveSubtitleLang = d.HasLanguage
+	detail.EffectiveSubtitleFallbackLanguage = d.FallbackLanguage
+	detail.HasEffectiveSubtitleFallbackLang = d.HasFallbackLanguage
 	detail.EffectiveSubtitleMode = d.Mode
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
@@ -904,6 +912,8 @@ func (d subtitleDefaults) applyToItemDetail(detail *ItemDetail) {
 func (d subtitleDefaults) applyToWatchDetail(detail *WatchDetail) {
 	detail.EffectiveSubtitleLanguage = d.Language
 	detail.HasEffectiveSubtitleLang = d.HasLanguage
+	detail.EffectiveSubtitleFallbackLanguage = d.FallbackLanguage
+	detail.HasEffectiveSubtitleFallbackLang = d.HasFallbackLanguage
 	detail.EffectiveSubtitleMode = d.Mode
 	detail.HasEffectiveSubtitleMode = d.HasMode
 	detail.EffectiveShowForcedSubtitles = d.ShowForced
@@ -4211,6 +4221,7 @@ func (s *DetailService) effectiveSubtitleDefaults(
 // subtitleSettingKeys are the settings effectiveSubtitleDefaults resolves.
 var subtitleSettingKeys = []string{
 	settingskeys.PlaybackSubtitleLanguage,
+	settingskeys.PlaybackSubtitleFallbackLanguage,
 	settingskeys.PlaybackSubtitleMode,
 	settingskeys.PlaybackShowForcedSubtitles,
 }
@@ -4243,6 +4254,12 @@ func (d *subtitleDefaults) applySettings(resolved []settingsresolve.Effective) {
 			if json.Unmarshal(eff.Value, &language) == nil && stored {
 				d.Language = language
 				d.HasLanguage = true
+			}
+		case settingskeys.PlaybackSubtitleFallbackLanguage:
+			var language string
+			if json.Unmarshal(eff.Value, &language) == nil && stored {
+				d.FallbackLanguage = language
+				d.HasFallbackLanguage = true
 			}
 		case settingskeys.PlaybackSubtitleMode:
 			var mode string

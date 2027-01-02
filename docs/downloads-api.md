@@ -1389,7 +1389,12 @@ every page before reconciling absent subscriptions. The single read returns the 
 item shape plus an `ETag` response header; read responses are private and require
 revalidation, and a different account, profile, or device cannot read a monitor.
 Each item carries its `etag`; `created_at` is the cutoff for `future` mode and
-`target_season` the latest-season anchor.
+`target_season` the latest-season anchor. If the series has no available
+episodes when monitoring starts, the first sync that sees any sets the
+anchor to the highest available season. It skips older seasons and keeps
+that season and newer ones. The original validator still works for sync
+pages and retries until the next edit. Read the monitor again before
+editing or deleting it to get the updated validator.
 
 `PATCH` and `DELETE` require `If-Match`. `PATCH` is partial — absent fields stay
 unchanged and an explicit null is rejected:

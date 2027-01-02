@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/Silo-Server/silo-server/internal/logredact"
 )
 
 type JellyfinProvider struct {
@@ -302,7 +300,7 @@ func warningLogError(source string, err error) string {
 	if status := UpstreamHTTPStatus(err); status != 0 {
 		return fmt.Sprintf("%s http %d", source, status)
 	}
-	return logredact.SanitizeText(logredact.SanitizeURLError(err).Error())
+	return runFailureCause(err)
 }
 
 // resolveSeries returns the series of a page's episodes, through the cache.

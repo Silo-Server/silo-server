@@ -1,11 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { isCapturedProfileAuthorityActive } from "@/api/client";
-import { adminTvScope, isTvEditConflict, tvFieldErrors, type Guarded } from "@/api/v2/adminTv";
+import { isTvEditConflict, tvFieldErrors, type Guarded } from "@/api/v2/adminTv";
 import {
   accessSubjectKey,
   accessSubjectRefOf,
@@ -28,11 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  adminTvAccessKeys,
-  useAdminTvAccess,
-  useInvalidateAdminTvAccess,
-} from "@/hooks/queries/admin/tvAccess";
+import { useAdminTvAccess, useAdoptAdminTvAccess } from "@/hooks/queries/admin/tvAccess";
 import { useReportUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { numberText, useT } from "@/i18n";
 import { TOUCH_TARGETS } from "@/lib/touchTargets";
@@ -114,8 +109,7 @@ export function TvAllowancesCard({
   const t = useT();
   const headingId = useId();
   const read = useAdminTvAccess(subject);
-  const queryClient = useQueryClient();
-  const invalidate = useInvalidateAdminTvAccess();
+  const adopt = useAdoptAdminTvAccess();
   const { active: editing, begin, end } = useCardEditing();
   const [draft, setDraft] = useState<{
     items: DraftItem[];
@@ -159,14 +153,6 @@ export function TvAllowancesCard({
     setReloaded(null);
     setReloadError("");
     setError("");
-  }
-
-  function adopt(record: Guarded<AdminTvAccessAllowances>) {
-    const scope = adminTvScope(record.profileContext);
-    const queryKey = adminTvAccessKeys.subject(subject, scope);
-    void queryClient.cancelQueries({ queryKey });
-    queryClient.setQueryData(queryKey, record);
-    invalidate(subject, scope);
   }
 
   /**

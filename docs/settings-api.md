@@ -1099,9 +1099,10 @@ and copies of local artwork found next to media files. `0`, the default, runs
 one encode per CPU core.
 Each encode is single-threaded in libvips, so the pool is the only source of
 parallelism; a lower value keeps a shared household server responsive during a
-first scan, a higher one finishes the backlog sooner. The value is capped by the
-process memory limit at one worker per 512 MiB and applies to the next run
-without a restart.
+first scan, a higher one finishes the backlog sooner. On Linux, background
+encodes run at a lower CPU priority (`nice 10`) than the rest of Silo, while a
+manual refresh keeps normal priority. The value is capped by the process memory
+limit at one worker per 512 MiB and applies to the next run without a restart.
 
 `metadata.fallback_language` is the language metadata refreshes use when
 providers have no title, description, or episode text in a library's metadata
@@ -1274,6 +1275,51 @@ not extend the Jellyfin protocol.
 
 How each client matches, loads and applies the language is in
 [the client translation architecture](architecture/i18n.md).
+
+## Fallback subtitle language
+
+Revision 40 adds `playback.subtitle_fallback_language`, the language to use when a title has no
+playable subtitle track in `playback.subtitle_language`, or only forced ones. It is a nullable `language_tag` with the
+same scopes, resolution order and suggested options as the preferred language, and it resolves
+separately: a library can override one and inherit the other. The default `null` means no fallback.
+
+`getCatalogItem` and `getWatchState` return the resolved value as
+`effective_subtitle_fallback_language`. Clients choose the track:
+
+- A saved track that matches exactly still wins over both languages.
+- With no preferred language, or the same language in both settings, the fallback is ignored. A
+  regional variant counts as the same language.
+- In `auto`, audio in the preferred language needs no full subtitles. Otherwise the client tries
+  the preferred language and then the fallback. When the preferred language is missing and the
+  audio is already in the fallback language, it shows no full subtitles.
+- In `always`, the client tries the preferred language and then the fallback, whatever the audio
+  language.
+- When the preferred language has only forced tracks, a full track in the fallback language replaces
+  them; an SDH track counts as full. Without one, or in `auto` with audio already in the fallback
+  language, the preferred language's forced track stays.
+- With no preferred language, whether never set or set to None, `auto` and `always` start only a
+  forced track in the audio's language, and only when `playback.show_forced_subtitles` is on, as
+  `off` does.
+- In `off`, the fallback does nothing. Forced subtitles follow `playback.show_forced_subtitles` as
+  before.
+
+Settings screens show `playback.subtitle_mode` first, then the preferred language, the fallback and
+`playback.show_forced_subtitles`. They gray out both languages while the mode is `off`, and the
+fallback while no preferred language applies. What counts is the value in effect at the level being
+edited, and a mode that couldn't be read grays nothing out. Grayed-out settings keep their stored
+values.
+
+Deleting a series or library playback preference (`deleteSubtitlePreference`,
+`deleteLibraryPlaybackPreference`) also clears the fallback stored at that scope.
+
+The shared cases are in `contracts/playback/subtitle-selection-conformance.json`; a case's optional
+`fallback_language` is this setting. The server tries the languages in the same order when it picks
+the default subtitle track for Jellyfin apps, and otherwise keeps
+[Jellyfin's rules](jellycompat-api.md) for remembered tracks, regional tags and modes. Jellyfin's own
+user configuration holds one subtitle language, so the fallback is set in Silo, and saving that
+configuration leaves it alone. In Jellyfin's Default
+mode, which a profile with no stored subtitle mode gets, only external, default and forced tracks
+start on their own. That holds for the preferred language and the fallback alike.
 
 ## Next Up
 

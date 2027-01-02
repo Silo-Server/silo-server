@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/Silo-Server/silo-server/internal/database"
 	"github.com/Silo-Server/silo-server/internal/taskmanager"
 )
 
@@ -46,7 +47,7 @@ func (t *MatchMediaTask) ShouldRun(ctx context.Context) (bool, error) {
 func (t *MatchMediaTask) Execute(ctx context.Context, progress taskmanager.ProgressReporter) error {
 	progress.Report(0, "Processing unmatched files")
 
-	processed, err := t.matcher.ProcessBatch(ctx)
+	processed, err := t.matcher.ProcessBatch(database.WithBackgroundShare(ctx))
 	if err != nil {
 		return fmt.Errorf("processing unmatched files: %w", err)
 	}

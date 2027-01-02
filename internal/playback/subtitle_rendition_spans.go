@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -79,6 +80,44 @@ func subtitleSpanStartTime(opts TranscodeOpts) float64 {
 		return opts.StreamOriginSeconds
 	}
 	return opts.SeekSeconds
+}
+
+// noteSubtitleVideoStartMiss counts a failed read of the video start of the
+// span starting at segment start that wrote cueFile. It reports whether the
+// origin should now be observed without a shift; until then the observation
+// waits subtitleOriginRetryAfter like a failed one.
+func (s *TranscodeSession) noteSubtitleVideoStartMiss(cueFile string, start int, err error) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.subtitleSpans, func(candidate subtitleCueSpan) bool {
+		return candidate.file == cueFile && candidate.start == start
+	})
+	if i < 0 {
+		return false
+	}
+	span := &s.subtitleSpans[i]
+	span.videoStartMisses++
+	if span.videoStartMisses < subtitleVideoStartReads {
+		span.originFailedAt = time.Now()
+		return false
+	}
+	if span.videoStartMisses == subtitleVideoStartReads {
+		slog.Warn("copy remux subtitle cues placed without the mux shift", "component", "playback",
+			"playback_session_id", s.opts.LogSessionID(), "cue_file", cueFile, "error", err)
+	}
+	return true
+}
+
+// subtitleSegmentRewrittenLocked reports whether a generation after span i
+// has replaced segment: a restart deletes its predecessors' output from its
+// own start onward. Callers hold s.mu.
+func (s *TranscodeSession) subtitleSegmentRewrittenLocked(i, segment int) bool {
+	for _, later := range s.subtitleSpans[i+1:] {
+		if later.start <= segment {
+			return true
+		}
+	}
+	return false
 }
 
 // closeSubtitleSpan freezes the live span at the last segment its process
