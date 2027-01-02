@@ -243,8 +243,10 @@ func (v viewer) admitsSlot(channel Channel, granted bool, slot Program, playable
 // slot with no rating of its own, and a placeholder slot, is decided by the
 // channel's rating: a channel an administrator rated within the ceiling
 // admits it. Only when the channel has no rating either is the slot unrated,
-// and then it is allowed when the server allows unrated content or the
-// channel is in a granted collection.
+// and then it is allowed only when the channel is in a granted collection.
+// The server's choice to show titles with no rating
+// (MaturityLimits.AllowUnratedContent) is about the library and opens no live
+// channel.
 //
 // This is the one rule for what a profile with a limit may watch of a live
 // channel (docs/architecture/tv-live-contract.md, "Live TV access by group,
@@ -273,7 +275,7 @@ func (v viewer) admitsLiveSlot(channel Channel, granted bool, slot Program) bool
 	if slotAge != nil && slot.Origin != ProgramOriginPlaceholder || channelAge != nil {
 		return true
 	}
-	return v.limits.AllowUnratedContent || granted
+	return granted
 }
 
 // admitsOnAir is admitsLiveSlot for the moment a session asks about: the

@@ -34622,7 +34622,7 @@ export interface components {
       enabled: boolean;
       /**
        * Format: int64
-       * @description How many live channels that are on have a program on now or ahead with a rating the server can read. 0 means that no guide rates a program: a profile with a rating limit then sees none of the channels unrated_live_channel_count counts, unless it may watch unrated titles or a collection given to it holds them. Absent when the server cannot read the guide's ratings now
+       * @description How many live channels that are on have a program on now or ahead with a rating the server can read. Zero means Silo found no recognized program ratings on enabled live channels now or ahead. Absent when the server cannot read the guide's ratings now
        */
       guide_rated_live_channel_count?: number;
       /**
@@ -34659,7 +34659,7 @@ export interface components {
       timeshift_window_seconds: number;
       /**
        * Format: int64
-       * @description How many live channels that are on have no content rating of their own. A profile with a rating limit is shown a live channel only while the channel's own rating, or the rating its guide gives a program, is within the limit, so it sees none of these unless their guide rates programs
+       * @description How many live channels that are on have no content rating of their own
        */
       unrated_live_channel_count?: number;
     };

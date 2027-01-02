@@ -1196,7 +1196,10 @@ library itself are all on. The setting applies without a restart.
 profile with a content-rating ceiling sees titles that have no rating: an empty
 rating or an explicit marker such as `NR` or `Not Rated`. A rating the server
 cannot read is hidden from every ceilinged profile regardless. The setting covers
-titles in the library; request discovery keeps hiding TMDB titles that have no US
+titles in the library, including those a scheduled TV channel plays. It does not
+open live channels: one with no rating of its own or from its guide stays hidden
+from ceilinged profiles unless a collection granted to the profile holds it (see
+[tv-api.md](tv-api.md)). Request discovery keeps hiding TMDB titles that have no US
 certification from ceilinged profiles. The setting is
 server-wide and applies within seconds, without a restart. Ceilings compare
 minimum viewer ages, so a ceiling from any national system limits titles rated

@@ -106,17 +106,17 @@ func groupCounts(groups []VisibleGroup) map[string]int {
 // group; and the order is by name, without regard to case.
 func TestLineupGroups(t *testing.T) {
 	channels := []Channel{
-		{ID: "a1", SourceID: "list-a", Number: "1", Name: "One", Group: "News"},
-		{ID: "a2", SourceID: "list-a", Number: "2", Name: "Two", Group: "sports"},
+		{ID: "a1", SourceID: "list-a", Number: "1", Name: "One", Group: "News", ContentRating: "TV-PG"},
+		{ID: "a2", SourceID: "list-a", Number: "2", Name: "Two", Group: "sports", ContentRating: "TV-PG"},
 		{ID: "a3", SourceID: "list-a", Number: "3", Name: "Three", Group: "Late", ContentRating: "TV-MA"},
-		{ID: "a4", SourceID: "list-a", Number: "4", Name: "Four"},
-		{ID: "b1", SourceID: "list-b", Number: "5", Name: "Five", Group: "News"},
+		{ID: "a4", SourceID: "list-a", Number: "4", Name: "Four", ContentRating: "TV-PG"},
+		{ID: "b1", SourceID: "list-b", Number: "5", Name: "Five", Group: "News", ContentRating: "TV-PG"},
 		{ID: "b2", SourceID: "list-b", Number: "6", Name: "Six", Group: "Kids", ContentRating: "TV-Y7"},
 		{ID: "s1", SourceID: ScheduledSourceID, Number: "7", Name: "Seven"},
 	}
 	collections := []Collection{{ID: "kids", DefaultVisible: true}, {ID: "shut", DefaultVisible: true}}
 	members := []CollectionChannel{{CollectionID: "kids", ChannelID: "b2"}, {CollectionID: "shut", ChannelID: "a2"}}
-	ceiling := access.MaturityLimits{MaxContentRating: "PG-13", AllowUnratedContent: true}
+	ceiling := access.MaturityLimits{MaxContentRating: "PG-13"}
 
 	t.Run("an unrestricted profile", func(t *testing.T) {
 		l := buildLineup(viewer{}, channels, collections, members)
@@ -374,7 +374,7 @@ func listedPage(l lineup, query ChannelQuery, offset, limit int) ([]VisibleChann
 func TestGroupsAreSharedAndCounted(t *testing.T) {
 	channels := make([]Channel, 2000)
 	for i := range channels {
-		channels[i] = Channel{ID: strconv.Itoa(i), SourceID: "list", Group: "group " + strconv.Itoa(i%200)}
+		channels[i] = Channel{ID: strconv.Itoa(i), SourceID: "list", Group: "group " + strconv.Itoa(i%200), ContentRating: "TV-PG"}
 		if i%10 == 0 {
 			channels[i].ContentRating = "TV-MA"
 		}
@@ -392,7 +392,7 @@ func TestGroupsAreSharedAndCounted(t *testing.T) {
 	if a, b := everyone.visibleGroups(), also.visibleGroups(); len(a) != 200 || &a[0] != &b[0] {
 		t.Errorf("two profiles that list every channel hold %d and %d groups apart", len(a), len(b))
 	}
-	limited := view("c", viewer{profileID: "c", limits: access.MaturityLimits{MaxContentRating: "PG-13", AllowUnratedContent: true}})
+	limited := view("c", viewer{profileID: "c", limits: access.MaturityLimits{MaxContentRating: "PG-13"}})
 	before := limited.cost()
 	if groups := limited.visibleGroups(); len(groups) != 180 || limited.cost() < before+24*len(groups) {
 		t.Errorf("a profile's own %d groups cost %d bytes more, want at least %d", len(groups), limited.cost()-before, 24*len(groups))

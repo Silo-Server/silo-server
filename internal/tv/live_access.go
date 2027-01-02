@@ -123,7 +123,7 @@ func (p *Projector) LiveAccess(ctx context.Context, scope access.Scope, channelI
 		return LiveAccess{}, ErrNotFound
 	}
 	key := liveAccessKey{userID: scope.UserID, profileID: scope.ProfileID, channelID: channelID, ceiling: scope.MaxContentRating,
-		unrated: scope.AllowUnratedContent, advisoryAge: scope.MaxAdvisoryAge, requireAdvisory: scope.RequireAdvisoryAge, window: window}
+		advisoryAge: scope.MaxAdvisoryAge, requireAdvisory: scope.RequireAdvisoryAge, window: window}
 	kept, ok, generation := liveAnswers.get(key, at, time.Now())
 	if ok {
 		return kept.answer, kept.err
@@ -231,21 +231,22 @@ func (r *Repository) refusesNow(ctx context.Context, l lineup, channel Channel, 
 // collection, else the channel's source and group).
 func liveAccessRevision(v viewer, channel Channel, granted, inAllowed bool) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%d\x00%s\x00%t\x00%s\x00%t\x00%d\x00%t\x00%t\x00%s\x00%s\x00%s\x00%t\x00%t\x00%t\x00%s", v.userID, v.profileID, v.isChild,
-		v.limits.MaxContentRating, v.limits.AllowUnratedContent, v.limits.MaxAdvisoryAge, v.limits.HidesUnadvised(), granted,
+	_, _ = fmt.Fprintf(h, "%d\x00%s\x00%t\x00%s\x00%d\x00%t\x00%t\x00%s\x00%s\x00%s\x00%t\x00%t\x00%t\x00%s", v.userID, v.profileID, v.isChild,
+		v.limits.MaxContentRating, v.limits.MaxAdvisoryAge, v.limits.HidesUnadvised(), granted,
 		channel.ID, channel.SourceID, channel.ContentRating, v.restricted, v.admin, inAllowed, channel.SourceGroup)
-	return "la2-" + hex.EncodeToString(h.Sum(nil)[:12])
+	return "la3-" + hex.EncodeToString(h.Sum(nil)[:12])
 }
 
 // liveAccessKey is what an answer is cached under: the profile, every part
-// of its scope the answer reads (the maturity limits; title allowances
-// decide nothing for a channel), the channel and the window. What the answer
-// reads from the database (the profile row, grants, the channel, the guide)
-// is reused for liveAccessFresh at most.
+// of its scope the answer reads (the maturity limits; title allowances and
+// the server's unrated titles setting decide nothing for a live channel),
+// the channel and the window. What the answer reads from the database (the
+// profile row, grants, the channel, the guide) is reused for
+// liveAccessFresh at most.
 type liveAccessKey struct {
 	userID                        int
 	profileID, channelID, ceiling string
-	unrated, requireAdvisory      bool
+	requireAdvisory               bool
 	advisoryAge                   int
 	window                        time.Duration
 }

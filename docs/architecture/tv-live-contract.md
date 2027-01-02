@@ -1872,7 +1872,8 @@ to the current slot at session checks. Time without a listing is decided
 by the channel alone.
 Both the channel and the program rating must fit a ceiling. If the slot
 lacks a rating, use the channel's. If both lack one, a profile with a
-ceiling needs permission for unrated titles or its own collection grant.
+ceiling needs its own collection grant. `access.unrated_content` covers
+library titles, not live channels.
 XMLTV provides no advisory age, so a profile hiding unadvised titles needs
 that grant. A grant cannot override a known rating above the ceiling.
 

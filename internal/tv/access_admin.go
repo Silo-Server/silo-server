@@ -336,7 +336,8 @@ func (r *Repository) RestrictedAccessCounts(ctx context.Context) (AccessCounts, 
 
 // UnratedLiveChannels counts the live channels in lineups that have no
 // content rating of their own: a profile with a rating limit is shown one
-// only by a rating its guide gives a program (viewer.admitsLiveSlot).
+// only by a rating its guide gives a program or by a collection granted to
+// the profile (viewer.admitsLiveSlot).
 func (r *Repository) UnratedLiveChannels(ctx context.Context) (int, error) {
 	return r.countLiveChannels(ctx, `c.content_rating = ''`)
 }

@@ -138,8 +138,9 @@ The server applies these rules in order.
      without an advisory age needs a direct collection grant for the channel.
      Under a rating ceiling, both the channel and program ratings must pass.
      If the program has no rating or is a placeholder, the channel's rating
-     applies. If neither has a rating, the profile must allow unrated content
-     or have a direct collection grant for the channel.
+     applies. If neither has a rating, the profile needs a direct collection
+     grant for the channel. The server setting `access.unrated_content` covers
+     library titles and does not open a live channel.
 
 The [guide](#guide) shows time blocked by rule 6 as unavailable, just as it
 does for time with nothing scheduled. TV allowances and collection grants
@@ -2147,14 +2148,11 @@ changes nothing.
 The answer also carries facts of the server that no write takes.
 `import_dir` is the server's TV import directory, absent when it has none.
 `unrated_live_channel_count` counts the live channels that are on and have no
-content rating. A profile with a rating limit sees a live channel only through
-that rating or the ratings its guide gives programs, so it sees none of these
-unless their guide rates programs.
+content rating.
 `guide_rated_live_channel_count` counts the live channels that are on and have
-a program on now or ahead with a rating the server can read. When it is `0`, no
-guide rates a program, and such a profile sees none of the channels without a
-rating of their own, unless it may watch unrated titles or a collection given to
-it holds them. It is absent when the server cannot read the guide's ratings.
+a program on now or ahead with a rating the server can read. Zero means Silo
+found no recognized program ratings on enabled live channels now or ahead. It is
+absent when the server cannot read the guide's ratings.
 
 **Validators.** Guarded writes require `If-Match`. A missing header returns
 `428`. A stale validator returns `412 precondition_failed` with the current

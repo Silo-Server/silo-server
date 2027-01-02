@@ -420,8 +420,9 @@ denies.
      compared with the profile's ceiling, so the stricter decides. An
      unrecognized rating is denied. When the slot has no rating or the
      guide has only a placeholder, the channel's rating applies. When
-     neither supplies a rating, the profile needs `AllowUnratedContent`
-     or a direct grant to a collection containing that channel.
+     neither supplies a rating, the profile needs a direct grant to a
+     collection containing that channel. `AllowUnratedContent` is about
+     library titles and opens no live channel.
 
 A slot that fails rule 6 is not reported as denied. Its time is unavailable
 time with the one reason `no_program`, exactly as time with nothing scheduled
