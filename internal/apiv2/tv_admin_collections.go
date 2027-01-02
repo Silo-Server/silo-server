@@ -9,15 +9,15 @@ import (
 
 // AdminTVCollection is a collection as an administrator edits it: a named
 // group of channels, and the unit granted to a profile. Its etag validates
-// the collection together with its channel list, and nothing else: who the
-// collection is granted to is read with it and changes without it.
+// the collection together with its channel list, and nothing else: who has
+// access to it changes without it.
 type AdminTVCollection struct {
 	ID                ID                        `json:"id"`
 	ETag              string                    `json:"etag" doc:"Validator of the collection and its channel list; send it as If-Match"`
 	Name              string                    `json:"name" doc:"Display name; data, not translated" example:"Kids"`
 	SortOrder         int                       `json:"sort_order" doc:"Places the collection among the others; lower comes first, ties oldest first"`
 	ChannelOrder      string                    `json:"channel_order" enum:"manual,number,name" doc:"How the collection orders its channels: manual follows channel_ids, the others sort by each channel's number or name"`
-	DefaultVisible    bool                      `json:"default_visible" doc:"Whether a profile that was granted nothing is shown the collection. It grants nothing: a child profile sees a collection only when it is granted"`
+	DefaultVisible    bool                      `json:"default_visible" doc:"Whether viewers can filter the guide by the collection. It gives nobody a channel. A limited profile can only when the collection was added to it"`
 	ChannelIDs        []ID                      `json:"channel_ids" doc:"The collection's own channels in manual order; empty, never null, and empty on summary pages. The channels of the groups it keeps in sync are the sources', read a page at a time with listAdminTVSourceChannels (group, enabled=true, present=true)"`
 	ChannelCount      int                       `json:"channel_count" minimum:"0" doc:"How many channels the collection holds: its own, and its groups' switched-on channels as they are now, less those left out"`
 	Groups            []AdminTVCollectionGroup  `json:"groups" doc:"The source groups the collection keeps in sync; empty, never null"`
@@ -311,7 +311,7 @@ func registerAdminTVCollectionWrites(reg *Registry) {
 		})
 
 	Register(reg, adminTVGuardedOperation(http.MethodDelete, "/collections/{collection_id}", "deleteAdminTVCollection",
-		"Delete a TV collection. Its channels stay; every profile's grant of it and hidden mark for it go with it, so a child profile that was granted only this collection sees no channel afterwards.", http.StatusNotFound),
+		"Delete a TV collection. Its channels stay; whoever had channels through it has them only as far as something else gives them, and a profile's hidden mark for it goes too.", http.StatusNotFound),
 		func(ctx context.Context, in *AdminTVCollectionIDInput) (*struct{}, error) {
 			svc, p := reg.adminTV()
 			if p != nil {

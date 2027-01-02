@@ -19,8 +19,8 @@ import (
 
 // TestANewServerStartsWithoutLiveSourcesDB: the Default Group of a server that
 // has no account yet has the virtual channels and no tuner or playlist, and
-// nothing is told as changed. One with an account keeps what it had: with access
-// for everyone, all channels.
+// nothing is told as changed. One that was set up keeps what it had, also while
+// it has no account.
 func TestANewServerStartsWithoutLiveSourcesDB(t *testing.T) {
 	const version = 20270101043000
 	ctx := t.Context()
@@ -42,18 +42,23 @@ func TestANewServerStartsWithoutLiveSourcesDB(t *testing.T) {
 	if got := start(); got != "chosen virtual 0" {
 		t.Errorf("a new server's Default Group: %q, want the virtual channels and no notice", got)
 	}
-	if err := database.MigrateDownTo(ctx, pool, migrations.FS, "sql", version-1); err != nil {
-		t.Fatal(err)
+	upgraded := func(setup, want string) {
+		t.Helper()
+		if err := database.MigrateDownTo(ctx, pool, migrations.FS, "sql", version-1); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, setup); err != nil {
+			t.Fatal(err)
+		}
+		if err := database.RunMigrations(ctx, pool, migrations.FS, "sql"); err != nil {
+			t.Fatal(err)
+		}
+		if got := start(); got != want {
+			t.Errorf("after %s the Default Group: %q, want %q as before", setup, got, want)
+		}
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO users (username, role) VALUES ('first', 'admin')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := database.RunMigrations(ctx, pool, migrations.FS, "sql"); err != nil {
-		t.Fatal(err)
-	}
-	if got := start(); got != "all - 0" {
-		t.Errorf("an upgraded server's Default Group: %q, want all channels as before", got)
-	}
+	upgraded(`INSERT INTO server_settings (key, value) VALUES ('tv.access_mode', 'restricted')`, "none - 0")
+	upgraded(`DELETE FROM server_settings WHERE key = 'tv.access_mode'; INSERT INTO users (username, role) VALUES ('first', 'admin')`, "all - 0")
 }
 
 // TestTheUpgradeOpensNothingDB runs the migration on databases of random

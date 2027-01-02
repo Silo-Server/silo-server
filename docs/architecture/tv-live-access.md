@@ -94,8 +94,9 @@ from the automatic virtual channels of rule 5.
 
 - With access for everyone, every group has all channels. An account without a
   group gets its own setting of all channels.
-- A server without any account is being installed. Its Default Group starts as
-  any new group does, with the virtual channels.
+- A server without any account, channel, allowance or access mode is being
+  installed. Its Default Group starts as any new group does, with the virtual
+  channels.
 - With restricted access, a group keeps what its allowances reach. An account
   with allowances of its own gets its own setting of the group's and its own,
   which added up before. That can be more targets than an administrator may save
@@ -122,10 +123,20 @@ for a downgrade and can be dropped in a later release.
 
 **Several servers.** Upgrade them together. One of the release before, still
 running after the migration, finds its tables gone and answers TV requests with
-an error until it is upgraded: it can't show a channel that a setting has taken
-away. Everything that isn't TV goes on.
+an error until it is upgraded. What it remembers of access lasts up to four
+seconds longer for a stream that is playing. Everything that isn't TV goes on.
 
-**Going back.** Migrating down puts the old tables and triggers back as they were at
-the upgrade, and removes the collections made for limited profiles. What was
-changed since is lost: settings, added channels and answers for waiting ones.
-The access mode was never removed from the settings, so it decides again.
+**Going back.** Silo doesn't support going back to an older release in place
+([release versioning](../release-versioning.md)). Restore the backup from before
+the upgrade instead. The migration's way down is for development. The version to
+keep has to be lower than the migration's own, `20270101043000`. A release that
+came out before it can have migrations with a higher version, so keeping that
+release's last version leaves this one in place. Older migrations that are
+undone with it run again when the server starts.
+
+It puts the old tables and triggers back as they were at the upgrade, and removes
+the collections made for limited profiles. What was changed since is lost:
+settings, added channels and answers for waiting ones. The access mode was never
+removed from the settings, so it decides again, and so do the old rules: a kids
+profile has every channel of a playlist group its collection follows, those that
+were waiting included.

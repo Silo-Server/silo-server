@@ -97,12 +97,17 @@ func convertLiveAccess(ctx context.Context, tx *sql.Tx) error {
 	}, liveaccess.Convert(old)); err != nil {
 		return err
 	}
-	// A server without an account is being installed: there is nothing to
-	// keep, and its Default Group starts as a group made later does
-	// (access.GroupStore.Create).
+	// A server without an account, and with nothing set up for Live, is being
+	// installed: there is nothing to keep, and its Default Group starts as a
+	// group made later does (access.GroupStore.Create). One that only has its
+	// accounts removed keeps what its groups had.
 	if err := run(`
 		WITH fresh AS (
-			UPDATE public.access_groups SET live_access = 'chosen' WHERE NOT EXISTS (SELECT FROM public.users) RETURNING id
+			UPDATE public.access_groups SET live_access = 'chosen'
+			WHERE is_default AND NOT EXISTS (SELECT FROM public.users)
+				AND NOT EXISTS (SELECT FROM public.tv_channels) AND NOT EXISTS (SELECT FROM public.` + allowancesTable + `)
+				AND NOT EXISTS (SELECT FROM public.server_settings WHERE key = 'tv.access_mode')
+			RETURNING id
 		)
 		INSERT INTO public.tv_access_targets (access_group_id, target) SELECT id, 'virtual' FROM fresh`); err != nil {
 		return err

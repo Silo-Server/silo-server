@@ -171,8 +171,12 @@ func Convert(old Legacy) Conversion {
 			if part++; part > 1 {
 				made.Name = fmt.Sprintf("%s (%d)", name, part)
 			}
-			out.Made = append(out.Made, made)
-			s.Collections = append(s.Collections, made.Collection)
+			// Two lists that differ can have a part in common, which is then
+			// one collection.
+			if !slices.ContainsFunc(out.Made, func(m MadeCollection) bool { return m.ID == made.ID }) {
+				out.Made = append(out.Made, made)
+				s.Collections = append(s.Collections, made.Collection)
+			}
 			for _, key := range r.profiles {
 				p := s.Profiles[key]
 				p.Targets = append(p.Targets, ProfileTarget{Target: Target{Kind: TargetCollection, CollectionID: made.ID}, Strict: true})

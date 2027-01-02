@@ -436,8 +436,8 @@ func TestConvertKeepsMoreThanASettingHolds(t *testing.T) {
 
 // TestConvertSharesWhatProfilesKeepAlike: profiles that could watch the same
 // from a playlist share the collections made for it, each no larger than one can
-// be saved, under ids a second conversion gives again; one that could watch
-// something else has its own.
+// be saved, under ids a second conversion gives again. One that could watch
+// something else has its own, but for a part that is the same.
 func TestConvertSharesWhatProfilesKeepAlike(t *testing.T) {
 	old := Legacy{Accounts: map[int]LegacyAccount{1: {GroupID: 1}}, Groups: map[int64][]LegacyTarget{1: nil}, Profiles: map[ProfileKey]LegacyProfile{}}
 	for i := range maxMadeChannels + 5 {
@@ -455,12 +455,15 @@ func TestConvertSharesWhatProfilesKeepAlike(t *testing.T) {
 	for _, made := range got.Made {
 		names = append(names, fmt.Sprintf("%s: %d", made.Name, len(made.Own)))
 	}
-	if want := []string{"Channels of Profile a and 1 more: 10000", "Channels of Profile a and 1 more (2): 5", "Profile c's channels: 10000", "Profile c's channels (2): 6"}; !slices.Equal(names, want) {
+	if want := []string{"Channels of Profile a and 1 more: 10000", "Channels of Profile a and 1 more (2): 5", "Profile c's channels (2): 6"}; !slices.Equal(names, want) {
 		t.Fatalf("made %v, want %v", names, want)
 	}
 	a, b := got.State.Profiles[ProfileKey{1, "a"}].Targets, got.State.Profiles[ProfileKey{1, "b"}].Targets
 	if len(a) != 2 || !slices.Equal(a, b) || !a[0].Strict || !a[1].Strict {
 		t.Errorf("the two that could watch the same have %v and %v", a, b)
+	}
+	if c := got.State.Profiles[ProfileKey{1, "c"}].Targets; len(c) != 2 || c[0] != a[0] || c[1] == a[1] {
+		t.Errorf("the third has %v, want the part it shares and one of its own", c)
 	}
 }
 
