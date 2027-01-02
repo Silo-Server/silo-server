@@ -59,7 +59,8 @@ agree.
 ## Ranking, counts, and continuation
 
 The relevance order is media rank, exact title, title position, year hint,
-phrase rank, title prefix rank, overview rank, lower title, and content ID.
+phrase rank, title prefix rank, overview rank, whole word in the displayed
+title, lower title, and content ID.
 Media rank puts every series, movie, and other catalog item above every
 episode: an episode often carries its show's title (Dexter's pilot is titled
 "Dexter"), and its one-title document outranked the series on the later keys.
@@ -82,6 +83,12 @@ their own and do not use this rule. Access filtering precedes results, and any
 accessible title or alias match suppresses the entire overview family.
 Overview matches must meet the existing rank floor. This gate applies to the
 complete family, including on later cursor pages.
+
+For a single word eligible for prefix search, a whole word in the normalized
+display title breaks a tie between media items. For example, a search for
+"river" puts "The Blue River Story" ahead of "Amber Skies" when the sort
+title "Blue River Story" and the alias "A Riverboat (2001)" tie on position
+and length. This tie-break does not apply to episodes or overview matches.
 
 When a query matches a complete three-letter word, position and length count
 only variants that contain that word. If "BTSX" has the alias "Another Road

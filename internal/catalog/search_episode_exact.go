@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// An exact episode title fixes all seven relevance scores when no year/phrase
+// An exact episode title fixes all relevance scores when no year/phrase
 // hint is present. Within one library identity is unique, so the composite
 // index can select the best remaining title/ID ties before scoring. A partial
 // exact tier always falls back to the general query in the same snapshot.
@@ -42,7 +42,7 @@ func buildEpisodeExactTierSQL(parsed parsedSearchQuery, filter AccessFilter, cur
 		if len(after.Keys) != len(searchFTSTerms()) {
 			return "", nil
 		}
-		for index, want := range [...]float64{0, 1, 2, 0, 0, 0, 0} {
+		for index, want := range [...]float64{0, 1, 2, 0, 0, 0, 0, 0} {
 			if index == 5 {
 				continue
 			}
@@ -55,11 +55,11 @@ func buildEpisodeExactTierSQL(parsed parsedSearchQuery, filter AccessFilter, cur
 				return "", nil
 			}
 		}
-		if after.Keys[5].Value == nil || after.Keys[7].Value == nil || after.Keys[8].Value == nil {
+		if after.Keys[5].Value == nil || after.Keys[8].Value == nil || after.Keys[9].Value == nil {
 			return "", nil
 		}
 		index := len(args) + 1
-		args = append(args, after.Keys[5].Value, after.Keys[7].Value, after.Keys[8].Value)
+		args = append(args, after.Keys[5].Value, after.Keys[8].Value, after.Keys[9].Value)
 		// Compare the constant prefix score in PostgreSQL's float8 type, matching
 		// the rank and cursor text representation without a Go approximation.
 		_, words := lookup.titleScoresSQL([]string{fmt.Sprintf("$%d::text", exactIdx)})

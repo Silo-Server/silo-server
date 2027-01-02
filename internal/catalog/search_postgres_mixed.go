@@ -137,7 +137,7 @@ const mediaSearchOverviewVector = `mi.search_overview_vector`
 func mixedSearchOrder(prefix string) string {
 	return fmt.Sprintf(`%[1]smedia_rank DESC, %[1]sexact_title_match DESC, %[1]scontiguous_title_match DESC, %[1]syear_match DESC,
 	%[1]sphrase_rank DESC, %[1]stitle_prefix_rank DESC, %[1]soverview_rank DESC,
-	%[1]stitle_key ASC, %[1]scontent_id ASC`, prefix)
+	%[1]stitle_word_match DESC, %[1]stitle_key ASC, %[1]scontent_id ASC`, prefix)
 }
 
 // titleRankNormalization divides ts_rank_cd by the document length (PostgreSQL
@@ -196,6 +196,7 @@ func (r *ItemRepository) buildMixedSearchCursorSQL(parsed parsedSearchQuery, ite
 		wholeWord:    matchesShortWord(parsed.NormalizedText),
 	}
 	narrowTitleLookup := lookup.exactShort || lookup.leadingShort || lookup.wholeWord
+	lookup.singleWordPrefix = !narrowTitleLookup && parsed.NormalizedText != "" && !strings.Contains(parsed.NormalizedText, " ")
 
 	mediaConditions := []string{}
 	if includeMediaItems {
@@ -568,6 +569,7 @@ func searchOverviewMatchCondition(overviewVector string) string {
 // is short, and FTS on $2 otherwise. titleLookupIdx equals exactIdx unless leadingShort.
 type searchTitleLookup struct {
 	exactShort, leadingShort, wholeWord bool
+	singleWordPrefix                    bool
 	exactIdx, titleLookupIdx            int
 }
 
@@ -777,7 +779,7 @@ type mixedSearchAliasArms struct {
 func buildMixedSearchCandidateBranch(
 	contentIDExpr, typeExpr, titleExpr, yearExpr, titleVector, overviewVector string,
 	exactTitleExprs []string,
-	yearSuffixedTitle string, // normalized title that may also match as yearSuffixedTitleSQL; "" for none
+	mediaTitle string, // normalized display title, empty for episodes
 	fromClause string,
 	conditions []string,
 	lookup searchTitleLookup, yearIdx, phraseIdx int,
@@ -790,8 +792,14 @@ func buildMixedSearchCandidateBranch(
 	for _, expr := range exactTitleExprs {
 		exactArms = append(exactArms, fmt.Sprintf("%s = $%d", expr, exactIdx))
 	}
-	if yearSuffixedTitle != "" {
-		exactArms = append(exactArms, yearSuffixedTitleSQL(yearSuffixedTitle, yearExpr, exactIdx))
+	if mediaTitle != "" {
+		exactArms = append(exactArms, yearSuffixedTitleSQL(mediaTitle, yearExpr, exactIdx))
+	}
+	// A prefix in an alias can tie a complete word in the displayed title
+	// on both position and length. Break that tie before alphabetical order.
+	wordMatch := "0"
+	if mediaTitle != "" && lookup.singleWordPrefix && !rankOverview {
+		wordMatch = fmt.Sprintf("CASE WHEN strpos(' ' || %s || ' ', ' ' || $%d || ' ') > 0 THEN 1 ELSE 0 END", mediaTitle, exactIdx)
 	}
 	positionExpr, wordsExpr := lookup.titleScoresSQL(exactTitleExprs)
 	rankExpr := titleRankSQL(titleVector, titlePrefixQuery)
@@ -820,6 +828,7 @@ func buildMixedSearchCandidateBranch(
 			CASE WHEN $%d::int IS NOT NULL AND (%s) = $%d::int THEN 1 ELSE 0 END AS year_match,
 			%s AS title_prefix_rank,
 			(%s)::float8 AS overview_rank,
+			%s AS title_word_match,
 			(CASE WHEN $%d <> '' THEN %s ELSE 0 END)::float8 AS phrase_rank
 		FROM %s
 		WHERE %s`,
@@ -830,6 +839,7 @@ func buildMixedSearchCandidateBranch(
 		yearIdx, yearExpr, yearIdx,
 		prefixRankExpr,
 		overviewRankExpr,
+		wordMatch,
 		phraseIdx, titleRankSQL(titleVector, fmt.Sprintf("phraseto_tsquery('simple', public.normalize_search_text($%d))", phraseIdx)),
 		fromClause, strings.Join(conditions, " AND "))
 	if !distinctEpisodes {
