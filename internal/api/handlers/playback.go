@@ -333,6 +333,8 @@ type PlaybackHandler struct {
 	// autoTranscodePipelineV3 is a test seam for the hw_accel=auto fallback
 	// pipeline; nil uses playback.NewAutoTranscodePipeline.
 	autoTranscodePipelineV3 func(context.Context, playback.TranscodeOpts) *playback.AutoTranscodePipeline
+	// localManifestTimeoutV3 shortens the direct startup wait in tests.
+	localManifestTimeoutV3 time.Duration
 	// beforeIdentityLifecycleLockV3 is a test seam for proving that identity
 	// route authority remains unpublished until the shared lifecycle boundary.
 	beforeIdentityLifecycleLockV3 func()

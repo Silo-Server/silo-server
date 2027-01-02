@@ -210,6 +210,10 @@ const subtitleSpanRecordName = "subtitle_spans.json"
 // OnDemand marks the spans of on-demand renditions, which wrote no cue files
 // and serve every track, so Track does not bind them.
 type subtitleSpanRecord struct {
+	// An unbound run owns its cues only while it is current. A bound
+	// encode can reuse its cues on a rebuild of the same movie.
+	UnboundLocal    bool                    `json:"unbound_local,omitempty"`
+	SourceRevision  string                  `json:"source_revision,omitempty"`
 	Track           int                     `json:"track"`
 	SegmentDuration int                     `json:"segment_duration"`
 	OnDemand        bool                    `json:"on_demand,omitempty"`
@@ -268,12 +272,16 @@ func (s *TranscodeSession) saveSubtitleSpans() {
 	s.subtitleRecordMu.Lock()
 	defer s.subtitleRecordMu.Unlock()
 	s.mu.Lock()
-	if s.outputRemoved {
+	if s.closing {
 		s.mu.Unlock()
 		return
 	}
 	opts := s.opts
-	record := subtitleSpanRecord{Track: opts.SubtitleTrackIndex, SegmentDuration: renditionSegmentDuration(opts), OnDemand: subtitleRenditionsOnDemand(opts)}
+	input := s.audioSource()
+	record := subtitleSpanRecord{
+		UnboundLocal: input.unboundLocal, SourceRevision: input.revision,
+		Track: opts.SubtitleTrackIndex, SegmentDuration: renditionSegmentDuration(opts), OnDemand: subtitleRenditionsOnDemand(opts),
+	}
 	for _, span := range s.subtitleSpans {
 		startTime := span.startTime
 		row := subtitleSpanRecordRow{File: span.file, Start: span.start, End: span.end, StartTime: &startTime, Durations: span.durations, Final: span.final}
@@ -335,7 +343,7 @@ func writeFileAtomic(dir, name string, data []byte) error {
 // its own playlist on disk shows how far it got. On FFmpeg's own playlist a
 // span also needs its segments' durations. plan is the session's keyframe
 // plan, if any.
-func loadSubtitleSpans(opts TranscodeOpts, plan *copySegmentPlan) ([]subtitleCueSpan, uint64) {
+func loadSubtitleSpans(opts TranscodeOpts, plan *copySegmentPlan, revision string) ([]subtitleCueSpan, uint64) {
 	root, err := os.OpenRoot(opts.OutputDir)
 	if err != nil {
 		return nil, 0
@@ -359,6 +367,10 @@ func loadSubtitleSpans(opts TranscodeOpts, plan *copySegmentPlan) ([]subtitleCue
 			continue
 		}
 		next = max(next, generation+1)
+		// Reserve the old filenames even when we cannot serve the cues.
+		if record.UnboundLocal || record.SourceRevision != revision {
+			continue
+		}
 		if record.OnDemand != onDemand || !onDemand && record.Track != opts.SubtitleTrackIndex ||
 			record.SegmentDuration != renditionSegmentDuration(opts) || row.Start < 0 {
 			continue

@@ -437,11 +437,21 @@ func (m *TranscodeManager) ReleaseRemoteTranscode(ctx context.Context, sessionID
 // lock is refcounted: the map entry is dropped once the last holder/waiter
 // releases, so the map stays bounded.
 func (m *TranscodeManager) LockSessionLifecycle(sessionID string) func() {
+	return m.lockSessionLifecycle(sessionID, true)
+}
+
+// An optional startup retry yields to a lifecycle operation already in
+// progress. It must not queue behind a seek past the readiness deadline.
+func (m *TranscodeManager) lockSessionLifecycle(sessionID string, wait bool) func() {
 	m.lifecycleMu.Lock()
 	if m.lifecycleLocks == nil {
 		m.lifecycleLocks = make(map[string]*lifecycleLock)
 	}
 	lk := m.lifecycleLocks[sessionID]
+	if lk != nil && !wait {
+		m.lifecycleMu.Unlock()
+		return nil
+	}
 	if lk == nil {
 		lk = &lifecycleLock{}
 		m.lifecycleLocks[sessionID] = lk
@@ -664,6 +674,7 @@ func (m *TranscodeManager) LoadOrReconstructTranscodeWithError(
 	requestUserID int,
 	requestedSegment int,
 	card *RecipeCard,
+	beforeStart ...func() error,
 ) (*Session, *TranscodeSession, SessionLoadStatus, error) {
 	if m == nil {
 		return nil, nil, SessionMissing, nil
@@ -684,7 +695,7 @@ func (m *TranscodeManager) LoadOrReconstructTranscodeWithError(
 	// waiter must re-check the playback Session after the prior attempt finishes.
 	unlock := m.LockSessionLifecycle("tone-map-reconstruct\x00" + sessionID)
 	defer unlock()
-	result := m.doLoadOrReconstructTranscode(ctx, getSession, sessionID, requestUserID, requestedSegment, card)
+	result := m.doLoadOrReconstructTranscode(ctx, getSession, sessionID, requestUserID, requestedSegment, card, beforeStart)
 	if result.session != nil && requestUserID != 0 && result.session.UserID != requestUserID {
 		return nil, nil, SessionForbidden, nil
 	}
@@ -698,6 +709,7 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 	requestUserID int,
 	requestedSegment int,
 	card *RecipeCard,
+	beforeStart []func() error,
 ) transcodeLoadResult {
 	atomicSessions, ok := m.Sessions.(atomicSessionReconstructor)
 	if !ok {
@@ -755,7 +767,7 @@ func (m *TranscodeManager) doLoadOrReconstructTranscode(
 		return transcodeLoadResult{session: session, status: SessionMissing}
 	}
 
-	runtime, reconstructErr := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card)
+	runtime, reconstructErr := m.ReconstructTranscodeWithError(ctx, sessionID, requestedSegment, *card, beforeStart...)
 	if runtime == nil {
 		if inserted != nil {
 			atomicSessions.RollbackReconstructedToneMap(inserted)
@@ -1051,7 +1063,9 @@ func (m *TranscodeManager) ReconstructTranscode(ctx context.Context, sessionID s
 
 // ReconstructTranscodeWithError preserves execution-time recipe failures for
 // callers that must distinguish stale source facts from transient validation.
-func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+// Only the caller starting a new runtime runs its checks, under the lifecycle
+// lock. Checks must not reacquire it. Callers still validate an adopted runtime.
+func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard, beforeStart ...func() error) (*TranscodeSession, error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -1076,7 +1090,7 @@ func (m *TranscodeManager) ReconstructTranscodeWithError(ctx context.Context, se
 	}
 
 	v, err, _ := m.reconstructGroup.Do(sessionID, func() (interface{}, error) {
-		return m.doReconstructTranscode(ctx, sessionID, requestedSegment, card)
+		return m.doReconstructTranscode(ctx, sessionID, requestedSegment, card, beforeStart)
 	})
 	if err != nil || v == nil {
 		return nil, err
@@ -1112,7 +1126,7 @@ func fastResumeSeek(card RecipeCard, requestedSegment int) (segment int, seekSec
 // doReconstructTranscode performs the actual rebuild for a single reconstruct
 // leader. It is only ever invoked inside reconstructGroup.Do, so it is the sole
 // writer racing to register sessionID for this session.
-func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard) (*TranscodeSession, error) {
+func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID string, requestedSegment int, card RecipeCard, beforeStart []func() error) (*TranscodeSession, error) {
 	// Only transcode cards drive ffmpeg reconstruction. Direct/remux sessions
 	// reconstruct without a runtime and must never reach here; guard so a
 	// direct/remux card ID cannot accidentally spawn an encode. An empty
@@ -1152,6 +1166,11 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	defer unlock()
 	if existing := m.GetTranscodeSession(sessionID); existing != nil {
 		return existing, nil
+	}
+	for _, check := range beforeStart {
+		if err := check(); err != nil {
+			return nil, err
+		}
 	}
 
 	// Bound executor probing and any child validation commands under the same
@@ -1200,9 +1219,17 @@ func (m *TranscodeManager) doReconstructTranscode(ctx context.Context, sessionID
 	// start, keeping a slow process rather than duplicating it. Every other
 	// recipe starts once, and only one that decodes on the GPU is waited on,
 	// so a decoder that rejects the source can move to CPU decoding.
+	opts = opts.WithStartupSource()
 	transcodeSession, err := StartReconstructTranscode(rebuildCtx, newPipeline(rebuildCtx, opts), TranscodeStartup{Start: startTranscode})
 	if err != nil {
 		slog.ErrorContext(ctx, "reconstruct transcode start failed", "component", "playback", "error", err, "session", sessionID, "playback_session_id", sessionID)
+		// Every waiter on this reconstruction must inherit the same movie
+		// if it starts fresh after the last encoder exits.
+		if opts.startupSource != nil {
+			if revision := opts.startupSource.Load(); revision != nil {
+				return nil, &reconstructionSourceError{error: err, revision: *revision}
+			}
+		}
 		return nil, err
 	}
 
@@ -1449,20 +1476,27 @@ func (m *TranscodeManager) StartShutdownCleanup(ctx context.Context) <-chan stru
 // further teardown of what the expected transcode served: when it is false, a
 // successor owns the id and must not be disturbed.
 func (m *TranscodeManager) CloseTranscodeSessionIf(sessionID string, expected *TranscodeSession, transcodeNodeURL string) bool {
-	m.transcodeMu.Lock()
-	current := m.transcodes[sessionID]
-	if current != expected {
-		// A successor (or an already-completed close) holds the slot; leave it.
-		m.transcodeMu.Unlock()
+	if !m.detachTranscodeSessionIf(sessionID, expected) {
 		return false
 	}
-	delete(m.transcodes, sessionID)
-	m.transcodeMu.Unlock()
 	if expected != nil {
 		_ = expected.Close()
 	}
 
 	m.StopRemoteTranscode(sessionID, transcodeNodeURL)
+	return true
+}
+
+// The caller owns the detached session and must close it before reusing
+// the output directory.
+func (m *TranscodeManager) detachTranscodeSessionIf(sessionID string, expected *TranscodeSession) bool {
+	m.transcodeMu.Lock()
+	defer m.transcodeMu.Unlock()
+	if m.transcodes[sessionID] != expected {
+		// A successor (or an already-completed close) holds the slot; leave it.
+		return false
+	}
+	delete(m.transcodes, sessionID)
 	return true
 }
 

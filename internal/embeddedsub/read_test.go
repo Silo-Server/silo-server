@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/Silo-Server/silo-server/internal/fspath"
 	"github.com/Silo-Server/silo-server/internal/matroska"
 )
 
@@ -190,6 +191,139 @@ func TestParseBlockRejectsBadLacing(t *testing.T) {
 	}
 }
 
+func TestSharedIndexOutlivesFirstStart(t *testing.T) {
+	path := writeFixture(t, libraryFixture(t).build())
+	firstFile, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.Open(path)
+	if err != nil {
+		_ = firstFile.Close()
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		cache := NewCache(1 << 20)
+		movie := NewVerifiedFile(firstFile, "original")
+		second := NewVerifiedFile(other, "original")
+		defer second.Release()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		key := cacheKey{path: path, revision: movie.Revision()}
+		resume := make(chan struct{})
+		first := make(chan error, 1)
+		want := &Index{}
+		go func() {
+			_, err := cache.index(ctx, key, movie, func(context.Context) (*Index, error) {
+				<-resume
+				_, err := firstFile.Stat()
+				return want, err
+			})
+			movie.Release()
+			first <- err
+		}()
+		synctest.Wait()
+		survivor := make(chan error, 1)
+		go func() {
+			idx, err := cache.IndexFile(t.Context(), second)
+			if err == nil && idx != want {
+				err = errors.New("second start did not join the shared index read")
+			}
+			survivor <- err
+		}()
+		synctest.Wait()
+		cancel()
+		err := <-first
+		close(resume)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("first start: %v", err)
+		}
+		if err := <-survivor; err != nil {
+			t.Errorf("surviving start: %v", err)
+		}
+		if _, err := firstFile.Stat(); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("index read left the file open: %v", err)
+		}
+	})
+}
+
+func TestVerifiedSubtitleFileSurvivesPathReplacement(t *testing.T) {
+	path := writeFixture(t, libraryFixture(t).build())
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	movie := NewVerifiedFile(file, "original")
+	defer movie.Release()
+	cache := NewCache(1 << 20)
+	byPath, err := cache.Index(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	idx, err := cache.IndexFile(t.Context(), movie)
+	if err != nil || idx == byPath {
+		t.Fatalf("index must come from the open file: %v", err)
+	}
+	again, err := cache.IndexFile(t.Context(), movie)
+	if err != nil || again != idx {
+		t.Fatalf("verified index was not reused: %v", err)
+	}
+	res, err := ReadPackets(t.Context(), path, idx, textTrack, WholeFrom, WholeTo, ReadOptions{Source: movie})
+	if err != nil || len(res.Packets) == 0 || string(res.Packets[0].Data) != "First" {
+		t.Fatalf("read from the open file: %v", err)
+	}
+	if _, err := file.Stat(); err != nil {
+		t.Fatalf("reader closed the caller's file: %v", err)
+	}
+}
+
+func TestVerifiedPathChecksEachOpen(t *testing.T) {
+	ctx := t.Context()
+	path, _ := readFixture(t, libraryFixture(t))
+	rev, err := fspath.CurrentFileRevision(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rev == "" {
+		t.Skip("no file revision on this host")
+	}
+	cache := NewCache(1 << 20)
+	movie := NewVerifiedPath(path, rev)
+	idx, err := cache.IndexFile(ctx, movie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, idx.ModTime, idx.ModTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadPackets(ctx, path, idx, textTrack, WholeFrom, WholeTo, ReadOptions{Source: movie}); !errors.Is(err, ErrFileChanged) {
+		t.Fatalf("accepted replacement packets for an earlier revision: %v", err)
+	}
+	if _, err := NewCache(1<<20).IndexFile(ctx, movie); !errors.Is(err, ErrFileChanged) {
+		t.Fatalf("indexed a replacement under an earlier revision: %v", err)
+	}
+	newRev, err := fspath.CurrentFileRevision(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, err := cache.IndexFile(ctx, NewVerifiedPath(path, newRev)); err != nil || next == idx {
+		t.Fatalf("expected a fresh index for the replacement: %v", err)
+	}
+}
+
 func TestCacheKeysOnFileVersion(t *testing.T) {
 	path, _ := readFixture(t, libraryFixture(t))
 	c := NewCache(1 << 20)
@@ -245,6 +379,13 @@ func TestPacketReadsBoundAbandonedWork(t *testing.T) {
 			name = "repeated window"
 		}
 		t.Run(name, func(t *testing.T) {
+			file, err := os.CreateTemp(t.TempDir(), "movie")
+			if err != nil {
+				t.Fatal(err)
+			}
+			movie := NewVerifiedFile(file, "original")
+			releaseMovie := sync.OnceFunc(movie.Release)
+			defer releaseMovie()
 			synctest.Test(t, func(t *testing.T) {
 				release := make(chan struct{})
 				unblock := sync.OnceFunc(func() { close(release) })
@@ -261,7 +402,7 @@ func TestPacketReadsBoundAbandonedWork(t *testing.T) {
 					ctx, cancel := context.WithCancel(t.Context())
 					done := make(chan error, 1)
 					go func() {
-						_, err := runPacketRead(ctx, key, func(func(*Result, error, time.Duration)) (*Result, error) {
+						_, err := runPacketRead(ctx, key, movie, func(func(*Result, error, time.Duration)) (*Result, error) {
 							_, err := runJobs(ctx, 2, 2, func(int) bool {
 								started.Add(1)
 								<-release
@@ -288,15 +429,22 @@ func TestPacketReadsBoundAbandonedWork(t *testing.T) {
 				if got := started.Load(); got != want {
 					t.Fatalf("started %d blocked packet workers, want %d", got, want)
 				}
+				releaseMovie()
+				if _, err := file.Stat(); err != nil {
+					t.Fatalf("caller cancellation closed the workers' file: %v", err)
+				}
 				unblock()
 				synctest.Wait()
-				if _, err := runPacketRead(t.Context(), key, func(func(*Result, error, time.Duration)) (*Result, error) { return &Result{}, nil }); err != nil {
+				if _, err := file.Stat(); !errors.Is(err, os.ErrClosed) {
+					t.Fatalf("last worker left the file open: %v", err)
+				}
+				if _, err := runPacketRead(t.Context(), key, nil, func(func(*Result, error, time.Duration)) (*Result, error) { return &Result{}, nil }); err != nil {
 					t.Fatalf("read after blocked workers exit: %v", err)
 				}
-				if _, err := runPacketRead(t.Context(), key, func(func(*Result, error, time.Duration)) (*Result, error) { panic("bad packet") }); err == nil {
+				if _, err := runPacketRead(t.Context(), key, nil, func(func(*Result, error, time.Duration)) (*Result, error) { panic("bad packet") }); err == nil {
 					t.Fatal("packet read panic did not fail the caller")
 				}
-				if _, err := runPacketRead(t.Context(), key, func(func(*Result, error, time.Duration)) (*Result, error) { return &Result{}, nil }); err != nil {
+				if _, err := runPacketRead(t.Context(), key, nil, func(func(*Result, error, time.Duration)) (*Result, error) { return &Result{}, nil }); err != nil {
 					t.Fatalf("read after a panic: %v", err)
 				}
 			})

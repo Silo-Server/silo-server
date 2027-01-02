@@ -156,13 +156,38 @@ func (s *TranscodeSession) belowRestartStart(segNum int) bool {
 	return segNum < start && segNum >= start-prefetchReorderSegments
 }
 
+// startInPlaceOf returns the segment at which a request for segNum restarts
+// FFmpeg in place of a dropped run, or false when that run was not about to
+// write segNum: a seek elsewhere has started it since the request came, and it
+// is for the seek's requests to replace it. The new run starts at the lowest
+// segment that a request still waits for from the dropped one. So whichever of
+// them comes first, the others get theirs too.
+func (s *TranscodeSession) startInPlaceOf(dropped *shortAudioRead, segNum int) (int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := dropped.run.StartSegmentNumber
+	if segNum < first || s.waitingRunEndLocked(segNum, -1) > s.requestFrontier+prefetchReorderSegments {
+		return 0, false
+	}
+	start := segNum
+	for waiting := range s.segmentWaiters {
+		if waiting >= first {
+			start = min(start, waiting)
+		}
+	}
+	return start, true
+}
+
 // encodedRunCoversSince reports whether a request that decided to restart
 // FFmpeg for segNum, while the run started at seenGeneration was running, no
 // longer needs to: the segment is on disk (no request can open one while a
 // restart is under way), or a newer run writes it soon enough that the
 // request waits for it, as a request deciding now would.
 func (s *TranscodeSession) encodedRunCoversSince(segNum int, seenGeneration time.Time) bool {
-	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 {
+	s.mu.Lock()
+	soundRead := s.shortAudioRead
+	s.mu.Unlock()
+	if info, err := os.Stat(filepath.Join(s.outputDir, segmentFilename(segNum, s.Opts()))); err == nil && info.Size() > 0 && s.audioCovered(soundRead, segNum, info) {
 		return true
 	}
 	decision := s.SegmentRecoveryDecision(segNum, time.Now())

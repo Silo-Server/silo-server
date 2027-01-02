@@ -2,6 +2,7 @@ package playback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -103,16 +104,20 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 		// Spending the hardware deadline rules out another hardware start.
 		// The caller can still fall back to a software tone map, as it does
 		// for the ordinary renderer.
-		failure.RetryUnsafe = ctx.Err() != nil
+		failure.RetryUnsafe = ctx.Err() != nil || UnsafeStartupRetry(err)
 		if !time.Now().Before(deadline) {
 			failure.HardwareRetryUsed = true
 		}
-		if failure.RetryUnsafe || failure.WasRunning || failure.HardwareRetryUsed {
+		if errors.Is(err, errStartupAudioPending) && !attempt.skipShortAudio && stage.Err() == nil && time.Now().Before(deadline) {
+			attempt.skipShortAudio = true
+			attempt.retryAudioRevision = session.audioSource().revision
+		} else if failure.RetryUnsafe || failure.WasRunning || failure.HardwareRetryUsed {
 			return nil, failure
+		} else {
+			attempt.vulkanQueue, attempt.vulkanQueueRetry = false, true
 		}
 		attempt.HWDevice = failure.FailedDevice
-		attempt.vulkanQueue, attempt.vulkanQueueRetry = false, true
-		session, err = startup.start(stage, attempt)
+		session, err = startup.StartAttempt(stage, attempt)
 		if err != nil {
 			// Spawn failures retain their own retry classification.
 			return nil, err
@@ -123,7 +128,7 @@ func (startup TranscodeStartup) waitVulkan(ctx context.Context, session *Transco
 // The generation wait checks the final exit. Confirm this new fMP4
 // playlist also starts with the segment the player will request.
 func (s *TranscodeSession) waitVulkanMedia(ctx context.Context, deadline time.Time) error {
-	manifest, err := s.WaitForGenerationManifestContext(ctx, max(0, time.Until(deadline)))
+	manifest, err := s.waitForStartupManifest(ctx, deadline)
 	if err != nil {
 		return err
 	}

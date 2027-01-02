@@ -464,6 +464,9 @@ type PlaybackHandler struct {
 	// compatLocalStarts maps each upstream ID to a channel that closes once
 	// the owner of its local start publishes the winning recipe or fails.
 	compatLocalStarts sync.Map
+	// compatAudioWrites marks play IDs whose cached audio selection can
+	// still roll back before the durable write returns.
+	compatAudioWrites sync.Map
 	// compatLocalTranscodeReady is a test seam invoked after manifest readiness
 	// and before lifecycle-locked publication. Production leaves it nil.
 	compatLocalTranscodeReady func(*playback.TranscodeSession)

@@ -281,6 +281,14 @@ func (s *TranscodeSession) subtitleSegmentSource(segNum int) (file string, ready
 	return "", false, waitable, imminent
 }
 
+// A timestamp probe or cue read can outlive a source change or CloseProcess.
+// A generation's filename stays unique within this session, even on a seek.
+func (s *TranscodeSession) ownsSubtitleSpan(file string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.subtitleSpans, func(span subtitleCueSpan) bool { return span.file == file })
+}
+
 // SubtitleSegmentVTT returns subtitle segment segNum. A segment whose cues are
 // not on disk yet is waited for while ffmpeg produces it, then answered as a
 // valid empty WebVTT document: a missing rendition segment must never hold up
@@ -311,7 +319,11 @@ func (s *TranscodeSession) SubtitleSegmentVTT(ctx context.Context, segNum int) (
 			data, err := s.readOutputFile(file)
 			if err == nil {
 				window := s.subtitleSegmentWindow(ctx, file, segNum)
-				return subtitleSegmentDocument(opts, segNum, window, data), nil
+				doc := subtitleSegmentDocument(opts, segNum, window, data)
+				if !s.ownsSubtitleSpan(file) {
+					continue
+				}
+				return doc, nil
 			}
 			if !os.IsNotExist(err) {
 				return nil, fmt.Errorf("read subtitle cues: %w", err)

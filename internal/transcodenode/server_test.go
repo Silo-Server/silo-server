@@ -761,12 +761,14 @@ func requestWithToken(sessionID, token string) *http.Request {
 // the playlists the node builds itself from its first fetch, and the same bytes
 // after a restart rebuilds the session from its recipe.
 func TestNodePlaylistsKeepTheSubstitutionOptInAcrossARestart(t *testing.T) {
+	// The encoder is a stand-in, but a rebuild verifies the local source.
+	movie, _ := writeNodeSource(t, "movie")
 	for _, tc := range []struct {
 		name    string
 		request TranscodeStartRequest
 	}{
 		{name: "encoded transcode, synthetic VOD", request: TranscodeStartRequest{
-			InputPath: "/media/movie.mkv", TargetCodecVideo: "h264", TargetCodecAudio: "aac",
+			InputPath: movie, TargetCodecVideo: "h264", TargetCodecAudio: "aac",
 		}},
 		{name: "copy remux, keyframe playlist", request: TranscodeStartRequest{
 			// A relayed source has no local revision, so the plan record
@@ -1091,8 +1093,11 @@ func TestSpawnReconstructIgnoresThePreviousProcessManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Reconstructing over inherited output verifies the local movie before
+	// either fake encoder runs. Give both attempts the same readable input.
+	movie, _ := writeNodeSource(t, "movie")
 	card := playback.NewRecipeCard(7, "profile-1", 42, "", playback.TranscodeOpts{
-		SessionID: sessionID, InputPath: "/media/movie.mkv",
+		SessionID: sessionID, InputPath: movie,
 		TargetCodecVideo: "h264", TargetCodecAudio: "aac", TargetResolution: "720p", TargetBitrateKbps: 2000,
 		SegmentDuration: 2,
 	})

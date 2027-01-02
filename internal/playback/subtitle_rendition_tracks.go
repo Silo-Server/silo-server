@@ -363,7 +363,11 @@ func (s *TranscodeSession) subtitleTrackSegmentVTT(ctx context.Context, number u
 			window := s.subtitleSegmentWindow(ctx, span.file, segNum)
 			window.restartGrid = s.segmentNeedsRestart(opts, span, segNum)
 			if window.observed || !originPending || !time.Now().Before(originDeadline) {
-				return onDemandSegmentDocument(ctx, opts, number, segNum, span, window)
+				doc, err := onDemandSegmentDocument(ctx, opts, number, segNum, span, window)
+				if !s.ownsSubtitleSpan(span.file) {
+					continue
+				}
+				return doc, err
 			}
 		case waitable && s.copyPlan != nil && expired:
 			// Like its video segment, a planned copy's segment no generation

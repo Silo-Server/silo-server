@@ -34,7 +34,9 @@ type SegmentRecoveryOptions struct {
 	// container extension, which can contain additional dots).
 	SegmentNumberName string
 	// Restart resolves and restarts one missing numbered segment under the
-	// caller's per-session lifecycle lock.
+	// caller's per-session lifecycle lock. A padded run's replacement may
+	// outlive the request if the client cancels while it waits for the lock
+	// or while the restart is running.
 	Restart func(ctx context.Context, segNum int, seenGeneration time.Time) (SegmentRecoveryTarget, bool, error)
 	// CopyLookaheadTimeout, when positive, briefly waits for segNum+1 after a
 	// copy-video seek restart so the first resumed playback window is less
@@ -80,6 +82,7 @@ func OpenSegmentWithRecovery(
 	stopAwaiting := session.awaitSegment(segNum)
 	defer stopAwaiting()
 	now := time.Now()
+	dropped := session.lastDroppedAudioRead()
 	decision := session.SegmentRecoveryDecision(segNum, now)
 	session.noteSegmentRequest(segNum)
 	lastProducedAgeMS := int64(-1)
@@ -103,6 +106,11 @@ func OpenSegmentWithRecovery(
 	if decision.Wait {
 		decisionLogger.InfoContext(ctx, "transcode segment wait")
 		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, decision.WaitTimeout)
+		if errors.Is(err, ErrSegmentNotFound) && !decision.RestartOnTimeout && session.shortAudioPauses() {
+			// FFmpeg may be stuck in its second read of the file, which is
+			// known only later than this. The request must not fail before.
+			lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, shortAudioWarmupTimeout)
+		}
 		if !errors.Is(err, ErrSegmentNotFound) {
 			return lease, err
 		}
@@ -118,16 +126,58 @@ func OpenSegmentWithRecovery(
 	// If the segment is still missing (timed out, or outside the active encode
 	// range), either restart at the exact manifest-derived timeline position or
 	// return ErrSegmentNotFound for copy-mode segments outside the current
-	// manifest window.
-	if !decision.RestartOnTimeout || opts.Restart == nil {
+	// manifest window. A request that was only to wait may restart FFmpeg when a
+	// run was dropped meanwhile, but only in place of that run, and only if that
+	// run was about to write the segment (see startInPlaceOf).
+	droppedBefore := dropped
+	dropped = session.lastDroppedAudioRead()
+	if !decision.RestartOnTimeout && dropped == droppedBefore || opts.Restart == nil {
 		return nil, err
 	}
 
-	target, ok, restartErr := opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt)
-	// A restart skipped because the request ended is not a failure.
-	if restartErr != nil && !errors.Is(restartErr, ErrManifestNotReady) && !errors.Is(restartErr, ErrPastEndOfStream) && !errors.Is(restartErr, ctx.Err()) {
-		logSegmentRestartError(ctx, baseLogger, opts.Component, restartErr)
+	runRestart := func(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
+		target, ok, err := opts.Restart(ctx, segNum, decision.Progress.GenerationStartedAt)
+		// A restart skipped because the request ended is not a failure.
+		if err != nil && !errors.Is(err, ErrManifestNotReady) && !errors.Is(err, ErrPastEndOfStream) && !errors.Is(err, ctx.Err()) {
+			logSegmentRestartError(ctx, baseLogger, opts.Component, err)
+		}
+		return target, ok, err
 	}
+	restart := func(ctx context.Context) (SegmentRecoveryTarget, bool, error) {
+		if err := ctx.Err(); err != nil {
+			return SegmentRecoveryTarget{}, false, err
+		}
+		// A padded run can fail even after a seek enters the callback.
+		// Let the caller leave the lock wait in either order, without
+		// changing an ordinary seek's target or generation.
+		if ctx.Done() == nil || droppedRunOf(ctx) == nil && decision.Progress.soundRead == nil {
+			return runRestart(ctx)
+		}
+		// The lifecycle lock may be busy, and a restart that has acquired it
+		// must run to completion. Keep the request cancelable in both cases.
+		// Pass its context through so a queued restart can still be skipped.
+		type result struct {
+			target SegmentRecoveryTarget
+			ok     bool
+			err    error
+		}
+		done := make(chan result, 1)
+		go func() {
+			target, ok, err := runRestart(ctx)
+			done <- result{target, ok, err}
+		}()
+		select {
+		case r := <-done:
+			return r.target, r.ok, r.err
+		case <-ctx.Done():
+			return SegmentRecoveryTarget{}, false, ctx.Err()
+		}
+	}
+	restartCtx := ctx
+	if !decision.RestartOnTimeout {
+		restartCtx = withDroppedRun(ctx, dropped)
+	}
+	target, ok, restartErr := restart(restartCtx)
 	if restartErr != nil {
 		return nil, restartErr
 	}
@@ -151,6 +201,17 @@ func OpenSegmentWithRecovery(
 
 	// Throttler + exit monitor re-arm via the session's restart hook.
 	lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
+	if again := session.lastDroppedAudioRead(); errors.Is(err, ErrSegmentNotFound) && again != dropped {
+		// The run waited for could not read the short audio. The next one
+		// leaves the silence out, so it cannot fail that way: one more restart
+		// is enough. Another request may have made it already.
+		if _, ok, restartErr := restart(withDroppedRun(ctx, again)); restartErr != nil {
+			return nil, restartErr
+		} else if !ok {
+			return nil, err
+		}
+		lease, err = session.WaitForOpenSegmentContext(ctx, segmentName, postRestartSegmentWaitTimeout)
+	}
 	if errors.Is(err, ErrSegmentNotFound) && session.pastEndOfStream(segNum) {
 		// The restart started past the media's end, read nothing and
 		// finished: a seek into the playlist's tail before any FFmpeg of the

@@ -1340,6 +1340,12 @@ func (h *PlaybackHandler) HandleHLSSegment(w http.ResponseWriter, r *http.Reques
 	_, transcodeSession, status, reconstructErr := h.tm.LoadOrReconstructTranscodeWithError(
 		r.Context(), h.sessionMgr.GetSession, playSession.UpstreamSessionID,
 		session.StreamAppUserID, requestedSegment, &card,
+		func() error {
+			if !compatRecipeMatchesSource(&card, *source) {
+				return errCompatRecipeSourceMismatch
+			}
+			return h.checkCompatLaunchSelection(playSession.ID, *source)
+		},
 	)
 	switch status {
 	case playback.SessionMissing:
@@ -2993,6 +2999,11 @@ func (h *PlaybackHandler) ensureUpstream(
 		return nil, fmt.Errorf("session manager not available")
 	}
 	if upstreamReusable(playSession, source, method) {
+		// A master may have waited for route lookup since it captured the
+		// source. Do not write an obsolete selection back to the upstream.
+		if !mayReplace && method == "transcode" && !compatSelectionMatches(playSession, source) {
+			return nil, errCompatRecipeSourceMismatch
+		}
 		if done, err := h.reuseUpstream(ctx, compatSession, playSession, source, method); err != nil {
 			return nil, err
 		} else if done {
@@ -3319,8 +3330,11 @@ func (h *PlaybackHandler) ensureTranscodeManifestWithToneMapMode(
 		// deleting its row.
 		// Temporary file lookup and keyframe read failures need the same
 		// play and recipe when the client retries the manifest.
+		// A progress report can publish the new track while its encoder
+		// is still restarting. Refuse the mismatched manifest with 503,
+		// leaving the play and the owner of the switch intact.
 		if !errors.Is(err, errCompatUpstreamSessionGone) && !errors.Is(err, errCompatFileLookupUnavailable) &&
-			!errors.Is(err, playback.ErrKeyframePlanUnavailable) &&
+			!errors.Is(err, playback.ErrKeyframePlanUnavailable) && !errors.Is(err, errCompatRecipeSourceMismatch) &&
 			(requestErr == nil || !errors.Is(err, requestErr)) {
 			h.teardownPlaySession(ctx, playSession, nil, nil)
 		}
@@ -3407,6 +3421,29 @@ func (h *PlaybackHandler) ensureTranscodeSession(ctx context.Context, playSessio
 	return h.ensureTranscodeSessionWithToneMapMode(ctx, playSessionID, upstreamSessionID, source, "")
 }
 
+func compatSelectionMatches(ps *PlaybackSession, source PlaybackMediaSource) bool {
+	selected, err := compatPlaybackSource(ps, source.ID)
+	return err == nil && selected.FileID == source.FileID &&
+		compatAudioTrackIndexOrDefault(*selected) == compatAudioTrackIndexOrDefault(source) &&
+		compatRequiresAudioTrack(*selected) == compatRequiresAudioTrack(source)
+}
+
+// The manager calls this under the same lifecycle lock that protects fresh
+// launches and registration. A switch can finish while an earlier request is
+// preparing a recipe. Read the store without taking the selection lock here.
+func (h *PlaybackHandler) checkCompatLaunchSelection(playSessionID string, source PlaybackMediaSource) error {
+	// A durable update changes the cache before committing. Do not wait
+	// for the report here: it may need the lifecycle lock we hold.
+	if _, pending := h.compatAudioWrites.Load(playSessionID); pending {
+		return errCompatRecipeSourceMismatch
+	}
+	current, _ := h.playbackStore.Get(playSessionID)
+	if !compatSelectionMatches(current, source) {
+		return errCompatRecipeSourceMismatch
+	}
+	return nil
+}
+
 func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	ctx context.Context,
 	playSessionID, upstreamSessionID string,
@@ -3428,6 +3465,8 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// the transcode from it — at the recipe's position — rather than starting
 	// fresh at the original seek. On a first play there is no recipe yet, so this
 	// is a no-op and we fall through to the normal start below.
+	checkSelection := func() error { return h.checkCompatLaunchSelection(playSessionID, source) }
+	var failedRebuild error
 	if h.playbackStore != nil {
 		if ps, ok := h.playbackStore.Get(playSessionID); ok && compatRecipeMatchesSource(ps.Recipe, source) {
 			// A forced software failover must not reconstruct the stale hardware
@@ -3440,10 +3479,11 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 			localRecipe.TranscodeNodeURL = ""
 			if requiredToneMapMode != "" && ps.Recipe.ToneMapMode != requiredToneMapMode {
 				// Fall through to build a newly validated recipe in the required mode.
-			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe); reconstructErr != nil &&
-				(ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
-				// A fresh start could bypass tone-map validation or replace the
-				// player's planned playlist with different segment boundaries.
+			} else if reconstructed, reconstructErr := h.tm.ReconstructTranscodeWithError(ctx, upstreamSessionID, -1, localRecipe, checkSelection); reconstructErr != nil &&
+				(errors.Is(reconstructErr, errCompatRecipeSourceMismatch) || playback.UnsafeStartupRetry(reconstructErr) ||
+					ps.Recipe.ToneMapMode != "" || localRecipe.KeyframePlanned || localRecipe.KeyframePlanResume || errors.Is(reconstructErr, playback.ErrKeyframePlanChanged)) {
+				// A fresh start could play a replacement movie, bypass tone-map
+				// validation or change the player's planned segment boundaries.
 				return nil, reconstructErr
 			} else if reconstructed != nil && compatTranscodeSessionUsesToneMapMode(reconstructed, requiredToneMapMode) {
 				// ReconstructTranscodeWithError may return a runtime that raced into
@@ -3462,6 +3502,8 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				}
 				h.recordTranscodeStreamDetails(ctx, upstreamSessionID, reconstructed.Opts())
 				return reconstructed, nil
+			} else {
+				failedRebuild = reconstructErr
 			}
 		}
 	}
@@ -3577,6 +3619,7 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 		}
 	}
 	opts.SegmentDuration = h.compatSegmentDuration()
+	opts = opts.AfterReconstruction(failedRebuild)
 	autoPipeline := h.newCompatAutoTranscodePipeline(ctx, opts)
 
 	// Hold the per-session lifecycle lock across "check existing → spawn →
@@ -3584,6 +3627,13 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	// against this session's output dir. Readiness waits happen after registration
 	// and outside this lock so concurrent manifest requests can use the same session.
 	unlock := h.tm.LockSessionLifecycle(upstreamSessionID)
+	// File lookup and probing can outlast a completed track switch. Until
+	// registration there is no encoder for that switch to restart. Recheck
+	// under the same lock it uses to find us, before replacing any writer.
+	if err := checkSelection(); err != nil {
+		unlock()
+		return nil, err
+	}
 	if existing := h.tm.GetTranscodeSession(upstreamSessionID); existing != nil {
 		if compatTranscodeSessionUsesToneMapMode(existing, requiredToneMapMode) &&
 			compatLiveTranscodeMatchesAudioSource(existing, source) {
@@ -3602,9 +3652,10 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 	manifestDeadline := time.Now().Add(compatManifestStartupTimeout)
 	// A disabled pipeline returns opts unchanged. An enabled one never carries
 	// a tone-map recipe, so the tone-map downgrade below cannot apply to it.
-	transcodeSession, err := playback.StartTranscode(ctx, autoPipeline.Current())
-	if err != nil && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
-		transcodeSession, err = playback.StartTranscode(ctx, opts)
+	startup := playback.TranscodeStartup{}
+	transcodeSession, err := startup.StartAttempt(ctx, autoPipeline.Current())
+	if err != nil && !playback.UnsafeStartupRetry(err) && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
+		transcodeSession, err = startup.StartAttempt(ctx, opts)
 		if err == nil {
 			manifestDeadline = time.Now().Add(compatManifestStartupTimeout)
 		}
@@ -3629,7 +3680,11 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 
 	if opts.ToneMapMode != "" {
 		for {
-			_, readyErr := transcodeSession.WaitForGenerationManifest(time.Until(manifestDeadline))
+			var readyErr error
+			transcodeSession, readyErr = h.tm.WaitForRegisteredManifest(upstreamSessionID, transcodeSession, manifestDeadline)
+			if transcodeSession == nil {
+				return nil, readyErr
+			}
 			if readyErr == nil {
 				break
 			}
@@ -3651,6 +3706,11 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				}
 				return nil, readyErr
 			}
+			if transcodeSession.StartupSuperseded() {
+				// A seek kept the registered pointer but owns the encoder now.
+				replaceUnlock()
+				break
+			}
 			if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
 				replaceUnlock()
 				return nil, playback.ErrSessionSuperseded
@@ -3664,9 +3724,9 @@ func (h *PlaybackHandler) ensureTranscodeSessionWithToneMapMode(
 				replaceUnlock()
 				return nil, readyErr
 			}
-			transcodeSession, err = playback.StartTranscode(ctx, opts)
-			if err != nil && retryText && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
-				transcodeSession, err = playback.StartTranscode(ctx, opts)
+			transcodeSession, err = startup.StartAttempt(ctx, opts)
+			if err != nil && !playback.UnsafeStartupRetry(err) && retryText && downgradeCompatLocalToneMap(&opts, toneMapProbe.Capabilities, autoVideoToolboxBitrate) {
+				transcodeSession, err = startup.StartAttempt(ctx, opts)
 			}
 			if err != nil {
 				replaceUnlock()
@@ -3784,11 +3844,11 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 		if stageDeadline.IsZero() {
 			stageDeadline = time.Now().Add(compatManifestStartupTimeout)
 		}
-		remaining := time.Until(stageDeadline)
-		if remaining < 0 {
-			remaining = 0
+		var readyErr error
+		transcodeSession, readyErr = h.tm.WaitForRegisteredManifest(upstreamSessionID, transcodeSession, stageDeadline)
+		if transcodeSession == nil {
+			return nil, nil, readyErr
 		}
-		_, readyErr := transcodeSession.WaitForGenerationManifest(remaining)
 		if readyErr == nil {
 			pipeline.RememberSuccess()
 			return transcodeSession, nil, nil
@@ -3821,6 +3881,10 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 			}
 			return nil, nil, readyErr
 		}
+		if transcodeSession.StartupSuperseded() {
+			replaceUnlock()
+			return transcodeSession, nil, nil
+		}
 		if !h.tm.CloseTranscodeSessionIf(upstreamSessionID, transcodeSession, "") {
 			replaceUnlock()
 			return nil, nil, playback.ErrSessionSuperseded
@@ -3850,7 +3914,7 @@ func (h *PlaybackHandler) awaitCompatAutoTranscode(
 			"next_software_decode", next.SoftwareVideoDecode,
 			"error", readyErr,
 		)
-		replacement, err := playback.StartTranscode(ctx, next)
+		replacement, err := (playback.TranscodeStartup{}).StartAttempt(ctx, next)
 		if err != nil {
 			replaceUnlock()
 			return nil, nil, err
@@ -3990,18 +4054,6 @@ func compatHLSRemuxSupportsAudioStream(source PlaybackMediaSource, audioStreamIn
 	return false
 }
 
-func (h *PlaybackHandler) preflightCompatAudioSelection(ctx context.Context, playSession *PlaybackSession, source PlaybackMediaSource) error {
-	if playSession == nil || playSession.UpstreamSessionID == "" || playSession.UpstreamPlayMethod != "transcode" || h.tm == nil {
-		return nil
-	}
-	if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) == nil {
-		// A remote node executes this restart and independently attests the exact
-		// recipe. The API-local capability only governs an integrated process.
-		return nil
-	}
-	return h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(source))
-}
-
 // applyReportedAudioSelection switches a playback session to the audio stream a
 // progress report names. It returns the session to continue with and whether
 // the server accepted the switch.
@@ -4065,8 +4117,22 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 	if err != nil {
 		return playSession, nil, false, err
 	}
-	if err = h.preflightCompatAudioSelection(ctx, playSession, *candidateSource); err != nil {
-		return playSession, nil, false, err
+	// A startup retry temporarily detaches the encoder. Wait for its
+	// replacement before publishing a selection, then hold the same lock
+	// through the local restart and recipe update. Remote starts acquire
+	// their own lifecycle lock when they publish.
+	local, unlock := h.lockLocalAudioEncoder(playSession)
+	if local != nil {
+		defer unlock()
+		if err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*candidateSource)); err != nil {
+			return playSession, nil, false, err
+		}
+	} else if unlock != nil {
+		// Publish the marker under the launch lock. A request that has
+		// already checked for it must finish registration before we can
+		// get here. The selection lock serializes markers for this play.
+		h.compatAudioWrites.Store(playSession.ID, struct{}{})
+		unlock()
 	}
 
 	// Key mutations by the resolved session id: after an alias or route
@@ -4074,18 +4140,59 @@ func (h *PlaybackHandler) applyCompatAudioSelection(
 	updatedPlaySession, updatedSource, err := h.setSelectedAudioStream(playSession.ID, mediaSourceID, audioStreamIndex)
 	if err != nil {
 		restored, rollbackErr := h.rollbackCompatAudioSelection(playSession.ID, mediaSourceID, *originalSource, *candidateSource)
+		h.compatAudioWrites.Delete(playSession.ID)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
-	if err = h.syncUpstreamAudioSelection(updatedPlaySession, *updatedSource); err != nil {
-		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
-		return restored, nil, false, errors.Join(err, rollbackErr)
+	h.compatAudioWrites.Delete(playSession.ID)
+	err = h.syncUpstreamAudioSelection(updatedPlaySession, *updatedSource)
+	// With no local encoder we released the lock. Startup may have
+	// registered one on either track during the upstream update.
+	if err == nil && local == nil {
+		local, unlock = h.lockLocalAudioEncoder(updatedPlaySession)
+		if local == nil && unlock != nil {
+			unlock()
+		} else if local != nil {
+			defer unlock()
+			// A manifest may already have launched the selected track.
+			// That request owns the encoder and its recipe. Canceling
+			// this report must not roll back the selection alone.
+			if compatLiveTranscodeMatchesAudioSource(local, *updatedSource) {
+				return updatedPlaySession, updatedSource, false, nil
+			}
+			err = h.requireLocalAudioDownmixCapability(ctx, compatHLSRecipeSourceAudioChannels(*updatedSource))
+		}
 	}
-	restarted, err := h.restartCompatTranscodeForAudioSelection(ctx, updatedPlaySession, *updatedSource, positionSeconds)
+	var restarted bool
+	if err == nil {
+		restarted, err = h.restartCompatTranscodeForAudioSelection(ctx, updatedPlaySession, *updatedSource, positionSeconds, local)
+	}
 	if err != nil {
+		if local == nil {
+			// A manifest can rebuild a missing native session while the
+			// update or subsequent lookup fails. Adopt its matching encoder
+			// or keep registration locked until rollback restores the cache.
+			live, release := h.lockLocalAudioEncoder(updatedPlaySession)
+			if release != nil {
+				defer release()
+			}
+			if compatLiveTranscodeMatchesAudioSource(live, *updatedSource) {
+				return updatedPlaySession, updatedSource, false, nil
+			}
+		}
 		restored, rollbackErr := h.rollbackCompatAudioSelection(updatedPlaySession.ID, mediaSourceID, *originalSource, *candidateSource)
 		return restored, nil, false, errors.Join(err, rollbackErr)
 	}
 	return updatedPlaySession, updatedSource, restarted, nil
+}
+
+// lockLocalAudioEncoder locks registration even if no local encoder exists.
+// Release it before a remote start, which locks publication itself.
+func (h *PlaybackHandler) lockLocalAudioEncoder(ps *PlaybackSession) (*playback.TranscodeSession, func()) {
+	if h.tm == nil || ps.UpstreamSessionID == "" || ps.UpstreamPlayMethod != "transcode" {
+		return nil, nil
+	}
+	unlock := h.tm.LockSessionLifecycle(ps.UpstreamSessionID)
+	return h.tm.GetTranscodeSession(ps.UpstreamSessionID), unlock
 }
 
 func (h *PlaybackHandler) rollbackCompatAudioSelection(
@@ -4101,6 +4208,7 @@ func (h *PlaybackHandler) rollbackCompatAudioSelection(
 				if !compatOptionalIntEqual(current.MediaSources[index].SelectedAudioStreamIndex, attemptedSource.SelectedAudioStreamIndex) {
 					return nil
 				}
+				current.MediaSources = slices.Clone(current.MediaSources)
 				if originalSource.SelectedAudioStreamIndex == nil {
 					current.MediaSources[index].SelectedAudioStreamIndex = nil
 				} else {
@@ -4151,6 +4259,9 @@ func (h *PlaybackHandler) setSelectedAudioStream(playSessionID, mediaSourceID st
 		if !isValidCompatAudioStreamIndex(current.MediaSources[sourceIndex].Version, audioStreamIndex) {
 			return fmt.Errorf("invalid compat audio stream index")
 		}
+		// Store readers can still hold the previous slice while validating a
+		// launch. Publish a new snapshot for both a switch and its rollback.
+		current.MediaSources = slices.Clone(current.MediaSources)
 		current.MediaSources[sourceIndex].SelectedAudioStreamIndex = intPtr(audioStreamIndex)
 		updatedSource = current.MediaSources[sourceIndex]
 		return nil
@@ -4180,11 +4291,13 @@ func (h *PlaybackHandler) syncUpstreamAudioSelection(playSession *PlaybackSessio
 	)
 }
 
+// The caller holds the session lifecycle lock when transcodeSession is local.
 func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 	ctx context.Context,
 	playSession *PlaybackSession,
 	source PlaybackMediaSource,
 	positionSeconds float64,
+	transcodeSession *playback.TranscodeSession,
 ) (bool, error) {
 	if playSession == nil || playSession.UpstreamSessionID == "" || playSession.UpstreamPlayMethod != "transcode" {
 		return false, nil
@@ -4203,34 +4316,23 @@ func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 		positionSeconds = math.Floor(positionSeconds/segmentDuration) * segmentDuration
 	}
 
-	if transcodeSession := h.tm.GetTranscodeSession(playSession.UpstreamSessionID); transcodeSession != nil {
+	if transcodeSession != nil {
 		sourceAudioChannels := compatHLSRecipeSourceAudioChannels(source)
-		if err := h.requireLocalAudioDownmixCapability(ctx, sourceAudioChannels); err != nil {
-			return false, err
+		if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) != transcodeSession {
+			return false, playback.ErrSessionSuperseded
 		}
-		previousOpts := transcodeSession.Opts()
-		transcodeSession.SetAudioTrackIndex(audioTrackIndex)
-		// A new selection is always mandatory, even on a runtime rebuilt from a
-		// recipe written before negotiated audio was.
-		transcodeSession.SetRequireAudioTrack(compatRequiresAudioTrack(source))
-		transcodeSession.SetSourceAudioChannels(sourceAudioChannels)
 		// A keyframe-planned session's segments vary in length, so the
 		// session maps the position to its segment.
 		startSegment := transcodeSession.SegmentAt(positionSeconds)
-		if err := h.tm.RestartSessionLocked(ctx, playSession.UpstreamSessionID, transcodeSession, positionSeconds, startSegment); err != nil {
-			transcodeSession.SetAudioTrackIndex(previousOpts.AudioTrackIndex)
-			transcodeSession.SetRequireAudioTrack(previousOpts.RequireAudioTrack)
-			transcodeSession.SetSourceAudioChannels(previousOpts.SourceAudioChannels)
-			if errors.Is(err, playback.ErrSessionSuperseded) {
+		stopped, err := transcodeSession.RestartWithAudioTrack(ctx, positionSeconds, startSegment, audioTrackIndex, sourceAudioChannels, compatRequiresAudioTrack(source))
+		if err != nil {
+			if !stopped {
 				return false, err
 			}
-			rollbackErr := h.tm.RestartSessionLocked(
-				context.WithoutCancel(ctx),
-				playSession.UpstreamSessionID,
-				transcodeSession,
-				positionSeconds,
-				startSegment,
-			)
+			if h.tm.GetTranscodeSession(playSession.UpstreamSessionID) != transcodeSession {
+				return false, playback.ErrSessionSuperseded
+			}
+			rollbackErr := transcodeSession.Restart(context.WithoutCancel(ctx), positionSeconds, startSegment)
 			if rollbackErr != nil {
 				return false, errors.Join(err, fmt.Errorf("restore previous audio recipe: %w", rollbackErr))
 			}
@@ -4238,8 +4340,8 @@ func (h *PlaybackHandler) restartCompatTranscodeForAudioSelection(
 		}
 		// Re-persist the durable recipe so reconstruct after a central restart
 		// rebuilds ffmpeg from the newly selected audio track rather than the
-		// stale original. SetAudioTrackIndex mutated the live opts, so read them
-		// back. Best-effort: a stale recipe only costs node-restart resilience,
+		// stale original. Read the options of the encoder that actually started.
+		// Best-effort: a stale recipe only costs node-restart resilience,
 		// not the live stream. A keyframe-planned session's recipe keeps its
 		// start at the beginning, so a rebuild serves the same planned playlist.
 		opts := transcodeSession.RecipeOpts()

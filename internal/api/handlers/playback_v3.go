@@ -3571,8 +3571,8 @@ func (h *PlaybackHandler) prepareTransportWithPolicyAndExclusionsV3(
 				continue
 			}
 			transport, transportErr := h.prepareLocalTransportV3(r, session, file, result, timeline, mode)
-			if transportErr == nil {
-				return transport, nil
+			if transportErr == nil || playback.UnsafeStartupRetry(transportErr.cause) {
+				return transport, transportErr
 			}
 			lastErr = combineTransportErrorsV3(lastErr, transportErr)
 			excludedShapes[decision.Shape.ID] = struct{}{}
@@ -4908,7 +4908,8 @@ type localTransportStartupFailureV3 struct {
 // returned so every caller gets the same startup cleanup behavior.
 func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context, opts playback.TranscodeOpts) (*playback.TranscodeSession, *localTransportStartupFailureV3) {
 	startedAt := time.Now()
-	ts, err := h.startLocalPlaybackTransport(ctx, opts)
+	startup := playback.TranscodeStartup{Start: h.startLocalPlaybackTransport}
+	ts, err := startup.StartAttempt(ctx, opts)
 	spawnFinishedAt := time.Now()
 	if err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
@@ -4922,10 +4923,15 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			"total_ms", time.Since(startedAt).Milliseconds(),
 			"outcome", "spawn_failed",
 		)
-		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
+		return nil, &localTransportStartupFailureV3{cause: err, failedToStart: !playback.UnsafeStartupRetry(err)}
 	}
-	manifestDeadline := spawnFinishedAt.Add(playback.ManifestStartupTimeout)
-	if _, err := ts.WaitForGenerationManifestContext(ctx, time.Until(manifestDeadline)); err != nil {
+	timeout := h.localManifestTimeoutV3
+	if timeout <= 0 {
+		timeout = playback.ManifestStartupTimeout
+	}
+	manifestDeadline := spawnFinishedAt.Add(timeout)
+	ts, err = startup.WaitForFreshManifest(ctx, ts, opts, manifestDeadline)
+	if err != nil {
 		slog.InfoContext(ctx, "playback transport startup timing",
 			logComponentKey, playbackLogValueV3,
 			requestIDLogKeyV3, chimw.GetReqID(ctx),
@@ -4937,6 +4943,12 @@ func (h *PlaybackHandler) startReadyLocalPlaybackTransportV3(ctx context.Context
 			"total_ms", time.Since(startedAt).Milliseconds(),
 			"outcome", "readiness_failed",
 		)
+		if ts == nil {
+			if stage, ok := errors.AsType[*playback.TranscodeStartupError](err); ok {
+				return nil, &localTransportStartupFailureV3{cause: stage, wasRunning: stage.WasRunning, failedDevice: stage.FailedDevice}
+			}
+			return nil, &localTransportStartupFailureV3{cause: err, failedToStart: true}
+		}
 		failure := &localTransportStartupFailureV3{
 			decodeRetry:  ts.DecodeRetryPipeline(opts, err),
 			deadline:     manifestDeadline,
@@ -5078,6 +5090,7 @@ func (h *PlaybackHandler) prepareLocalTransportV3(r *http.Request, session *play
 		}
 	}
 	opts.HLSVariableSubstitution = mode.hlsVariableSubstitution
+	opts = opts.WithStartupSource()
 	usedToneMapFallback := false
 	var ts *playback.TranscodeSession
 	var startupFailure *localTransportStartupFailureV3

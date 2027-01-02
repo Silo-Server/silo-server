@@ -1315,6 +1315,195 @@ audio tracks when a subtitle track alone stretches the container. A container
 can still outlast its streams in ways the scanner cannot see, such as a bad
 duration tag, so the playlist can list segments FFmpeg never writes.
 
+The other way round, audio that ends before the video would leave the last
+segments without sound. hls.js loads segments up to where both audio and video
+are buffered, so it stops there and the stream never ends. An encoded transcode
+therefore looks for short audio when it starts and, when the selected audio track
+ends a second or more before the video, follows it with silence. The silence stops
+where the video does, so the learned end below does not move, and a track as long
+as the video, or longer, is encoded as before.
+
+The packets in the last five seconds of the file settle it: a track with none in
+the video's last second is short. The lengths that a container states are not
+used. They can be stale, and equal lengths can start at different times. The read
+gets two seconds. When it fails, or the video does not reach the stored duration,
+the audio ends where it ends. A remux that copies the video is not filled either.
+
+The silence starts where FFmpeg runs out of sound, not at a probed time. FFmpeg
+notices that a track is over only at the end of its input, and its muxer waits for
+missing sound no longer than ten seconds, so the encode of a short track opens the
+file a second time for that track alone. That input runs out right after the last
+sound, FFmpeg holds the video back until it has, and a silent input takes over.
+The price is that the file is read twice, and that the part after the last sound
+is read through before the encode goes on.
+
+A failed read looks like the end of the sound to FFmpeg, which goes on with
+silence in its place and, when the file is cut off there, need not log anything. So
+the run also lists on stdout, as `framecrc` lines, the packets of the track that
+it reads from the second input. The server hands out a segment only when the sound
+up to the segment's end has been read, or when the read got to the end of the
+track. Until then the segment counts as not yet written.
+
+The end of the track is the last packet that the look at the end of the file
+found. If it found none, the server looks once more when the run writes silence or
+ends: `ffprobe` reads the packets from the last sound that the run got, and the
+track is over when none of it follows up to the end of the video. The session
+keeps that end for later runs. The run can't list the video of its second input
+instead: FFmpeg 8.1 can lock up when it copies a second stream of that input, and
+did so in about one of five runs at a low frame rate.
+
+A run that ends without getting there, writes a segment of silence before the
+track is over, or logs `Error during demuxing` is stopped, and its segments that
+could not be handed out are deleted. Those that could stay, and so do those of
+earlier runs. The segment requests that wait for it restart FFmpeg, and the
+session plays on without the silent input. That includes a request that restarted
+FFmpeg itself, for a seek, and got such a run: it restarts FFmpeg once more. Such
+a request replaces only the run that failed, and only if that run was about to
+write its segment. A request from before a seek therefore can't take the place of
+the seek's run. The new run starts at the lowest segment that a request still
+waits for from the failed one. If another run has taken its place already, the
+request waits for that run when it will write the segment, and is answered with
+`404` otherwise. A seek that stops the run first deletes the segments that were
+not handed out.
+
+For a padded encode, FFmpeg writes numbered fragments in a private directory
+for that run. The monitor moves each completed fragment to its public name
+once the audio check covers it. If the server crashes, a previous version
+that knows nothing about audio checkpoints cannot open a withheld fragment
+by its usual name.
+
+Once a tracked run stops, the server records the input revision seen at
+launch, the audio selection and the file revisions of the segments it
+could serve. A local burn-in records the subtitle track as well, even
+when no silence was added. A rebuilt session reuses earlier segments
+only if those values match. Without a checkpoint or a matching WebVTT
+span, a local encode with a known revision regenerates inherited video
+on demand. The earlier files stay on disk until replacement. Before
+a restart stops the current encoder, the server checks that the input still
+matches the recorded revision. This also applies to retries without padding.
+The unpadded startup retry creates its own checkpoint marker before launching
+FFmpeg, since it starts in an empty directory.
+
+On Linux with procfs the server checks the opened movie against that revision
+at launch. FFmpeg reopens its inherited descriptor through `/proc/self/fd`
+for each input, so each reader has its own position. The server keeps the same
+file open for any follow-up audio probe until the run settles. Replacing a
+parent directory cannot redirect those reads. A track switch opens the
+verified input before stopping the previous encoder or removing its
+playlist and segments. If the open fails, the old run remains in place.
+The replacement uses that same open file even if the pool fills up before
+launch.
+
+For text burn-in, the server opens the verified movie before staging.
+The subtitle index and cue reader use that file directly. The font probe
+and extractor inherit it. Shared reads include the revision in their keys.
+Each shared read holds a reference to the staging file before it starts.
+Canceling a start releases its own reference immediately. The file stays
+open across retries for a busy packet window and until the last active
+reader finishes, even if a caller's deadline has passed. Linux random-read
+advice applies to this staging file. The encoder opens the movie separately
+and verifies the same revision again. Replacing the directory only during
+staging cannot change the track or fonts retained for a seek. When libass
+needs the whole movie, the format probe checks the verified file and the
+filter uses the same inherited descriptor as the video input.
+
+When staging by path with a known revision, the server includes that
+revision in both the subtitle index and the shared packet read keys. It
+checks each file it opens for those reads before using any data. A
+replacement with the same size and modification time can have different
+subtitle styles or cues. Without procfs, the server still rechecks the
+path at launch, before serving segments and before recording the result.
+A swap restored between checks can escape detection when FFmpeg opens
+the path itself.
+
+The audio probe and the optional Linux descriptor opens share two seconds.
+Reading a text track and its fonts uses a separate deadline.
+On a fresh unpadded start, a stalled open or a full pool of opens
+can exhaust the audio budget. If the directory is empty or contains only
+this launch's subtitle input, the server then rechecks the path revision
+and lets FFmpeg open the path itself. If staging used the path, this run
+remains unverified even when an open slot becomes available before launch.
+If the first revision lookup times out, a fresh encode can still play the
+file without padding.
+
+Inherited media requires a verified descriptor even without a checkpoint.
+If the first lookup failed, the server checks the local movie's revision
+again before staging any subtitles or reading a checkpoint. The required
+open checks the same revision at launch. The lookup and open share up to
+two seconds within the caller's deadline, excluding subtitle staging.
+The server refuses
+the launch if the revision remains unknown, the file changes before the
+open or the open pool is full. Padding, reconstruction,
+source-bound retries and in-place restarts still require the usual checks.
+
+Before a fresh Linux encode opens the path itself, the server leaves an
+empty checkpoint marker. It keeps that marker even after a clean exit.
+The path can change between a successful revision check and FFmpeg's open.
+The current run can play, but a rebuilt session must regenerate its files,
+even if the session was lost before its first seek. Only the current run
+uses the measured end to answer requests beyond its last segment. Neither
+the server nor a node reports that measurement to shorten the stored duration.
+
+An in-place seek checks the movie before stopping the old encoder and
+verifies the descriptor at launch. If the previous encoder opened the path
+itself, the new run excludes its segments from playback and the checkpoint
+until they are regenerated. It also forgets the previous run's end. A
+failed launch leaves the earlier run's source state intact. Later seeks
+check the revision the new encoder used.
+
+If the initial revision lookup fails for a local text burn-in, the server
+can play the fresh encode but cannot reuse the subtitle input on an in-place
+restart. This holds even without procfs. A later lookup cannot identify
+the movie used for the staged track, fonts or libass alias. The server
+leaves the current run intact and prepares the input again on reconstruction.
+On hosts without procfs, a successful initial lookup still permits a
+restart when the path checks match. On Linux with procfs the same refusal
+applies if the descriptor open failed after a successful lookup.
+
+If the source has no stable local revision, as on a relay, a rebuilt session
+regenerates the segments on demand. A file without a matching record, including
+one written just before a crash, has to be encoded again. These checks also
+apply if the new probe cannot tell whether the track needs silence.
+
+The playlist and segments stay in place if the new encoder fails to launch.
+If a rebuild refuses an audio retry because the source changed or became
+unavailable, it stops the process and retains earlier verified segments
+and their checkpoint, even on the last automatic attempt.
+When a rebuilt encode needs FFmpeg's playlist, it waits for the new process
+to write one. The old playlist can start at another seek position and already
+have an end tag. It cannot establish the new run's progress or timeline.
+
+A second input that cannot be opened ends the run the same way, and so does one
+that stops delivering, at its start or anywhere in the file. FFmpeg does not go on
+without that input and reports no error. The run therefore also writes how many
+pictures it has encoded to stdout, and is stopped after ten seconds without a
+packet or a picture, or twenty before the first picture. Time that the throttler
+holds FFmpeg does not count. While FFmpeg leaves the input alone because the video
+is behind, pictures still come out. FFmpeg can also be reading the long rest of a
+file after the last sound, or a long pause. After five seconds the server
+therefore looks itself, as above, and the time that takes does not count either.
+If `ffprobe` gets nothing out of the file for ten seconds, it is given up and the
+run is stopped. Once a segment of silence is written and the track is over,
+the monitor only needs to publish the remaining fragments.
+
+With a slow encode, pictures come out for a while after the input stopped, so all
+this can take longer than a segment request waits for a run (12 seconds). If the
+run has read none of the track for five seconds by then, the request waits up to
+20 seconds more for the segment, or for the run to be stopped.
+
+When this happens before the first playlist, the start runs once more without the
+silent input, within the same startup wait, before it reports a failure. A restart
+that was already under way when the run it replaces ended this way starts without
+the silent input too.
+
+A probe that keeps reading can outlast a fresh start. If the playlist and
+media are ready but audio verification is still pending after two thirds of
+the startup wait, the server closes that attempt and uses the remaining time
+to start without silence. High 10 stays on CPU decode because this retry
+does not check NVDEC rotation. A canceled segment request can leave the
+wait for the session lock even if the encoder fails while the request is
+queued. The session still owns any restart already under way.
+
 The session learns the media's last segment from FFmpeg runs that read their
 input to the end: a run that exits 0, was not stopped or replaced, and did not
 log `Error during demuxing` (FFmpeg exits 0 after a read fails mid-file, such
@@ -2354,15 +2543,28 @@ throttle while it waits, and if FFmpeg has still not reached it after the
 wait it answers `404`, which the player can retry, rather than an empty
 document it would keep. That holds after FFmpeg has exited too, since the
 segment's video request restarts it there, unless the session is closing. Subtitle
-segments never return `503` and never trigger a seek restart. Each seek restart writes a new cue file and
-keeps the earlier ones, so a backward seek into output an earlier generation
-produced keeps its cues. On FFmpeg's own playlist a generation keeps the
-segment durations its playlist listed, which the next generation's playlist
+segments never return `503` and never trigger a seek restart. Each seek restart
+writes a new cue file and keeps earlier cues for the same source. On
+FFmpeg's own playlist a generation keeps the segment durations its
+playlist listed, which the next generation's playlist
 replaces. The output directory records each generation's cue file, the
 segments it finished, and those durations (`subtitle_spans.json`), so a session
-rebuilt from its recipe on the same directory serves the cues of every video
-segment it serves from disk, and names its own cue files after the recorded
-ones. Bitmap tracks keep their sidecar or burn-in routes.
+rebuilt from its recipe on the same directory can reuse earlier cues. It
+reserves all recorded filenames even when it discards a generation.
+An encode with a local source revision requires the same revision in the
+record. A Linux run that let FFmpeg open the path itself keeps its cues
+only for that run. A successful verified restart drops its timing and cues,
+including for subtitle requests still reading the old timeline.
+
+On a local encode with a source revision, a cached video segment needs
+a matching subtitle span even when the audio required no checkpoint.
+The server leaves the files in place. A backward video request regenerates
+the segment and cues together if the span is missing. Until then the
+subtitle request returns an empty WebVTT document. Closing a session
+retires its spans and waits for any record write already in progress.
+A late timestamp probe cannot overwrite a rebuilt session's record or
+return cues from the closed session. Bitmap tracks keep their sidecar
+or burn-in routes.
 
 The rendition is part of the stream's recipe. Turning subtitles on or
 choosing another track therefore starts a new HLS generation at the current

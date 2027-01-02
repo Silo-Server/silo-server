@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"slices"
 	"strconv"
@@ -60,12 +61,20 @@ var errBadElement = fmt.Errorf("%w: bad element", ErrMalformed)
 // CompletenessNone. A file of another kind returns ErrNotSupportedContainer;
 // a failed read returns the read's error.
 func ReadIndex(ctx context.Context, path string) (*Index, error) {
+	return readPathIndex(ctx, path, "")
+}
+
+func readPathIndex(ctx context.Context, path, revision string) (*Index, error) {
 	start := time.Now()
-	f, info, err := openFile(ctx, path)
+	f, info, err := openFile(ctx, path, revision)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+	return readFileIndex(ctx, f, info, start)
+}
+
+func readFileIndex(ctx context.Context, f io.ReaderAt, info fs.FileInfo, start time.Time) (*Index, error) {
 	r := newFileReader(ctx, f, 0)
 	idx, err := readIndex(r, info.Size())
 	if err != nil {
