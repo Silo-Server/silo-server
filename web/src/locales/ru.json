@@ -197,10 +197,22 @@
       "value": "Повторить попытку"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Дата выхода"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Не удалось загрузить серии."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Дата выхода"
     }
   ],
   "error.account_disabled": [

@@ -197,10 +197,22 @@
       "value": "再試一次"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "播出日期"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "無法載入集數。"
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "上映日期"
     }
   ],
   "error.account_disabled": [

@@ -13,7 +13,7 @@ import { FavoriteToggle } from "./FavoriteToggle";
 import type { PanelData } from "./panelData";
 import { ProgramArtwork } from "./ProgramArtwork";
 import { ProgramCredits } from "./ProgramCredits";
-import { ProgramActions, ProgramChips } from "./ProgramFacts";
+import { ProgramActions, ProgramChips, ProgramDates } from "./ProgramFacts";
 import { ProgramProgress } from "./ProgramProgress";
 import { ProgramDescription } from "./ProgramDescription";
 import { averageLength, clockTimes, episodeLine, overviewText, slotLength } from "./programText";
@@ -24,7 +24,10 @@ interface ProgramPanelProps {
   /** Now on the server's clock. */
   nowMs: number;
   timeZone: string;
-  onToggleFavorite: (channel: TVChannel) => void;
+  /** Absent where the channel cannot be marked: no star is drawn. */
+  onToggleFavorite?: (channel: TVChannel) => void;
+  /** The channel is playing behind the panel. */
+  watching?: boolean;
   headingId?: string;
   /** The control that closes the panel, placed over the picture's corner. */
   close?: ReactNode;
@@ -55,15 +58,16 @@ function useSettled<T>(value: T): T | undefined {
 /**
  * More about one program: its picture, when and where it is on, what it is,
  * and what follows it on the channel. The Full Guide shows it beside the grid
- * and both views show it in a sheet. It opens with what the page already
- * holds; a program the library has no overview for is read by itself, for its
- * guide's description and who is in it.
+ * and both views show it in a sheet; the player shows it beside the picture.
+ * It opens with what the page already holds, and the program's own read adds
+ * the rest: its whole description, who is in it and when it first aired.
  */
 export function ProgramPanel({
   panel,
   nowMs,
   timeZone,
   onToggleFavorite,
+  watching,
   headingId,
   close,
   footer,
@@ -73,7 +77,14 @@ export function ProgramPanel({
   const t = useT();
   // Times and durations come from plain helpers; follow language changes.
   useAppLanguage();
-  const { channel, program, summary, blockCount, playing, startMs, endMs, upNext } = panel;
+  const { channel, blockCount, playing, startMs, endMs, upNext } = panel;
+  // The panel beside the grid follows the selection: while it moves from
+  // cell to cell (an arrow key held down) nothing is asked, and the read is
+  // for the program it comes to rest on. A panel that has just opened asks at once.
+  const own = useTVProgram(useSettled(panel.program?.id)).data;
+  // What the page holds is the newer of the two: the read only adds to it.
+  const program = panel.program && { ...own, ...panel.program };
+  const summary = panel.summary ?? own?.summary;
   const isBlock = blockCount !== undefined;
   const scheduled = program !== undefined || isBlock;
   // On now while it runs: a program that ended while the next read is on its
@@ -81,7 +92,8 @@ export function ProgramPanel({
   const onNow = panel.onNow && scheduled && startMs <= nowMs && nowMs < endMs;
   const blockTitle = (count: number) => t("web.tv.block.count", { count });
   const heading = program
-    ? programHeading(program, summary)
+    ? // A guide's year is the episode's, which its air date says in full.
+      programHeading(program.air_date ? { title: program.title } : program, summary)
     : isBlock
       ? blockTitle(blockCount)
       : t(panel.unlisted ? "tv.guide.noListings" : "web.tv.cell.unavailable");
@@ -90,14 +102,8 @@ export function ProgramPanel({
   const playingEndMs = playingNow ? Date.parse(playingNow.program.end_at) : 0;
   const namesPlaying = playingNow !== null && nowMs < playingEndMs;
   const episode = program ? episodeLine(t, program, summary) : "";
-  // A library title brings its overview with it. A guide's own programme has
-  // a description only in its own read, asked for when its details are shown.
-  const overview = overviewText(summary?.overview);
-  // The panel beside the grid follows the selection: while it moves from
-  // cell to cell (an arrow key held down) nothing is asked, and the read is
-  // for the programme it comes to rest on. A panel that has just opened asks at once.
-  const own = useTVProgram(useSettled(program && !overview ? program.id : undefined));
-  const about = overview || (own.data?.description ?? "").trim();
+  // A library title brings a shortened overview with it, shown until the whole text is read.
+  const about = (program?.description ?? "").trim() || overviewText(summary?.overview);
   const name = channelName(channel);
   // When what follows starts: to the minute, or to the second where two of
   // them start inside one minute (short clips), so no time is said twice.
@@ -135,11 +141,13 @@ export function ProgramPanel({
           <span dir="auto" className="text-foreground min-w-0 truncate font-semibold">
             {name}
           </span>
-          <FavoriteToggle
-            channel={channel}
-            onToggle={() => onToggleFavorite(channel)}
-            className="hover:bg-accent hover:text-foreground -my-1 -ms-1 size-8"
-          />
+          {onToggleFavorite ? (
+            <FavoriteToggle
+              channel={channel}
+              onToggle={() => onToggleFavorite(channel)}
+              className="hover:bg-accent hover:text-foreground -my-1 -ms-1 size-8"
+            />
+          ) : null}
         </span>
         {scheduled && (
           <span className="tabular-nums">
@@ -186,10 +194,12 @@ export function ProgramPanel({
           channel={channel}
           onNow={onNow}
           scheduled={scheduled}
+          watching={watching}
           mediaItemId={program?.media_item_id}
         />
 
         {program ? <ProgramChips onNow={onNow} program={program} summary={summary} /> : null}
+        {program ? <ProgramDates program={program} /> : null}
 
         {isBlock ? (
           <div
@@ -261,7 +271,7 @@ export function ProgramPanel({
 
         {/* Its own key: closed again for each programme, apart from the description. */}
         {program ? (
-          <ProgramCredits key={`credits-${program.id}`} credits={own.data?.credits} />
+          <ProgramCredits key={`credits-${program.id}`} credits={program.credits} />
         ) : null}
 
         {upNext.length > 0 ? (

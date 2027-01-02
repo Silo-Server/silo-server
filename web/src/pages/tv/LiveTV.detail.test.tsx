@@ -177,12 +177,37 @@ describe("a guide programme's details", () => {
     expect(panel.getByRole("link", { name: "Watch 9 Harbour One" })).toBeInTheDocument();
   });
 
-  it("keep a library title's own overview and genres, and ask the server nothing more", async () => {
+  it("keep a library title's own overview and genres where its read adds nothing", async () => {
     const panel = await openDetails("The Glass Horizon");
+    await waitFor(() => expect(server.programReads).toHaveLength(1));
     expect(
       panel.getByText("An orbital weather array records echoes from the future."),
     ).toBeInTheDocument();
     expect(panel.getByText("Science Fiction")).toBeInTheDocument();
-    expect(server.programReads).toEqual([]);
+    expect(panel.queryByTestId("program-credits")).toBeNull();
+  });
+
+  it("show a library title's whole description, cast and dates once its read has them", async () => {
+    const read = vi.spyOn(server.programs, "get").mockReturnValue({
+      description: "The whole description of the film.",
+      credits: [{ role: "actor", name: "Ann Actor", character: "Captain Rowe" }],
+      release_date: "2024-03-08",
+    });
+    const panel = await openDetails("The Glass Horizon");
+    expect(await panel.findByText("The whole description of the film.")).toBeInTheDocument();
+    expect(panel.getByText("Captain Rowe").closest("li")).toHaveTextContent(
+      "Ann Actor Captain Rowe",
+    );
+    expect(panel.getByText("Released").nextSibling).toHaveTextContent("Mar 8, 2024");
+    read.mockRestore();
+  });
+
+  it("give an episode's air date in place of the guide's year, and say it is a repeat", async () => {
+    const program = guideProgramme({ kind: "series", year: 2008 });
+    server.programs.set(program.id, { ...program, air_date: "2008-01-20", is_repeat: true });
+    const panel = await openDetails("Harbour Tonight (2008)");
+    expect((await panel.findByText("Aired")).nextSibling).toHaveTextContent("Jan 20, 2008");
+    expect(panel.getByText("Repeat")).toBeInTheDocument();
+    expect(panel.getByRole("heading", { name: "Harbour Tonight" })).toBeInTheDocument();
   });
 });

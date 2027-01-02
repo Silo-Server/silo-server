@@ -4,6 +4,7 @@ import { Clock, ExternalLink, Play, Star } from "lucide-react";
 import type { TVChannel, TVProgram, TVProgramSummary } from "@/api/v2/tv";
 import { Button } from "@/components/ui/button";
 import { useAppLanguage, useT } from "@/i18n";
+import { formatDate } from "@/lib/datetime";
 import { formatRuntimeMinutes } from "@/lib/mediaFormat";
 import { cn } from "@/lib/utils";
 import { channelName, watchHref } from "./channelName";
@@ -95,48 +96,85 @@ export function ProgramChips({
   );
 }
 
+/**
+ * When a program first came out, and whether it has been on before, in one
+ * quiet line: nothing where neither is known.
+ */
+export function ProgramDates({
+  program,
+}: {
+  program: Pick<TVProgram, "air_date" | "release_date" | "is_repeat" | "kind" | "media_item_id">;
+}) {
+  const t = useT();
+  useAppLanguage();
+  const aired = program.air_date ? formatDate(program.air_date, "medium") : "";
+  // A guide's date is a release date only for a movie: anything else keeps the year in its title.
+  const isReleased = program.media_item_id !== undefined || program.kind === "movie";
+  const released =
+    !aired && isReleased && program.release_date ? formatDate(program.release_date, "medium") : "";
+  const date = aired || released;
+  if (!date && !program.is_repeat) return null;
+  return (
+    <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      {date ? (
+        <dl className="flex gap-1.5">
+          <dt className="font-semibold">{t(aired ? "detail.aired" : "detail.released")}</dt>
+          <dd>{date}</dd>
+        </dl>
+      ) : null}
+      {program.is_repeat ? <p>{t("tv.detail.repeat")}</p> : null}
+    </div>
+  );
+}
+
 /** What a viewer can do with a program: watch its channel, open the title. */
 export function ProgramActions({
   channel,
   onNow,
   scheduled,
+  watching = false,
   mediaItemId,
 }: {
   channel: TVChannel;
   /** The program is on air: watching the channel shows it. */
   onNow: boolean;
   scheduled: boolean;
+  /** The channel is playing behind the details: there is nothing to go and watch. */
+  watching?: boolean;
   mediaItemId: string | undefined;
 }) {
   const watchEntry = useWatchEntry();
   const t = useT();
+  if (watching && !mediaItemId) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {/* A program that is not on now cannot be watched: its channel can, as it is now. */}
-      <Button
-        asChild
-        variant={scheduled && !onNow ? "outline" : "default"}
-        className="rounded-full"
-      >
-        <Link
-          to={watchHref(channel)}
-          {...watchEntry}
-          aria-label={t("web.tv.channel.watch", { channel: channelName(channel) })}
+      {watching ? null : (
+        // A program that is not on now cannot be watched: its channel can, as it is now.
+        <Button
+          asChild
+          variant={scheduled && !onNow ? "outline" : "default"}
+          className="rounded-full"
         >
-          {scheduled ? (
-            <Play className="fill-current" aria-hidden="true" />
-          ) : (
-            <Clock aria-hidden="true" />
-          )}
-          {t(
-            onNow
-              ? "web.tv.detail.watch"
-              : scheduled
-                ? "web.tv.detail.watchNow"
-                : "web.tv.detail.watchChannel",
-          )}
-        </Link>
-      </Button>
+          <Link
+            to={watchHref(channel)}
+            {...watchEntry}
+            aria-label={t("web.tv.channel.watch", { channel: channelName(channel) })}
+          >
+            {scheduled ? (
+              <Play className="fill-current" aria-hidden="true" />
+            ) : (
+              <Clock aria-hidden="true" />
+            )}
+            {t(
+              onNow
+                ? "web.tv.detail.watch"
+                : scheduled
+                  ? "web.tv.detail.watchNow"
+                  : "web.tv.detail.watchChannel",
+            )}
+          </Link>
+        </Button>
+      )}
       {mediaItemId ? (
         <Button asChild variant="ghost" className="rounded-full">
           <Link to={`/item/${encodeURIComponent(mediaItemId)}`}>

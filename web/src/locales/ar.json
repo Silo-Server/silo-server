@@ -197,10 +197,22 @@
       "value": "إعادة المحاولة"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "تاريخ العرض"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "تعذّر تحميل الحلقات."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "تاريخ الإصدار"
     }
   ],
   "error.account_disabled": [

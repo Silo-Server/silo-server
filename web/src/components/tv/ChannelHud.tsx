@@ -1,4 +1,5 @@
 import "@/styles/player-hud.css";
+import { ScrollText } from "lucide-react";
 import type { TVChannel, TVProgram } from "@/api/v2/tv";
 import { useAppLanguage, useT } from "@/i18n";
 import { knownChannelColor } from "@/lib/tv/channelColor";
@@ -31,6 +32,8 @@ interface ChannelHudProps {
   timeZone: string;
   /** That zone in a few letters, written after the program's times. */
   zoneLabel?: string;
+  /** Opens the details of what is on; without it no button is drawn. */
+  onDetails?: () => void;
 }
 
 /**
@@ -41,7 +44,15 @@ interface ChannelHudProps {
  * next is one quiet line under that. One place says all of it, in one time
  * zone.
  */
-export function ChannelHud({ channel, program, year, next, timeZone, zoneLabel }: ChannelHudProps) {
+export function ChannelHud({
+  channel,
+  program,
+  year,
+  next,
+  timeZone,
+  zoneLabel,
+  onDetails,
+}: ChannelHudProps) {
   const t = useT();
   // Times come from a plain helper; follow language and clock-format changes.
   useAppLanguage();
@@ -126,6 +137,19 @@ export function ChannelHud({ channel, program, year, next, timeZone, zoneLabel }
           </p>
         ) : null}
       </div>
+      {program && onDetails ? (
+        <button
+          type="button"
+          className="hud-icon-btn pointer-events-auto self-end"
+          data-action="details"
+          aria-haspopup="dialog"
+          aria-label={t("web.tv.detail.title")}
+          title={t("web.tv.detail.title")}
+          onClick={onDetails}
+        >
+          <ScrollText aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }

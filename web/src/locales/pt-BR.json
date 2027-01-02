@@ -197,10 +197,22 @@
       "value": "Tentar novamente"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Exibido em"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Não foi possível carregar os episódios."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Lançamento"
     }
   ],
   "error.account_disabled": [

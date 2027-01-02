@@ -197,10 +197,22 @@
       "value": "⟦Ţŕý åĝåîñ~~~~⟧"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "⟦Åîŕéđ~~⟧"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "⟦Çöûļđñ'ţ ļöåđ éþîšöđéš.~~~~~~~~~~⟧"
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéļéåšéđ~~~~⟧"
     }
   ],
   "error.account_disabled": [
@@ -4637,6 +4649,12 @@
     {
       "type": 0,
       "value": "⟦Ţĥéŕé åŕé ñö ļîšţîñĝš ƒöŕ ţĥîš çĥåññéļ åţ ţĥîš ţîɱé.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "tv.detail.repeat": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéþéåţ~~~⟧"
     }
   ],
   "tv.guide.noListings": [

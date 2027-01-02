@@ -197,10 +197,22 @@
       "value": "ניסיון חוזר"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "תאריך שידור"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "לא ניתן היה לטעון את הפרקים."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "תאריך יציאה"
     }
   ],
   "error.account_disabled": [

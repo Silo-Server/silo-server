@@ -197,10 +197,22 @@
       "value": "다시 시도"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "방영일"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "에피소드를 불러오지 못했어요."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "개봉일"
     }
   ],
   "error.account_disabled": [

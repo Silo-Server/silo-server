@@ -197,10 +197,22 @@
       "value": "Νέα προσπάθεια"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Προβλήθηκε"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Δεν ήταν δυνατή η φόρτωση των επεισοδίων."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Κυκλοφορία"
     }
   ],
   "error.account_disabled": [

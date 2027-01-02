@@ -197,10 +197,22 @@
       "value": "Повторити спробу"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Вихід в ефір"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Не вдалося завантажити епізоди."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Дата виходу"
     }
   ],
   "error.account_disabled": [

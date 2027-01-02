@@ -197,10 +197,22 @@
       "value": "再試行"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "放送日"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "エピソードを読み込めませんでした。"
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "公開日"
     }
   ],
   "error.account_disabled": [

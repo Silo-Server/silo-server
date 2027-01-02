@@ -1,5 +1,5 @@
 import { Route, Routes } from "react-router";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -102,6 +102,25 @@ it("keeps the same play while browsing the guide and restoring the picture", asy
   fireEvent.click(await screen.findByRole("button", { name: "Stop playback" }));
   expect(await screen.findByText("The guide")).toBeVisible();
   expect(player.mounted).toBe(false);
+});
+
+it("keeps the same play while the program's details are open, and gives focus back", async () => {
+  server.tunes.set("ch-2", [onAir("a", 4217, Date.now() + 30 * MINUTE, 100)]);
+  renderPage("/live/watch/ch-2");
+  const player = await playerFor("a");
+  players.onPlay = vi.fn();
+  fireEvent.click(screen.getByRole("button", { name: "Program details" }));
+  const details = within(await screen.findByRole("dialog", { name: "Program details" }));
+  expect(await details.findByText("About a.")).toBeInTheDocument();
+  // A digit tunes nothing and opens no list while they are read.
+  fireEvent.keyDown(document.body, { key: "4" });
+  expect(screen.queryByRole("dialog", { name: "Channels" })).toBeNull();
+  fireEvent.click(details.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog", { name: "Program details" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Program details" })).toHaveFocus();
+  expect(player.mounted).toBe(true);
+  expect(players.onPlay).not.toHaveBeenCalled();
+  expect(server.tuneCalls).toHaveLength(1);
 });
 
 it("leaves Page Down and digits to the guide while it is docked, and a remote's channel keys to the player", async () => {

@@ -197,10 +197,22 @@
       "value": "Réessayer"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Diffusion"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Impossible de charger les épisodes."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Date de sortie"
     }
   ],
   "error.account_disabled": [

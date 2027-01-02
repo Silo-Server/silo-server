@@ -197,10 +197,22 @@
       "value": "Pokušaj ponovno"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Emitirano"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Nije moguće učitati epizode."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Datum izlaska"
     }
   ],
   "error.account_disabled": [

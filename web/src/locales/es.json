@@ -197,10 +197,22 @@
       "value": "Reintentar"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Emisión"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "No se pudieron cargar los episodios."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Estreno"
     }
   ],
   "error.account_disabled": [

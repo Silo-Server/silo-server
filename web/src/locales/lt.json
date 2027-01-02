@@ -197,10 +197,22 @@
       "value": "Bandyti dar kartą"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Parodyta"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Nepavyko įkelti epizodų."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Išleista"
     }
   ],
   "error.account_disabled": [

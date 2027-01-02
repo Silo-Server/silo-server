@@ -197,10 +197,22 @@
       "value": "Spróbuj ponownie"
     }
   ],
+  "detail.aired": [
+    {
+      "type": 0,
+      "value": "Emisja"
+    }
+  ],
   "detail.error.loadEpisodes": [
     {
       "type": 0,
       "value": "Nie udało się wczytać odcinków."
+    }
+  ],
+  "detail.released": [
+    {
+      "type": 0,
+      "value": "Data premiery"
     }
   ],
   "error.account_disabled": [

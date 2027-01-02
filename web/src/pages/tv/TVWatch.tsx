@@ -19,6 +19,7 @@ import { isNotFoundProblem, v2ErrorText } from "@/api/v2/request";
 import type { TVChannel, TVOnNowItem } from "@/api/v2/tv";
 import { ChannelBar } from "@/components/tv/ChannelBar";
 import { ChannelHud, type ChannelHudNext } from "@/components/tv/ChannelHud";
+import { PlayerProgramDetails } from "@/components/tv/PlayerProgramDetails";
 import { LiveButton } from "@/components/tv/LiveButton";
 import { ChannelOverlay } from "@/components/tv/ChannelOverlay";
 import { ChannelTray } from "@/components/tv/ChannelTray";
@@ -863,6 +864,19 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       channelOpener.current = null;
     }
   }, [listOpen]);
+  // The details of what is on, in the channel list's place beside the picture.
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const openDetails = useCallback(() => setDetailsOpen(true), []);
+  const closeDetails = useCallback(() => setDetailsOpen(false), []);
+  const detailsWereOpen = useRef(false);
+  useLayoutEffect(() => {
+    // The next program can bring a new player with a new button: the one there now takes focus.
+    if (detailsWereOpen.current && !detailsOpen)
+      rootRef.current
+        ?.querySelector<HTMLElement>('[data-action="details"]')
+        ?.focus({ preventScroll: true });
+    detailsWereOpen.current = detailsOpen;
+  }, [detailsOpen]);
   const { timeZone } = useTVTimeZone();
   // The zone in a few letters, as the guide's pill names it. It changes only
   // with the zone's own clock changes: the half hour is enough to follow them.
@@ -895,6 +909,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
 
   useEffect(() => {
     setListOpen(false);
+    setDetailsOpen(false);
   }, [channelId]);
   const closeChannels = useCallback(() => showList(false), [showList]);
 
@@ -903,7 +918,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   // one a shortcut has already taken (this listens last, on the window). While
   // the guide is docked the list is not drawn, and digits are the guide's.
   useEffect(() => {
-    if (listOpen || docked || !hasLineup) return;
+    if (listOpen || detailsOpen || docked || !hasLineup) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       if (!/^[0-9]$/.test(event.key)) return;
@@ -915,11 +930,13 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [docked, hasLineup, listOpen, showList]);
+  }, [detailsOpen, docked, hasLineup, listOpen, showList]);
 
   const seekPreferences = useSeekPreferences("video");
 
   const tunedProgram = onAir?.tune.program ?? liveProgram;
+  // Nothing on that the guide names: no details to show, now or when something is on again.
+  if (detailsOpen && !tunedProgram) setDetailsOpen(false);
   // The tune names the year of what it plays, so the title has it from the
   // first frame. With none there, the channel's own read may have it, in the
   // summary of the same program.
@@ -951,7 +968,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       channel && tunedProgram
         ? {
             livePosition,
-            browsing: docked || listOpen,
+            browsing: docked || listOpen || detailsOpen,
             timeZone,
             timeZoneLabel: zoneLabel,
             onStartFailed: handleStartFailed,
@@ -964,6 +981,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
                 next={next}
                 timeZone={timeZone}
                 zoneLabel={zoneLabel}
+                onDetails={openDetails}
               />
             ),
             renderLiveAction: () => <LiveButton atLive={!behindLive} onGoLive={goLive} />,
@@ -1014,6 +1032,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
       docked,
       dockToggleTarget,
       behindLive,
+      detailsOpen,
+      openDetails,
       openGuide,
       channel,
       upId,
@@ -1078,6 +1098,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
         onChannelDown={channelDown}
         listOpen={listOpen}
         onListOpenChange={showList}
+        detailsOpen={detailsOpen}
+        onDetails={openDetails}
         skipSeconds={{ back: seekPreferences.skipBack, forward: seekPreferences.skipForward }}
         onExit={exitToGuide}
         onGuide={() => openGuide()}
@@ -1264,8 +1286,8 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
               picture moves beside Channels or above the guide. */}
         <div
           className="tv-picture"
-          data-view={docked ? "guide" : listOpen ? "channels" : undefined}
-          inert={docked || listOpen}
+          data-view={docked ? "guide" : listOpen || detailsOpen ? "channels" : undefined}
+          inert={docked || listOpen || detailsOpen}
         >
           <PlayerCaptionContext.Provider value={docked ? captionTarget : null}>
             <CaptionWishContext.Provider value={captionWish}>{body}</CaptionWishContext.Provider>
@@ -1314,6 +1336,16 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
               </Suspense>
             </div>
           </div>
+        ) : null}
+        {detailsOpen && !docked && channel && tunedProgram ? (
+          <PlayerProgramDetails
+            channel={channel}
+            program={tunedProgram}
+            listed={channelPlaying.listed}
+            timeZone={timeZone}
+            onToggleFavorite={isFavorite === undefined ? undefined : toggleFavorite}
+            onClose={closeDetails}
+          />
         ) : null}
         {listOpen && !docked ? (
           <ChannelTray

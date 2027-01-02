@@ -143,6 +143,7 @@ export function LivePlayer({
   onChannelDown,
   listOpen,
   onListOpenChange,
+  detailsOpen = false,
   onFailed,
   onResume,
   onSettled,
@@ -188,6 +189,8 @@ export function LivePlayer({
   onChannelDown?: () => void;
   listOpen: boolean;
   onListOpenChange: (open: boolean) => void;
+  /** The program's details are open beside the picture, where the channel list opens. */
+  detailsOpen?: boolean;
   /**
    * The player cannot go on: the session is to be read before anything is
    * loaded again. `"picture"` when the browser could not show what it got.
@@ -226,7 +229,8 @@ export function LivePlayer({
   const awaitingPictureNow = Boolean(cover) && !started && !playBlocked;
   const awaitingPicture = useRef(awaitingPictureNow);
   awaitingPicture.current = awaitingPictureNow;
-  const browsing = listOpen || Boolean(dockToggleTarget);
+  const panelOpen = listOpen || detailsOpen;
+  const browsing = panelOpen || Boolean(dockToggleTarget);
   const browsingRef = useRef(browsing);
   browsingRef.current = browsing;
   const [fullscreen, setFullscreen] = useState(() => isPlayerFullscreen(null));
@@ -1201,7 +1205,7 @@ export function LivePlayer({
     };
   });
 
-  const shown = controlsVisible || paused || playBlocked || awaitingPictureNow || listOpen;
+  const shown = controlsVisible || paused || playBlocked || awaitingPictureNow || panelOpen;
   // Before the first frame the cover says what is on; the controls wait for a picture.
   const bottomShown = shown && (started || !cover);
   // Before the first frame the cover says what is happening.
@@ -1255,7 +1259,7 @@ export function LivePlayer({
         screen={captionTrack.screen}
         containerRef={rootRef}
         videoRef={videoRef}
-        lifted={bottomShown && !listOpen}
+        lifted={bottomShown && !panelOpen}
       />
       {stopped ? (
         <div
