@@ -2951,6 +2951,18 @@
       "value": "\u200F\u202EBrightness is saved only on this device. Other devices use the profile’s settings.\u202C"
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a preferred subtitle language. Without one, only forced subtitles can appear.\u202C"
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChoose a subtitle language\u202C"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3495,6 +3507,24 @@
     {
       "type": 0,
       "value": "\u200F\u202ESubtitle brightness\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsed when a title has no subtitles in your preferred language.\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback subtitle language\u202C"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENone\u202C"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -51496,7 +51526,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch and open admin sections.\u202C"
+      "value": "\u200F\u202EType a name or question to open a setting or page.\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -51542,25 +51572,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "\u200F\u202ENo matching admin sections\u202C"
+      "value": "\u200F\u202ENo matching settings or pages\u202C"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EYour settings\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202EAdmin sections\u202C"
+      "value": "\u200F\u202ESettings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections...\u202C"
+      "value": "\u200F\u202ESearch settings or type a question…\u202C"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -51606,7 +51642,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -96939,13 +96975,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages\u202C"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "\u200F\u202ESearch admin sections (\u202C"
+      "value": "\u200F\u202ESearch settings and admin pages (\u202C"
     },
     {
       "type": 1,
@@ -102853,7 +102889,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "\u200F\u202EWhat’s on now still plays to its end after a change.\u202C"
+      "value": "\u200F\u202EWhat’s on now plays to its end unless you replace it when you save.\u202C"
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -103344,6 +103380,94 @@
       "value": "\u200F\u202ENew channel\u202C"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet it finish\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ENobody is watching this channel right now.\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "\u200F\u202E“\u202C"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "\u202E” is on until \u202C"
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "\u202E. Let it finish before the new schedule starts, or replace it now.\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReplace it now\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReplace the program that’s on now?\u202C"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EReplacing it now will stop playback for \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E current viewer. They can open the channel again.\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F\u202EReplacing it now will stop playback for all \u202C"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E current viewers. They can open the channel again.\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -103470,6 +103594,12 @@
       "value": "\u200F\u202EPick sources, filter with rules, and choose a playback order. The preview updates live.\u202C"
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe libraries this channel plays from were deleted. Choose which libraries it should play from now.\u202C"
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -103480,6 +103610,12 @@
     {
       "type": 0,
       "value": "\u200F\u202ERules\u202C"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA library this channel played from was deleted. It keeps playing from the others.\u202C"
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -104234,6 +104370,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EEnter a valid minimum guide duration.\u202C"
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t save yet: choose a library.\u202C"
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -108399,6 +108541,48 @@
       "value": "\u200F\u202EChannel order\u202C"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly profiles with a direct grant see the filter. Other profiles can still watch channels they have access to.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis setting also controls the collection’s On Now row on Home. It doesn’t change channel access, which you manage in Users and Access groups.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide filter for granted profiles only\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EShow by default\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfiles see the filter if they can watch a channel in the collection. Child profiles always need a direct grant.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide filter shown by default\u202C"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EGuide filter\u202C"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -108695,6 +108879,12 @@
       "value": "\u200F\u202EPreview\u202C"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThese grants also appear in Users under each profile’s Live permissions. Child profiles need a direct grant. Rating and library limits still apply.\u202C"
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -108707,6 +108897,34 @@
     {
       "type": 0,
       "value": "\u202E profiles can be granted access. Remove some profiles before saving.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EProfile permissions\u202C"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EReorder \u202C"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe collection list changed. Review the latest order and try again.\u202C"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECould not save the collection order.\u202C"
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -116236,6 +116454,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EWould stop first\u202C"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe program that’s on now wasn’t replaced. It plays to its end.\u202C"
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -172192,6 +172416,54 @@
       "value": "\u202E: \u202C"
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E unavailable library\u202C"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "\u200F"
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "\u202E unavailable libraries\u202C"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EDeleted or hidden\u202C"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -180869,7 +181141,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "\u200F\u202ETry a category, feature, or setting name.\u202C"
+      "value": "\u200F\u202ETry a setting name or describe what you want to change.\u202C"
     }
   ],
   "web.settings.interface.addLink": [
@@ -181454,6 +181726,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback subtitles: \u202C"
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -189946,6 +190228,44 @@
       "value": "\u200F\u202EAI features\u202C"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ERuns at 04:00 in the server’s time zone, keeps 7 copies, and backs up before upgrades.\u202C"
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo backs up the database and uploaded artwork, avatars, and subtitles, not your media files. Change the schedule later in Admin.\u202C"
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECouldn’t load the server’s backup settings.\u202C"
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EUsing bucket \u202C"
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EKeep your server backed up\u202C"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -189998,6 +190318,12 @@
       "value": "\u200F\u202ECouldn’t load the server’s settings.\u202C"
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EEnter a full address such as http://192.168.1.20:8080, with no path.\u202C"
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -190025,7 +190351,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "\u200F\u202ETo reach the iOS and Android apps, Silo sends a request through the Silo project’s push relay, then Apple or Google. The relay never receives titles, message text or names. The app fetches the content from your own server.\u202C"
+      "value": "\u200F\u202EUses Silo Push Relay service\u202C"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -190037,7 +190363,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "\u200F\u202EAllow phone and tablet notifications?\u202C"
+      "value": "\u200F\u202EEnable Push Notifications\u202C"
     }
   ],
   "web.setup.choices.reload": [
@@ -190488,10 +190814,40 @@
       "value": "\u200F\u202EYour libraries\u202C"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETitles and artwork\u202C"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWhich providers Silo asks, in what order, and whether to read files saved next to your media.\u202C"
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "\u200F\u202ENew library\u202C"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ECan’t watch for changes\u202C"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EPreviews and skip detection\u202C"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChapter thumbnails, seek previews, and finding parts to skip. These run on the processor in the background.\u202C"
     }
   ],
   "web.setup.library.rowDetail": [
@@ -190570,6 +190926,12 @@
     {
       "type": 0,
       "value": "\u200F\u202EAdd your media\u202C"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatching for changes\u202C"
     }
   ],
   "web.setup.media.addFailed": [
@@ -190676,6 +191038,18 @@
     {
       "type": 0,
       "value": "\u200F\u202ENo media folder found\u202C"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOther languages\u202C"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EFallback language when a title is missing, and extra languages to save during the first scan.\u202C"
     }
   ],
   "web.setup.media.overlaps": [
@@ -191230,6 +191604,12 @@
       "value": "\u200F\u202EAI\u202C"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EBackups\u202C"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -191422,6 +191802,24 @@
     {
       "type": 0,
       "value": "\u200F\u202ELooking for your titles…\u202C"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESet up Autoscan\u202C"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ELet Sonarr, Radarr and other apps tell Silo when new files arrive\u202C"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EConfirm your backup key\u202C"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -192250,6 +192648,176 @@
     {
       "type": 0,
       "value": "\u200F\u202ELeave blank to keep the saved username.\u202C"
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EChecking whether Silo can watch these folders…\u202C"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo updates this library within seconds when files are added, renamed or removed.\u202C"
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo can’t watch \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThe nightly scan will still find new files. To pick them up sooner, set up Autoscan after setup so Sonarr, Radarr and other apps tell Silo when files arrive.\u202C"
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server has reached its limit of watched folders, so Silo can’t watch \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is on a network drive (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "\u202E), which doesn’t tell Silo about changes, so Silo can’t watch it.\u202C"
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EA minute passed and Silo didn’t see any change in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E.\u202C"
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EOnly the nightly scan, Autoscan or “Scan now” will find new files.\u202C"
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EThis server lets Silo watch these folders. Test it to be sure changes come through.\u202C"
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EWatch for changes\u202C"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest watching\u202C"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ETest again\u202C"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EAny change directly in that folder counts. Silo will wait one minute and update here as soon as it sees one.\u202C"
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo couldn’t run the test.\u202C"
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "\u200F\u202EMake a new folder in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "\u200F"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E is on a pooled or shared drive (\u202C"
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "\u202E). Changes made outside this mount may not reach Silo, so test it to be sure.\u202C"
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "\u200F\u202ESilo saw the change in \u202C"
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "\u202E, so watching works. If you made a test folder, you can delete it now.\u202C"
     }
   ],
   "web.setup.wizard.brandSubtitle": [

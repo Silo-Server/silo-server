@@ -188,15 +188,14 @@ func (rr *ringReader) beginAtLocked(at start) {
 }
 
 // OpeningReader is Reader for a start: it begins at the first start the source
-// gave when it was opened. Once that is no longer held it is Reader.
+// gave when it was opened, also when that is still to come: a source sends what
+// it had in one go, and a reader that is there first would otherwise begin at the
+// newest of what came before it looked. Once that is no longer held it is Reader.
 func (r *Ring) OpeningReader() livetv.RingReader {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.opened || r.opening.seq < r.first {
-		return r.readerLocked()
-	}
-	rr := &ringReader{ring: r, done: make(chan struct{})}
-	rr.beginAtLocked(r.opening)
+	rr := &ringReader{ring: r, done: make(chan struct{}), opening: true}
+	r.placeLocked(rr)
 	return rr
 }
 
@@ -211,14 +210,28 @@ func (r *Ring) Reader() livetv.RingReader {
 
 func (r *Ring) readerLocked() livetv.RingReader {
 	rr := &ringReader{ring: r, done: make(chan struct{})}
-	if at, ok := r.startLocked(); ok {
+	r.placeLocked(rr)
+	return rr
+}
+
+// placeLocked puts a new reader where it begins, or has it wait for that.
+func (r *Ring) placeLocked(rr *ringReader) {
+	if at, ok := rr.startLocked(); ok {
 		rr.beginAtLocked(at)
 	} else if r.startWait <= 0 {
 		rr.next = r.first + uint64(len(r.blocks))
 	} else {
 		rr.pending, rr.deadline = true, time.Now().Add(r.startWait)
 	}
-	return rr
+}
+
+// startLocked is where this reader begins now: Ring.startLocked, but for one of
+// a channel's start.
+func (rr *ringReader) startLocked() (start, bool) {
+	if r := rr.ring; rr.opening && r.opened && r.opening.seq >= r.first {
+		return r.opening, true
+	}
+	return rr.ring.startLocked()
 }
 
 // Close ends every reader with io.EOF and refuses later writes.
@@ -247,7 +260,9 @@ type ringReader struct {
 	// a start point until deadline.
 	pending  bool
 	deadline time.Time
-	closed   bool // guarded by ring.mu
+	// opening is a reader of a channel's start (OpeningReader).
+	opening bool
+	closed  bool // guarded by ring.mu
 }
 
 // Next returns the reader's next block, waiting for one. A reader the
@@ -314,7 +329,7 @@ func (rr *ringReader) chooseLocked() {
 		return
 	}
 	r := rr.ring
-	if at, ok := r.startLocked(); ok {
+	if at, ok := rr.startLocked(); ok {
 		rr.pending = false
 		rr.beginAtLocked(at)
 		return

@@ -2927,6 +2927,18 @@
       "value": "Độ sáng chỉ được lưu trên thiết bị này. Các thiết bị khác dùng cài đặt của hồ sơ."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ phụ đề ưu tiên. Nếu không chọn, chỉ phụ đề bắt buộc mới có thể hiển thị."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Chọn ngôn ngữ phụ đề"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3471,6 +3483,24 @@
     {
       "type": 0,
       "value": "Độ sáng phụ đề"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Dùng khi tựa không có phụ đề bằng ngôn ngữ bạn ưu tiên."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ phụ đề dự phòng"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Không có"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -48744,7 +48774,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Tìm kiếm và mở các mục quản trị."
+      "value": "Nhập tên hoặc câu hỏi để mở một cài đặt hoặc trang."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48782,25 +48812,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Không có mục quản trị nào khớp"
+      "value": "Không có cài đặt hoặc trang nào khớp"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Cài đặt của bạn"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Mục quản trị"
+      "value": "Cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị…"
+      "value": "Tìm kiếm cài đặt hoặc nhập câu hỏi…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48838,7 +48874,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92635,13 +92671,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị"
+      "value": "Tìm kiếm cài đặt và trang quản trị"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Tìm kiếm mục quản trị ("
+      "value": "Tìm kiếm cài đặt và trang quản trị ("
     },
     {
       "type": 1,
@@ -98305,7 +98341,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Nội dung đang phát vẫn phát đến hết sau khi thay đổi."
+      "value": "Nội dung đang phát sẽ phát đến hết, trừ khi bạn thay thế nội dung đó khi lưu."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98788,6 +98824,94 @@
       "value": "Kênh mới"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Để phát đến hết"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Hiện không có ai đang xem kênh này."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” đang phát đến "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Để chương trình phát đến hết trước khi lịch mới bắt đầu, hoặc thay thế ngay."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Thay thế ngay"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Thay thế chương trình đang phát?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thay thế ngay sẽ dừng phát cho "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " người xem hiện tại. Họ có thể mở lại kênh."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Thay thế ngay sẽ dừng phát cho cả "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " người xem hiện tại. Họ có thể mở lại kênh."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98914,6 +99038,12 @@
       "value": "Chọn nguồn, lọc bằng quy tắc và chọn thứ tự phát. Bản xem trước cập nhật theo thời gian thực."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Các thư viện mà kênh này dùng để phát đã bị xóa. Chọn những thư viện kênh sẽ phát từ bây giờ."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98924,6 +99054,12 @@
     {
       "type": 0,
       "value": "Quy tắc"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Một thư viện mà kênh này dùng để phát đã bị xóa. Kênh vẫn tiếp tục phát từ các thư viện còn lại."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99622,6 +99758,12 @@
     {
       "type": 0,
       "value": "Nhập thời lượng tối thiểu hợp lệ trong lịch phát sóng."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Chưa thể lưu: chọn một thư viện."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -103619,6 +103761,48 @@
       "value": "Thứ tự kênh"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Chỉ những hồ sơ được cấp quyền trực tiếp mới thấy bộ lọc. Các hồ sơ khác vẫn có thể xem những kênh mà họ có quyền truy cập."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Cài đặt này cũng kiểm soát hàng Đang chiếu của bộ sưu tập trên Trang chủ. Cài đặt này không thay đổi quyền truy cập kênh; bạn quản lý quyền đó trong Người dùng và Nhóm truy cập."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Bộ lọc lịch phát sóng chỉ dành cho hồ sơ được cấp quyền"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Hiển thị theo mặc định"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Hồ sơ thấy bộ lọc nếu có thể xem một kênh trong bộ sưu tập. Hồ sơ trẻ em luôn cần được cấp quyền trực tiếp."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Bộ lọc lịch phát sóng hiển thị theo mặc định"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Bộ lọc lịch phát sóng"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103907,6 +104091,12 @@
       "value": "Xem trước"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Các quyền được cấp này cũng xuất hiện trong Người dùng, ở mục quyền Live của từng hồ sơ. Hồ sơ trẻ em cần được cấp quyền trực tiếp. Giới hạn độ tuổi và giới hạn thư viện vẫn có hiệu lực."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103919,6 +104109,34 @@
     {
       "type": 0,
       "value": " hồ sơ. Gỡ bớt một số hồ sơ trước khi lưu."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Quyền của hồ sơ"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Sắp xếp lại "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Danh sách bộ sưu tập đã thay đổi. Xem lại thứ tự mới nhất và thử lại."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Không thể lưu thứ tự bộ sưu tập."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -111124,6 +111342,12 @@
     {
       "type": 0,
       "value": "Sẽ dừng trước tiên"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Chưa thay thế chương trình đang phát. Chương trình này sẽ phát đến hết."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164482,6 +164706,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thư viện không khả dụng"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " thư viện không khả dụng"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Đã bị xóa hoặc bị ẩn"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -172875,7 +173139,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Thử tên danh mục, tính năng hoặc cài đặt."
+      "value": "Thử nhập tên cài đặt hoặc mô tả điều bạn muốn thay đổi."
     }
   ],
   "web.settings.interface.addLink": [
@@ -173448,6 +173712,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Phụ đề dự phòng: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -181688,6 +181962,44 @@
       "value": "Tính năng AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Chạy lúc 04:00 theo múi giờ của máy chủ, giữ 7 bản sao và sao lưu trước khi nâng cấp."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo sao lưu cơ sở dữ liệu cùng hình ảnh, ảnh đại diện và phụ đề đã tải lên, không sao lưu các tệp nội dung của bạn. Bạn có thể thay đổi lịch sao lưu sau, trong trang Quản trị."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Không thể tải cài đặt sao lưu của máy chủ."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Đang dùng bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Luôn sao lưu máy chủ của bạn"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181740,6 +182052,12 @@
       "value": "Không thể tải cài đặt của máy chủ."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Nhập địa chỉ đầy đủ, chẳng hạn http://192.168.1.20:8080, không kèm đường dẫn."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181767,7 +182085,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Để gửi thông báo đến ứng dụng iOS và Android, Silo gửi yêu cầu qua dịch vụ chuyển tiếp thông báo đẩy của dự án Silo, rồi qua Apple hoặc Google. Dịch vụ chuyển tiếp không bao giờ nhận tựa phim, nội dung tin nhắn hay tên. Ứng dụng lấy nội dung từ chính máy chủ của bạn."
+      "value": "Dùng dịch vụ Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -181779,7 +182097,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Cho phép thông báo trên điện thoại và máy tính bảng?"
+      "value": "Bật thông báo đẩy"
     }
   ],
   "web.setup.choices.reload": [
@@ -182230,10 +182548,40 @@
       "value": "Thư viện của bạn"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Tựa đề và hình ảnh"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Silo hỏi những nhà cung cấp nào, theo thứ tự nào và có đọc các tệp lưu cạnh nội dung của bạn hay không."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Thư viện mới"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Không thể theo dõi thay đổi"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Bản xem trước và phát hiện đoạn cần bỏ qua"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Hình thu nhỏ chương, bản xem trước khi tua và tìm các đoạn cần bỏ qua. Các tác vụ này chạy nền trên bộ xử lý."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -182300,6 +182648,12 @@
     {
       "type": 0,
       "value": "Thêm nội dung của bạn"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Đang theo dõi thay đổi"
     }
   ],
   "web.setup.media.addFailed": [
@@ -182406,6 +182760,18 @@
     {
       "type": 0,
       "value": "Không tìm thấy thư mục nội dung"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ khác"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Ngôn ngữ dự phòng khi thiếu tiêu đề, và các ngôn ngữ bổ sung sẽ lưu trong lần quét đầu tiên."
     }
   ],
   "web.setup.media.overlaps": [
@@ -182960,6 +183326,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Sao lưu"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183152,6 +183524,24 @@
     {
       "type": 0,
       "value": "Đang tìm tựa phim của bạn…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Thiết lập Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Để Sonarr, Radarr và các ứng dụng khác báo cho Silo khi có tệp mới"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Xác nhận khóa sao lưu"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -183972,6 +184362,168 @@
     {
       "type": 0,
       "value": "Để trống để giữ tên người dùng đã lưu."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Đang kiểm tra xem Silo có thể theo dõi các thư mục này không…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo cập nhật thư viện này trong vài giây khi có tệp được thêm, đổi tên hoặc xóa."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo không thể theo dõi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Lượt quét hằng đêm vẫn sẽ tìm thấy tệp mới. Để nhận tệp sớm hơn, thiết lập Autoscan sau khi hoàn tất thiết lập để Sonarr, Radarr và các ứng dụng khác báo cho Silo khi có tệp mới."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Máy chủ này đã đạt giới hạn số thư mục được theo dõi, nên Silo không thể theo dõi "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nằm trên ổ đĩa mạng ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), loại ổ này không báo cho Silo về các thay đổi, nên Silo không thể theo dõi thư mục này."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Đã qua một phút nhưng Silo không thấy thay đổi nào trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Chỉ lượt quét hằng đêm, Autoscan hoặc “Quét ngay” mới tìm thấy tệp mới."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Máy chủ này cho phép Silo theo dõi các thư mục này. Kiểm tra để chắc chắn các thay đổi được ghi nhận."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Theo dõi thay đổi"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Kiểm tra theo dõi"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Kiểm tra lại"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Mọi thay đổi trực tiếp trong thư mục đó đều được tính. Silo sẽ chờ một phút và cập nhật tại đây ngay khi thấy thay đổi."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo không thể chạy bài kiểm tra."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Tạo thư mục mới trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " nằm trên ổ đĩa gộp hoặc ổ đĩa dùng chung ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Các thay đổi thực hiện bên ngoài điểm gắn kết này có thể không đến được Silo, nên cần kiểm tra để chắc chắn."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo đã thấy thay đổi trong "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", nên tính năng theo dõi hoạt động. Nếu đã tạo thư mục kiểm tra, bạn có thể xóa thư mục đó ngay bây giờ."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

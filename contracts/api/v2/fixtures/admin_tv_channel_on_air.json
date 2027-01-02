@@ -1,0 +1,9 @@
+{
+  "program": {
+    "id": "prog-1",
+    "title": "The Long Voyage",
+    "start_at": "2026-01-02T09:00:00.000Z",
+    "end_at": "2026-01-02T10:00:00.000Z"
+  },
+  "viewer_count": 3
+}

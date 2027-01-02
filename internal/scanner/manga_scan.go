@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -85,7 +86,7 @@ func (s *Scanner) scanMangaPathsInto(ctx context.Context, folder *models.MediaFo
 	)
 	reportEbookScanProgress(ctx, folder.ID, len(candidates), 0, 0, 0)
 
-	ch := make(chan string, workers*2)
+	ch := make(chan ebookScanCandidate, workers*2)
 	groupLocks := newEbookGroupLocks()
 	var (
 		wg        sync.WaitGroup
@@ -103,11 +104,12 @@ func (s *Scanner) scanMangaPathsInto(ctx context.Context, folder *models.MediaFo
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for path := range ch {
+			for candidate := range ch {
+				path := candidate.path
 				if ctx.Err() != nil {
 					return
 				}
-				if err := s.reconcileMangaFile(ctx, folder, path, &skipped, &files, groupLocks); err != nil {
+				if err := s.reconcileMangaFile(ctx, folder, candidate, &skipped, &files, groupLocks); err != nil {
 					if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 						cancelMu.Lock()
 						if cancelErr == nil {
@@ -142,13 +144,24 @@ func (s *Scanner) scanMangaPathsInto(ctx context.Context, folder *models.MediaFo
 		}()
 	}
 
-	for _, p := range candidates {
-		select {
-		case ch <- p:
-		case <-ctx.Done():
-			close(ch)
-			wg.Wait()
-			return ctx.Err()
+	for batch := range slices.Chunk(candidates, ebookSkipBatchSize) {
+		var skipState ebookSkipState
+		if s.fileRepo != nil && s.itemRepo != nil {
+			var err error
+			skipState, err = s.fileRepo.loadEbookSkipState(ctx, folder.ID, batch)
+			if err != nil {
+				slog.WarnContext(ctx, "manga scan: skip preload failed, using per-file checks", "component", "scanner",
+					"folder_id", folder.ID, "error", err)
+			}
+		}
+		for _, p := range batch {
+			select {
+			case ch <- ebookScanCandidate{path: p, skipState: skipState}:
+			case <-ctx.Done():
+				close(ch)
+				wg.Wait()
+				return ctx.Err()
+			}
 		}
 	}
 	close(ch)
@@ -253,7 +266,8 @@ func (s *Scanner) deleteOrphanedMangaSeries(ctx context.Context, folderID int) (
 // find-or-creates the single type='manga' series item for the chapter's series
 // folder and links the chapter to it with its parsed index/volume.
 // A non-nil files counts the chapter file when its row is written.
-func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFolder, filePath string, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks) error {
+func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFolder, candidate ebookScanCandidate, skipped *int64, files *bookFileCounts, groupLocks *ebookGroupLocks) error {
+	filePath := candidate.path
 	info, err := fspath.Stat(filePath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -264,7 +278,7 @@ func (s *Scanner) reconcileMangaFile(ctx context.Context, folder *models.MediaFo
 	size := info.Size()
 	modifiedAt := normalizeFileModifiedAt(info.ModTime())
 
-	isUnchanged, skipErr := s.mangaFileShouldSkip(ctx, folder, filePath, size, modifiedAt)
+	isUnchanged, skipErr := s.mangaFileShouldSkip(ctx, folder, candidate, size, modifiedAt)
 	if skipErr != nil {
 		slog.WarnContext(ctx, "manga scan: skip-check failed, falling through", "component", "scanner",
 			"folder_id", folder.ID,
@@ -515,16 +529,19 @@ func (s *Scanner) findOrCreateMangaSeries(ctx context.Context, folderID int, ser
 // library counts: a chapter item shared by two manga libraries over one path has
 // one link, and requiring this folder's series would relink it on every scan of
 // either library.
-func (s *Scanner) mangaFileShouldSkip(ctx context.Context, folder *models.MediaFolder, filePath string, size int64, modifiedAt time.Time) (bool, error) {
+func (s *Scanner) mangaFileShouldSkip(ctx context.Context, folder *models.MediaFolder, candidate ebookScanCandidate, size int64, modifiedAt time.Time) (bool, error) {
 	if s.fileRepo == nil || s.itemRepo == nil {
 		return false, nil
 	}
-	state, err := s.fileRepo.loadEbookSkipState(ctx, folder.ID, []string{filePath})
-	if err != nil {
-		return false, err
+	state := candidate.skipState
+	if state == nil {
+		var err error
+		if state, err = s.fileRepo.loadEbookSkipState(ctx, folder.ID, []string{candidate.path}); err != nil {
+			return false, err
+		}
 	}
-	files := state[filePath]
-	if !unchangedEbookFile(files, filePath, size, modifiedAt) {
+	files := state[candidate.path]
+	if !unchangedEbookFile(files, candidate.path, size, modifiedAt) {
 		return false, nil
 	}
 	// unchangedEbookFile only reports unchanged for exactly one file row.

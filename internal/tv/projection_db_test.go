@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/access"
+	"github.com/Silo-Server/silo-server/internal/database/dbtest"
 )
 
 // projectionFixture is a scheduleFixture with an account, profiles, and slots
@@ -707,6 +708,57 @@ func TestLineupRevisionIgnoresUnseenChannelsDB(t *testing.T) {
 	f.setCollectionChannels(t, collection, seen, late, disabled, joining)
 	if revision, shown := read(); revision == before || !slices.Equal(shown, []string{seen, joining}) {
 		t.Errorf("after a channel the profile sees joined: channels %v, revision moved %v; want both channels and a new revision", shown, revision != before)
+	}
+}
+
+// TestLineupRevisionFollowsOnlyShownMovesDB pins that dragging a collection a
+// profile is not shown leaves its lineup revision alone, though the move
+// writes new positions to the collections it is shown, and that a move which
+// changes the order it reads does move the revision.
+func TestLineupRevisionFollowsOnlyShownMovesDB(t *testing.T) {
+	// The order is the whole database's, so it needs one of its own.
+	t.Setenv("SILO_TEST_DATABASE_URL", dbtest.Own(t))
+	f := newProjectionFixture(t)
+	first, second := f.addCollection(t, "first", f.channelID), f.addCollection(t, "second", f.channelID)
+	unseen := f.addCollection(t, "unseen", f.channelID)
+	child := f.addProfile(t, "child", true)
+	f.grant(t, child, first, second)
+
+	read := func() (string, []string) {
+		t.Helper()
+		collections, revision, err := f.projector.VisibleCollections(t.Context(), child, CollectionQuery{})
+		if err != nil {
+			t.Fatalf("visible collections: %v", err)
+		}
+		ids := make([]string, 0, len(collections))
+		for _, c := range collections {
+			ids = append(ids, c.ID)
+		}
+		return revision, ids
+	}
+	move := func(ids ...string) []string {
+		t.Helper()
+		current, err := f.repo.CollectionOrder(t.Context())
+		if err != nil {
+			t.Fatalf("collection order: %v", err)
+		}
+		changed, err := f.repo.ReplaceCollectionOrder(t.Context(), current, ids)
+		if err != nil {
+			t.Fatalf("move: %v", err)
+		}
+		return changed
+	}
+
+	before, _ := read()
+	if changed := move(unseen, first, second); !slices.Contains(changed, first) && !slices.Contains(changed, second) {
+		t.Fatalf("the move wrote %v, want a new position for a collection the profile sees", changed)
+	}
+	if revision, shown := read(); revision != before || !slices.Equal(shown, []string{first, second}) {
+		t.Errorf("after an unseen collection moved: collections %v, revision moved %v; want the same order and revision", shown, revision != before)
+	}
+	move(unseen, second, first)
+	if revision, shown := read(); revision == before || !slices.Equal(shown, []string{second, first}) {
+		t.Errorf("after a seen collection moved: collections %v, revision moved %v; want the new order and revision", shown, revision != before)
 	}
 }
 

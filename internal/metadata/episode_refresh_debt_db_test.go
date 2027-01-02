@@ -1,12 +1,17 @@
 package metadata
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	pluginv1 "github.com/Silo-Server/silo-plugin-sdk/pkg/pluginproto/silo/plugin/v1"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -124,4 +129,129 @@ func TestRefreshSeriesEpisodeMetadataStateDebtQueries(t *testing.T) {
 			})
 		}
 	}
+}
+
+// An episode matched only by a plugin used to stay in debt after every scan.
+// The episode is shared. Only its second library allows the installation
+// that supplied the ID, though both have a provider with the same slug.
+func TestCustomEpisodeMatchClearsDebtDB(t *testing.T) {
+	ctx := t.Context()
+	pool := chainBuiltinTestPool(t)
+	f := newIdentifyLockFixture(pool)
+	debts := NewRefreshDebtRepository(pool)
+	f.service.refreshDebtRepo = debts
+	series, _, _ := insertRenumberTestSeries(t, pool, 760_000_000, "Custom episodes")
+	ids := seedEpisodeRows(t, f, series, "", "", "", "")
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM metadata_refresh_debt WHERE target_type = 'episode' AND content_id = ANY($1)`, ids)
+	})
+	var nfoID int
+	if err := pool.QueryRow(ctx, `SELECT id FROM plugin_installations WHERE plugin_id = 'silo.builtin'`).Scan(&nfoID); err != nil {
+		t.Fatal(err)
+	}
+	f.service.chainRepo = NewChainRepository(pool)
+	var source, folder int
+	for range 2 {
+		source = insertTestInstallation(t, pool, "plugin", true)
+		insertTestCapability(t, pool, source, "video", `{"default_enabled":false}`)
+		folder = insertTestFolder(t, pool, "series")
+		if err := f.service.chainRepo.SetChain(ctx, folder, []ChainEntry{
+			{PluginInstallationID: nfoID, CapabilityID: "nfo", ContentLevel: "episode", Enabled: true, Priority: 1},
+			{PluginInstallationID: source, CapabilityID: "video", ContentLevel: "episode", Enabled: true, Priority: 2},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) SELECT unnest($1::text[]), $2`, ids, folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Episode 4 is also in a library that reads NFO files only.
+	local := insertTestFolder(t, pool, "series")
+	if err := f.service.chainRepo.SetChain(ctx, local, []ChainEntry{{PluginInstallationID: nfoID, CapabilityID: "nfo", ContentLevel: "episode", Enabled: true, Priority: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO episode_libraries (episode_id, media_folder_id) VALUES ($1, $2)`, ids[3], local); err != nil {
+		t.Fatal(err)
+	}
+	f.service.refreshSeriesEpisodeMetadataState(ctx, series, time.Now())
+	f.service.pluginResolver = staticPluginClient{&fakePluginMetadataClient{
+		episodesResp: &pluginv1.GetEpisodesResponse{Episodes: []*pluginv1.EpisodeRecord{
+			{SeasonNumber: 1, EpisodeNumber: 1, Title: "First", ProviderId: "video-a", AirDate: "2020-01-01", Runtime: 5, StillPath: "https://example.org/first.jpg"},
+			{SeasonNumber: 1, EpisodeNumber: 2, Title: "Episode 2", ProviderId: "video-b"},
+		}},
+	}}
+	root := t.TempDir()
+	paths := make(map[int][]string)
+	for number, data := range map[int]string{1: "<title>Local first</title>", 3: `<title>Third</title><uniqueid type="video">video-c</uniqueid>`,
+		4: `<title>Fourth</title><uniqueid type="sonarr" default="true">4</uniqueid>`} {
+		base := filepath.Join(root, fmt.Sprintf("Show S01E%02d", number))
+		paths[number] = []string{base + ".mkv"}
+		if err := os.WriteFile(base+".mkv", nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(base+".nfo", []byte("<episodedetails>"+data+"</episodedetails>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	child := seriesChildLocalContext{episodeFilePaths: map[int]map[int][]string{1: paths}}
+	providerIDs := map[string]string{"video": "channel"}
+	results, _, _, err := f.service.fetchTargetEpisodeResults(ctx, providerIDs, folder, "en", 1, 0, child, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != 4 || results[0].Title != "Local first" {
+		t.Fatalf("expected NFO-first results, got %+v", results)
+	}
+	item, err := f.items.GetByID(ctx, series)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh := func() {
+		t.Helper()
+		if _, err := f.service.persistSeasonsAndEpisodes(ctx, item, providerIDs, "en", "en", nil, results, MergeReplaceUnlocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(id string, incomplete bool) {
+		t.Helper()
+		ep, err := f.episodes.GetByID(ctx, id)
+		if err == nil {
+			err = LoadEpisodeMatches(ctx, f.episodes, ep)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = debts.GetTarget(ctx, RefreshTargetEpisode, id)
+		if (incomplete && err != nil) || (!incomplete && !errors.Is(err, ErrRefreshDebtNotFound)) ||
+			EpisodeHasActionableMetadataDebt(ep, time.Now()) != incomplete {
+			t.Errorf("episode %d (%q) debt lookup = %v, want incomplete = %t", ep.EpisodeNumber, ep.Title, err, incomplete)
+		}
+	}
+	refresh()
+	check(ids[0], false)
+	check(ids[1], true)
+	check(ids[2], false)
+	// Sonarr's row number names no provider here, so the plugin may still list
+	// the episode.
+	check(ids[3], true)
+	if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries WHERE episode_id = $1`, ids[3]); err != nil {
+		t.Fatal(err)
+	}
+	results = results[:3]
+	results[1].Title = "Second"
+	refresh()
+	check(ids[1], false)
+	if stored, err := f.items.GetByID(ctx, series); err != nil || stored.EpisodeMetadataIncomplete {
+		t.Errorf("series still incomplete after all episodes matched, err = %v", err)
+	}
+	// Disabling an installation stops new fetches but does not erase a match.
+	if _, err := pool.Exec(ctx, `UPDATE plugin_installations SET enabled = false WHERE id = $1`, source); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM episode_libraries WHERE media_folder_id = $1 AND episode_id = $2`, folder, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.service.refreshSeriesEpisodeMetadataState(ctx, series, time.Now())
+	check(ids[0], true)
+	check(ids[1], false)
 }

@@ -3007,6 +3007,18 @@
       "value": "Jasność jest zapisywana tylko na tym urządzeniu. Inne urządzenia używają ustawień profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Wybierz preferowany język napisów. Bez niego mogą się wyświetlać tylko napisy wymuszone."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Wybierz język napisów"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3551,6 +3563,24 @@
     {
       "type": 0,
       "value": "Jasność napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Używany, gdy tytuł nie ma napisów w preferowanym języku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Zapasowy język napisów"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Brak"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -60214,7 +60244,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Wyszukuj i otwieraj sekcje administracyjne."
+      "value": "Wpisz nazwę lub pytanie, aby otworzyć ustawienie lub stronę."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -60274,25 +60304,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Brak pasujących sekcji administracyjnych"
+      "value": "Brak pasujących ustawień lub stron"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Twoje ustawienia"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sekcje administracyjne"
+      "value": "Ustawienia i strony administracyjne"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Szukaj sekcji administracyjnych"
+      "value": "Szukaj ustawień i stron administracyjnych"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Szukaj sekcji administracyjnych…"
+      "value": "Szukaj ustawień lub wpisz pytanie…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -60352,7 +60388,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Szukaj sekcji administracyjnych"
+      "value": "Szukaj ustawień i stron administracyjnych"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -109131,13 +109167,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Szukaj w sekcjach administracji"
+      "value": "Szukaj ustawień i stron administracyjnych"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Szukaj w sekcjach administracji ("
+      "value": "Szukaj ustawień i stron administracyjnych ("
     },
     {
       "type": 1,
@@ -115865,7 +115901,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Po zmianie bieżący program jest nadal odtwarzany do końca."
+      "value": "Bieżący program jest odtwarzany do końca, chyba że zastąpisz go podczas zapisywania."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -116376,6 +116412,126 @@
       "value": "Nowy kanał"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Odtwórz do końca"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Nikt nie ogląda teraz tego kanału."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Program „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” trwa do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Odtwórz go do końca przed rozpoczęciem nowego harmonogramu lub zastąp go teraz."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Zastąp teraz"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Zastąpić bieżący program?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zastąpienie go teraz zatrzyma odtwarzanie u "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " osoby oglądającej. Ta osoba może ponownie otworzyć kanał."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zastąpienie go teraz zatrzyma odtwarzanie u wszystkich "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " osób oglądających. Te osoby mogą ponownie otworzyć kanał."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zastąpienie go teraz zatrzyma odtwarzanie u wszystkich "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " osób oglądających. Te osoby mogą ponownie otworzyć kanał."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Zastąpienie go teraz zatrzyma odtwarzanie u wszystkich "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " osoby oglądającej. Te osoby mogą ponownie otworzyć kanał."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -116502,6 +116658,12 @@
       "value": "Wybierz źródła, zawęź je regułami i wybierz kolejność odtwarzania. Podgląd aktualizuje się na bieżąco."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Biblioteki, z których ten kanał odtwarza treści, zostały usunięte. Wybierz, z których bibliotek ma teraz odtwarzać."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -116512,6 +116674,12 @@
     {
       "type": 0,
       "value": "Reguły"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Usunięto bibliotekę, z której ten kanał odtwarzał treści. Kanał nadal odtwarza treści z pozostałych."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -117406,6 +117574,12 @@
     {
       "type": 0,
       "value": "Wpisz prawidłowy minimalny czas w przewodniku."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Nie można jeszcze zapisać: wybierz bibliotekę."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -122379,6 +122553,48 @@
       "value": "Kolejność kanałów"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtr widzą tylko profile z bezpośrednim dostępem. Inne profile mogą nadal oglądać kanały, do których mają dostęp."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "To ustawienie decyduje też o rzędzie „Teraz na antenie” tej kolekcji na ekranie głównym. Nie zmienia dostępu do kanałów, którym zarządzasz w sekcjach Użytkownicy i Grupy dostępu."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika tylko dla profili z bezpośrednim dostępem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Pokazuj domyślnie"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profile widzą filtr, jeśli mogą oglądać kanał z tej kolekcji. Profile dziecięce zawsze potrzebują bezpośredniego dostępu."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika domyślnie widoczny"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtr przewodnika"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122723,6 +122939,12 @@
       "value": "Podgląd"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Te udostępnienia są też widoczne w sekcji Użytkownicy, w uprawnieniach Live każdego profilu. Profile dziecięce potrzebują bezpośredniego dostępu. Limity kategorii wiekowej i bibliotek nadal obowiązują."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122735,6 +122957,34 @@
     {
       "type": 0,
       "value": ". Usuń niektóre profile przed zapisaniem."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Uprawnienia profili"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Zmień kolejność: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Lista kolekcji się zmieniła. Sprawdź najnowszą kolejność i spróbuj ponownie."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się zapisać kolejności kolekcji."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -131886,6 +132136,12 @@
     {
       "type": 0,
       "value": "Zostałby zatrzymany jako pierwszy"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Nie zastąpiono bieżącego programu. Zostanie odtworzony do końca."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193994,6 +194250,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niedostępna biblioteka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niedostępne biblioteki"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niedostępnych bibliotek"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " niedostępnej biblioteki"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Usunięto lub ukryto"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -203277,7 +203597,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Wpisz nazwę kategorii, funkcji lub ustawienia."
+      "value": "Wpisz nazwę ustawienia lub opisz, co chcesz zmienić."
     }
   ],
   "web.settings.interface.addLink": [
@@ -203842,6 +204162,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Zapasowe napisy: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -212668,6 +212998,44 @@
       "value": "Funkcje AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Działa o 04:00 w strefie czasowej serwera, przechowuje 7 kopii i tworzy kopię zapasową przed aktualizacjami."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo tworzy kopię zapasową bazy danych oraz przesłanych grafik, awatarów i napisów, ale nie twoich plików multimedialnych. Harmonogram możesz później zmienić w panelu administracyjnym."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się wczytać ustawień kopii zapasowych serwera."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Używany bucket: "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zadbaj o kopie zapasowe serwera"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212720,6 +213088,12 @@
       "value": "Nie udało się wczytać ustawień serwera."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Wpisz pełny adres bez ścieżki, np. http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -212747,7 +213121,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Aby dotrzeć do aplikacji na iOS i Androida, Silo wysyła żądanie przez przekaźnik powiadomień push projektu Silo, a następnie przez usługi Apple lub Google. Przekaźnik nigdy nie otrzymuje tytułów, treści wiadomości ani nazw. Aplikacja pobiera treść z twojego własnego serwera."
+      "value": "Korzysta z usługi Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212759,7 +213133,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Zezwolić na powiadomienia na telefonie i tablecie?"
+      "value": "Powiadomienia push"
     }
   ],
   "web.setup.choices.reload": [
@@ -213210,10 +213584,40 @@
       "value": "Twoje biblioteki"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Tytuły i grafiki"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Których dostawców Silo odpytuje, w jakiej kolejności i czy odczytywać pliki zapisane obok multimediów."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nowa biblioteka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Nie można obserwować zmian"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Podglądy i wykrywanie fragmentów do pominięcia"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniatury rozdziałów, podglądy przy przewijaniu i wykrywanie fragmentów do pominięcia. Działają w tle na procesorze."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -213304,6 +213708,12 @@
     {
       "type": 0,
       "value": "Dodaj multimedia"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Obserwuje zmiany"
     }
   ],
   "web.setup.media.addFailed": [
@@ -213410,6 +213820,18 @@
     {
       "type": 0,
       "value": "Nie znaleziono folderu z multimediami"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Inne języki"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Język rezerwowy, gdy brakuje tytułu, oraz dodatkowe języki do zapisania podczas pierwszego skanowania."
     }
   ],
   "web.setup.media.overlaps": [
@@ -213960,6 +214382,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Kopie zapasowe"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -214152,6 +214580,24 @@
     {
       "type": 0,
       "value": "Szukanie twoich tytułów…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Skonfiguruj Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Pozwól aplikacjom Sonarr, Radarr i innym informować Silo o nowych plikach"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potwierdź klucz kopii zapasowych"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -214996,6 +215442,176 @@
     {
       "type": 0,
       "value": "Pozostaw puste, aby zachować zapisaną nazwę użytkownika."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Sprawdzanie, czy Silo może obserwować te foldery…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo aktualizuje tę bibliotekę w ciągu kilku sekund po dodaniu, zmianie nazwy lub usunięciu plików."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nie może obserwować folderu "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Nocne skanowanie i tak znajdzie nowe pliki. Aby wykrywać je szybciej, po zakończeniu kreatora skonfiguruj Autoscan, by Sonarr, Radarr i inne aplikacje informowały Silo o nowych plikach."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Ten serwer osiągnął limit obserwowanych folderów, więc Silo nie może obserwować folderu "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " znajduje się na dysku sieciowym ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), który nie powiadamia Silo o zmianach, więc Silo nie może go obserwować."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Minęła minuta, a Silo nie wykryło żadnej zmiany w folderze "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nowe pliki znajdzie tylko nocne skanowanie, Autoscan lub przycisk „Zeskanuj teraz”."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Ten serwer pozwala Silo obserwować te foldery. Przetestuj obserwowanie, aby mieć pewność, że zmiany docierają."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Obserwowanie zmian"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Przetestuj obserwowanie"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Przetestuj ponownie"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Liczy się każda zmiana bezpośrednio w tym folderze. Silo poczeka minutę i zaktualizuje ten widok, gdy tylko ją wykryje."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Nie udało się uruchomić testu."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Utwórz nowy folder w lokalizacji "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " znajduje się na dysku łączonym lub współdzielonym ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Zmiany wprowadzone poza tym punktem montowania mogą nie docierać do Silo, więc przetestuj obserwowanie, aby mieć pewność."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo wykryło zmianę w folderze "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", więc obserwowanie działa. Folder testowy, jeśli istnieje, możesz teraz usunąć."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

@@ -2,6 +2,7 @@ package taskmanager
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -178,6 +179,79 @@ func TestTriggerLoopRunsOnlyClaimedFirings(t *testing.T) {
 	case <-task.ran:
 	case <-time.After(time.Second):
 		t.Fatal("a won claim did not run the task")
+	}
+}
+
+type everyStartupTask struct{ claimingTask }
+
+func (everyStartupTask) RunsEveryStartup() bool { return true }
+
+// A claim of the task from the last ten minutes, which a startup firing would
+// lose to, must not stop a task that runs at every startup. Its other
+// triggers still claim.
+func TestEveryStartupTaskRunsWithoutAClaim(t *testing.T) {
+	m := New(claimTestTriggers{}, claimTestExecutions{}, nil, nil)
+	m.SetFiringClaims(&recordingClaims{})
+	for _, tc := range []struct {
+		task    Task
+		trigger TriggerConfig
+		runs    bool
+	}{
+		{everyStartupTask{}, TriggerConfig{Type: TriggerTypeStartup}, true},
+		{everyStartupTask{}, TriggerConfig{Type: TriggerTypeDaily, TimeOfDay: "02:00"}, false},
+		{claimingTask{}, TriggerConfig{Type: TriggerTypeStartup}, false},
+	} {
+		fired := configuredTrigger{testTrigger: newTestTrigger(), cfg: tc.trigger}
+		if got := m.claimFiring(t.Context(), newTaskWorker(tc.task, m), fired); got != tc.runs {
+			t.Errorf("%T, %s trigger, claim lost: runs = %v, want %v", tc.task, tc.trigger.Type, got, tc.runs)
+		}
+	}
+}
+
+// Two triggers can fire at the same moment. When another server claimed the
+// firing the loop takes first, the startup run beside it must not be lost.
+func TestStartupRunSurvivesALostClaimBesideIt(t *testing.T) {
+	startupRuns := func() bool {
+		m := New(claimTestTriggers{}, claimTestExecutions{}, nil, nil)
+		m.SetFiringClaims(&recordingClaims{})
+		task := everyStartupTask{claimingTask{ran: make(chan struct{}, 1)}}
+		m.Register(task)
+		w, err := m.getWorker(task.Key())
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.setTriggers([]TriggerConfig{{Type: TriggerTypeStartup}, {Type: TriggerTypeDaily, TimeOfDay: "02:00"}}, func(cfg TriggerConfig) Trigger {
+			return configuredTrigger{testTrigger: newTestTrigger(), cfg: cfg}
+		}, nil, false, false)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go m.triggerLoop(ctx, w)
+		select {
+		case <-task.ran:
+			return true
+		case <-time.After(5 * time.Second):
+			return false
+		}
+	}
+	for range 50 { // which of the two the loop takes first is random
+		if !startupRuns() {
+			t.Fatal("the startup run was lost")
+		}
+	}
+}
+
+// Two triggers of one moment that both claim are one run in the cluster: the
+// server that lost the first claim must not go on to win the second.
+func TestLostClaimCoversTheFiringBesideIt(t *testing.T) {
+	claims := &recordingClaims{}
+	m := New(claimTestTriggers{}, claimTestExecutions{}, nil, nil)
+	m.SetFiringClaims(claims)
+	w := newTaskWorker(claimingTask{}, m)
+	hourly := configuredTrigger{newTestTrigger(), TriggerConfig{Type: TriggerTypeInterval, IntervalMs: time.Hour.Milliseconds()}}
+	alsoFired := make(chan Trigger, 1)
+	alsoFired <- configuredTrigger{newTestTrigger(), TriggerConfig{Type: TriggerTypeDaily, TimeOfDay: "02:00"}}
+	if _, _, err := m.reserveFiring(t.Context(), w, w.triggerGen, hourly, alsoFired); !errors.Is(err, errFiringNotClaimed) || len(claims.slots) != 1 {
+		t.Fatalf("reserveFiring = %v after %d claims, want one lost claim", err, len(claims.slots))
 	}
 }
 

@@ -255,7 +255,7 @@ func (s *Server) router() chi.Router {
 		// different origin than the web app, which is the normal deployment.
 		ExposedHeaders: []string{
 			"Accept-Ranges", "Content-Encoding", "Content-Length", "Content-Range",
-			"ETag", "Last-Modified", "Retry-After",
+			"ETag", "Last-Modified", "Retry-After", playback.LastSegmentHeader,
 		},
 		MaxAge: 86400,
 	}))

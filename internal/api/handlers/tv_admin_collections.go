@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 
 	"github.com/jackc/pgx/v5"
 
@@ -28,6 +29,30 @@ func (h *TVAdminHandler) ListAdminTVCollections(ctx context.Context, after *tv.C
 		collections = collections[:limit]
 	}
 	return collections, more, nil
+}
+
+// AdminTVCollectionOrder lists collection IDs in guide order.
+func (h *TVAdminHandler) AdminTVCollectionOrder(ctx context.Context) ([]string, error) {
+	return h.repo.CollectionOrder(ctx)
+}
+
+// ReplaceAdminTVCollectionOrder records the move once, without loading channel lists.
+func (h *TVAdminHandler) ReplaceAdminTVCollectionOrder(ctx context.Context, expected, ids []string) error {
+	var changed []string
+	err := h.write(ctx, func(repo *tv.Repository, tx pgx.Tx) ([]*auditmutation.Entry, error) {
+		var err error
+		changed, err = repo.ReplaceCollectionOrder(ctx, expected, ids)
+		if err != nil || len(changed) == 0 {
+			return nil, err
+		}
+		return tvAuditEntries(auditmutation.RecordMutation(ctx, tx, auditmutation.ActionTVCollectionUpdated,
+			auditmutation.TargetTVCollection, "order", http.StatusOK,
+			auditmutation.Changes(map[string]any{tvFieldCollectionIDs: expected}, map[string]any{tvFieldCollectionIDs: ids})))
+	})
+	if err == nil && len(changed) > 0 {
+		h.events.CollectionsChanged(ctx, changed...)
+	}
+	return err
 }
 
 // GetAdminTVCollection reads one collection with its channels.

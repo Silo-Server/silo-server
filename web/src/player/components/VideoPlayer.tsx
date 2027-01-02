@@ -107,7 +107,11 @@ import {
 } from "../utils/pendingSeek";
 import { resolveVersionAudioLanguage } from "../utils/effectiveAudioLanguage";
 import { StartupGuard } from "../utils/startupGuard";
-import { isSafariBrowserV3, resolveHLSEngineV3 } from "../utils/hlsEngine";
+import {
+  isSafariBrowserV3,
+  resolveHLSEngineV3,
+  transcodeStreamController,
+} from "../utils/hlsEngine";
 import { isFirefoxUserAgent } from "../utils/browser";
 import { selectNativeAudioTrack } from "../utils/nativeAudioTrack";
 import { normalizeSubtitleMode } from "../utils/subtitleMode";
@@ -367,6 +371,7 @@ interface VideoPlayerProps {
   /** A seek the player made inside the stream it has, without a replan. */
   onSeek?: (positionSeconds: number) => void;
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
@@ -439,7 +444,8 @@ interface VideoPlayerProps {
   onSubtitleChanged?: (index: number | null, inventoryTrack?: SubtitleInventoryItemV3) => void;
   onExit: (state?: PlaybackExitState) => void | Promise<void>;
   onMinimize?: (state?: PlaybackExitState) => void | Promise<void>;
-  onEnded?: () => void;
+  /** `mediaEndConfirmed` is as in `PlaybackExitState`. */
+  onEnded?: (mediaEndConfirmed: boolean) => void;
   /** Profile rewind/fast-forward intervals; the host resolves contract defaults for old servers. */
   seekIntervals: { back: number; forward: number };
   displayMode?: PlayerDisplayMode;
@@ -644,6 +650,7 @@ export function VideoPlayer({
   onReanchorSeek,
   onSeek,
   preferredSubtitleLanguage,
+  fallbackSubtitleLanguage,
   preferredSubtitleTrackSignature,
   subtitleMode,
   showForcedSubtitles,
@@ -824,6 +831,7 @@ export function VideoPlayer({
   const [refusedEndSeek, setRefusedEndSeek] = useState<{ revision: number } | null>(null);
   const [hasEnded, setHasEnded] = useState(false);
   const onEndedRef = useRef(onEnded);
+  const mediaEndConfirmedRef = useRef(false);
   const currentTimeRef = useRef(0);
   const durationRef = useRef(propDuration ?? 0);
   const compatibilityFallbackKeyRef = useRef<string | null>(null);
@@ -2949,7 +2957,7 @@ export function VideoPlayer({
     if (endStateRef.current !== refusedEndSeek) return;
     endStateRef.current = "ended";
     setHasEnded(true);
-    onEndedRef.current?.();
+    onEndedRef.current?.(mediaEndConfirmedRef.current);
   }, [refusedEndSeek, replanSeekChangeInFlight, planRevision, resumeAfterEnd]);
 
   const onFirstFrameRef = useRef(onFirstFrame);
@@ -3231,6 +3239,7 @@ export function VideoPlayer({
     let engineSession: BrowserEngineSession | null = null;
     let diskBuffer: DiskBuffer | null = null;
     let destroyed = false;
+    mediaEndConfirmedRef.current = false;
     // Set when startup recovery loads a failed manifest again, so the reload's
     // own failure is not swallowed by the recovery cooldown.
     let manifestReloadPending = false;
@@ -3500,6 +3509,9 @@ export function VideoPlayer({
             }
 
             hls = new Hls({
+              streamController: transcodeStreamController(Hls, () => {
+                mediaEndConfirmedRef.current = true;
+              }),
               ...(diskBuffer ? { fLoader: diskBuffer.fragmentLoader() } : {}),
               lowLatencyMode: false,
               backBufferLength: Infinity,
@@ -4183,7 +4195,7 @@ export function VideoPlayer({
       flushWatchProgressRef.current().catch(() => {});
       // Use ref to get the latest callback, avoiding stale closure issues
       // since this effect's dependency array is intentionally minimal.
-      onEndedRef.current?.();
+      onEndedRef.current?.(mediaEndConfirmedRef.current);
     };
 
     video.addEventListener("play", onPlay);
@@ -4861,6 +4873,7 @@ export function VideoPlayer({
       mode: effectiveMode,
       tracks: candidateTracks,
       preferredLanguage: preferredSubtitleLanguage ?? null,
+      fallbackLanguage: fallbackSubtitleLanguage,
       preferredTrackSignature: preferredSubtitleTrackSignature ?? null,
       // The track this session's plan started, not one a previous file's
       // session left behind.
@@ -4879,6 +4892,7 @@ export function VideoPlayer({
   }, [
     activeSubtitleIndex,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature,
     effectiveSubtitleTracks,
     subtitleMode,

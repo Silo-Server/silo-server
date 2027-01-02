@@ -121,6 +121,10 @@ func (r *fakeEpisodeRepo) ListBySeries(_ context.Context, seriesID string) ([]*m
 	return r.listBySeries(seriesID), nil
 }
 
+func (r *fakeEpisodeRepo) ListAllBySeries(_ context.Context, seriesID string) ([]*models.Episode, error) {
+	return r.listBySeries(seriesID), nil
+}
+
 func (r *fakeEpisodeRepo) ListBySeriesAndNumbers(
 	_ context.Context,
 	seriesID string,
@@ -608,6 +612,76 @@ func newFallbackTestHarness() *fallbackTestHarness {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+// Fansub files give an episode number and no season. Linking one to the wrong
+// episode plays the wrong video, so a name that could mean a later season, an
+// extra, or another order's numbering stays unlinked.
+func TestEnsureSeriesEpisodeLinks_UnseasonedNumbers(t *testing.T) {
+	const unlisted, fallback = -1, -2 // season 1 rows that are no evidence
+	for _, tt := range []struct {
+		name    string
+		path    string // under /tv/
+		seasons []int  // seasons with an episode 2
+		wantID  string
+	}{
+		{"number every season has", "Example Show/[Group] Example Show - 02 (1080p) [ABCD1234].mkv", []int{0, 1, 2}, "s1"},
+		{"release tag without a resolution first", "Example Show/[Group] Example Show - 02 (BD 1080p HEVC).mkv", []int{1}, "s1"},
+		{"no show title in the name", "Example Show/02.mkv", []int{1, 2}, "s1"},
+		{"release folder", "[Group] Example Show (01-12) (1080p) [Batch]/[Group] Example Show - 02 (1080p).mkv", []int{1, 2}, "s1"},
+		{"season label", "Example Show/[Group] Example Show S2 - 02 (1080p).mkv", []int{1, 2}, "s2"},
+		{"special", "Example Show/Example Show - 02.mkv", []int{0}, ""},
+		{"number only a later season has", "Example Show/Example Show - 02.mkv", []int{2}, ""},
+		{"sequel title", "Example Show/Example Show II - 02.mkv", []int{1}, ""},
+		{"sequel title after the year", "Example Show (2019)/Example Show (2019) II - 02.mkv", []int{1}, ""},
+		{"remake", "Example Show (2019)/Example Show (2024) - 02.mkv", []int{1}, ""},
+		{"sequel folder", "Example Show II/Example Show II - 02.mkv", []int{1}, ""},
+		{"sequel folder without a show title in the name", "Example Show II/02.mkv", []int{1}, ""},
+		{"sequel folder with the plain show title", "Example Show 第2期/Example Show - 02.mkv", []int{1}, ""},
+		{"sequel folder labeled in brackets", "Example Show [Part 2]/Example Show - 02.mkv", []int{1}, ""},
+		{"remake in a folder without a year", "Example Show/Example Show (2024) - 02.mkv", []int{1}, ""},
+		{"release folder with a year", "Example Show (2019) (01-12) [1080p]/02.mkv", []int{1}, "s1"},
+		{"sequel title without a show folder", "Example Show Zoku - 02.mkv", []int{1}, ""},
+		{"creditless opening", "Example Show/Example Show - NCOP 2.mkv", []int{1}, ""},
+		{"extra labeled after the number", "Example Show/Example Show - 02 [OVA][1080p].mkv", []int{1}, ""},
+		{"extra labeled in a release tag", "Example Show/Example Show - 02 (1080p OVA).mkv", []int{1}, ""},
+		{"recap between two episodes", "Example Show/02.5.mkv", []int{1}, ""},
+		{"other-language title with one reading", "Rei no Bangumi/[Group] Rei no Bangumi - 02 (1080p).mkv", []int{1}, "s1"},
+		{"other-language title with two readings", "Rei no Bangumi/Rei no Bangumi - 02.mkv", []int{1, 2}, ""},
+		{"other-language sequel", "Rei no Bangumi 2/Rei no Bangumi 2 - 02.mkv", []int{1}, ""},
+		{"episode title must agree", "Example Show/Example Show - 02 - Reborn.mkv", []int{1, 2}, ""},
+		{"another order's numbering", "Example Show/Example Show - 02.mkv", []int{unlisted}, ""},
+		{"scanner fallback", "Example Show/Example Show - 02.mkv", []int{fallback}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newFallbackTestHarness()
+			const seriesID = "unseasoned-series"
+			if err := h.itemRepo.Upsert(t.Context(), &models.MediaItem{ContentID: seriesID, Title: "Example Show (2019)", Year: 2019, Type: "series", Status: "matched"}); err != nil {
+				t.Fatal(err)
+			}
+			for _, season := range tt.seasons {
+				episode := &models.Episode{ContentID: fmt.Sprintf("s%d", season), SeriesID: seriesID, SeasonNumber: season, EpisodeNumber: 2, Title: "The Arrival", MetadataSource: "provider"}
+				switch season {
+				case unlisted:
+					episode.SeasonNumber, episode.Unlisted = 1, true
+				case fallback:
+					episode.SeasonNumber, episode.MetadataSource = 1, "scanner_fallback"
+				}
+				if err := h.episodeRepo.Upsert(t.Context(), episode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file := &models.MediaFile{ID: 1, MediaFolderID: 1, FilePath: "/tv/" + tt.path}
+			h.fileRepo.addFile(file)
+			h.fileRepo.contentIDs[file.ID] = seriesID
+			if err := h.service.ensureSeriesEpisodeLinks(t.Context(), seriesID); err != nil {
+				t.Fatal(err)
+			}
+			if got := h.fileRepo.episodeLinks[file.ID]; got != tt.wantID {
+				t.Fatalf("episode link = %q, want %q", got, tt.wantID)
+			}
+		})
+	}
+}
 
 // TestFallbackEpisode_PartialProviderCoverageKeepsScannerEpisodes verifies that
 // when a provider supplies metadata for some episodes but not all, the

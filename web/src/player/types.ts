@@ -263,6 +263,11 @@ export interface PlaybackExitState {
   lastEditionKey?: string;
   /** The file that ended was one the viewer chose; its next part keeps the choice. */
   versionPinned?: boolean;
+  /**
+   * The server said the media ends where this play did, so an end well before
+   * the stored duration is not a stream that broke off.
+   */
+  mediaEndConfirmed?: boolean;
   destinationHref?: string;
 }
 
@@ -450,6 +455,7 @@ export interface WatchPageProps {
    */
   initialBitmapSubtitleTrackIndexByFileId?: Record<number, number>;
   preferredSubtitleLanguage?: string | null;
+  fallbackSubtitleLanguage?: string | null;
   preferredSubtitleTrackSignature?: PlayerSubtitleTrackSignature | null;
   subtitleMode?: SubtitleMode;
   showForcedSubtitles?: boolean;
