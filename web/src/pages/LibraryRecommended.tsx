@@ -28,6 +28,7 @@ import { buildHomeSectionViewModel, type HomeSectionSlot } from "./homeSectionSt
 import { collectCachedHomeSections } from "./homeSectionCache";
 import { useDedupedSections } from "./sectionDedupe";
 import { isAudiobookLibraryType } from "./libraryPageSearchParams";
+import { titledWithItems } from "@/lib/sectionTypes";
 import { useUICustomization } from "@/hooks/useUICustomization";
 import { carouselCardWidthClasses } from "@/lib/uiCustomization";
 import { useHoldCatalogRefreshWhile, useSectionRefreshSignal } from "./homeSurfaceRefresh";
@@ -320,7 +321,12 @@ export default function LibraryRecommended({
             />
           );
         }
-        return <SectionLoadingRow key={slot.layout.id} title={sectionTitle(slot.layout)} />;
+        return (
+          <SectionLoadingRow
+            key={slot.layout.id}
+            title={titledWithItems(slot.layout) ? "" : sectionTitle(slot.layout)}
+          />
+        );
       })}
 
       {/* Pinned Collections */}

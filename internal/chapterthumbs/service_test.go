@@ -2,6 +2,8 @@ package chapterthumbs
 
 import (
 	"context"
+	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -121,4 +123,24 @@ type testSettingsReader struct {
 
 func (r testSettingsReader) Get(_ context.Context, key string) (string, error) {
 	return r.values[key], nil
+}
+
+// stuckSettingsReader stands in for a hardware check that does not finish:
+// the accelerator is resolved from settings before FFmpeg probes it.
+type stuckSettingsReader struct{}
+
+func (stuckSettingsReader) Get(ctx context.Context, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+// The server calls Start before it opens its listener, so a slow or hung GPU
+// driver must not hold it up.
+func TestStartDoesNotWaitForHardware(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		service := &Service{fileRepo: &testFileRepo{}, settings: stuckSettingsReader{}}
+		service.Start(ctx) // the bubble reports a deadlock if this waits
+		cancel()
+	})
 }

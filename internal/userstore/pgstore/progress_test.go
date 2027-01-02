@@ -100,6 +100,17 @@ func (n rollupPlanNode) progressReads() (indexes []string, rows float64) {
 	return indexes, rows
 }
 
+func (n rollupPlanNode) episodeScans() float64 {
+	var scans float64
+	if n.Relation == "episodes" || n.Relation == "episode_libraries" {
+		scans = n.Loops
+	}
+	for _, child := range n.Children {
+		scans += child.episodeScans()
+	}
+	return scans
+}
+
 // seriesKeyRangeFixtureSQL builds the series page of
 // TestSeriesWatchCountsReadsProgressByKeyRangeDB in temporary tables that
 // mirror the migrated columns' collation and indexes.
@@ -107,8 +118,10 @@ const seriesKeyRangeFixtureSQL = `
 		CREATE TEMP TABLE episodes (content_id text COLLATE "C" PRIMARY KEY, series_id text COLLATE "C",
 			season_number integer, episode_number integer);
 		CREATE INDEX ON episodes (series_id, season_number, episode_number);
-		CREATE INDEX ON episodes (series_id) INCLUDE (content_id)
-			WHERE NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
+		CREATE INDEX ON episodes (content_id) INCLUDE (series_id);
+		CREATE INDEX ON episodes (series_id, content_id)
+			WHERE NOT starts_with(series_id, 'series-')
+			   OR NOT starts_with(content_id, 'episode-' || substr(series_id, 8) || '-');
 		CREATE TEMP TABLE episode_libraries (episode_id text COLLATE "C", media_folder_id integer,
 			PRIMARY KEY (episode_id, media_folder_id));
 		CREATE TEMP TABLE user_watch_progress (user_id integer, profile_id text, media_item_id text COLLATE "C",
@@ -133,6 +146,9 @@ const seriesKeyRangeFixtureSQL = `
 		INSERT INTO episodes VALUES ('episode-tvdb-1-9-9', 'series-tvdb-10', 9, 9);
 		INSERT INTO episodes SELECT 'local-abc-' || n, 'local-abc', 1, n FROM generate_series(1, 4) n;
 		INSERT INTO episodes VALUES ('episode-tvdb-2-1-1', 'series-tvdb-2', 1, 1);
+		-- Give the planner a catalog large enough to prefer range scans.
+		INSERT INTO episodes SELECT 'episode-tvdb-' || s || '-1-' || n, 'series-tvdb-' || s, 1, n
+			FROM generate_series(100, 299) s, generate_series(1, 50) n;
 		INSERT INTO episode_libraries SELECT content_id, 1 FROM episodes
 			WHERE content_id NOT IN ('episode-tvdb-1-1-20', 'episode-tvdb-2-1-1');
 		INSERT INTO episode_libraries VALUES ('episode-tvdb-1-1-19', 2);
@@ -184,6 +200,51 @@ const seriesKeyRangeFixtureSQL = `
 		ANALYZE episodes; ANALYZE episode_libraries; ANALYZE user_watch_progress;
 		ANALYZE user_history_hidden_items; ANALYZE user_watch_history;
 `
+
+// Membership, not the presence of a file, drives the watch badges. Even a
+// very long schedule with a few such links should need few membership probes.
+func TestSparseSeriesWatchCountsDB(t *testing.T) {
+	cfg := testPool(t).Config()
+	cfg.MaxConns = 1
+	capture := &rollupCapture{match: "WITH series AS MATERIALIZED"}
+	cfg.ConnConfig.Tracer = capture
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(t.Context(), seriesKeyRangeFixtureSQL+`
+		INSERT INTO episodes SELECT 'id-' || lpad(n::text, 5, '0'), 'local-sparse', 1, n
+			FROM generate_series(1, 4000) n;
+		INSERT INTO episodes VALUES ('id-00010-other', 'other', 1, 1);
+		INSERT INTO episode_libraries VALUES
+			('id-00001', 1), ('id-00001', 2), ('id-00010-other', 1), ('id-04000', 1);
+		INSERT INTO user_watch_progress VALUES (1, 'p', 'id-04000', 45, FALSE, now());
+		INSERT INTO user_watch_history VALUES (1, 'p', 'id-00001', TRUE, now());
+		ANALYZE episodes; ANALYZE episode_libraries;`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := newStore(pool, 1).SeriesEpisodeWatchCounts(t.Context(), "p", []string{"local-sparse", "local-abc"})
+	want := userstore.SeriesWatchCounts{TotalEpisodes: 2, WatchedCount: 1, InProgressCount: 1}
+	if err != nil || got["local-sparse"] != want {
+		t.Fatalf("sparse watch counts = %+v, %v, want %+v", got, err, want)
+	}
+	_, plan := explainGenericRollup(t, pool, capture.statements[0])
+	var rows float64
+	var countEpisodes func(rollupPlanNode)
+	countEpisodes = func(n rollupPlanNode) {
+		if n.Relation == "episodes" {
+			rows += (n.Rows + n.FilterRows) * n.Loops
+		}
+		for _, child := range n.Children {
+			countEpisodes(child)
+		}
+	}
+	countEpisodes(plan)
+	if rows > 512 {
+		t.Fatalf("read %.0f episode rows for two series with six available episodes", rows)
+	}
+}
 
 // A page of series reads the profile's rows by each series' key range rather
 // than walking every episode. Its counts must match the per-episode rollup of
@@ -243,6 +304,11 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 		t.Fatalf("captured %d series pages, want 1", len(capture.statements))
 	}
 	raw, plan := explainGenericRollup(t, pool, capture.statements[0])
+	// Allow four scans per series and a membership check for each of the
+	// six unanchored episodes. A lookup per anchored episode exceeds this.
+	if scans := plan.episodeScans(); scans > float64(4*len(ids)+6) {
+		t.Fatalf("generic plan ran %.0f episode and membership scans for %d series\n%s", scans, len(ids), raw)
+	}
 	indexes, rows := plan.progressReads()
 	for _, index := range indexes {
 		if index != "user_watch_progress_pkey" {
@@ -253,5 +319,81 @@ func TestSeriesWatchCountsReadsProgressByKeyRangeDB(t *testing.T) {
 	// unanchored episodes; its 10,000 others must stay unread.
 	if rows > 20 {
 		t.Fatalf("generic plan read %.0f progress rows; want only the requested series' rows\n%s", rows, raw)
+	}
+}
+
+// A sync that pages through every title must not sort the whole profile on
+// each read. Several updates can land in one second, in the opposite order to
+// their IDs, and an import can give every row the same second.
+func TestProgressPageReadBudgetDB(t *testing.T) {
+	ctx := t.Context()
+	config := testPool(t).Config()
+	config.MaxConns = 1 // The temporary tables and read counters belong to this connection.
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(ctx, `
+		SET TIME ZONE 'America/New_York';
+		SET plan_cache_mode = force_generic_plan;
+		CREATE TEMP TABLE user_watch_progress (LIKE public.user_watch_progress INCLUDING ALL);
+		CREATE TEMP TABLE user_history_hidden_items (LIKE public.user_history_hidden_items INCLUDING ALL);
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed,position_seconds,updated_at)
+			SELECT 1,'p','item-' || n, n % 2 = 0, abs(n % 2),
+				'2026-11-01 06:00:00Z'::timestamptz + n * interval '1 second'
+			FROM generate_series(-2000,2000) n WHERE n <> 0;
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,completed,position_seconds,updated_at) VALUES
+			(1,'p','e',true, 10,'2026-11-01 06:00:00.1Z'),
+			(1,'p','d',false,20,'2026-11-01 06:00:00.2Z'),
+			(1,'p','c',true,  0,'2026-11-01 06:00:00.3Z'),
+			(1,'p','b',false, 0,'2026-11-01 06:00:00.4Z'),
+			(1,'p','a',true, 30,'2026-11-01 06:00:00.5Z');
+		INSERT INTO user_watch_progress (user_id,profile_id,media_item_id,updated_at)
+			SELECT 1,'import','item-' || n,'2026-11-01 06:00:00Z' FROM generate_series(1000,3000) n;
+		-- A mark unwatched hides e's progress.
+		INSERT INTO user_history_hidden_items (user_id,profile_id,media_item_id,hidden_before,removed_before)
+			VALUES (1,'p','e','2026-11-01 06:00:00.1Z','2026-11-01 05:59:59Z');
+		ANALYZE user_watch_progress, user_history_hidden_items;`); err != nil {
+		t.Fatal(err)
+	}
+	reads := func() (n int) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `SELECT pg_stat_force_next_flush()`); err != nil {
+			t.Fatal(err)
+		}
+		if err := pool.QueryRow(ctx, `SELECT sum(t.seq_tup_read + (SELECT sum(idx_tup_read) FROM pg_stat_user_indexes i WHERE i.relid=t.relid))
+			FROM pg_stat_user_tables t WHERE t.relid = 'user_watch_progress'::regclass`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	store := newStore(pool, 1)
+	const second = "2026-11-01T01:00:00-05:00"
+	before := reads()
+	for _, tc := range []struct {
+		profile string
+		status  string
+		after   *userstore.ProgressKey
+		want    []string
+	}{
+		{"p", "", nil, []string{"item-2000", "item-1999"}},
+		{"p", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "c"}},
+		{"p", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "c"}, []string{"b", "a"}},
+		{"p", "completed", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"c", "a"}},
+		{"p", "in_progress", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "z"}, []string{"d", "a"}},
+		{"import", "", &userstore.ProgressKey{UpdatedAt: second, MediaItemID: "item-2000"}, []string{"item-1999", "item-1998"}},
+	} {
+		rows, err := store.ListProgressPage(ctx, tc.profile, tc.status, tc.after, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 2 || rows[0].MediaItemID != tc.want[0] || rows[1].MediaItemID != tc.want[1] {
+			t.Fatalf("%s progress %q after %+v = %+v, want %v", tc.profile, tc.status, tc.after, rows, tc.want)
+		}
+	}
+	// Rows hidden or filtered out on the way are read too.
+	if got := reads() - before; got <= 0 || got > 50 {
+		t.Fatalf("six two-row pages read %d rows, want at most 50", got)
 	}
 }

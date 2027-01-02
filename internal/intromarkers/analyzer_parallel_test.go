@@ -3,6 +3,7 @@ package intromarkers
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -55,5 +56,93 @@ func TestSetWorkersResizesTheFFmpegLimit(t *testing.T) {
 	analyzer.SetWorkers(0)
 	if got := analyzer.workerCount(); got != DefaultDetectionWorkers {
 		t.Fatalf("workerCount() after SetWorkers(0) = %d, want the default %d", got, DefaultDetectionWorkers)
+	}
+}
+
+type syntheticSeasonExtractor struct {
+	pointsByFile map[int][]uint32
+}
+
+func (syntheticSeasonExtractor) Preflight(context.Context) error { return nil }
+
+func (e syntheticSeasonExtractor) Extract(_ context.Context, candidate Candidate) (Fingerprint, bool, error) {
+	return Fingerprint{
+		MediaFileID:           candidate.FileID,
+		FileHash:              candidate.FileHash,
+		FileSize:              candidate.FileSize,
+		DurationSeconds:       candidate.DurationSeconds,
+		WindowEndSeconds:      300,
+		AlgorithmVersion:      AlgorithmVersion,
+		ConfigHash:            DefaultConfig("ffmpeg").ConfigHash(),
+		FingerprintFormat:     ChromaprintFormat,
+		SampleDurationSeconds: DefaultPointHopSeconds,
+		Points:                e.pointsByFile[candidate.FileID],
+	}, true, nil
+}
+
+func (e syntheticSeasonExtractor) ExtractCredits(ctx context.Context, candidate Candidate) (Fingerprint, bool, error) {
+	return e.Extract(ctx, candidate)
+}
+
+// Playback-triggered analysis still uses the reserved interactive limiter slot
+// (completing while the sole shared slot is held) and matches sibling episodes
+// in the season to produce intro markers.
+func TestPlaybackPriorityKeepsReservedSlotAndSiblingMatching(t *testing.T) {
+	left, right := sharedIntroPoints()
+
+	ep1 := Candidate{
+		FileID: 1, EpisodeID: "ep1", EpisodeNumber: 1, SeasonID: "season1", MediaFolderID: 7,
+		FilePath: "/media/show/S01E01.mkv", FileHash: "h1", FileSize: 100, DurationSeconds: 1200, CodecAudio: "aac",
+	}
+	ep2 := Candidate{
+		FileID: 2, EpisodeID: "ep2", EpisodeNumber: 2, SeasonID: "season1", MediaFolderID: 7,
+		FilePath: "/media/show/S01E02.mkv", FileHash: "h2", FileSize: 200, DurationSeconds: 1200, CodecAudio: "aac",
+	}
+	repo := &fakeIntroRepository{
+		episodeCandidates: map[string][]Candidate{"ep1": {ep1}},
+		groupCandidates: map[string][]Candidate{
+			groupKey(7, "season1", ep1.AnalysisGroupKey()): {ep1, ep2},
+		},
+	}
+	analyzer := &Analyzer{
+		repo:        repo,
+		extractor:   syntheticSeasonExtractor{pointsByFile: map[int][]uint32{1: left, 2: right}},
+		config:      DefaultConfig("ffmpeg"),
+		logger:      slog.New(slog.DiscardHandler),
+		workers:     1,
+		ffmpegSlots: mediasample.NewLimiter(1),
+	}
+
+	// Hold the sole shared slot so AnalyzeEpisodeForPlayback can only complete
+	// by taking the reserved interactive slot.
+	releaseShared, err := analyzer.acquireFFmpeg(context.Background())
+	if err != nil {
+		t.Fatalf("acquire shared slot: %v", err)
+	}
+	defer releaseShared()
+
+	ctx, cancel := context.WithTimeout(WithPlaybackPriority(t.Context()), 2*time.Second)
+	defer cancel()
+	summary, err := analyzer.AnalyzeEpisodeForPlayback(ctx, "ep1", EpisodeMarkerKinds{Intro: true})
+	if err != nil {
+		t.Fatalf("AnalyzeEpisodeForPlayback: %v", err)
+	}
+	if summary.FingerprintsComputed != 2 {
+		t.Fatalf("FingerprintsComputed = %d, want 2", summary.FingerprintsComputed)
+	}
+	if summary.ChromaprintMarkersWritten < 1 || len(repo.patches) < 1 {
+		t.Fatalf("ChromaprintMarkersWritten=%d saved patches=%d, want >= 1 (matched against sibling episode)", summary.ChromaprintMarkersWritten, len(repo.patches))
+	}
+	var matchedPlayed bool
+	for _, patch := range repo.patches {
+		if patch.Algorithm != ChromaprintAlgorithm || patch.End-patch.Start < 30 {
+			t.Fatalf("unexpected intro marker patch: %+v", patch)
+		}
+		if patch.FileID == ep1.FileID {
+			matchedPlayed = true
+		}
+	}
+	if !matchedPlayed {
+		t.Fatalf("no Chromaprint intro marker saved for played file %d; patches=%+v", ep1.FileID, repo.patches)
 	}
 }

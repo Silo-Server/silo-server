@@ -352,6 +352,7 @@ export function catalogItemDetailFromV2(item: CatalogItemDetailV2): ItemDetail {
     recap: item.recap ?? null,
     preview: item.preview ?? null,
     effective_subtitle_language: item.effective_subtitle_language,
+    effective_subtitle_fallback_language: item.effective_subtitle_fallback_language,
     effective_subtitle_mode: item.effective_subtitle_mode,
     effective_show_forced_subtitles: item.effective_show_forced_subtitles,
     effective_subtitle_track_signature: item.effective_subtitle_track_signature,

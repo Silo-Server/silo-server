@@ -8,7 +8,7 @@ import (
 var ac3Rates = [...]int{48000, 44100, 32000}
 var ac3Bitrates = [...]int{32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640}
 var ac3Layouts = [...]string{"", "mono", "stereo", "3.0", "3.0(back)", "4.0", "quad(side)", "5.0(side)"}
-var ac3LFELay = [...]string{"", "1.1", "2.1", "3.1", "3.1(back)", "4.1", "5 channels (FL+FR+LFE+SL+SR)", "5.1(side)"}
+var ac3LFELay = [...]string{"", "2 channels (FC+LFE)", "2.1", "3.1", "4 channels (FL+FR+LFE+BC)", "4.1", "5 channels (FL+FR+LFE+SL+SR)", "5.1(side)"}
 var ac3Channels = [...]int{0, 1, 2, 3, 3, 4, 4, 5}
 
 func ac3Layout(mode uint64, lfe bool) string {
@@ -18,15 +18,17 @@ func ac3Layout(mode uint64, lfe bool) string {
 	return ac3Layouts[mode]
 }
 
+// ac3BitstreamID accepts the standard syntax (8) and the alternate one (6),
+// which only adds mixing hints after the fields read here.
+func ac3BitstreamID(id uint64) bool { return id == 8 || id == 6 }
+
 func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	var header [8]byte
 	if sample.size() < int64(len(header)) || !readAt(r, header[:], sample.start) || be.Uint16(header[:]) != 0x0b77 {
 		return Stream{}, false
 	}
 	b := codecBits{data: header[4:]}
-	freq, frmsize, id := b.bits(2), b.bits(6), b.bits(5)
-	b.bits(3) // bitstream mode
-	mode := b.bits(3)
+	freq, frmsize, id, service, mode := b.bits(2), b.bits(6), b.bits(5), b.bits(3), b.bits(3)
 	if mode&1 != 0 && mode != 1 {
 		b.bits(2)
 	}
@@ -37,7 +39,8 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		b.bits(2)
 	}
 	lfe := b.bits(1) == 1
-	if b.bad || id != 8 || mode == 0 || freq >= uint64(len(ac3Rates)) || frmsize/2 >= uint64(len(ac3Bitrates)) {
+	// FFmpeg changes the track's flags for other services, such as commentary.
+	if b.bad || !ac3BitstreamID(id) || service != 0 || mode == 0 || freq >= uint64(len(ac3Rates)) || frmsize/2 >= uint64(len(ac3Bitrates)) {
 		return Stream{}, false
 	}
 	bitrate, rate := ac3Bitrates[frmsize/2], ac3Rates[freq]
@@ -53,10 +56,30 @@ func ac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 		ChannelLayout: ac3Layout(mode, lfe), Channels: ac3Channels[mode] + flag(lfe)}, true
 }
 
+// A recording can open with a few frames of another layout, and FFprobe reports
+// the last one it reads. So the first frame has to match these blocks, about a
+// quarter of a second, and those near the end, in case FFprobe reads further.
+const ac3OpeningBlocks = 8
+
+// checkAC3 compares a block with the track's first one.
+func (t *mkvProbeTrack) checkAC3(r io.ReaderAt, block byteSpan) {
+	s, ok := ac3Sample(r, block)
+	if t.ac3Blocks++; t.ac3Blocks == 1 {
+		t.ac3 = s
+	}
+	t.ac3Changes = t.ac3Changes || !ok || s.ChannelLayout != t.ac3.ChannelLayout || s.BitRate != t.ac3.BitRate || s.SampleRate != t.ac3.SampleRate
+}
+
+// eac3AtmosProfile is FFprobe's name for E-AC-3 that carries Dolby Atmos.
+const eac3AtmosProfile = "Dolby Digital Plus + Dolby Atmos"
+
+// eac3AtmosMinBitrate is the lowest bitrate Dolby encodes Atmos at. FFprobe
+// reports no Atmos for a frame too short to hold its sound.
+const eac3AtmosMinBitrate = 384000
+
 // eac3Sample parses a standard independent 6-block E-AC-3 syncframe header
-// (ETSI TS 102 366 section E.1.2.2). Any stream carrying dependent substreams,
-// custom channel maps, or additional bitstream info (addbsie=1, where Dolby
-// Atmos JOC extension flags live) returns false so FFprobe settles its profile.
+// (ETSI TS 102 366 section E.1.2.2). Any stream carrying dependent substreams
+// or custom channel maps returns false, so FFprobe describes it.
 func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if sample.size() < 12 || sample.size() > 65536 {
 		return Stream{}, false
@@ -86,16 +109,38 @@ func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if !skipEAC3MixMetadata(&b, acmod, lfeon) {
 		return Stream{}, false
 	}
-	skipEAC3InfoMetadata(&b, acmod)
-	if b.bits(1) == 1 || b.bad { // addbsie (carries Dolby Atmos JOC extension flags)
+	if !skipEAC3InfoMetadata(&b, acmod) {
+		return Stream{}, false
+	}
+	var profile string
+	if b.bits(1) == 1 { // addbsie
+		// The last bit of the first additional byte marks Dolby Atmos, which
+		// says how many objects it mixes in the byte after it. Trust that only
+		// in an intact frame that holds all the bytes it announces. FFprobe
+		// settles any other use of these bytes.
+		size := int64(b.bits(6)) + 1 //nolint:gosec // A 6-bit field.
+		end := int64(b.pos) + 8*size
+		b.bits(7)
+		atmos := b.bits(1) == 1
+		frame := make([]byte, sample.size())
+		if !atmos || size < 2 || end > 8*(sample.size()-2) || !readAt(r, frame, sample.start) || !validEAC3CRC(frame) {
+			return Stream{}, false
+		}
+		profile = eac3AtmosProfile
+	}
+	if b.bad {
 		return Stream{}, false
 	}
 	rate := ac3Rates[fscod]
 	bitrate := int(sample.size()) * 8 * rate / 1536
+	if profile != "" && bitrate < eac3AtmosMinBitrate {
+		return Stream{}, false
+	}
 	return Stream{
 		CodecType:     streamAudio,
 		CodecName:     "eac3",
 		CodecLongName: "ATSC A/52B (AC-3, E-AC-3)",
+		Profile:       profile,
 		SampleRate:    strconv.Itoa(rate),
 		BitRate:       strconv.Itoa(bitrate),
 		ChannelLayout: ac3Layout(acmod, lfeon),
@@ -147,11 +192,13 @@ func skipEAC3MixMetadata(b *codecBits, acmod uint64, lfeon bool) bool {
 	return !b.bad
 }
 
-func skipEAC3InfoMetadata(b *codecBits, acmod uint64) {
+// skipEAC3InfoMetadata refuses every service but the main one, as ac3Sample does.
+func skipEAC3InfoMetadata(b *codecBits, acmod uint64) bool {
 	if b.bits(1) == 0 {
-		return
+		return true
 	}
-	b.bits(5) // bsmod + copyrightb + origbs
+	service := b.bits(3)
+	b.bits(2) // copyrightb + origbs
 	if acmod == 2 {
 		b.bits(4) // dsurmod + dheadphonmod
 	}
@@ -162,6 +209,7 @@ func skipEAC3InfoMetadata(b *codecBits, acmod uint64) {
 		b.bits(8) // audprodi
 	}
 	b.bits(1) // sourcefscod (fscod < 3)
+	return service == 0
 }
 
 // Check the opening frame before trusting its header. The ANSI CRC-16
@@ -193,10 +241,6 @@ func matchesEAC3Box(data []byte, stream Stream) bool {
 	bitrate, independent := b.bits(13), b.bits(3)
 	freq, id, service := b.bits(2), b.bits(5), b.bits(5)
 	mode, lfe := b.bits(3), b.bits(1) != 0
-	// For these LFE layouts FFprobe reports a list of channels.
-	if lfe && (mode == 1 || mode == 4 || mode == 6) {
-		return false
-	}
 	return independent == 0 && id == 16 && service == 0 && b.bits(8) == 0 && bitrate >= 32 &&
 		freq < uint64(len(ac3Rates)) && stream.SampleRate == strconv.Itoa(ac3Rates[freq]) &&
 		stream.BitRate == strconv.FormatUint(bitrate*1000, 10) && stream.ChannelLayout == ac3Layout(mode, lfe)
@@ -207,10 +251,9 @@ func matchesAC3Box(data []byte, stream Stream) bool {
 		return false
 	}
 	b := codecBits{data: data}
-	freq, id := b.bits(2), b.bits(5)
-	b.bits(3)
+	freq, id, service := b.bits(2), b.bits(5), b.bits(3)
 	mode, lfe, bitrate := b.bits(3), b.bits(1), b.bits(5)
-	return id == 8 && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
+	return ac3BitstreamID(id) && service == 0 && freq < uint64(len(ac3Rates)) && mode > 0 && bitrate < uint64(len(ac3Bitrates)) &&
 		stream.SampleRate == strconv.Itoa(ac3Rates[freq]) && stream.BitRate == strconv.Itoa(ac3Bitrates[bitrate]*1000) &&
 		stream.ChannelLayout == ac3Layout(mode, lfe != 0) && stream.Channels == ac3Channels[mode]+flag(lfe != 0) && b.bits(5) == 0
 }

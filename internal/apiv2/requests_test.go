@@ -15,6 +15,9 @@ type fakeRequests struct {
 	requests []*mediarequests.Request
 	err      error
 
+	// personTitlesErr is EnsurePersonMissingTitlesAllowed's answer.
+	personTitlesErr error
+
 	lastViewer mediarequests.Viewer
 	lastFilter mediarequests.ListFilter
 	lastCreate mediarequests.CreateRequestInput

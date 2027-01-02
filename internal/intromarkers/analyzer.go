@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -43,8 +42,7 @@ type Analyzer struct {
 	// moviePageSize is how many movies a scheduled run lists at a time;
 	// zero means movieCandidatePageSize.
 	moviePageSize int
-	// node names this server in recorded silence refinement failures, which
-	// only defer retries on the server that recorded them.
+	// node scopes credits and silence refinement retries to this server.
 	node string
 	// build names the running build in recorded season checks
 	// (buildIdentity). Empty records none and checks every season.
@@ -77,9 +75,10 @@ type Analyzer struct {
 const maxConcurrentFingerprintLookups = 4
 
 // WithPlaybackPriority marks analysis a viewer is waiting on, letting it use
-// the ffmpeg slot reserved for playback and run ffmpeg at normal process
-// priority. Background callers, such as admin refreshes, must not use it or
-// they would queue ahead of playback.
+// the ffmpeg slot reserved for playback so it does not stall behind scheduled
+// or admin runs. On Linux, its ffmpeg processes still run at background CPU
+// and I/O priority (see runAnalysis). Background callers, such as admin
+// refreshes, must not use it or they would queue ahead of playback.
 func WithPlaybackPriority(ctx context.Context) context.Context {
 	return mediasample.WithInteractive(ctx)
 }
@@ -122,10 +121,6 @@ func NewAnalyzer(repo *Repository, config Config, logger *slog.Logger) *Analyzer
 	if logger == nil {
 		logger = slog.Default()
 	}
-	node, _ := os.Hostname()
-	if node == "" {
-		node = "silo"
-	}
 	extractor := NewChromaprintExtractor(config)
 	extractor.logger = logger
 	return &Analyzer{
@@ -137,7 +132,7 @@ func NewAnalyzer(repo *Repository, config Config, logger *slog.Logger) *Analyzer
 		refiner:      NewSilenceBoundaryRefiner(config),
 		config:       config,
 		logger:       logger,
-		node:         node,
+		node:         mediaartifact.Recorder(),
 		build:        buildIdentity(buildinfo.Current()),
 		workers:      config.MaxParallelFFmpeg,
 		ffmpegSlots:  mediasample.NewLimiter(config.MaxParallelFFmpeg),

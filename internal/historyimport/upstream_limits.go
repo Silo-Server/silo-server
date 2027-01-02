@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 	"sync"
 )
 
@@ -36,10 +37,23 @@ const (
 	// one run, so it cannot multiply the listing limit by naming many
 	// sections or series.
 	maxRunBytes int64 = 64 << 30
-	// maxRunRetainedBytes caps what one run holds across pages, which is only
-	// the in-progress lists and the Plex watchlist: roughly 100,000 items with their ids. Watched
-	// history is never held, however long it is.
+	// maxRunRetainedBytes caps the lists one run holds across pages, which are
+	// only the in-progress lists, the shows in Emby's Continue Watching row, and
+	// the Plex watchlist: roughly 100,000 items with their ids. Watched history is
+	// never held, however long it is.
 	maxRunRetainedBytes int64 = 64 << 20
+	// maxKeptTitleBytes and maxKeptTextBytes cut each title, and each warning or
+	// lookup error, that a run keeps. The source chooses how long they are, so a
+	// fixed number of entries bounds memory only together with a fixed entry size.
+	// Titles are for display: matching uses ids.
+	maxKeptTitleBytes = 512
+	maxKeptTextBytes  = 2 << 10
+	// maxProviderIDBytes is far longer than any TMDB, IMDb, or TVDB id. Unmatched
+	// reasons repeat a show's ids for each of its episodes, so a longer one would
+	// cost a page many times its size.
+	maxProviderIDBytes = 64
+	// maxSourceIDBytes is far longer than any Emby, Jellyfin, or Plex item id.
+	maxSourceIDBytes = 256
 	// upstreamErrorBodyBytes caps how much of a non-2xx body is kept for
 	// diagnostics.
 	upstreamErrorBodyBytes = 2048
@@ -178,6 +192,36 @@ func releaseItems[T retainedSizer](ctx context.Context, items []T) {
 // mapEntryOverhead approximates a map entry's storage beyond its key and
 // value bytes.
 const mapEntryOverhead = 48
+
+// keptText returns a copy of source text cut to limit bytes. The copy does not
+// hold the longer original in memory.
+func keptText(s string, limit int) string {
+	if len(s) > limit {
+		s = strings.ToValidUTF8(s[:limit], "")
+	}
+	return strings.Clone(s)
+}
+
+// usableProviderID trims a source's provider id, and returns "" for one too long
+// to be real.
+func usableProviderID(id string) string {
+	id = strings.TrimSpace(id)
+	if len(id) > maxProviderIDBytes {
+		return ""
+	}
+	return strings.Clone(id)
+}
+
+// keptProviderIDs copies the ids a match can use and drops the rest.
+func keptProviderIDs(ids map[string]string) map[string]string {
+	kept := make(map[string]string, 3)
+	for _, key := range []string{"imdb", "tmdb", "tvdb"} {
+		if id := providerID(ids, key); id != "" {
+			kept[key] = id
+		}
+	}
+	return kept
+}
 
 func sizeOf[T any]() int64 {
 	return int64(reflect.TypeFor[T]().Size())

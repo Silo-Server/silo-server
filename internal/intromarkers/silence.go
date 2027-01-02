@@ -45,8 +45,7 @@ func (r *SilenceBoundaryRefiner) RefineChapterEnd(ctx context.Context, candidate
 			NoiseDB:    *cfg.SilenceNoiseThresholdDB,
 			MinSeconds: cfg.SilenceMinimumDurationSeconds,
 		}},
-		Threads:    1,
-		Background: backgroundAnalysis(ctx),
+		Threads: 1,
 	})
 	if err != nil {
 		return segment, false, fmt.Errorf("detecting intro boundary silence for file %d: %w", candidate.FileID, err)

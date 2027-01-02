@@ -189,7 +189,7 @@ func TestRealFFmpegMakesTheRenditionEveryClientPlays(t *testing.T) {
 			}
 			p, _ := testPackager(t, ffmpeg, 0)
 			ring := newBoundedRing(len(stream) + 1)
-			if plan.VideoCopy != tc.copy || (tc.late && info.Width != 0) {
+			if plan.VideoCopy != tc.copy || tc.late && info.Width != 0 {
 				t.Fatalf("unexpected plan %+v for %+v", plan, info)
 			}
 			got, err := p.Start(t.Context(), livetv.PackageRequest{IngestID: "ingest1", Plan: plan, Info: info, Input: ring.Reader, Window: time.Hour})
@@ -247,10 +247,60 @@ func h264Stream(t *testing.T, ffmpeg, seconds string) []byte {
 		"-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2")
 }
 
+// FFmpeg gathers sound that is a few bytes a frame, as silence is. A part that
+// has pictures and no sound is the last that hls.js plays.
+func TestRealFFmpegEveryPartHasItsSound(t *testing.T) {
+	ffmpeg, ffprobe := requireFFmpeg(t)
+	stream := syntheticStream(t, ffmpeg, "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "9",
+		"-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2")
+	r, ring := packageAsPlanned(t, ffmpeg, stream)
+	writePaced(t, ring, stream, 9, 6)
+	waitSegments(t, r, 1, 2)
+	r.mu.Lock()
+	segs := slices.Clone(r.cur.segs)
+	r.mu.Unlock()
+	for _, s := range segs {
+		for i := range s.parts {
+			seg, err := r.OpenSegment(t.Context(), 1, partName(s.seq, i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), ffprobe, "-v", "error", "-f", "mpegts", "-show_entries", "packet=codec_type,dts_time", "-of", "csv=p=0", "-i", "pipe:0")
+			cmd.Stdin = seg
+			out, err := cmd.Output()
+			_ = seg.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			last := map[string]float64{}
+			for line := range strings.Lines(string(out)) {
+				kind, at, _ := strings.Cut(strings.TrimSpace(line), ",")
+				last[kind], _ = strconv.ParseFloat(strings.Trim(at, ","), 64)
+			}
+			if behind := last["video"] - last["audio"]; last["audio"] == 0 || behind > 0.15 {
+				t.Errorf("the sound of part %d of segment %d ends %.2f s before its picture", i, s.seq, behind)
+			}
+		}
+	}
+}
+
 // packageAsPlanned starts what the planner makes of a stream for every player.
 func packageAsPlanned(t *testing.T, ffmpeg string, stream []byte) (*rendition, livetv.Ring) {
 	t.Helper()
 	p, _ := testPackager(t, ffmpeg, 0)
+	return packageBy(t, p, stream)
+}
+
+// packageUnmended is packageAsPlanned, where a loss begins a new run.
+func packageUnmended(t *testing.T, ffmpeg string, stream []byte) (*rendition, livetv.Ring) {
+	t.Helper()
+	p, _ := testPackager(t, ffmpeg, 0)
+	p.unmended = true
+	return packageBy(t, p, stream)
+}
+
+func packageBy(t *testing.T, p *Packager, stream []byte) (*rendition, livetv.Ring) {
+	t.Helper()
 	info := inputInfo(t, stream)
 	plan, err := p.cfg.Planner.Plan(info)
 	if err != nil || !plan.VideoCopy {
@@ -303,7 +353,7 @@ func TestRealFFmpegKeepsTheRateOfASoundAfterSilence(t *testing.T) {
 			stream := syntheticStream(t, ffmpeg, slices.Concat([]string{"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25"}, sound,
 				[]string{"-t", strconv.Itoa(seconds), "-c:v", "libx264", "-preset", "veryfast", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0", "-pix_fmt", "yuv420p"})...)
 			second := len(stream) / 188 / seconds
-			r, ring := packageAsPlanned(t, ffmpeg, stream)
+			r, ring := packageUnmended(t, ffmpeg, stream)
 			// The first run begins between two packets of the sound, the second in a hole.
 			input := without(withLoss(stream, 10*second), 0x101, 6*second, 16*second)
 			writePaced(t, ring, input[second*188:], seconds-1, 8)
@@ -381,7 +431,7 @@ func TestRealFFmpegRemembersAHoleOverLostPictures(t *testing.T) {
 	const seconds = 32
 	stream := h264Stream(t, ffmpeg, strconv.Itoa(seconds))
 	second := len(stream) / 188 / seconds
-	r, ring := packageAsPlanned(t, ffmpeg, stream)
+	r, ring := packageUnmended(t, ffmpeg, stream)
 	writePaced(t, ring, without(withLoss(withLoss(stream, 19*second), 12*second), 0x101, 5*second, 30*second), seconds, 8)
 	waitSegments(t, r, 3, 2)
 	between := segmentsOfRun(r, 2)
@@ -432,24 +482,21 @@ func silencesIn(t *testing.T, ffmpeg, path string) (silent []float64) {
 	return silent
 }
 
-// Chrome's decoder can stop at a picture that refers to one that was lost, as
-// after a source that reconnects at once. So all that refers to it is left out,
-// and the copy goes on in a new run of the same epoch: viewers keep their place,
-// also when it was a keyframe that was lost. A source that merely counts anew at
-// each keyframe lacks nothing.
-func TestRealFFmpegLeavesOutPicturesThatLackAnother(t *testing.T) {
+// Decoders can stop at a picture that refers to one that was lost, as after a source
+// that reconnects at once. So all that refers to it is replaced by the last whole
+// picture (mender), and the copy goes on in the same run: nothing is missing of the
+// sound, also when it was a keyframe that was lost. A source that merely counts anew
+// at each keyframe lacks nothing.
+func TestRealFFmpegGoesOnWithoutPicturesThatLackAnother(t *testing.T) {
 	ffmpeg, ffprobe := requireFFmpeg(t)
 	const seconds, video = 20, 0x100
 	stream := h264Stream(t, ffmpeg, strconv.Itoa(seconds))
 	second := len(stream) / 188 / seconds
-	keyframe := func(pkt []byte) bool {
-		return int(pkt[1]&0x1F)<<8|int(pkt[2]) == video && pkt[3]&0x20 != 0 && pkt[4] > 0 && pkt[5]&0x40 != 0
-	}
 	fifth, keys := 0, 0
 	anew, by := slices.Clone(stream), byte(0)
 	for at := range len(stream) / 188 {
 		pkt := anew[at*188 : at*188+188]
-		if keyframe(pkt) {
+		if beginsKeyframe(pkt) {
 			if by, keys = by+5, keys+1; keys == 5 {
 				fifth = at
 			}
@@ -464,17 +511,16 @@ func TestRealFFmpegLeavesOutPicturesThatLackAnother(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		input []byte
-		runs  int64
 	}{
-		{"three packets of a picture", withLoss(stream, 9*second), 2},
-		{"three packets of a keyframe", withLoss(stream, fifth+1), 2},
-		{"a source that is back at once", half(9 * second), 2},
-		{"it counts anew at each keyframe", anew, 1},
+		{"three packets of a picture", withLoss(stream, 9*second)},
+		{"three packets of a keyframe", withLoss(stream, fifth+1)},
+		{"a source that is back at once", half(9 * second)},
+		{"it counts anew at each keyframe", anew},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, ring := packageAsPlanned(t, ffmpeg, stream)
 			writePaced(t, ring, tc.input, seconds, 8)
-			waitSegments(t, r, tc.runs, 3)
+			waitSegments(t, r, 1, seconds/copyCut-2) // well past the loss
 			if r.Epoch() != 1 {
 				t.Errorf("a player is sent to epoch %d", r.Epoch())
 			}
@@ -482,9 +528,9 @@ func TestRealFFmpegLeavesOutPicturesThatLackAnother(t *testing.T) {
 			requirePlaysAcross(t, ffmpeg, r, r.Epoch())
 			// They begin together: a player takes the first sample for the beginning.
 			// The sound has one frame of the encoder's before it.
-			times := packetTimes(t, ffprobe, r, r.Epoch(), segmentsOfRun(r, tc.runs)[0])
+			times := packetTimes(t, ffprobe, r, r.Epoch(), segmentsOfRun(r, 1)[0])
 			if ahead := slices.Min(times["video"]) - slices.Min(times["audio"]); math.Abs(ahead) > 0.03 {
-				t.Errorf("the sound of run %d begins %.2f s before its picture", tc.runs, ahead)
+				t.Errorf("the sound begins %.2f s before its picture", ahead)
 			}
 		})
 	}

@@ -35,9 +35,9 @@ registry: id, label, description, and search index. The bare
 from earlier layouts redirect to the page that absorbed them rather than
 404ing (`LEGACY_ADMIN_SETTINGS_PAGE_ALIASES`). `⌘K`
 (`AdminSectionCommandDialog`) is mounted in `AdminLayout`, and the search
-field at the top of the desktop admin sidebar opens it; it lists the
+field at the top of the desktop admin sidebar opens it. Empty, it lists the
 sidebar's pages with each topic as its own group, so "Settings" always reads
-under its topic, and it finds every indexed setting.
+under its topic; see [Settings search](#settings-search) for what a query finds.
 
 A setting lives on the page whose name covers it. Public signups and
 self-service password reset only work with Silo passwords, so they sit with
@@ -181,6 +181,58 @@ grouped list (`SettingsIndexList`). Crossing in or out is the one navigation
 that changes what the column holds, so its contents slide in from the side the
 reader is heading toward (`useSidebarSwap`), and the profile menu loads the
 settings code when it opens.
+
+## Settings search
+
+People search for a problem ("cpu is at 100 percent"), not for what Silo calls
+the setting. `⌘K` in the admin area and the search field in personal settings
+both rank every page and every named setting against a plain question, best
+first; picking a setting opens its page, scrolls to it, and marks it. The admin
+palette also finds the admin's own personal settings, ranked slightly lower.
+
+Search runs locally in the browser (`web/src/lib/settingsSearch/`). It uses no
+model or AI provider, and typing never sends queries to the server. Opening the
+search surface can fetch personal page availability so the list matches what the
+signed-in profile can open. The first search builds the index once, and later
+queries reuse it while comparing words against the inputs below.
+
+- **Phrases** (`phrases.ts`): for every page and setting, short everyday ways to ask
+  for it. This is what makes plain questions work, far more than the scoring.
+- **Synonyms** (`synonyms.ts`): words for the same thing, such as movie and film, so
+  a phrase need not repeat them.
+- **Scoring** (`rank.ts`): rare words count for more, and word starts, endings and
+  one-letter typos still match. Not every word has to match, so the filler in a
+  question does no harm. A phrase that covers the whole question beats one that
+  shares a word with it.
+
+Phrases and synonyms are English. In another interface language the translated
+labels and descriptions match as well, by the same rules.
+
+The index comes from the page registries in `web/src/lib/`: `adminSettingsSearch.ts`
+(`ADMIN_SETTINGS_NAV`), `adminNavigation.ts`, and `userSettingsNav.ts`. When a
+setting is added, renamed, or moved:
+
+- List it under its page in page order, by the message id of the label *the
+  page shows*. Search finds the row by that text (`settingReveal.ts` in
+  `web/src/lib/`); a separate copy can drift or translate differently, so
+  jumping to the row stops working.
+- Update or move any entry for it in `phrases.ts`, which keys phrases by page
+  path and label message id (checked by `search.test.ts`). Give a new setting 4 to
+  8 phrases a newcomer would type: a problem, a goal, or another product's name
+  for it. A phrase should fit this setting better than any other.
+
+When a picked setting is hidden behind another setting, `settingReveal.ts`
+scrolls to the closest visible setting listed above it in the registry without
+marking it, and leaves the page at its top only if none of those is visible
+either. A closed `AdvancedSection` opens for the row it holds without changing
+the open state saved in `localStorage`.
+
+An AI provider was considered for matching and for written answers. Most servers
+have none, and it would send each search outside the server and add seconds of
+latency and cost. A small table of word vectors in the browser was tried and
+removed: on unseen questions, phrases for every setting put the right page in
+the top three for 93%, against 80% for vectors with phrases for only some
+settings.
 
 ## Visual system
 

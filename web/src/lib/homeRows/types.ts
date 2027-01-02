@@ -75,6 +75,14 @@ export class RowChangedError extends Error {
   }
 }
 
+/** The server refused the row, and the page has already said why. */
+export class RowRefusedError extends Error {
+  constructor() {
+    super("row refused");
+    this.name = "RowRefusedError";
+  }
+}
+
 export interface HomeRowsCapabilities {
   /** Step 2 and Edit row show a live preview of the draft. */
   draftPreview: boolean;
