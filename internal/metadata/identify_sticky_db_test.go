@@ -73,7 +73,7 @@ func TestPersistMarksIdentityWithTheIdentityWritePostgres(t *testing.T) {
 	ctx := context.Background()
 	itemRepo := catalog.NewItemRepository(pool)
 	providerRepo := catalog.NewProviderIDRepository(pool)
-	svc := &MetadataService{dbPool: pool}
+	svc := identifyMoveService(pool)
 
 	suffix := uuid.NewString()
 	owner, chosen := "identity-tx-owner-"+suffix, "identity-tx-chosen-"+suffix
@@ -89,6 +89,20 @@ func TestPersistMarksIdentityWithTheIdentityWritePostgres(t *testing.T) {
 	if err := providerRepo.ReplaceByContentID(ctx, owner, map[string]string{"tmdb": tmdbID}); err != nil {
 		t.Fatalf("seed provider id: %v", err)
 	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO metadata_refresh_debt (target_type, content_id, reason_mask, next_refresh_at, attempt_count)
+		SELECT 'item', id, $2, NOW(), 8 FROM unnest($1::text[]) id`, []string{owner, chosen}, RefreshDebtReasonCoreMetadataIncomplete); err != nil {
+		t.Fatalf("seed refresh attempts: %v", err)
+	}
+	attempts := func(id string) int {
+		t.Helper()
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT attempt_count FROM metadata_refresh_debt WHERE target_type = 'item' AND content_id = $1`, id).Scan(&count); err != nil {
+			t.Fatalf("read refresh attempts: %v", err)
+		}
+		return count
+	}
+	steps := itemWriteSteps{identityChosen: true, resetAttempts: true}
 	isChosen := func(id string) bool {
 		t.Helper()
 		var marked bool
@@ -99,17 +113,33 @@ func TestPersistMarksIdentityWithTheIdentityWritePostgres(t *testing.T) {
 	}
 
 	item := &models.MediaItem{ContentID: chosen, Type: "movie", Title: "Chosen", SortTitle: "chosen", Status: "matched"}
-	if err := svc.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, itemWriteSteps{identityChosen: true}); err == nil {
+	if err := svc.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, steps); err == nil {
 		t.Fatal("persist succeeded although another item owns the provider ID")
 	}
 	if isChosen(chosen) {
 		t.Error("a failed identity write left the Identify mark")
 	}
-	if err := svc.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, map[string]string{"imdb": "tt" + tmdbID}, itemWriteSteps{identityChosen: true}); err != nil {
+	if got := attempts(chosen); got != 8 {
+		t.Errorf("a failed identity write left %d refresh attempts, want 8", got)
+	}
+	if err := svc.persistItemAndProviderIDsOnceTx(ctx, itemRepo, providerRepo, item, map[string]string{"imdb": "tt" + tmdbID}, steps); err != nil {
 		t.Fatalf("persist: %v", err)
 	}
 	if !isChosen(chosen) {
 		t.Error("a committed identity write did not record the Identify mark")
+	}
+	if got := attempts(chosen); got != 0 {
+		t.Errorf("a committed identity write left %d refresh attempts, want 0", got)
+	}
+
+	// The item that owns the ID keeps its row when the write merges into it,
+	// so its own attempts start over too.
+	kept, err := svc.persistItemAndProviderIDsTx(ctx, itemRepo, providerRepo, item, map[string]string{"tmdb": tmdbID}, false, nil, false, "movie", steps)
+	if err != nil || kept != owner {
+		t.Fatalf("persist onto the owner = %q, %v, want %s", kept, err, owner)
+	}
+	if got := attempts(owner); got != 0 {
+		t.Errorf("the item the write merged into has %d refresh attempts, want 0", got)
 	}
 }
 

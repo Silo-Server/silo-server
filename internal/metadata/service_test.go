@@ -548,15 +548,28 @@ func (r *fakeRefreshDebtRepo) RestartTerminalEpisodeDebt(_ context.Context, targ
 	if !ok {
 		return nil
 	}
+	added := !hasRefreshDebtReason(debt.ReasonMask, RefreshDebtReasonEpisodeIncomplete)
 	debt.ReasonMask |= RefreshDebtReasonEpisodeIncomplete
 	now := time.Now()
 	if debt.AttemptCount < refreshDebtEpisodeTerminalAttempts || debt.LastAttemptAt == nil || !debt.LastAttemptAt.Before(attemptedBefore) ||
 		!debt.NextRefreshAt.After(now) || (debt.LeaseExpiresAt != nil && !debt.LeaseExpiresAt.Before(now)) {
+		if added {
+			debt.Priority = max(debt.Priority, refreshDebtPriority(0))
+		}
 		return nil
 	}
 	debt.Priority = max(debt.Priority, refreshDebtPriority(RefreshDebtReasonEpisodeIncomplete))
 	debt.AttemptCount = 0
 	debt.NextRefreshAt = nextRefreshAt
+	return nil
+}
+
+func (r *fakeRefreshDebtRepo) ResetItemAttempts(_ context.Context, contentID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if debt, ok := r.debts[contentID]; ok {
+		debt.AttemptCount = 0
+	}
 	return nil
 }
 

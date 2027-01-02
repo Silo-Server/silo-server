@@ -9,6 +9,9 @@
 # A Complete Refresh of a show matched by hand leaves its files out of the
 # library and out of Unmatched Items for hours.
 ./internal/metadata TestCompleteRefreshKeepsHandMatchedFolderVisibleDB
+# A server that restarts during refreshes parks the titles that still wait for
+# details, so they aren't looked up again for 90 days.
+./internal/metadata TestUnsettledRefreshClaimIsCountedOnceDB
 # Refreshing one episode leaves a running show's next episodes off the calendar,
 # or a Reset to Provider of one episode changes the rest of its season.
 ./internal/metadata TestEpisodeRefreshQueuesSeasonForNewEpisodesDB

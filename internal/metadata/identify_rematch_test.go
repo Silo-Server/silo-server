@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Silo-Server/silo-server/internal/models"
 )
@@ -93,6 +94,24 @@ func runIdentify(t *testing.T, h *testHarness, contentID, tmdb, language string)
 		ContentID: contentID, ProviderIDs: map[string]string{"tmdb": tmdb}, Language: language, Mode: ModeIdentify,
 	}, []Provider{provider}); err != nil {
 		t.Fatalf("ProcessWithProviders: %v", err)
+	}
+}
+
+// Refresh attempts spent on the wrong film don't park the right one: it is
+// tried again in a day, not in 90.
+func TestIdentifyStartsRefreshAttemptsOver(t *testing.T) {
+	const contentID = "146000000000000100"
+	h := newTestHarness()
+	seedWrongMatch(t, h, contentID)
+	debts := newFakeRefreshDebtRepo()
+	h.service.refreshDebtRepo = debts
+	debts.debts[contentID] = &models.MetadataRefreshDebt{
+		TargetType: RefreshTargetItem, ContentID: contentID, Priority: refreshDebtTerminalPriority,
+		ReasonMask: RefreshDebtReasonCoreMetadataIncomplete, AttemptCount: refreshDebtFruitlessAttempts,
+	}
+	runIdentify(t, h, contentID, "200", "en")
+	if delay := time.Until(debts.debts[contentID].NextRefreshAt).Round(time.Hour); delay != 24*time.Hour {
+		t.Errorf("next refresh in %s after the new match, want a day", delay)
 	}
 }
 
