@@ -203,7 +203,7 @@ type AdminHandler struct {
 	// BootstrapEnvVars names the environment variable that sets each key in
 	// BootstrapSensitiveConfigured, for the admin UI to show. A key there
 	// without a BootstrapSensitiveValues entry is stored for the whole
-	// cluster: it is locked here, and its stored row is the value in effect.
+	// cluster: it is locked here, and the settings show its stored row.
 	BootstrapEnvVars        map[string]string
 	RedisBootstrapAvailable bool
 	OnUserSessionsRevoked   func(ctx context.Context, userID int)
