@@ -3,6 +3,7 @@ package intromarkers
 import (
 	"encoding/hex"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
@@ -90,7 +91,11 @@ func (r recapChapter) correct(audio Segment) (Segment, bool) {
 // Ignore suspect chapters during alignment so they cannot move a match
 // or place another file's intro. The writer still needs the original
 // chapter evidence to detect a concurrent probe.
-func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config, complete bool) map[int]Segment {
+//
+// needSilences are the files whose chapter or correction this comparison
+// cannot settle, because fingerprints were cached without silences. Their
+// stored intro stays until readMissingSilences has read the openings again.
+func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cfg Config, complete bool) (segments map[int]Segment, needSilences []int) {
 	hidden := make(map[int][]models.MediaChapter)
 	for i := range inputs {
 		if inputs[i].Candidate.recap.prefix > 0 {
@@ -98,13 +103,15 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 			inputs[i].Candidate.Chapters = nil
 		}
 	}
-	segments := CompareFingerprints(inputs, cfg)
+	segments = CompareFingerprints(inputs, cfg)
 	profile := introProfile(cfg)
 	anchors := append(chapterIntroAnchors(inputs, g.OpeningNamed, segments), manualIntroAnchors(manualInputs, profile)...)
 	placed := transferAnchorIntros(inputs, anchors, profile)
 	for i, chapters := range hidden {
 		inputs[i].Candidate.Chapters = chapters
 	}
+	silencesMissing := slices.ContainsFunc(inputs, func(input fingerprintInput) bool { return !input.SilencesRead })
+	mixed := silencesMissing && slices.ContainsFunc(inputs, func(input fingerprintInput) bool { return input.SilencesRead })
 	for _, input := range inputs {
 		id, recap := input.Candidate.FileID, input.Candidate.recap
 		if recap.prefix != 0 {
@@ -118,17 +125,36 @@ func (g candidateGroup) seasonIntros(inputs, manualInputs []fingerprintInput, cf
 		// An anchor can repeat the displaced timing. Only a strong
 		// direct match can establish or revise a correction.
 		direct := segments[id]
-		if complete && input.canCorrectChapter(direct, g.OpeningNamed) {
-			direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
-			if input.Candidate.correctsCopy() {
-				direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
+		if complete && silencesMissing {
+			// Even a strong match can still depend on a peer's unsplit
+			// opening after a partial read. Recheck the whole group first.
+			possible := direct
+			if mixed && possible.Confidence >= chromaprintInconsistentConfidence {
+				// Split and unsplit matches can differ in length alone.
+				possible.Confidence = chromaprintConsistentConfidence
 			}
-			segments[id] = direct
-		} else if anchor, ok := placed[id]; ok {
+			if input.Candidate.holdsDisplacedCorrection() || input.canCorrectChapter(possible, g.OpeningNamed) {
+				needSilences = append(needSilences, id)
+			}
+		} else if complete {
+			if restored, ok := input.confirmedChapter(direct, g.OpeningNamed); ok {
+				segments[id] = restored
+				continue
+			}
+			if input.canCorrectChapter(direct, g.OpeningNamed) {
+				direct.Algorithm = markers.ChromaprintDisplacedAlgorithm
+				if input.Candidate.correctsCopy() {
+					direct.Algorithm = markers.ChromaprintDisplacedCopyAlgorithm
+				}
+				segments[id] = direct
+				continue
+			}
+		}
+		if anchor, ok := placed[id]; ok {
 			segments[id] = anchor
 		}
 	}
-	return segments
+	return segments, needSilences
 }
 
 // A provider refresh can change a pair without changing the file.

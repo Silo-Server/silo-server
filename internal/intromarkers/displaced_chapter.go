@@ -97,6 +97,18 @@ func (c Candidate) correctionChapter(openingNamed bool) (Segment, bool) {
 	return own, true
 }
 
+// mayCorrectEither reports whether a correction to audio may have rejected
+// either of two chapters: the readings correctionChapter checks differ, and
+// audio is displaced from both. A chapter outside the window was never
+// compared, so no correction rejected it.
+func (input fingerprintInput) mayCorrectEither(audio Segment) bool {
+	own, ok := DetectChapterIntro(input.Candidate.Chapters, false)
+	opening, found := DetectChapterIntro(input.Candidate.Chapters, true)
+	return ok && found && own != opening &&
+		windowCovers(input, own) && displacedChapter(own, audio) &&
+		windowCovers(input, opening) && displacedChapter(opening, audio)
+}
+
 // A forced refresh can run without Chromaprint. Keep a strong season match
 // over the same displaced chapter, but let a new chapter outside the audio
 // window or with different bounds take effect.
@@ -115,6 +127,12 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 	}
 	chapter := Segment{Start: *c.IntroStart, End: *c.IntroEnd}
 	if c.holdsDisplacedCorrection() {
+		// A match can snap onto one of two chapters. Storing it would place a
+		// chapter the correction may have rejected, and hide that from the
+		// next run.
+		if input.mayCorrectEither(chapter) && !input.mayCorrectEither(shared) {
+			return false
+		}
 		// A later comparison can match only part of the theme. Check the
 		// duration against the authored chapter, or the last verified match
 		// when the original marker was a copy.
@@ -136,6 +154,26 @@ func (input fingerprintInput) canCorrectChapter(shared Segment, openingNamed boo
 		chapter = detected
 	}
 	return comparisonMayContradictChapter(input, chapter, shared) && displacedChapter(chapter, shared)
+}
+
+// confirmedChapter returns the chapter intro of a file that holds a correction,
+// when shared starts where that chapter does. The correction is then wrong, as
+// when it was made on a fingerprint cached without silences: a studio logo
+// joined to the theme moves the match early at both ends. A chapter that is not
+// the one the correction rejected proves nothing about it, so neither chapter is
+// restored when either may be that one.
+func (input fingerprintInput) confirmedChapter(shared Segment, openingNamed bool) (Segment, bool) {
+	c := input.Candidate
+	if !input.SilencesRead || !c.holdsDisplacedCorrection() || !c.marker(kindIntro).present() {
+		return Segment{}, false
+	}
+	if input.mayCorrectEither(Segment{Start: *c.IntroStart, End: *c.IntroEnd}) {
+		return Segment{}, false
+	}
+	chapter, ok := DetectChapterIntro(c.Chapters, openingNamed)
+	rejected, _ := c.correctionChapter(openingNamed)
+	return chapter, ok && chapter == rejected && comparisonMayContradictChapter(input, chapter, shared) &&
+		math.Abs(shared.Start-chapter.Start) <= anchorDisplacedSeconds
 }
 
 // chapterClassIntro includes both the file's own chapter and copies from another version.

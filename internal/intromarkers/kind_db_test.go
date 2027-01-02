@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Silo-Server/silo-server/internal/markers"
+	"github.com/Silo-Server/silo-server/internal/mediasample"
 	"github.com/Silo-Server/silo-server/internal/scanner"
 )
 
@@ -360,6 +362,121 @@ func TestChapterFallbackAfterProbePostgres(t *testing.T) {
 	got := read()
 	if !got.marker(kindIntro).present() || *got.IntroStart != 730 || *got.IntroEnd != 779 {
 		t.Fatal("retry did not restore the new 730–779 second chapter")
+	}
+}
+
+// While a peer had an Opening chapter, a file's Opening Credits were its intro
+// and an old fingerprint displaced them. Once the peer's chapters are gone its
+// Intro chapter is, and the stored timing is displaced from that one too.
+// Reading the openings again must not restore a chapter nothing had rejected.
+func TestCorrectionThatFitsTwoChaptersStaysPostgres(t *testing.T) {
+	pool := movieTestPool(t)
+	ctx := t.Context()
+	prefix := fmt.Sprintf("ambiguous-displaced-%d-", time.Now().UnixNano())
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var folderID int
+	if err := pool.QueryRow(ctx, `INSERT INTO media_folders (type, name, enabled, intro_detection_enabled) VALUES ('series', $1, true, true) RETURNING id`, prefix+"library").Scan(&folderID); err != nil {
+		t.Fatal(err)
+	}
+	seriesID, seasonID := prefix+"series", prefix+"season"
+	t.Cleanup(func() {
+		cleanup := context.Background()
+		for _, stmt := range []string{
+			`DELETE FROM media_files WHERE media_folder_id = $1`,
+			`DELETE FROM media_folders WHERE id = $1`,
+		} {
+			if _, err := pool.Exec(cleanup, stmt, folderID); err != nil {
+				t.Errorf("clean ambiguous displaced fixture: %v", err)
+			}
+		}
+		if _, err := pool.Exec(cleanup, `DELETE FROM media_items WHERE content_id = $1`, seriesID); err != nil {
+			t.Errorf("clean ambiguous displaced fixture: %v", err)
+		}
+	})
+	exec(`INSERT INTO media_items (content_id, type, title) VALUES ($1, 'series', 'Ambiguous displaced')`, seriesID)
+	exec(`INSERT INTO seasons (content_id, series_id, season_number) VALUES ($1, $2, 1)`, seasonID, seriesID)
+
+	targetChapters := `[
+		{"index":0,"title":"Intro","start_seconds":7,"end_seconds":67.3},
+		{"index":1,"title":"Part A","start_seconds":67.3,"end_seconds":80},
+		{"index":2,"title":"Opening Credits","start_seconds":80,"end_seconds":139},
+		{"index":3,"title":"Part B","start_seconds":139,"end_seconds":1422}
+	]`
+	cfg := DefaultConfig("ffmpeg")
+	repo := NewRepository(pool)
+	opening := randomPoints(476, 7076, 1)
+	extractor := &openingExtractor{fingerprints: map[int]Fingerprint{}}
+	var target int
+	for episode := 1; episode <= 4; episode++ {
+		episodeID := fmt.Sprintf("%sep-%d", prefix, episode)
+		exec(`INSERT INTO episodes (content_id, series_id, season_id, season_number, episode_number) VALUES ($1, $2, $3, 1, $4)`,
+			episodeID, seriesID, seasonID, episode)
+		chapters := "[]"
+		if episode == 2 {
+			chapters = targetChapters
+		}
+		var fileID int
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_files (
+				media_folder_id, file_path, episode_id, season_number, episode_number,
+				file_hash, file_size, duration, codec_video, codec_audio, chapters
+			) VALUES ($1, $2, $3, 1, $4, $5, $6, 1422, 'h264', 'aac', $7::jsonb)
+			RETURNING id`,
+			folderID, fmt.Sprintf("/%s/e%d.mkv", prefix, episode), episodeID, episode,
+			fmt.Sprintf("%shash-%d", prefix, episode), int64(1000+episode), chapters,
+		).Scan(&fileID); err != nil {
+			t.Fatal(err)
+		}
+		if episode == 2 {
+			target = fileID
+		}
+
+		c := Candidate{
+			FileID:          fileID,
+			FileHash:        fmt.Sprintf("%shash-%d", prefix, episode),
+			FileSize:        int64(1000 + episode),
+			DurationSeconds: 1422,
+		}
+		cached := cachedFingerprint(c, cfg, pointsSharing(1300, uint64(episode), opening, 0))
+		if err := repo.UpsertFingerprint(ctx, *cached); err != nil {
+			t.Fatal(err)
+		}
+		read := *cached
+		read.FingerprintFormat = chromaprintSilenceFormat
+		read.Silences = []mediasample.Interval{{Start: 0, End: 1.28}, {Start: 4.39, End: 6.05}}
+		extractor.fingerprints[fileID] = read
+	}
+	// The timing an old fingerprint gave the 80–139 second Opening Credits.
+	exec(`
+		UPDATE media_files
+		SET intro_start = 0, intro_end = 58.733,
+			intro_markers_source = 'scanner',
+			intro_markers_confidence = 0.90,
+			intro_markers_algorithm = $2,
+			intro_markers_detected_at = now()
+		WHERE id = $1`, target, markers.ChromaprintDisplacedAlgorithm)
+
+	analyzer := &Analyzer{repo: repo, extractor: extractor, config: cfg, logger: slog.New(slog.DiscardHandler)}
+	if _, err := analyzer.RunEpisodes(ctx, EpisodeMarkerKinds{Intro: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if reads := extractor.reads.Load(); reads != 4 {
+		t.Fatalf("reread %d openings, want all 4", reads)
+	}
+	var start, end float64
+	var algorithm string
+	if err := pool.QueryRow(ctx, `
+		SELECT intro_start, intro_end, intro_markers_algorithm
+		FROM media_files WHERE id = $1`, target).Scan(&start, &end, &algorithm); err != nil {
+		t.Fatal(err)
+	}
+	if algorithm != markers.ChromaprintDisplacedAlgorithm || start != 0 || math.Abs(end-58.733) > 0.001 {
+		t.Fatalf("intro = %.3f–%.3f (%s), want the stored correction 0–58.733 kept", start, end, algorithm)
 	}
 }
 

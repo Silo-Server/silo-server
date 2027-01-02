@@ -1,3 +1,5 @@
+# After a peer loses its Opening chapter, Skip Intro does not move to a chapter the stored correction may have rejected.
+./internal/intromarkers TestCorrectionThatFitsTwoChaptersStaysPostgres
 # Marker runs that restarts keep cutting short, even mid-analysis, still reach every season.
 ./internal/intromarkers TestInterruptedRunsReachEverySeasonPostgres
 # Upgrades must pack existing marker data without changing its contents or touching subtitle analysis.

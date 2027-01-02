@@ -38,6 +38,8 @@ type fakeIntroRepository struct {
 	seasonStateHash string
 	// patchErr, when set, fails the patches it returns an error for.
 	patchErr func(MarkerPatch) error
+	// failStatus, when set, rejects season writes with that status.
+	failStatus string
 	// withdrawErr, when set, fails every withdrawal.
 	withdrawErr error
 }
@@ -205,6 +207,9 @@ func (f *fakeIntroRepository) LoadSeasonState(_ context.Context, _ SeasonState, 
 func (f *fakeIntroRepository) UpsertSeasonState(_ context.Context, state SeasonState, _ string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.failStatus != "" && state.Status == f.failStatus {
+		return fmt.Errorf("cannot store %s season state", state.Status)
+	}
 	f.upsertedStates = append(f.upsertedStates, state)
 	return nil
 }
@@ -232,9 +237,12 @@ func (f *fakeIntroRepository) LoadFingerprint(_ context.Context, candidate Candi
 	return &copied, nil
 }
 
-func (f *fakeIntroRepository) UpsertFingerprint(context.Context, Fingerprint) error {
+func (f *fakeIntroRepository) UpsertFingerprint(_ context.Context, fp Fingerprint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.fingerprints != nil {
+		f.fingerprints[fp.MediaFileID] = &fp
+	}
 	return nil
 }
 

@@ -144,7 +144,8 @@ for a single item does not take the lock.
 
    A fingerprint cached before silences were stored is still used. Its file
    is matched the same way without the silence steps, and the opening is not
-   read again.
+   read again. The exception is a file whose
+   [chapter is in question](#openings-read-again).
 3. **Anchor transfer** (`chromaprint:anchor:v5`). An anchor is a file of the
    season group whose intro bounds are already known: a file in the
    comparison whose own chapters mark an intro, taken at the chapter's bounds
@@ -258,6 +259,41 @@ to copy the rejected timing again. A fresh probe can still supply a
 usable chapter, and a qualifying direct match can revise the timing.
 Changing the file identity clears either kind of correction.
 
+<a id="openings-read-again"></a>A fingerprint cached before silences were
+stored cannot correct a chapter or revise a correction. Without the silence
+between them, a studio logo and the theme are one match, which starts and
+ends too early and can look like a displaced chapter that in fact fits
+(#6299). When such a match would replace a chapter, the scanner first reads
+the openings of the group's older fingerprints again, stores them with their
+silences and repeats the comparison. It reads the whole group because a theme
+split off its logo is shorter than its partners' unsplit matches and would
+score 0.65 beside them, not 0.90. A group that already mixes the two kinds,
+as when new episodes join it, is therefore read again from 0.65 up. Groups
+with no chapter in question are not read.
+
+Every requested old opening needs a fingerprint with a completed silence
+pass before the scheduled analyzer changes a chapter. If a reread fails,
+lacks an audio codec in its probe, or returns `no_stream`, the chapter
+stays as it is and the season group remains partial. Successful rereads
+stay cached. Seven-day retries read only the remaining old openings until
+every requested opening has a silence pass, even when refreshed files
+already fit the chapter. A blocked forced reread on an already settled
+season does not schedule its own retry, so an admin re-detects the
+affected episode once it is readable.
+
+A correction already stored is checked the same way the next time its group
+is analyzed. When the match then starts within 5 seconds of the chapter the
+correction rejected, the chapter fits, and the scanner restores it, whether
+or not the match is also as long as the chapter. Another chapter that became
+the file's intro since, as when a peer's `Opening` leaves, is not restored.
+
+The marker does not record which chapter it rejected. When `Intro` and
+`Opening Credits` both lie in the audio sample and are both displaced from
+the stored timing, either may be the one, so the scanner restores neither.
+A chapter past the sample was never compared. A later match revises that
+timing only if it is displaced from both as well, because a match can snap
+onto one of the two chapters and place it that way.
+
 Both fallback and correction replace the observed scanner marker in one
 transaction. Under a row lock the writer checks the
 file identity, the previous marker and the chapter titles and bounds in
@@ -296,14 +332,18 @@ failed extraction and leaves its group partial, a tail pass is stored
 `failed` with backoff, and the other files carry on. A tail pass whose
 hardware attempt times out tries software on a deadline of its own.
 
-An episode with no audio has no intro fingerprint and is not a failed
-extraction: intro detection skips a file whose probe names no audio codec,
-and a run that ffmpeg ends because the file has no audio stream to
-fingerprint (`no_stream`) counts the same way. Nothing is stored for it, so
-it doesn't keep its group partial; a group of only such files settles as
-`not_found`. The group's input signature names each file (candidate or
-manual anchor) whose probe names no audio, so a later probe that finds the
-audio sends the settled group back to analysis.
+On initial collection, an episode with no audio and no prior fingerprint
+does not count as a failed extraction. Intro detection skips a file whose
+probe names no audio codec, and a run that ffmpeg ends because the file
+has no audio stream to fingerprint
+(`no_stream`) counts the same way. Nothing is stored for it, so it does
+not keep its season group partial, and a group of only such files settles
+as `not_found`. When rereading an older cached fingerprint for silences, a
+missing codec or `no_stream` leaves the season group partial for retry as
+described under [openings read again](#openings-read-again). The group's
+input signature names each file (candidate or manual anchor) whose probe
+names no audio, so a later probe that finds the audio sends the settled
+group back to analysis.
 
 If the probe reports audio and extraction returns no fingerprint points
 without reporting a missing stream, the comparison lacks a possible
@@ -473,7 +513,8 @@ tombstone is no marker to clients, as a manual clear is.
   so the points are byte for byte what a fingerprint-only run produces and the
   cache key did not change. Rows in the older `chromaprint:raw:uint32le`
   payload still load; their matches skip silence splitting and trimming rather
-  than reading the opening again.
+  than reading the opening again, unless
+  [a chapter is in question](#openings-read-again).
 - `AnalysisBehaviorVersion` is part of the season state key. Bump it to
   re-run every season comparison over cached fingerprints.
 - The intro signature identifies files with a scanner chapter or a copy.
