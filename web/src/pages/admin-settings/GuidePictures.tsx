@@ -33,7 +33,7 @@ import {
   savedPicturesMB,
   validPicturesMB,
   type PictureEdits,
-} from "./guidePictures";
+} from "./pictureEdits";
 import {
   SETTINGS_BUTTON,
   SETTINGS_CONTROL_WIDTH,

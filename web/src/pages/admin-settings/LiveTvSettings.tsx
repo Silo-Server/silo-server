@@ -46,7 +46,7 @@ import {
   settlePictureEdits,
   validPicturesMB,
   type PictureEdits,
-} from "./guidePictures";
+} from "./pictureEdits";
 import { LiveBufferDefault } from "./LiveBufferDefault";
 import { LiveTieBreak } from "./LiveTieBreak";
 import { SETTINGS_CONTROL_WIDTH, SETTINGS_NUMBER_WIDTH, SettingFieldRow } from "./SettingField";
