@@ -327,6 +327,11 @@ func (s *SessionStore) checkLoginSession(ctx context.Context, session *Session) 
 	return nil
 }
 
+// sessionClockSlack is how far past the full TTL a stored session may seem to
+// last before a lookup shortens it. Without it, a server whose clock is a little
+// behind the database's would write an unchanged row on every request.
+const sessionClockSlack = 5 * time.Minute
+
 // maybeExtendSession extends the session's ExpiresAt if more than half the TTL
 // has elapsed, and shortens it to the full TTL if it was stored under a longer
 // one. A persistent store decides both by the database's clock and writes only
@@ -347,7 +352,7 @@ func (s *SessionStore) maybeExtendSession(session *Session, token string, evicti
 		}
 		return nil
 	}
-	if remaining >= s.ttl/2 && remaining <= s.ttl {
+	if remaining >= s.ttl/2 && remaining <= s.ttl+sessionClockSlack {
 		return nil
 	}
 	expiresAt, err := s.repo.RenewExpiry(context.Background(), token, s.ttl)

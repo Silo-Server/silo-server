@@ -277,25 +277,35 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 // own clock is behind cannot end sessions other servers serve. A session created
 // after now does not match: the database's clock is behind too, as on a board
 // that starts before its time is set, and an end set by it could already be over
-// once it is.
+// once it is. Sessions older than that wrong time still match.
 const outlastsLimitSQL = `(expires_at > now() + make_interval(secs => $1) AND created_at <= now())`
+
+// capExpiryBatchSize bounds how many sessions one CapExpiry statement locks.
+const capExpiryBatchSize = 5000
 
 // CapExpiry shortens every compat session that would last longer than ttl from
 // now to end then (see outlastsLimitSQL). It never extends one. It never waits
 // either, so it cannot deadlock with a sign-out or a token refresh: it skips a
 // session another transaction holds, which is being ended or is in use and
-// shortened by its next lookup.
+// shortened by its next lookup. It commits in batches, so lookups wait only
+// briefly for it and a pass cut short keeps what it did.
 func (r *SessionRepository) CapExpiry(ctx context.Context, ttl time.Duration) error {
-	if _, err := r.pool.Exec(ctx, `
-		WITH long AS MATERIALIZED (
-			SELECT token FROM jellycompat_sessions WHERE `+outlastsLimitSQL+`
-			FOR UPDATE SKIP LOCKED
-		)
-		UPDATE jellycompat_sessions s SET expires_at = now() + make_interval(secs => $1)
-		FROM long WHERE s.token = long.token`, ttl.Seconds()); err != nil {
-		return fmt.Errorf("shorten compat sessions: %w", err)
+	for {
+		tag, err := r.pool.Exec(ctx, `
+			WITH long AS MATERIALIZED (
+				SELECT token FROM jellycompat_sessions WHERE `+outlastsLimitSQL+`
+				LIMIT $2
+				FOR UPDATE SKIP LOCKED
+			)
+			UPDATE jellycompat_sessions s SET expires_at = now() + make_interval(secs => $1)
+			FROM long WHERE s.token = long.token`, ttl.Seconds(), capExpiryBatchSize)
+		if err != nil {
+			return fmt.Errorf("shorten compat sessions: %w", err)
+		}
+		if tag.RowsAffected() < capExpiryBatchSize {
+			return nil
+		}
 	}
-	return nil
 }
 
 // RenewExpiry gives a compat session in use the full ttl from the database's now

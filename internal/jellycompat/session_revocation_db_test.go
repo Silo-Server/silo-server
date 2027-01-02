@@ -270,6 +270,9 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 	// Created after the database's now, as when its clock is behind.
 	createdLater := signIn(start.Add(oldLimit))
 	jellyfin12Exec(t, pool, `UPDATE jellycompat_sessions SET created_at = now() + interval '1 day' WHERE token = $1`, createdLater)
+	// More sessions than one batch of the pass shortens.
+	jellyfin12Exec(t, pool, `INSERT INTO jellycompat_sessions SELECT (jsonb_populate_record(s, jsonb_build_object('token', gen_random_uuid()))).*
+		FROM jellycompat_sessions s, generate_series(1, $2::int) WHERE s.token = $1`, long, capExpiryBatchSize)
 	signOut, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -281,10 +284,18 @@ func TestShorterSessionLimitReachesStoredSessionsDB(t *testing.T) {
 
 	// The interval is far off, so only the pass at startup can shorten it.
 	StartSessionCleanupWithPlaybackStore(ctx, repo, nil, nil, limit, time.Hour)
+	overLimit := func() (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM jellycompat_sessions WHERE streamapp_user_id = $1 AND expires_at > $2`,
+			user.ID, time.Now().Add(limit)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
 	deadline := time.Now().Add(10 * time.Second)
-	for expiry(long).After(time.Now().Add(limit)) {
+	for overLimit() > 2 { // signingOut and createdLater
 		if time.Now().After(deadline) {
-			t.Fatalf("session still ends %v after sign-in, want about %v", expiry(long).Sub(start), limit)
+			t.Fatalf("%d sessions still outlast %v, want 2", overLimit(), limit)
 		}
 		time.Sleep(10 * time.Millisecond) //nolint:forbidigo // polls the stored expiry, the observable state
 	}
