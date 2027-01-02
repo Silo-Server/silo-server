@@ -608,8 +608,8 @@ func applyAudioOnlyAACConversionV3(plan *PlanV3, targetChannels, targetBitrateKb
 	}
 }
 
-// h264BoundedQualityV3 fits a transcode target to the client's attested
-// H.264 decoders. An encode that no decoder takes, scaled or a same-size
+// h264BoundedQualityV3 fits a transcode target to the client's H.264
+// decoders. An encode that no decoder takes, scaled or a same-size
 // codec conversion, steps down the ladder and then fits a smaller frame
 // if the last class is still too large. A decoder takes a class only
 // when its bitrate limit earns that class on the
@@ -619,14 +619,14 @@ func h264BoundedQualityV3(request StartRequestV3, quality QualityResultV3, sourc
 	// Without a floor on the frame, an impossible rate would shrink it to a
 	// thumbnail. Judge it as unknown instead.
 	source.FrameRate = PlausibleFrameRate(source.FrameRate)
-	decoders := attestedH264DecodersV3(request, source.FrameRate)
+	decoders := h264DecodersV3(request, source.FrameRate)
 	if len(decoders) == 0 {
 		return quality
 	}
 	// The encode keeps the source's frame rate, so a decoder must take it too.
 	takes := func(decoder h264DecoderV3, width, height int) bool {
 		// The level also limits macroblocks per frame and per second.
-		// attestedH264DecodersV3 applied the rate and buffer limits.
+		// h264DecodersV3 applied the rate and buffer limits.
 		return decoderTakesFrameV3(decoder.VideoDecodeCapabilityV3, width, height, source.FrameRate, true) &&
 			(decoder.level == 0 || h264LevelAtMost(h264LevelFor(width, height, source.FrameRate, 0), decoder.level))
 	}
@@ -732,16 +732,33 @@ type h264DecoderV3 struct {
 	rateLimitKbps int
 }
 
-// attestedH264DecodersV3 lists the 8-bit H.264 decoders strict caps attest:
-// the hardware ones when any takes the source's frame rate, else the opted-in
-// software ones that do, else every attested one, hardware first. It is
-// empty without detailed evidence, when H.264 stays unbounded. Prefer
-// entries for High profile over limits reported for other profiles.
-func attestedH264DecodersV3(request StartRequestV3, frameRate float64) []h264DecoderV3 {
-	caps := request.Capabilities
-	if caps.VideoEvidence != EvidenceExactV3 && caps.VideoEvidence != EvidencePlatformAttestedV3 {
-		return nil
+// believableH264LimitsV3 clears the limits of a declared entry that can't bound
+// an encode. Nobody measured them, so one below what every HLS player takes is a
+// mistake, such as level 4 for 4.1 or a bitrate in Mbps. The encode keeps the
+// source's frame rate, so a rate without both sizes can't be met by a smaller
+// frame.
+func believableH264LimitsV3(decoder VideoDecodeCapabilityV3) VideoDecodeCapabilityV3 {
+	if h264DecoderLevelV3(decoder.Levels) < 30 {
+		decoder.Levels = nil
 	}
+	if decoder.MaxBitrateKbps < ladderRungsV3[len(ladderRungsV3)-1].BitrateKbps {
+		decoder.MaxBitrateKbps = 0
+	}
+	if decoder.MaxFrameRate < 23 || decoder.MaxWidth <= 0 || decoder.MaxHeight <= 0 {
+		decoder.MaxFrameRate = 0
+	}
+	return decoder
+}
+
+// h264DecodersV3 lists the 8-bit H.264 decoders that bound an encode: the
+// hardware ones when any takes the source's frame rate, else the opted-in
+// software ones that do, else every listed one, hardware first. A declared
+// entry bounds an encode as it bounds a copy (see videoEligibleV3), whatever
+// its hardware flag says, within its believable limits. The list is empty when
+// the client describes no such decoder, and H.264 then stays unbounded. Prefer entries for High profile
+// over limits reported for other profiles.
+func h264DecodersV3(request StartRequestV3, frameRate float64) []h264DecoderV3 {
+	caps := request.Capabilities
 	softwareOptIn := HasFeatureV3(request.ClientFeatures, FeatureSoftwareVideoDecodeV3)
 	// Only fall back to the limits for other profiles if no decoder
 	// reports High. Keep the hardware preference in both searches.
@@ -752,17 +769,22 @@ func attestedH264DecodersV3(request StartRequestV3, frameRate float64) []h264Dec
 }
 
 func h264DecodersForProfileV3(caps ClientCodecCapabilitiesV3, softwareOptIn bool, frameRate float64, requireHigh bool) []h264DecoderV3 {
+	declared := caps.VideoEvidence == EvidenceDeclaredV3
 	var fallback []h264DecoderV3
 	for _, hardware := range []bool{true, false} {
+		// Platform attestation vouches for the platform's hardware decoders only.
+		checkLists := !hardware || caps.VideoEvidence != EvidencePlatformAttestedV3
 		var decoders []h264DecoderV3
 		usable := false
 		for _, decoder := range caps.VideoDecode {
-			if decoder.Hardware != hardware || (!hardware && !softwareOptIn) || !strings.EqualFold(decoder.Codec, transcodeCodecH264) ||
+			if (decoder.Hardware || declared) != hardware || (!hardware && !softwareOptIn) || !strings.EqualFold(decoder.Codec, transcodeCodecH264) ||
 				(len(decoder.BitDepths) > 0 && !containsIntV3(decoder.BitDepths, 8)) {
 				continue
 			}
+			if declared {
+				decoder = believableH264LimitsV3(decoder)
+			}
 			bound := h264DecoderV3{VideoDecodeCapabilityV3: decoder, rateLimitKbps: decoder.MaxBitrateKbps}
-			checkLists := !hardware || caps.VideoEvidence == EvidenceExactV3
 			if requireHigh && checkLists && len(decoder.Profiles) > 0 &&
 				!videoProfileSupportedV3(transcodeCodecH264, h264HighProfileV3, decoder.Profiles) {
 				continue

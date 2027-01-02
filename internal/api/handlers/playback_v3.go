@@ -6570,8 +6570,14 @@ func (h *PlaybackHandler) planReplanV3(r *http.Request, p replanPlanningV3, star
 		}
 	}
 	planned := replanPassV3{alternateCandidateV3: alternateCandidateV3{file: effectiveFile, request: start, audioIndex: audioIndex, result: result, toneMapErr: toneMapCapabilityErr}, audioDegraded: audioDegraded}
-	if start.AllowsAlternateVersions() && result.AnotherVersionMayPlay() && replanAllowsAlternateFileV3(p.operation) {
-		planned.alternateCandidateV3, planned.subtitleDegraded, planned.subtitleNotShown = h.planReplanAlternateV3(r, p, planned.alternateCandidateV3)
+	if start.AllowsAlternateVersions() && result.AnotherVersionMayPlay() {
+		if replanAllowsAlternateFileV3(p.operation) {
+			planned.alternateCandidateV3, planned.subtitleDegraded, planned.subtitleNotShown = h.planReplanAlternateV3(r, p, planned.alternateCandidateV3)
+		} else if fallback := h.planWithoutLowerVersionV3(r.Context(), input); fallback != nil {
+			// A failed seek recovers on the mounted file, so a lower version
+			// can't take its encode.
+			planned.alternateCandidateV3 = *fallback
+		}
 	}
 	return planned, nil
 }

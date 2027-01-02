@@ -594,7 +594,7 @@ required and are one of:
 | --- | --- | --- |
 | `exact` | Android (`MediaCodecList`) | Full strict validation. The server walks `video_decode[]` and requires a hardware entry matching codec, profile, level, bit depth, and every `max_*` bound. Only this tier can earn a validated audio **passthrough** claim. |
 | `platform_attested` | Apple (platform-backed Aether decoder stack) | Same walk. Profile and level are **skipped for hardware entries** because the platform cannot enumerate them; explicitly opted-in software entries enforce any profiles/levels the pinned stack supplies. All other bounds still apply. |
-| `declared` | Web (`isTypeSupported`) | Flat list match: `codecs_video` / `codecs_video_hardware` membership. A `video_decode[]` entry naming the source codec can only narrow that match (its bounds must admit the source; `hardware` is ignored); it never grants a codec the flat lists lack. The web sends the H.264 bit depths its probes accepted, such as `{"codec":"h264","bit_depths":[8]}` when the browser refuses H.264 High 10. |
+| `declared` | Web (`isTypeSupported`) | Flat list match: `codecs_video` / `codecs_video_hardware` membership. A `video_decode[]` entry naming the source codec can only narrow that match (its bounds must admit the source; `hardware` is ignored); it never grants a codec the flat lists lack. The web sends the H.264 bit depths its probes accepted, such as `{"codec":"h264","bit_depths":[8]}` when the browser refuses H.264 High 10. H.264 `video_decode[]` entries that accept 8-bit video also bound an H.264 encode, with `hardware` ignored. |
 
 Four rules follow from the table and are easy to get wrong:
 
@@ -655,10 +655,18 @@ not 1080p120 or 720p120, and a 1080p30 one takes 720p60 but not 1080p60. The
 codec's overall frame-rate range, which the entry does not carry. On
 `platform_attested` and `declared`, the entry is a tested envelope and its rate
 is an absolute limit. On every tier the sizes always bind, and so does the rate
-without both sizes. Choosing the size of an H.264 playback encode applies the
-macroblock-rate rule, without the 60 fps stop, on both detailed tiers. It also
-applies the frame, macroblock-rate and bitrate limits of the entry's highest
-`levels` value, and prefers entries that list the High profile.
+without both sizes. For an H.264 playback encode, the server applies the
+macroblock-rate rule, without the 60 fps stop, on every tier. It also applies
+the frame, macroblock-rate and bitrate limits of an entry's highest `levels`
+value and prefers entries that list the High profile (both skipped on
+`platform_attested` hardware entries). A `declared` entry limits the encode
+regardless of its `hardware` value. If a client sends no H.264 entry, or no
+size, frame-rate, bitrate, or level limits, no device limit applies. In a
+`declared` entry, the server ignores likely mistakes: a highest level below 3.0
+(level `4` instead of 4.1), a bitrate under 300 kbps (a value in Mbps), or a
+frame rate under 23 fps. It also ignores a frame rate without both width and
+height, because a smaller frame doesn't lower the frame rate. The entry's other
+limits still apply.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
