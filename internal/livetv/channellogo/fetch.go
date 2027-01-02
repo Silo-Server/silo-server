@@ -66,10 +66,16 @@ const (
 // guide icon. A channel's candidates are in the order they are tried.
 type Candidate struct {
 	Address livetv.Secret
-	// SavedAs, when set, is the address the image is kept under, which its
-	// digest stands for: the one its guide gave before it moved the image to
-	// Address (epg.Publisher). It is fetched from Address.
-	SavedAs  livetv.Secret
+	// SavedAs, when set, is the name the image is kept under, which its
+	// digest stands for, while its guide moves it from address to address:
+	// it is fetched from Address. It is one program's own, so that no other
+	// program is given what Address holds (ProgramStore).
+	SavedAs livetv.Secret
+	// MovedAt, when set, marks an address the image had until then. What was
+	// fetched from it before is served while it is fresh, and nothing is
+	// fetched for it: the candidate after it is the image as it is fetched
+	// now.
+	MovedAt  time.Time
 	Origin   Origin
 	SourceID string
 	// Stamp changes whenever the source's settings change or it is
@@ -87,7 +93,14 @@ type Candidate struct {
 	AdminOnly bool
 }
 
-// identity is the address c's digest stands for.
+// keeps reports whether an image fetched at fetched is still to be handed out
+// for c: any is, unless c's address is one the image has left. Another
+// program's image may have been fetched from that address since.
+func (c Candidate) keeps(fetched, now time.Time) bool {
+	return c.MovedAt.IsZero() || !fetched.After(c.MovedAt) && now.Sub(fetched) <= RefreshAfter
+}
+
+// identity is what c's digest stands for.
 func (c Candidate) identity() string {
 	if !c.SavedAs.IsZero() {
 		return c.SavedAs.Reveal()

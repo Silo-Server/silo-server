@@ -673,12 +673,19 @@ change that prevents decryption forces replacement or clearing.
 
 Many guides give every picture a new address on each refresh. When the slot
 still holds the same program (title, subtitle, episode numbers, description,
-year, date and external ids), a picture whose address moved stays kept under
-the address it was first had from: `images_ciphertext` records both
-(`keepSaved`), the URL's digest stands for the first, and fetches use the
-newest. A row of which only addresses moved is
-written without a cue to viewers. After a week the next move starts again under
-the new address, so a picture that did change shows within about that time.
+year, date and external ids), `images_ciphertext` also records the first
+address of a picture that moved, and when it left it (`keepSaved`). What was
+fetched from there before the move is served until it is a week old. From then
+the picture is fetched from its newest address, under a digest of the program's
+own that later moves don't change, so at most weekly. Nothing is stored under an
+address another program may name: a guide that replaces a shared "no image"
+picture for one program leaves the others theirs. A row of which only addresses
+moved is written without a cue to viewers. A picture that did change shows
+within about a week.
+
+The column also repeats the row's icon. An older server writes a row without
+knowing the column, and a different icon there says the pictures are another
+program's.
 
 #### What a program is
 

@@ -162,9 +162,9 @@ func TestAnAddressSealedUnderAnOldKeyIsClearedDB(t *testing.T) {
 }
 
 // A guide that gives a program's pictures new addresses, and changes nothing
-// else, is no change to a viewer: each picture stays kept under the address it
-// was first had from, for a week, and is fetched from the newest. Another
-// program in the slot takes none of them.
+// else, is no change to a viewer: the row has the newest address of each, and
+// the first with the time it left it. Another program in the slot takes none of
+// them, one an older server wrote included.
 func TestMovedImagesStayKeptUnderTheirFirstAddressDB(t *testing.T) {
 	f := newGuideFixture(t)
 	hour := f.now.Truncate(time.Hour).Add(9 * 24 * time.Hour)
@@ -214,20 +214,20 @@ func TestMovedImagesStayKeptUnderTheirFirstAddressDB(t *testing.T) {
 			t.Errorf("addresses alone moved to v%s, and viewers were told of a change", v)
 		}
 		icon, images := read()
-		if icon != "http://img.example.test/film.jpg?v="+v || images.Saved.Icon != "http://img.example.test/film.jpg?v=1" ||
-			images.Poster != "http://img.example.test/poster.jpg?v="+v || images.Saved.Poster != "http://img.example.test/poster.jpg?v=1" || images.Saved.Still != "" {
-			t.Errorf("v%s: icon %q, images %+v; want the newest addresses, kept under the first", v, icon, images)
+		if icon != "http://img.example.test/film.jpg?v="+v || images.Saved.Icon != (savedImage{"http://img.example.test/film.jpg?v=1", f.now.Unix()}) ||
+			images.Poster != "http://img.example.test/poster.jpg?v="+v || images.Saved.Poster.Address != "http://img.example.test/poster.jpg?v=1" || images.Saved.Still != (savedImage{}) {
+			t.Errorf("v%s: icon %q, images %+v; want the newest addresses and the first", v, icon, images)
 		}
 	}
 	if refresh(doc("3", "A Film")) {
 		t.Error("the same document again changed something")
 	}
-	f.now = f.now.Add(keepSavedFor)
-	if !refresh(doc("4", "A Film")) {
-		t.Error("after a week the moved pictures are still kept under their first address")
-	}
+	// A server that does not know the images' column writes another program
+	// over the row and leaves the column as it was.
+	f.exec(`UPDATE tv_epg_programs SET title = 'Another Film', icon_ciphertext = '' WHERE channel_id = $1`, channel)
+	refresh(doc("3", "Another Film"))
 	if _, images := read(); images.Saved != (savedImages{}) {
-		t.Errorf("after a week: %+v; want the pictures under their own addresses", images)
+		t.Errorf("over an older server's row: %+v; want none of the last program's pictures", images)
 	}
 	refresh(doc("5", "A Film"))
 	refresh(doc("6", "Another Film"))

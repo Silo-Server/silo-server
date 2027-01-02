@@ -36,37 +36,40 @@ type guideImages struct {
 	Still    string `json:"still,omitempty"`
 	Backdrop string `json:"backdrop,omitempty"`
 	Poster   string `json:"poster,omitempty"`
-	// Saved is set while the program's images are kept under other addresses
-	// than the guide gives now. A program whose icon alone moved has it with
-	// no typed image.
+	// Icon is the row's icon as these were written. A server that does not
+	// know the column writes a row's icon and leaves these as they were: they
+	// are then another program's (openIcons).
+	Icon string `json:"icon,omitempty"`
+	// Saved is set while the program's images have other addresses than they
+	// were first had from. A program whose icon alone moved has it with no
+	// typed image.
 	Saved *savedImages `json:"saved,omitempty"`
 
 	ciphertext string
 }
 
-// savedImages are the addresses a program's images are kept under, each empty
-// for one kept under its own, since the first of them moved at At (Unix
-// seconds). Many guides give every picture a new address on each refresh:
-// without this each would be downloaded again under every one of them.
+// savedImages are the first addresses of a program's images, for those whose
+// guide gives another now. Many guides give every picture a new address on
+// each refresh: without this each would be downloaded again under every one of
+// them (channellogo.ProgramStore).
 type savedImages struct {
-	Icon     string `json:"icon,omitempty"`
-	Still    string `json:"still,omitempty"`
-	Backdrop string `json:"backdrop,omitempty"`
-	Poster   string `json:"poster,omitempty"`
-	At       int64  `json:"at"`
+	Icon     savedImage `json:"icon,omitzero"`
+	Still    savedImage `json:"still,omitzero"`
+	Backdrop savedImage `json:"backdrop,omitzero"`
+	Poster   savedImage `json:"poster,omitzero"`
 }
 
-// keepSavedFor is how long a moved image is kept under its first address. A
-// picture that really changed shows within it, as one behind an address that
-// stays does (channellogo.RefreshAfter).
-const keepSavedFor = 7 * 24 * time.Hour
+// savedImage is the address an image had until At (Unix seconds).
+type savedImage struct {
+	Address string `json:"address"`
+	At      int64  `json:"at"`
+}
 
-// keepSaved is r, which the guide gives in place of stored, with each image
-// whose address moved kept under the one it has. same reports that nothing but
-// addresses moved and every image is kept: a viewer sees no change. An image
-// of another program is not kept, nor one kept for keepSavedFor. Guides title
-// many films and matches alike ("Movie"), so the description, year, date and
-// external ids tell programs apart as well.
+// keepSaved is r, which the guide gives in place of stored, with the first
+// address of each image that moved. same reports that nothing but addresses
+// moved: a viewer sees no change. An image of another program is not kept.
+// Guides title many films and matches alike ("Movie"), so the description,
+// year, date and external ids tell programs apart as well.
 func keepSaved(stored, r row, now time.Time) (out row, same bool) {
 	before, after := stored.fields(), r.fields()
 	if stored.Origin != r.Origin || stored.SourceID != r.SourceID || stored.Title != r.Title || stored.Subtitle != r.Subtitle ||
@@ -81,34 +84,28 @@ func keepSaved(stored, r row, now time.Time) (out row, same bool) {
 	if after.Images != nil {
 		is = *after.Images
 	}
-	saved := savedImages{At: now.Unix()}
+	var saved savedImages
 	if was.Saved != nil {
-		if now.Unix()-was.Saved.At >= int64(keepSavedFor/time.Second) {
-			return r, false
-		}
 		saved = *was.Saved
 	}
 	same = true
-	keep := func(savedAs *string, old, address string) {
+	keep := func(first *savedImage, old, address string) {
 		switch {
 		case old == "" && address == "":
-			*savedAs = ""
+			*first = savedImage{}
 		case old == "" || address == "" || old == unreadableIcon:
-			*savedAs, same = "", false
-		default:
-			if *savedAs == "" {
-				*savedAs = old
-			}
-			if *savedAs == address {
-				*savedAs = ""
-			}
+			*first, same = savedImage{}, false
+		case first.Address == "" && old != address:
+			*first = savedImage{Address: old, At: now.Unix()}
+		case first.Address == address:
+			*first = savedImage{}
 		}
 	}
 	keep(&saved.Icon, before.Icon, after.Icon)
 	keep(&saved.Still, was.Still, is.Still)
 	keep(&saved.Backdrop, was.Backdrop, is.Backdrop)
 	keep(&saved.Poster, was.Poster, is.Poster)
-	if saved != (savedImages{At: saved.At}) {
+	if saved != (savedImages{}) {
 		is.Saved = &saved
 	}
 	if is != (guideImages{}) {
@@ -127,8 +124,8 @@ func imagesOf(images livetv.GuideImages) *guideImages {
 	return &guideImages{Still: images.Still.Reveal(), Backdrop: images.Backdrop.Reveal(), Poster: images.Poster.Reveal()}
 }
 
-// sameImages compares the addresses the guide gives, not ciphertext nor what
-// the images are kept under.
+// sameImages compares the addresses the guide gives, not ciphertext nor the
+// first ones.
 func sameImages(a, b *guideImages) bool {
 	return a.typed() == b.typed()
 }

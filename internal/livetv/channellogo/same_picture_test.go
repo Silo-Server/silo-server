@@ -62,26 +62,94 @@ func TestAddressesOfOnePictureFetchedTogetherUploadItOnce(t *testing.T) {
 	}
 }
 
-// An image whose guide moved it is served as it is stored, under the URL it
-// had, and asks the source for nothing until its weekly check, which asks the
-// new address.
+// movedImage are the candidates of a program whose image had the address first
+// until at, and has address now (ProgramStore).
+func movedImage(program, first, address string, at time.Time) []Candidate {
+	old, now := playlistLogo(first), playlistLogo(address)
+	old.MovedAt, now.SavedAs = at, livetv.NewSecret("moved "+program+" "+first)
+	return []Candidate{old, now}
+}
+
+// An image whose guide moves it at every refresh is served as it was stored,
+// under the URL it had, until it is a week old. From then it is fetched once,
+// whatever addresses it goes through, with a store or without.
 func TestAMovedImageIsNotDownloadedAgain(t *testing.T) {
-	host := tinyLogoHost(t)
+	for name, server := range map[string]func(*testing.T, func(*harness, *Config)) *harness{
+		"disk": newHarnessOf, "store": newDeployment().server,
+	} {
+		t.Run(name, func(t *testing.T) {
+			host := tinyLogoHost(t)
+			h := server(t, programImages)
+			first := host.URL + "/l/a.png?v=1"
+			h.candidates.set("ch", playlistLogo(first))
+			show := func(rawURL string, requests int64) {
+				t.Helper()
+				if strings.HasPrefix(rawURL, assetBase) {
+					return // read from the store itself
+				}
+				if rec, err := h.get(rawURL, "", nil); err != nil || rec.Code != http.StatusOK || host.requests.Load() != requests {
+					t.Errorf("served: %v after %d requests; want the image after %d", err, host.requests.Load(), requests)
+				}
+			}
+			route := h.urlOf("ch")
+			show(route, 1)
+			if h.svc.shared != nil {
+				waitFor(t, "the image stored", func() bool { return strings.HasPrefix(h.urlOf("ch"), assetBase) })
+			}
+			before := h.urlOf("ch")
+			h.advance(time.Hour)
+			moved := *h.now.Load()
+			for _, v := range []string{"2", "3"} {
+				h.candidates.set("ch", movedImage("ch", first, host.URL+"/l/a.png?v="+v, moved)...)
+				h.advance(time.Hour)
+				if after := h.urlOf("ch"); h.svc.shared != nil && after != before {
+					t.Errorf("the URL changed from %q to %q", before, after)
+				}
+				show(h.urlOf("ch"), 1)
+				show(route, 1)
+			}
+			h.advance(RefreshAfter)
+			for _, v := range []string{"4", "5", "6"} {
+				h.candidates.set("ch", movedImage("ch", first, host.URL+"/l/a.png?v="+v, moved)...)
+				h.advance(time.Hour)
+				show(h.svc.signer.url("ch", h.svc.signer.digest(movedImage("ch", first, "", moved)[1].identity()), *h.now.Load()), 2)
+				_ = h.urlOf("ch")
+			}
+			if n := host.requests.Load(); n != 2 {
+				t.Errorf("%d downloads over six addresses and a week; want 2", n)
+			}
+		})
+	}
+}
+
+// A guide that gives one program a picture of its own in place of one it
+// shared with others, such as its "no image", leaves the others theirs,
+// whichever is asked for first and whatever is stored.
+func TestAProgramsNewPictureIsNotShownForAnother(t *testing.T) {
+	pictures := map[string][]byte{"/none.png": pngOf(t, 8, 8), "/own.png": pngOf(t, 16, 8)}
+	host := newLogoHost(t, func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(pictures[r.URL.Path]) })
 	h := newHarnessOf(t, programImages)
-	first, second := host.URL+"/l/a.png?v=1", host.URL+"/l/a.png?v=2"
-	h.candidates.set("ch", playlistLogo(first))
-	before := h.urlOf("ch")
-	if rec, err := h.get(before, "", nil); err != nil || rec.Code != http.StatusOK {
-		t.Fatal(err)
+	h.candidates.set("other", playlistLogo(host.URL+"/none.png"))
+	// A URL given before the move, for an image not fetched yet.
+	h.candidates.set("ch", playlistLogo(host.URL+"/none.png"))
+	route := h.urlOf("ch")
+	h.candidates.set("ch", movedImage("ch", host.URL+"/none.png", host.URL+"/own.png", *h.now.Load())...)
+	h.advance(time.Hour)
+	shape := func(rawURL string) string {
+		t.Helper()
+		rec, err := h.get(rawURL, "", nil)
+		if err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%v", err)
+		}
+		width, height := edge(t, rec.Body.Bytes())
+		return map[bool]string{true: "none", false: "own"}[width == height]
 	}
-	moved := playlistLogo(second)
-	moved.SavedAs = livetv.NewSecret(first)
-	h.candidates.set("ch", moved)
-	if after := h.urlOf("ch"); after != before {
-		t.Errorf("the URL changed from %q to %q", before, after)
+	if own, before, other := shape(h.urlOf("ch")), shape(route), shape(h.urlOf("other")); own != "own" || before != "own" || other != "none" {
+		t.Errorf("the program shows %q, %q under its earlier URL, and the other %q; want own, own, none", own, before, other)
 	}
-	if rec, err := h.get(before, "", nil); err != nil || rec.Code != http.StatusOK || host.requests.Load() != 1 {
-		t.Errorf("served: %v after %d requests; want the stored image and no other request", err, host.requests.Load())
+	// The other program has its picture stored now, after the move.
+	if own := shape(h.urlOf("ch")); own != "own" {
+		t.Errorf("the program shows %q once the other's picture is stored", own)
 	}
 }
 

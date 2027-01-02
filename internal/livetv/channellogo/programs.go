@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -89,29 +90,48 @@ func (s *ProgramStore) Candidates(ctx context.Context, programIDs []string) (map
 		}
 		store := &Store{cipher: s.cipher}
 		// The typed images, as epg.Publisher stores them.
+		type moved struct {
+			Address string
+			At      int64
+		}
 		var images struct {
-			Still, Backdrop, Poster string
-			Saved                   struct{ Icon, Still, Backdrop, Poster string }
+			Icon, Still, Backdrop, Poster string
+			Saved                         struct{ Icon, Still, Backdrop, Poster moved }
 		}
 		if plain := store.open(sealed, secret.RowAAD(programTable, programImagesColumn, id)); plain != "" {
 			_ = json.Unmarshal([]byte(plain), &images) // the column holds what the publisher wrote
 		}
-		add := func(subject, address, savedAs string) {
+		iconAddress := store.open(icon, secret.RowAAD(programTable, programIconColumn, id))
+		if images.Icon != iconAddress {
+			// A server that does not know the column wrote another program
+			// over it.
+			images.Still, images.Backdrop, images.Poster, images.Saved = "", "", "", struct{ Icon, Still, Backdrop, Poster moved }{}
+		}
+		add := func(subject, slot, address string, was moved) {
 			if address == "" {
 				return
 			}
-			c := Candidate{Address: livetv.NewSecret(address), SavedAs: livetv.NewSecret(savedAs), Origin: OriginGuide, SourceID: guideID, Stamp: stamp}
-			if !slices.ContainsFunc(out[subject], func(o Candidate) bool { return o.identity() == c.identity() }) {
+			c := Candidate{Address: livetv.NewSecret(address), Origin: OriginGuide, SourceID: guideID, Stamp: stamp}
+			if was.Address != "" {
+				// Other programs may name the address it left, or the one it
+				// has, and may not when theirs move: it is fetched under a
+				// name of its own.
+				old := c
+				old.Address, old.MovedAt = livetv.NewSecret(was.Address), time.Unix(was.At, 0)
+				out[subject] = append(out[subject], old)
+				c.SavedAs = livetv.NewSecret("moved\x00" + id + "\x00" + slot + "\x00" + was.Address)
+			}
+			if !slices.ContainsFunc(out[subject], func(o Candidate) bool { return o.MovedAt.IsZero() && o.identity() == c.identity() }) {
 				out[subject] = append(out[subject], c)
 			}
 		}
 		if wide[id] {
-			add(id, images.Still, images.Saved.Still)
-			add(id, images.Backdrop, images.Saved.Backdrop)
-			add(id, store.open(icon, secret.RowAAD(programTable, programIconColumn, id)), images.Saved.Icon)
+			add(id, "still", images.Still, images.Saved.Still)
+			add(id, "backdrop", images.Backdrop, images.Saved.Backdrop)
+			add(id, "icon", iconAddress, images.Saved.Icon)
 		}
 		if poster[id] {
-			add(PosterID(id), images.Poster, images.Saved.Poster)
+			add(PosterID(id), "poster", images.Poster, images.Saved.Poster)
 		}
 	}
 	return out, rows.Err()

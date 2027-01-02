@@ -447,7 +447,7 @@ func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string
 		v := views[id]
 		for i, c := range v.candidates {
 			digest := v.digests[i]
-			if row, ok := rows[digest]; ok {
+			if row, ok := rows[digest]; ok && c.keeps(row.FetchedAt, now) {
 				keys[id] = storedAs{row.Key, digest}
 				wanted = append(wanted, row.Key)
 				if row.Tone != "" {
@@ -461,7 +461,7 @@ func (s *Service) sharedURLs(ctx context.Context, ids []string, views map[string
 				}
 				break
 			}
-			if s.fetcher.failedNow(digest, c) && !s.stored(digest) {
+			if !s.keepsOnDisk(digest, c, now) || s.fetcher.failedNow(digest, c) && !s.stored(digest) {
 				continue
 			}
 			urls[id] = s.signer.url(id, digest, now)
