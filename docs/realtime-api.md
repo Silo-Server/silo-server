@@ -423,12 +423,12 @@ covers them: it reloads the lists when the revision differs.
 
 `tv` requires a connection bound to a profile, as `notifications` does; an
 unbound connection is refused the channel with `profile_required`. It is
-offered to every signed-in account and to no API key or remote-playback
-handoff. The subscribe snapshot is `{"lineup_revision": "…"}`, the profile's
-revision when the subscription began, or `null` when the server could not read
-it; reload on `null`, and on a revision other than yours. After a `null`
-snapshot the connection keeps trying, and sends `tv.guide_changed` with the
-revision once it can be read.
+offered to every signed-in account and to a remote-playback handoff for its
+bound profile, not to an API key. The subscribe snapshot is
+`{"lineup_revision": "…"}`, the profile's revision when the subscription
+began, or `null` when the server could not read it; reload on `null`, and on
+a revision other than yours. After a `null` snapshot the connection keeps
+trying, and sends `tv.guide_changed` with the revision once it can be read.
 
 The snapshot does not say whether a schedule changed while you were not
 subscribed: the revision does not follow the schedule. On every snapshot,

@@ -542,7 +542,7 @@ func parseDeclaredChannels(query url.Values) ([]evt.EventChannel, bool) {
 // profile on the account), and narrowed to its scopes for a scoped API key.
 func allowedChannelsForClaims(claims *auth.Claims) []evt.EventChannel {
 	if claims.IsRemotePlayback() {
-		return []evt.EventChannel{evt.ChannelCatalog, evt.ChannelUserState, evt.ChannelUserSettings, evt.ChannelNotifications}
+		return []evt.EventChannel{evt.ChannelCatalog, evt.ChannelUserState, evt.ChannelUserSettings, evt.ChannelNotifications, evt.ChannelTV}
 	}
 	if len(claims.APIKeyScopes) > 0 {
 		if claims.Role == models.RoleAdmin && slices.Contains(claims.APIKeyScopes, auth.ScopeAdminMonitorRead) {

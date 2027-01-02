@@ -32,7 +32,7 @@ type TVCapabilities struct {
 	Capability
 	SupportedModes         []string `json:"supported_modes" enum:"scheduled,live" doc:"The kinds of channel this server can play. scheduled: the server lays library files on a timeline and tuning starts ordinary playback partway through a file. live: a channel ingested from a source. Empty, never null"`
 	TimeshiftWindowSeconds int      `json:"timeshift_window_seconds" minimum:"0" doc:"How far behind live the acting profile may seek on a live channel; 0 means no timeshift, which is what a child profile and a profile with a maturity limit get whatever the server allows. It does not apply to scheduled channels"`
-	HomeRows               bool     `json:"home_rows" doc:"Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False while TV is off or the profile may not use it"`
+	HomeRows               bool     `json:"home_rows" doc:"Whether the acting profile has On Now rows on Home: one of the administrator's it is shown, or one of its own it is shown and has not hidden. False means listTVHomeRows answers none, and a client need not read it. A row it is not shown counts for nothing. False when TV is off or the profile cannot use it, and always false for a remote-playback handoff, which cannot call listTVHomeRows"`
 	LiveStallReports       bool     `json:"live_stall_reports" doc:"Whether heartbeatTVLiveSession takes stall_count and stalled_ms. A client sends neither when this is false, or absent as on a server older than it, which refuses them. False when live is not in supported_modes"`
 	LiveBufferDefault      *int     `json:"live_buffer_default_seconds,omitempty" minimum:"0" doc:"The administrator's default of the tv.live_buffer_seconds setting: the extra buffer of a profile that has not chosen its own. 0 is Automatic. A client offers the setting only when this is there. Absent when live is not in supported_modes"`
 	LiveQuickStart         bool     `json:"live_quick_start" required:"false" doc:"Whether startTVLiveSession accepts client_capabilities.quick_start and getTVLiveSession accepts wait_seconds. Send neither when this is false or absent: a server without this capability refuses them with 422 validation_failed. False when live is not in supported_modes"`
@@ -67,7 +67,8 @@ func registerTVCapabilities(reg *Registry) {
 				return nil, serviceProblem(err)
 			}
 			homeRows := false
-			if capability.Enabled && profile.Allowed && reg.deps.TVHomeRows != nil {
+			// A remote-playback handoff may not read the rows themselves.
+			if capability.Enabled && profile.Allowed && reg.deps.TVHomeRows != nil && !claimsFrom(ctx).IsRemotePlayback() {
 				if homeRows, err = reg.deps.TVHomeRows.HasHomeRows(ctx, scope.UserID, scope.ProfileID); err != nil {
 					return nil, serviceProblem(err)
 				}

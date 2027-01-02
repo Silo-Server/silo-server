@@ -514,6 +514,111 @@ func (f *deliveryRoute) loggedNoGrant(written string) {
 	}
 }
 
+// handOff makes a remote-playback handoff session bound to the profile, and
+// uses its token.
+func (f *deliveryRoute) handOff(profile string) {
+	f.t.Helper()
+	loginID, ends := uuid.NewString(), time.Now().Add(time.Hour)
+	if err := auth.NewSessionRepository(f.pool).Create(f.t.Context(), models.AuthSession{ID: loginID, UserID: f.userID, DeviceName: "friend's TV",
+		CreatedAt: time.Now(), ExpiresAt: ends, AbsoluteExpiresAt: &ends, Purpose: models.SessionPurposeRemotePlayback, BoundProfileID: profile}); err != nil {
+		f.t.Fatal(err)
+	}
+	token, err := auth.NewJWTService("live-route-test-secret-0123456789abcdef", time.Hour, time.Hour).GenerateAccessToken(f.userID, models.RoleUser, loginID)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.token = token
+}
+
+// TestAHandoffWatchesItsProfilesChannelsThroughTheRouterDB: a TV playing for
+// a child profile on a remote-playback handoff sees and plays the channel the
+// child is allowed, and no other channel, profile or session, and its live
+// session ends when the TV signs out. It takes over a second: it has a
+// database of its own, for the server-wide TV settings.
+func TestAHandoffWatchesItsProfilesChannelsThroughTheRouterDB(t *testing.T) {
+	f := newDeliveryRoute(t, &panicking{})
+	parent, signedIn, allowed := f.profile, f.token, f.channelID
+	hidden, err := tv.NewRepository(f.pool).CreateChannel(t.Context(), tv.Channel{SourceID: parent + "-source", SourceChannelID: parent + "-hidden", Name: "Late", Enabled: true, Present: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, collection := parent+"-child", "handoff-"+uuid.NewString()
+	f.exec(`INSERT INTO user_profiles (id, user_id, name, is_child) VALUES ($1, $2, 'Child', true)`, child, f.userID)
+	f.exec(`INSERT INTO tv_collections (id, name) VALUES ($1, 'For children')`, collection)
+	f.exec(`INSERT INTO tv_collection_channels (collection_id, channel_id, position) VALUES ($1, $2, 0)`, collection, allowed)
+	f.exec(`INSERT INTO tv_access_allowances (user_id, profile_id, target, collection_id) VALUES ($1, $2, 'collection', $3)`, f.userID, child, collection)
+
+	// The parent's own sign-in watches the channel the child may not see.
+	f.channelID = hidden.ID
+	f.eventually("the parent sees the hidden channel", f.lists)
+	parents := f.startSession("parent's TV")
+
+	// The child has an On Now row on Home. Its own sign-in is told so; the
+	// handoff, which may not read the rows, is not.
+	f.exec(`INSERT INTO tv_home_rows (id, source, collection_id) VALUES ($1, 'collection', $1)`, collection)
+	homeRows := func() bool {
+		var capabilities apiv2.TVCapabilities
+		if status := f.call(http.MethodGet, "/tv/capabilities", "", &capabilities); status != http.StatusOK {
+			t.Fatalf("capabilities: %d", status)
+		}
+		return capabilities.HomeRows
+	}
+	f.profile = child
+	f.eventually("the child's own sign-in is told of the row", homeRows)
+	f.handOff(child)
+	if homeRows() {
+		t.Error("the handoff is told of Home rows it may not read")
+	}
+	f.eventually("the child's channel in its lineup", func() bool { f.channelID = allowed; return f.lists() })
+	f.channelID = hidden.ID
+	if f.lists() {
+		t.Error("the handoff lists a channel the child may not see")
+	}
+	channel, session := "/tv/channels/"+hidden.ID, "/tv/sessions/"+string(parents.ID)
+	for _, request := range [][3]string{
+		{http.MethodGet, channel, ""}, {http.MethodPost, channel + "/tune", ""},
+		{http.MethodGet, session, ""}, {http.MethodPost, session + "/heartbeat", `{"is_paused":false}`},
+	} {
+		if status := f.call(request[0], request[1], request[2], nil); status != http.StatusNotFound {
+			t.Errorf("%s %s: %d, want 404", request[0], request[1], status)
+		}
+	}
+	if status := f.start("friend's TV", uuid.NewString(), nil); status != http.StatusNotFound {
+		t.Errorf("a start on the hidden channel: %d, want 404", status)
+	}
+	// Stopping what is not the profile's answers as if it were gone, and
+	// stops nothing.
+	if status := f.call(http.MethodDelete, session, "", nil); status != http.StatusNoContent {
+		t.Errorf("a stop of the parent's session: %d", status)
+	}
+	if got := f.get(http.MethodGet, parents.MasterURL); got.status != http.StatusOK {
+		t.Errorf("the parent's session after the handoff's stop: %d", got.status)
+	}
+	f.profile = parent
+	if status := f.start("friend's TV", uuid.NewString(), nil); status != http.StatusForbidden {
+		t.Errorf("a start as the parent: %d, want 403", status)
+	}
+
+	f.profile, f.channelID = child, allowed
+	out := f.startSession("friend's TV")
+	if got := f.get(http.MethodGet, f.segmentOf(out.MasterURL)); got.status != http.StatusOK {
+		t.Fatalf("a segment: %d", got.status)
+	}
+	if status := f.call(http.MethodPost, "/auth/logout", "", nil); status != http.StatusNoContent && status != http.StatusOK {
+		t.Fatalf("logout: %d", status)
+	}
+	if got := f.get(http.MethodGet, out.MasterURL); got.status != http.StatusGone {
+		t.Errorf("the first fetch after the handoff signed out: %d, want 410", got.status)
+	}
+
+	// The sign-in that approved it goes on.
+	f.token, f.profile = signedIn, parent
+	var still apiv2.TVLiveSession
+	if status := f.call(http.MethodGet, session, "", &still); status != http.StatusOK || still.State != "ready" {
+		t.Errorf("the parent's session: %d %+v", status, still)
+	}
+}
+
 // TestNoLogSinkHoldsAGrantClimbingOutOfThePrefix: a path whose dot segments
 // climb out of the delivery prefix, or whose grant a segment in front of it
 // moved along, carries the grant where no route takes it; every log sink
