@@ -79,10 +79,10 @@ export function StandardRoutingSummary({
   routes: readonly RequestRoute[];
 }) {
   const t = useT();
-  const name = (id: string | undefined) => servers.find((server) => server.id === id)?.name;
+  const serverById = (id: string | undefined) => servers.find((server) => server.id === id);
   const pausedRules = routes.filter((route) => !route.is_fallback && route.enabled).length;
   const isArr = (id: string | undefined) => {
-    const server = servers.find((candidate) => candidate.id === id);
+    const server = serverById(id);
     return server !== undefined && serverKind(server) !== "";
   };
   // The 4K hint matters only while a Radarr or Sonarr media type has no 4K
@@ -109,8 +109,19 @@ export function StandardRoutingSummary({
       >
         {MEDIA_TYPES.map((type) => {
           const destination = routing.standard.find((d) => d.media_type === type.value);
-          const hd = name(destination?.hd_integration_id);
-          const uhd = name(destination?.uhd_integration_id);
+          const server = serverById(destination?.hd_integration_id);
+          const hd = server?.name;
+          // Seerr can take 4K on the same connection, but only with its 4K
+          // switch on; it treats a switch that was never saved as off.
+          const hdTakes4K =
+            server !== undefined &&
+            !serverKind(server) &&
+            server.plugin_config?.supports_4k === true;
+          const uhd = destination?.uhd_integration_id
+            ? serverById(destination.uhd_integration_id)?.name
+            : hdTakes4K
+              ? hd
+              : undefined;
           const problem = t(
             uhd
               ? "web.admin.settings.requests.routingMode.onlyUhdServer"
