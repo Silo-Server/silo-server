@@ -941,6 +941,17 @@ a `complete` or `unusable` row for the same file identity, except an
 earlier build stored that the kind no longer trusts and no current writer
 stores. A later success clears the failure.
 
+Credits analysis, chapter silence refinement, and subtitle sync set
+`recorded_by` through `mediaartifact.Recorder` to identify a single replica.
+`SILO_NODE_NAME` takes precedence, followed by `NODE_NAME`. When neither is
+set, `Recorder` reads or creates a UUID in `@media-analysis/id` under
+`SILO_PLUGIN_CACHE_DIR`, which both Docker layouts persist across container
+replacement. Servers that share or copy that cache directory need distinct
+explicit node names to keep their retry delays separate. Without
+`SILO_PLUGIN_CACHE_DIR` or on error, `Recorder` falls back to the hostname and
+then to a generated UUID. Existing failures recorded under a different name
+may be retried once on upgrade.
+
 `unusable` and `failed` rows carry an empty payload and, for intro
 fingerprints, no Chromaprint format. Binaries that predate artifact statuses
 ignore the status column and read such rows as cache misses, so the change
