@@ -9,6 +9,7 @@ import (
 
 	"github.com/Silo-Server/silo-server/internal/access"
 	"github.com/Silo-Server/silo-server/internal/settingscontract"
+	"github.com/Silo-Server/silo-server/internal/userstore"
 )
 
 // AdminDefaultsCacheTTL bounds how long a node serves its snapshot of the
@@ -41,8 +42,10 @@ type adminDefaultsSnapshot struct {
 }
 
 // AdminDefaults serves the administrator's defaults for every setting the
-// contract marks admin_default, from one per-node snapshot. Viewer-scope
-// resolution runs on nearly every authenticated request, so:
+// contract marks admin_default, plus the poster badge defaults and the playback
+// progress thresholds, from one per-node snapshot. Viewer-scope resolution runs
+// on nearly every authenticated request, and every progress report reads the
+// thresholds, so:
 //
 //   - a fresh snapshot is read without a lock;
 //   - the snapshot is loaded with one query for all keys;
@@ -81,10 +84,18 @@ type AdminDefaults struct {
 // nil *AdminDefaults, answers every key with "" (no administrator default).
 func NewAdminDefaults(settings ManySettingReader) *AdminDefaults {
 	a := &AdminDefaults{settings: settings, known: map[string]bool{}, ttl: AdminDefaultsCacheTTL, now: time.Now}
-	// The server-wide poster badge defaults predate the contract and are not
-	// admin_default definitions, but viewer-scope resolution reads them on
-	// every request too (access.ViewerPreferences.CardAvailability).
-	for _, key := range []string{access.OverlaysEnabledSettingKey, access.DefaultCardOverlaysSettingKey} {
+	// The server-wide poster badge defaults and playback progress thresholds
+	// predate the contract and are not admin_default definitions, but hot read
+	// paths (viewer-scope resolution and progress heartbeats) read them on
+	// nearly every request.
+	for _, key := range []string{
+		access.OverlaysEnabledSettingKey,
+		access.DefaultCardOverlaysSettingKey,
+		userstore.WatchedThresholdSettingKey,
+		userstore.MinResumeThresholdSettingKey,
+		userstore.MinResumeUnitSettingKey,
+		userstore.MinResumeMinutesSettingKey,
+	} {
 		a.keys = append(a.keys, key)
 		a.known[key] = true
 	}
@@ -112,16 +123,56 @@ func (a *AdminDefaults) Get(ctx context.Context, key string) (string, error) {
 	if a == nil || a.settings == nil || !a.known[key] {
 		return "", nil
 	}
+	if snap := a.currentSnapshot(ctx); snap != nil {
+		return snap.values[key], nil
+	}
+	return "", nil
+}
+
+// GetMany returns the stored values for any known keys from one snapshot,
+// omitting keys that are unset or outside the snapshot. Until a first snapshot
+// loads it reads the store directly and reports that read's error: a watch
+// threshold that wrongly reads as unset can mark a title watched, which later
+// reports cannot undo.
+func (a *AdminDefaults) GetMany(ctx context.Context, keys ...string) (map[string]string, error) {
+	out := make(map[string]string, len(keys))
+	if a == nil || a.settings == nil {
+		return out, nil
+	}
+	known := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if a.known[key] {
+			known = append(known, key)
+		}
+	}
+	if len(known) == 0 {
+		return out, nil
+	}
+	snap := a.currentSnapshot(ctx)
+	if snap == nil {
+		return a.settings.GetMany(ctx, known...)
+	}
+	for _, key := range known {
+		if value, ok := snap.values[key]; ok {
+			out[key] = value
+		}
+	}
+	return out, nil
+}
+
+// currentSnapshot returns the snapshot to answer from, loading the first one if
+// needed. It is nil only while no read has succeeded.
+func (a *AdminDefaults) currentSnapshot(ctx context.Context) *adminDefaultsSnapshot {
 	now := a.now()
 	if snap := a.snapshot.Load(); snap != nil && now.Before(snap.expires) {
-		return snap.values[key], nil
+		return snap
 	}
 
 	a.mu.Lock()
 	snap := a.snapshot.Load()
 	if snap != nil && now.Before(snap.expires) {
 		a.mu.Unlock()
-		return snap.values[key], nil
+		return snap
 	}
 	wait := a.inflight
 	var generation uint64
@@ -135,21 +186,26 @@ func (a *AdminDefaults) Get(ctx context.Context, key string) (string, error) {
 		if generation != 0 {
 			go a.read(context.WithoutCancel(ctx), generation)
 		}
-		return snap.values[key], nil
+		return snap
 	}
-	// Nothing to serve yet: load it, or wait for the load already running.
+	// Nothing to serve yet: load it, or wait for the load already running (or
+	// for a superseding Changed refresh if this cold read was fenced off).
 	if generation != 0 {
 		a.read(context.WithoutCancel(ctx), generation)
-	} else if wait != nil {
+	}
+	for {
+		a.mu.Lock()
+		snap, wait := a.snapshot.Load(), a.inflight
+		a.mu.Unlock()
+		if snap != nil || wait == nil {
+			return snap
+		}
 		select {
 		case <-wait:
 		case <-ctx.Done():
+			return a.snapshot.Load()
 		}
 	}
-	if snap := a.snapshot.Load(); snap != nil {
-		return snap.values[key], nil
-	}
-	return "", nil
 }
 
 // Changed reloads the snapshot when serverSettingKey holds an administrator
@@ -166,6 +222,19 @@ func (a *AdminDefaults) Changed(ctx context.Context, serverSettingKey string) {
 	a.retryAt = time.Time{}
 	a.mu.Unlock()
 	a.read(context.WithoutCancel(ctx), generation)
+
+	// A newer Changed discards this read's result. Wait for the newer read, or
+	// the caller would go on to announce a value this node does not serve yet.
+	a.mu.Lock()
+	wait := a.inflight
+	superseded := generation < a.fence
+	a.mu.Unlock()
+	if superseded && wait != nil {
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+	}
 }
 
 // Run refreshes the snapshot every half TTL until ctx ends, so it never

@@ -127,6 +127,8 @@ describe("invalidateAccessDependentState", () => {
     for (const key of keys) queryClient.setQueryData(key, {});
     const picker = [...recKeys.tasteSeedItems(), "profile-1"];
     queryClient.setQueryData(picker, { pages: [{ items: [{ content_id: "movie-1" }] }] });
+    const missingTitles = requestKeys.personMissing("7", "970000001", undefined);
+    queryClient.setQueryData(missingTitles, { pages: [{ results: [{ tmdb_id: 970000101 }] }] });
 
     invalidateAccessDependentState(queryClient, { allowDashboardRefetch: false });
     await Promise.resolve();
@@ -134,5 +136,7 @@ describe("invalidateAccessDependentState", () => {
     expect(keys.filter((key) => !queryClient.getQueryState(key)?.isInvalidated)).toEqual([]);
     // Opening a prefetched picker must not paint a title from the former scope.
     expect(queryClient.getQueryData(picker)).toBeUndefined();
+    // Nor may a person's list keep titles above a lowered limit if its re-read fails.
+    expect(queryClient.getQueryData(missingTitles)).toBeUndefined();
   });
 });

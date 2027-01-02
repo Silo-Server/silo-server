@@ -267,6 +267,39 @@ it("shows an allowance that reaches no channel now and lets it be removed, and n
   expect(await screen.findByText("Collection: Cartoons: names no collection")).toBeVisible();
 });
 
+it("refreshes permissions when a group editor reopens and saves with the new validator", async () => {
+  let granted = false;
+  serve({
+    [GROUP_ACCESS]: (options) =>
+      reply(
+        options,
+        allowances("restricted", granted ? [{ kind: "collection", collection_id: "c1" }] : []),
+        { ETag: granted ? '"g2"' : '"g1"' },
+      ),
+    [GROUP_WRITE]: (options) => reply(options, allowances("restricted", []), { ETag: '"g3"' }),
+  });
+  const client = new QueryClient();
+  const editor = (
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <SubjectCard subject={{ kind: "group", groupId: "3" }} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+  const view = render(editor);
+  await screen.findByText("No permissions added.");
+  view.unmount();
+
+  // Another administrator granted the collection before this editor reopened.
+  granted = true;
+  render(editor);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Collection: Cartoons" }));
+  await screen.findByText("No permissions added.");
+  expect(sentAll(GROUP_WRITE)).toMatchObject([
+    { headers: { "If-Match": '"g2"' }, body: { allowances: [] } },
+  ]);
+});
+
 it("shows what an account has through its group, apart from its own, and changes only its own", async () => {
   const own = "GET /api/v2/admin/tv/access/users/{user_id}";
   const write = "PUT /api/v2/admin/tv/access/users/{user_id}";

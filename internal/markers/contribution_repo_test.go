@@ -510,9 +510,9 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 	fixture.exec(t, `
 		INSERT INTO marker_contributions (media_file_id, provider, segment_kind, source, content_hash, target_key, status, claim_active)
 		VALUES ($1, $2, 'intro', 'manual', 'failed', 'failed', 'error', false)`, file.ID, fixture.provider)
-	setParts := func(total any) {
+	setParts := func(total, start, end any) {
 		t.Helper()
-		fixture.exec(t, `UPDATE media_files SET presentation_part_total = $2 WHERE id = $1`, file.ID, total)
+		fixture.exec(t, `UPDATE media_files SET presentation_part_total = $2, multi_episode_start = $3, multi_episode_end = $4 WHERE id = $1`, file.ID, total, start, end)
 	}
 	passes := map[string]func() ([]ContributionCandidate, error){
 		"detected": func() ([]ContributionCandidate, error) {
@@ -526,10 +526,10 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 		},
 	}
 	for _, tc := range []struct {
-		partTotal any
-		want      bool
-	}{{nil, true}, {2, false}} {
-		setParts(tc.partTotal)
+		partTotal, start, end any
+		want                  bool
+	}{{nil, nil, nil, true}, {2, nil, nil, false}, {nil, 9, 10, false}} {
+		setParts(tc.partTotal, tc.start, tc.end)
 		for name, pass := range passes {
 			page, err := pass()
 			if err != nil {
@@ -537,13 +537,13 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 			}
 			offered := slices.ContainsFunc(page, func(c ContributionCandidate) bool { return c.FileID == file.ID })
 			if offered != tc.want {
-				t.Errorf("part total %v: %s offered = %t, want %t", tc.partTotal, name, offered, tc.want)
+				t.Errorf("scope %+v: %s offered = %t, want %t", tc, name, offered, tc.want)
 			}
 		}
 	}
 
-	// The part total is now 2, but file was loaded before that: a scan can
-	// record the split while the daily task waits to send.
+	// The file was read before the scan updated its range. The claim must
+	// check the current row even for manual submissions.
 	file.Duration, file.SeasonNumber, file.EpisodeNumber = 1800, 1, 9
 	file.CreditsStart, file.CreditsEnd = floatPtr(1700), floatPtr(1790)
 	file.CreditsMarkersSource, file.CreditsMarkersAlgorithm = strPtr(models.MarkerSourceScanner), strPtr("credits-chapter:v1")
@@ -553,17 +553,19 @@ func TestContributionStoreLeavesOutPartsOfASplitEpisode(t *testing.T) {
 	_ = reg.Register(sub)
 	svc := NewContributionService(reg, NewDBExternalIDResolver(fixture.pool),
 		fakeConfig{sub.id: {Provider: sub.id, ContributeEnabled: true}}, fixture.store, nil)
-	share := func(status, reason string) {
+	share := func(status string) {
 		t.Helper()
 		outcomes, err := svc.ContributeFile(ctx, file, ContributeOptions{Segments: []MarkerKind{MarkerKindCredits}})
 		if err != nil {
 			t.Fatalf("ContributeFile: %v", err)
 		}
-		if len(outcomes) != 1 || outcomes[0].Status != status || outcomes[0].Reason != reason {
-			t.Errorf("outcomes = %+v, want one %s %q", outcomes, status, reason)
+		if len(outcomes) != 1 || outcomes[0].Status != status || (status == OutcomeStatusSkipped && outcomes[0].Reason == "") {
+			t.Errorf("outcomes = %+v, want one %s", outcomes, status)
 		}
 	}
-	share(OutcomeStatusSkipped, contributionSplitPartReason)
-	setParts(nil)
-	share(SubmissionStatusPending, "")
+	share(OutcomeStatusSkipped)
+	setParts(2, nil, nil)
+	share(OutcomeStatusSkipped)
+	setParts(nil, nil, nil)
+	share(SubmissionStatusPending)
 }

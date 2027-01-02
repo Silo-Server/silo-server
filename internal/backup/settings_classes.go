@@ -61,7 +61,7 @@ var serverSpecificSettings = append(strings.Fields(`
 // them.
 var restoredSettings = append(strings.Fields(`
 	server.lan_discovery server.log_level server.log_quiet
-	branding. theme. overlays. defaults. ui.admin_theme_vars
+	branding. overlays. defaults.
 	opslog. policy. auth. password_reset. media_servers.
 	access. catalog. metadata. scanner. matcher. subtitles.
 	playback. markers. allow_4k_transcode enable_transcode_throttle transcode_throttle_seconds

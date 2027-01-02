@@ -368,6 +368,10 @@ func (e *LibraryRefreshExecutor) Execute(
 	result.ItemsWithIDs = len(withIDs)
 	result.ItemsWithoutIDs = len(withoutIDs)
 
+	// A refresh that fails or is canceled partway has changed some items too,
+	// so cached rails and clients hear of it on every return from here.
+	defer e.publishLibraryRefreshed(ctx, req.LibraryID)
+
 	current := 0
 	advance := func(message string) {
 		current++
@@ -388,17 +392,21 @@ func (e *LibraryRefreshExecutor) Execute(
 		}
 	}
 
-	if result.RefreshedOK > 0 || result.PipelineOK > 0 {
-		e.publish(cache.EventMetadataUpdated, strconv.Itoa(req.LibraryID))
-		if e.realtimeHub != nil {
-			_ = e.realtimeHub.PublishCatalogItemChanged(ctx, notifications.MetadataUpdateEvent{
-				LibraryID: req.LibraryID,
-				Change:    metadataUpdatedChange,
-			})
-		}
-	}
-
 	return result, nil
+}
+
+// publishLibraryRefreshed drops the cached rails on every API node, then
+// notifies clients, on a context that outlives a canceled job.
+func (e *LibraryRefreshExecutor) publishLibraryRefreshed(ctx context.Context, libraryID int) {
+	e.publish(cache.EventMetadataUpdated, strconv.Itoa(libraryID))
+	if e.realtimeHub != nil {
+		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), directScanFinishTimeout)
+		defer cancel()
+		_ = e.realtimeHub.PublishCatalogItemChanged(publishCtx, notifications.MetadataUpdateEvent{
+			LibraryID: libraryID,
+			Change:    metadataUpdatedChange,
+		})
+	}
 }
 
 func (e *LibraryRefreshExecutor) refreshItemsWithIDs(
@@ -537,9 +545,10 @@ func (e *LibraryRefreshExecutor) refreshUnmatchedItem(ctx context.Context, libra
 		return fmt.Errorf("ingest subtree: %w", err)
 	}
 	stopScanHeartbeat := startDirectScanHeartbeat(e.scanRuns, scanRun, directScanHeartbeatEvery)
-	// A full refresh is an explicit admin action, so the item, when it is an
-	// audiobook, is read from its tags again even when its files are unchanged.
-	ingestResult, err := e.ingester.IngestSubtree(scanner.WithAudiobookTagReread(scanCtx, req.RefreshContentID), folder, req.ScanPath)
+	// A full refresh is an explicit admin action, so an audiobook or podcast is
+	// read from its tags again even when its files are unchanged.
+	scanCtx = scanner.WithPodcastReread(scanner.WithAudiobookTagReread(scanCtx, req.RefreshContentID))
+	ingestResult, err := e.ingester.IngestSubtree(scanCtx, folder, req.ScanPath)
 	stopScanHeartbeat()
 	if err != nil {
 		return fmt.Errorf("ingest subtree: %w", failDirectScan(ctx, e.scanRuns, scanRun, err))

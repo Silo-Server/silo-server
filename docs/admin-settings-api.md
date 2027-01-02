@@ -9,9 +9,7 @@ no-store responses:
   defaults applied, using the same redaction policy as stored settings.
 - `GET /api/v2/admin/settings/{key}`: one visible stored value and its
   `restart_required` flag. It applies bootstrap precedence. Sensitive and
-  machine-managed keys answer 404, and so do missing and empty values. The
-  setup wizard reads its Redis configuration through it and treats only 404 as
-  absence, rejecting responses that arrive after an authority change.
+  machine-managed keys answer 404, and so do missing and empty values.
 - `GET /api/v2/admin/settings/restart-keys`: the compiled `keys` and `prefixes`
   whose changes need a server restart (`internal/config/restart_keys.go`).
   `GET /api/v2/admin/server/status` reports whether such a change is pending
@@ -40,7 +38,7 @@ be read from the file its `_FILE` variant names, such as `REDIS_URL_FILE` or
 - Stored: an API server that starts with the variable set checks the value the
   way an admin save does (per-key normalization, the cross-field validation
   over the settings it will run on, the artwork root check, and the recorded
-  storage location guard), writes the values that differ to `server_settings`
+  storage location guard, but not the transcode directory's overlap check), writes the values that differ to `server_settings`
   in one batch, and publishes a settings-changed event for each. Stored
   and effective settings then show the value; secrets are stored encrypted and,
   like every secret, only appear in `configured`. An invalid value stops
@@ -103,8 +101,38 @@ with an `errors[]` entry at `body.<field>` when the failure names a field.
 Machine-managed keys, including the `auth.jwt_secret`,
 `audiobooks.abs.jwt_secret` and `auth.stream_signing_keys` signing keys the
 server generates itself, are refused with `422 validation_failed` and the detail
-`<key> is managed internally`, and nothing is written. The batch PUT checks `If-Match` before the
-keys, so a stale validator still answers 412. Turning
+`<key> is managed internally`, and nothing is written.
+
+A write that could never take effect is refused with `422 validation_failed`,
+and nothing in the batch is written:
+
+- A key the server does not use, such as a misspelled one or one retired in an
+  earlier version (`opslog.enabled`, `theme.catalog_url`, `s3.user_db_*`).
+  `internal/config/known_settings.go` decides which keys exist.
+- `server.listen`, `server.mode`, `jellyfin_compat.listen` and `database.url`,
+  which only the environment sets. The detail names the variable: `PORT`,
+  `MODE`, `JF_PORT`, or `DATABASE_URL` / `DATABASE_URL_FILE`.
+- `userdb.backend` set to `sqlite` on a server that keeps user data in
+  PostgreSQL. A server running on SQLite can switch to `postgres`, but the
+  switch copies no user data. Once the server restarts on PostgreSQL, this
+  API can't switch it back.
+
+A stored row can still be sent back unchanged or cleared with an empty value,
+so rows from older versions can be removed. Every other check still applies:
+keys listed in `managed_by_env` and endpoint keys replaced by AI providers
+(such as `ai.base_url`) are refused. `userdb.backend` also can't be
+cleared with an empty value; set `postgres` instead. A selective restore
+leaves out keys the server does not use.
+
+A change to `playback.transcode_dir` is refused with `422 validation_failed`
+when the new value is not an absolute path, is `/`, or contains or sits inside a
+library folder, the local artwork folder, the Jellyfin Web install, the per-user
+databases, the plugin cache named by `SILO_PLUGIN_CACHE_DIR`, or the all-in-one
+image's PostgreSQL, Redis or Meilisearch data. A folder that already holds other
+files is accepted. A value from `SILO_TRANSCODE_DIR` is not checked this way.
+
+The batch PUT checks `If-Match` before the keys, so a stale validator still
+answers 412. Turning
 `auth.local_password_login` off while no enabled break-glass administrator can
 sign in with a password is `409 break_glass_required`, and while no OIDC or
 LDAP provider people can sign in with is on it is
@@ -578,6 +606,7 @@ write and its revision check.
 ```json
 {
   "playback.subtitle_language": "pt-BR",
+  "playback.subtitle_fallback_language": "es",
   "playback.subtitle_mode": "always",
   "playback.show_forced_subtitles": false,
   "playback.subtitle_appearance": { "fontSize": "large", "position": "top" }
@@ -585,7 +614,7 @@ write and its revision check.
 ```
 
 Each field is optional and uses the [profile settings contract](settings-api.md).
-The server validates the language tag, mode (`auto`, `always`, `off`), boolean
+The server validates the language tags, mode (`auto`, `always`, `off`), boolean
 and appearance object together. Saving replaces the whole object. Save `{}`
 to return to the standard defaults. If an older node stored an invalid value,
 profile creation uses the standard defaults until an administrator corrects it.

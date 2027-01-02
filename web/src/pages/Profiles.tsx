@@ -20,6 +20,7 @@ import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useAuth } from "@/hooks/useAuth";
 import { listUserLibraries, useAvailableUserLibraries } from "@/hooks/queries/libraries";
 import { homeLayoutQueryOptions } from "@/hooks/queries/sections";
+import { beginHomeLoad } from "@/lib/startupPriority";
 import { queryClient } from "@/lib/query-client";
 import { useProfiles } from "@/hooks/queries/profiles";
 import { sanitizeAuthRedirect } from "@/lib/authRedirect";
@@ -89,16 +90,15 @@ export default function Profiles() {
     : undefined;
 
   function enterApp(profile: Profile) {
-    if (redirectTarget) {
-      // Used once: left in the history, it would send the next person who
-      // comes Back to this picker to the same page.
-      navigate(redirectTarget, { replace: true });
-      return;
-    }
-    const target = returnPage(personId(user, profile)) ?? "/";
+    const target = redirectTarget ?? returnPage(personId(user, profile)) ?? "/";
     // Home is next: ask for its layout now rather than once it has mounted.
-    if (target === "/") void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
-    navigate(target);
+    if (target.split(/[?#]/, 1)[0] === "/") {
+      beginHomeLoad();
+      void queryClient.prefetchQuery(homeLayoutQueryOptions(queryClient));
+    }
+    // Use a redirect only once so Back can't send another profile there.
+    if (redirectTarget) navigate(target, { replace: true });
+    else navigate(target);
   }
 
   function handleSelect(profile: Profile) {

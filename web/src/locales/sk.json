@@ -3023,6 +3023,18 @@
       "value": "Jas sa ukladá iba v tomto zariadení. Ostatné zariadenia používajú nastavenia profilu."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Vyberte preferovaný jazyk titulkov. Bez neho sa môžu zobraziť iba vynútené titulky."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Vyberte jazyk titulkov"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3567,6 +3579,24 @@
     {
       "type": 0,
       "value": "Jas titulkov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Použije sa, keď titul nemá titulky vo vašom preferovanom jazyku."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Záložný jazyk titulkov"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Žiadny"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -59736,7 +59766,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Vyhľadávajte a otvárajte sekcie správy."
+      "value": "Zadajte názov alebo otázku a otvorte nastavenie alebo stránku."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59796,25 +59826,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Žiadne zodpovedajúce sekcie správy"
+      "value": "Žiadne zodpovedajúce nastavenia ani stránky"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Vaše nastavenia"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Sekcie správy"
+      "value": "Nastavenia a stránky správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Hľadať v sekciách správy"
+      "value": "Hľadať v nastaveniach a na stránkach správy"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Hľadať v sekciách správy…"
+      "value": "Hľadajte v nastaveniach alebo zadajte otázku…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59874,7 +59910,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Hľadať v sekciách správy"
+      "value": "Hľadať v nastaveniach a na stránkach správy"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108629,13 +108665,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Hľadať v sekciách správy"
+      "value": "Hľadať v nastaveniach a na stránkach správy"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Hľadať v sekciách správy ("
+      "value": "Hľadať v nastaveniach a na stránkach správy ("
     },
     {
       "type": 1,
@@ -115415,7 +115451,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Po zmene sa práve vysielaný program dohrá do konca."
+      "value": "Práve vysielaný program sa dohrá do konca, ak ho pri uložení nenahradíte."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115926,6 +115962,126 @@
       "value": "Nový kanál"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Nechať dohrať"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Tento kanál momentálne nikto nesleduje."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Program „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ sa vysiela do "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Nechajte ho dohrať pred začiatkom nového plánu, alebo ho nahraďte teraz."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Nahradiť teraz"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Nahradiť práve vysielaný program?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ak ho nahradíte teraz, prehrávanie sa zastaví pre "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálneho diváka. Divák môže kanál znova otvoriť."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ak ho nahradíte teraz, prehrávanie sa zastaví pre všetkých "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálnych divákov. Diváci môžu kanál znova otvoriť."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ak ho nahradíte teraz, prehrávanie sa zastaví pre všetkých "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálnych divákov. Diváci môžu kanál znova otvoriť."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ak ho nahradíte teraz, prehrávanie sa zastaví pre všetkých "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " aktuálnych divákov. Diváci môžu kanál znova otvoriť."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -116052,6 +116208,12 @@
       "value": "Vyberte zdroje, filtrujte ich pravidlami a zvoľte poradie prehrávania. Ukážka sa aktualizuje priebežne."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Knižnice, z ktorých tento kanál prehráva, boli odstránené. Vyberte, z ktorých knižníc má prehrávať teraz."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -116062,6 +116224,12 @@
     {
       "type": 0,
       "value": "Pravidlá"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Knižnica, z ktorej tento kanál prehrával, bola odstránená. Kanál naďalej prehráva z ostatných knižníc."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116960,6 +117128,12 @@
     {
       "type": 0,
       "value": "Zadajte platnú minimálnu dĺžku v programovom sprievodcovi."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Zatiaľ sa nedá uložiť: vyberte knižnicu."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -121909,6 +122083,48 @@
       "value": "Poradie kanálov"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filter vidia iba profily s priamym povolením. Ostatné profily môžu stále sledovať kanály, ku ktorým majú prístup."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Toto nastavenie ovláda aj rad kolekcie Práve beží na obrazovke Domov. Nemení prístup ku kanálom, ktorý spravujete v častiach Používatelia a Prístupové skupiny."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filter sprievodcu iba pre profily s povolením"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Predvolene zobraziť"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profily vidia filter, ak môžu sledovať niektorý kanál v kolekcii. Detské profily vždy potrebujú priame povolenie."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filter sprievodcu sa predvolene zobrazuje"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filter sprievodcu"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -122253,6 +122469,12 @@
       "value": "Ukážka"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Tieto povolenia sa zobrazujú aj v časti Používatelia v oprávneniach Live každého profilu. Detské profily potrebujú priame povolenie. Limity vekového obmedzenia a knižníc stále platia."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -122265,6 +122487,34 @@
     {
       "type": 0,
       "value": ". Pred uložením niektoré profily odoberte."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Oprávnenia profilov"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Zmeniť poradie: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Zoznam kolekcií sa zmenil. Skontrolujte najnovšie poradie a skúste to znova."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa uložiť poradie kolekcií."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -131410,6 +131660,12 @@
     {
       "type": 0,
       "value": "Zastaví sa ako prvý"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Práve vysielaný program sa nenahradil. Dohrá sa do konca."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193932,6 +194188,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupná knižnica"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupné knižnice"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupnej knižnice"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nedostupných knižníc"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Odstránené alebo skryté"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -203307,7 +203627,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Skúste názov kategórie, funkcie alebo nastavenia."
+      "value": "Skúste názov nastavenia alebo opíšte, čo chcete zmeniť."
     }
   ],
   "web.settings.interface.addLink": [
@@ -203880,6 +204200,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Záložné titulky: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -212786,6 +213116,44 @@
       "value": "Funkcie AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Spúšťa sa o 04:00 podľa časového pásma servera, uchováva 7 kópií a zálohuje pred aktualizáciami."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo zálohuje databázu a nahrané obrázky, avatary a titulky, nie vaše mediálne súbory. Plán môžete neskôr zmeniť v časti Správa."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepodarilo sa načítať nastavenia zálohovania servera."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Používa sa bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Zálohujte svoj server"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -212838,6 +213206,12 @@
       "value": "Nepodarilo sa načítať nastavenia servera."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Zadajte úplnú adresu bez cesty, napríklad http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -212865,7 +213239,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Aby sa upozornenia dostali do aplikácií pre iOS a Android, Silo pošle požiadavku cez sprostredkovateľskú službu push projektu Silo a potom cez Apple alebo Google. Sprostredkovateľská služba nikdy nedostane názvy titulov, text správ ani mená. Obsah si aplikácia načíta z vášho vlastného servera."
+      "value": "Používa službu Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -212877,7 +213251,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Povoliť upozornenia v telefónoch a tabletoch?"
+      "value": "Povoliť push upozornenia"
     }
   ],
   "web.setup.choices.reload": [
@@ -213328,10 +213702,40 @@
       "value": "Vaše knižnice"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Názvy a obrázky"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Ktorých poskytovateľov sa Silo pýta, v akom poradí a či má čítať súbory uložené vedľa vašich médií."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nová knižnica"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Zmeny sa nedajú sledovať"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Náhľady a rozpoznávanie častí na preskočenie"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Miniatúry kapitol, náhľady pri pretáčaní a vyhľadávanie častí na preskočenie. Bežia na procesore na pozadí."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -213422,6 +213826,12 @@
     {
       "type": 0,
       "value": "Pridajte svoje médiá"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Zmeny sa sledujú"
     }
   ],
   "web.setup.media.addFailed": [
@@ -213532,6 +213942,18 @@
     {
       "type": 0,
       "value": "Nenašiel sa žiadny priečinok s médiami"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Ďalšie jazyky"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Náhradný jazyk, keď chýba názov, a ďalšie jazyky, ktoré sa uložia počas prvého skenovania."
     }
   ],
   "web.setup.media.overlaps": [
@@ -214082,6 +214504,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Zálohy"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -214274,6 +214702,24 @@
     {
       "type": 0,
       "value": "Hľadajú sa vaše tituly…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nastaviť Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Umožnite aplikáciám Sonarr, Radarr a ďalším informovať Silo o nových súboroch"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Potvrdiť kľúč zálohovania"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -215118,6 +215564,176 @@
     {
       "type": 0,
       "value": "Ak chcete ponechať uložené používateľské meno, nechajte prázdne."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Kontroluje sa, či Silo môže sledovať tieto priečinky…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo aktualizuje túto knižnicu v priebehu niekoľkých sekúnd, keď sa súbory pridajú, premenujú alebo odstránia."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo nemôže sledovať priečinok "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Nočné skenovanie nové súbory aj tak nájde. Ak ich chcete zachytiť skôr, po dokončení nastavenia nastavte Autoscan, aby aplikácie Sonarr, Radarr a ďalšie informovali Silo o nových súboroch."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Tento server dosiahol limit sledovaných priečinkov, takže Silo nemôže sledovať priečinok "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Priečinok "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na sieťovom disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), ktorý aplikácii Silo neoznamuje zmeny, takže ho Silo nemôže sledovať."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Uplynula minúta a Silo nezaznamenalo v priečinku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " žiadnu zmenu."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Nové súbory nájde iba nočné skenovanie, Autoscan alebo tlačidlo „Skenovať teraz“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Tento server umožňuje aplikácii Silo sledovať tieto priečinky. Otestujte to, aby ste si overili, že zmeny prichádzajú."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Sledovanie zmien"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Otestovať sledovanie"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Otestovať znova"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Počíta sa akákoľvek zmena priamo v tomto priečinku. Silo počká jednu minútu a hneď, ako nejakú zaznamená, zobrazí ju tu."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo nemohlo spustiť test."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Vytvorte nový priečinok v umiestnení "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Priečinok "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " je na združenom alebo zdieľanom disku ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Zmeny vykonané mimo tohto pripojenia sa nemusia dostať k aplikácii Silo, preto to pre istotu otestujte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo zaznamenalo zmenu v priečinku "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", takže sledovanie funguje. Ak ste vytvorili testovací priečinok, teraz ho môžete odstrániť."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

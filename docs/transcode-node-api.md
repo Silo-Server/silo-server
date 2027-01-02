@@ -91,7 +91,8 @@ when the node reports it ([protocol v3](architecture/playback-protocol-v3.md)).
 
 `playback.copy_keyframe_playlist` covers copies packaged as fMP4. A native copy
 remux packaged as MPEG-TS (`copy_video_mpegts: true`), which only Roku players
-request, carries `keyframe_playlist: true` whatever the setting. Only H.264 and
+request, carries `keyframe_playlist: true` whatever the setting. So does any copy
+for a client whose hls delivery lists `hls_client_cache_v1`. Only H.264 and
 HEVC are planned in MPEG-TS; an MPEG-2 copy keeps FFmpeg's playlist, and a
 Jellyfin MPEG-TS copy doesn't ask for a plan. Each MPEG-TS group carries its own PAT and
 PMT. The assembler joins the groups in order. Moving a run onto

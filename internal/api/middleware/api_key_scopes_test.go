@@ -33,6 +33,11 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"unscoped allows anything", nil, http.MethodPost, "/api/v2/admin/settings", true},
 		{"empty scopes allow anything", []string{}, http.MethodGet, "/api/v2/watch/home", true},
 
+		// A person's missing titles carry request state, which catalog:read
+		// does not admit.
+		{"catalog denies person missing titles", []string{auth.ScopeCatalogRead}, http.MethodGet, "/api/v2/catalog/people/7/missing-titles", false},
+		{"requests person missing titles", []string{auth.ScopeRequests}, http.MethodGet, "/api/v2/catalog/people/7/missing-titles", true},
+
 		{"users list", users, http.MethodGet, "/api/v2/admin/users", true},
 		{"users update", users, http.MethodPut, "/api/v2/admin/users/42", true},
 		{"summary read", []string{auth.ScopeAdminSessionsSummaryRead}, http.MethodGet, "/api/v2/admin/sessions/summary?user_id=42&limit=5", true},
@@ -51,6 +56,13 @@ func TestAPIKeyScopesAllow(t *testing.T) {
 		{"monitor denies login sessions", monitor, http.MethodGet, "/api/v2/admin/users/42/login-sessions", false},
 		{"monitor denies account editing", monitor, http.MethodPut, "/api/v2/admin/users/42", false},
 		{"monitor denies session control", monitor, http.MethodPost, "/api/v2/admin/sessions/session-a/stop", false},
+		{"monitor live TV viewers", monitor, http.MethodGet, "/api/v2/admin/tv/streams", true},
+		{"monitor live TV history", monitor, http.MethodGet, "/api/v2/admin/tv/live/history?user_id=42", true},
+		{"monitor denies stopping a live TV stream", monitor, http.MethodPost, "/api/v2/admin/tv/streams/in-1/stop", false},
+		{"monitor denies live TV sources", monitor, http.MethodGet, "/api/v2/admin/tv/sources", false},
+		{"monitor denies TV settings", monitor, http.MethodGet, "/api/v2/admin/tv/settings", false},
+		{"control stops a live TV stream", control, http.MethodPost, "/api/v2/admin/tv/streams/in-1/stop", true},
+		{"control denies the live TV stream list", control, http.MethodGet, "/api/v2/admin/tv/streams", false},
 		{"control terminates", control, http.MethodPost, "/api/v2/admin/sessions/session-a/terminate", true},
 		{"control denies session reads", control, http.MethodGet, "/api/v2/admin/sessions", false},
 		{"control denies nested session paths", control, http.MethodPost, "/api/v2/admin/sessions/a/b/stop", false},

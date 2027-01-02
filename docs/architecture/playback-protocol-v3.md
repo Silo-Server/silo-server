@@ -150,6 +150,7 @@ These are the protocol-v3 feature strings this server version advertises:
 | `progressive_range_refusal_v1` | Sent by the client in `deliveries.progressive.features` rather than `client_features`. The client reopens a progressive remux at its current position when the stream refuses a mid-stream range. Its `server_remux_progressive` URLs then carry `remux_range=refuse`, except one served by a proxy that does not advertise `remux_range_refusal_v1` (§4.1), and a GET whose `Range` starts past byte 0, or is a suffix range, answers `409` before the remux starts instead of streaming from the origin, which a browser would read again from byte zero ([playback API](../playback-api.md#delivery)) |
 | `surround_bitstream_conversion_v1` | Advertised only. A client whose exact audio evidence shows it would decode a surround track to PCM, while its sink validates E-AC-3 or AC-3 5.1 but not the source codec, may receive a copy-video `server_remux_hls` that converts the track to that codec (`decision_reason: surround_bitstream_conversion`, §11) |
 | `hls_transport_marker_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client accepts `silo_transport` on the HLS URLs a plan publishes and follows the playlist's URIs as given; a request from a playlist a replan replaced then answers `404 playback_transport_superseded` instead of driving the new transport. Without it the URLs stay unmarked (§6, superseded transports) |
+| `hls_client_cache_v1` | Sent by the client in `deliveries.hls.features` rather than `client_features`. The client keeps the HLS segments it downloads. The server then asks for a keyframe plan on a copy remux regardless of `playback.copy_keyframe_playlist`, and plans a resume from the source's start so the whole title is one timeline (§5). Because the client cannot keep the bytes of `original_http` or `server_remux_progressive`, the server also chooses an HLS copy over either route when the copy converts only what that route would convert the same way. A copy of a source without a usable keyframe index resumes as it does without the feature |
 | `parallel_range_origin_v1` | The client sends it in `client_features`; the plan's `stream.parallel_range_url` may then name where to read the file's ranges over several connections (§4.2), unless the client also sends `header_authenticated_media_v1`. The client promises to use that URL exactly as given, adding no account token to it, and to read `stream.url` when the plan has none |
 | `paused_timeout_v1` | The client sends it in `client_features` and promises to leave the player, with its own notice, on `410 playback_session_paused_timeout`: the server ended the session because it stayed paused longer than the administrator allows (§6.3). A client without it gets `410 playback_session_ended` for the same end. Attempt-sticky |
 | `dv8_base_layer_compatibility_ids_v1` | The server honors `dv8_base_layer_compatibility_ids` on an `original_http` delivery, which limits `client_dv8_base_layer_fallback_v1` to the base-layer compatibility ids it names (§3). A server without it does not honor the list, and one whose delivery schema is closed rejects it as an unknown field, so a client sends the list only when this is advertised |
@@ -358,6 +359,15 @@ plan has no position to report, and this window lets it wait out a startup
 timeout of up to 60 seconds and still ask for the next fallback. The windows are
 fixed.
 
+One case ends a paused session sooner. When the Silo iOS, tvOS, Android,
+Android TV or Roku app (by the platform the start declared) goes silent while
+paused, and the same account, device and client then starts another session, the
+server ends the first one about **two minutes** after its last report, `replan`,
+confirmed pause or media. It took the first player for closed. Audio-only files, Cast
+receivers and Watch Together members are exempt. The end is recorded as
+`expired`, and later requests answer `404 not_found`
+([playback lifecycle](playback-lifecycle.md#sessions-a-device-left-behind)).
+
 Activity alone does not keep a session. The server also tracks its playback
 progress: media reaching the client or, for `original_http` and
 `server_remux_progressive`, reports that show playback moving forward.
@@ -454,7 +464,8 @@ A client therefore:
    Otherwise both wait until the session expires: 45 to 60 seconds after its
    last activity but no sooner than 90 seconds after its latest plan, about
    five minutes for proxy-served media, or about 30 minutes if the last
-   progress report said paused. An unpaused client that keeps reporting the
+   progress report said paused (about two once the same device starts another
+   session, as above). An unpaused client that keeps reporting the
    same position waits about 30 minutes from its last playback progress.
 3. Treats `404 not_found` from `replan` or progress as the end of the session
    and, if the viewer is still watching, starts a new attempt (§6.2). A
@@ -583,7 +594,7 @@ required and are one of:
 | --- | --- | --- |
 | `exact` | Android (`MediaCodecList`) | Full strict validation. The server walks `video_decode[]` and requires a hardware entry matching codec, profile, level, bit depth, and every `max_*` bound. Only this tier can earn a validated audio **passthrough** claim. |
 | `platform_attested` | Apple (platform-backed Aether decoder stack) | Same walk. Profile and level are **skipped for hardware entries** because the platform cannot enumerate them; explicitly opted-in software entries enforce any profiles/levels the pinned stack supplies. All other bounds still apply. |
-| `declared` | Web (`isTypeSupported`) | Flat list match: `codecs_video` / `codecs_video_hardware` membership. A `video_decode[]` entry naming the source codec can only narrow that match (its bounds must admit the source; `hardware` is ignored); it never grants a codec the flat lists lack. The web sends the H.264 bit depths its probes accepted, such as `{"codec":"h264","bit_depths":[8]}` when the browser refuses H.264 High 10. |
+| `declared` | Web (`isTypeSupported`) | Flat list match: `codecs_video` / `codecs_video_hardware` membership. A `video_decode[]` entry naming the source codec can only narrow that match (its bounds must admit the source; `hardware` is ignored); it never grants a codec the flat lists lack. The web sends the H.264 bit depths its probes accepted, such as `{"codec":"h264","bit_depths":[8]}` when the browser refuses H.264 High 10. H.264 `video_decode[]` entries that accept 8-bit video also bound an H.264 encode, with `hardware` ignored. |
 
 Four rules follow from the table and are easy to get wrong:
 
@@ -644,10 +655,18 @@ not 1080p120 or 720p120, and a 1080p30 one takes 720p60 but not 1080p60. The
 codec's overall frame-rate range, which the entry does not carry. On
 `platform_attested` and `declared`, the entry is a tested envelope and its rate
 is an absolute limit. On every tier the sizes always bind, and so does the rate
-without both sizes. Choosing the size of an H.264 playback encode applies the
-macroblock-rate rule, without the 60 fps stop, on both detailed tiers. It also
-applies the frame, macroblock-rate and bitrate limits of the entry's highest
-`levels` value, and prefers entries that list the High profile.
+without both sizes. For an H.264 playback encode, the server applies the
+macroblock-rate rule, without the 60 fps stop, on every tier. It also applies
+the frame, macroblock-rate and bitrate limits of an entry's highest `levels`
+value and prefers entries that list the High profile (both skipped on
+`platform_attested` hardware entries). A `declared` entry limits the encode
+regardless of its `hardware` value. If a client sends no H.264 entry, or no
+size, frame-rate, bitrate, or level limits, no device limit applies. In a
+`declared` entry, the server ignores likely mistakes: a highest level below 3.0
+(level `4` instead of 4.1), a bitrate under 300 kbps (a value in Mbps), or a
+frame rate under 23 fps. It also ignores a frame rate without both width and
+height, because a smaller frame doesn't lower the frame rate. The entry's other
+limits still apply.
 
 The three list bounds are also not matched the same way, which matters when
 populating them:
@@ -729,12 +748,16 @@ carries `hdr10_plus`, `false` included, only once that frame has been read. A
 PQ track without the key was probed before this check, or the read failed, or
 playback's probe repair rewrote it; the repair skips the frame read to stay
 within its budget and keeps a recorded status only when the reprobed stream
-is unchanged. A failed read is never recorded as "not HDR10+", so a
-misbehaving ffprobe cannot mark the library that way. The
-`backfill_hdr10_plus` task, at startup and daily, reads the first frame of the
-unchecked files and sets `hdr10_plus`, for an HDR10+ file `video_range_type`,
-and `frame_color_range` (below), writing only while the file and the track
-still match the row it read.
+is unchanged and the file on disk has not changed in size or by two seconds or
+more in modification time. Smaller time differences are ignored for coarser
+mount timestamps, a failed stat check keeps the recorded status, and the
+repair leaves the row's stored size, modification time, and hash untouched so
+the next scan still sees a replaced file as changed. A failed read is never
+recorded as "not HDR10+", so a misbehaving ffprobe cannot mark the library
+that way. The `backfill_hdr10_plus` task, at startup and daily, reads the
+first frame of the unchecked files and sets `hdr10_plus`, for an HDR10+ file
+`video_range_type`, and `frame_color_range` (below), writing only while the
+file and the track still match the row it read.
 
 The same read records the frame's color range as `frame_color_range`
 (`unknown` when the frame carries none). The decoder takes the range from the
@@ -1350,12 +1373,20 @@ lists only the source's own segments and keeps its own rules. The integrated
 server, transcode nodes, and the Jellyfin-compatible transcode serve this the
 same way.
 
-Players differ in how many such segments they step over. hls.js 1.6.15 treats
-a segment with no media as a gap for two segments in a row and for the
-playlist's last; past that it raises a parsing error. A zero-byte body is worse
-there: it fails hls.js's format probe and is requested again without end, which
-is why the answer is a valid segment. To keep later plays off this path, the
-server that answers past the end also lowers the file's stored
+Players differ in how many empty segments they step over. A zero-byte body
+fails the hls.js format probe and is requested again without end, which is why
+the answer is a valid segment. When FFmpeg reached the end cleanly and wrote
+media, those empty segment responses also carry `X-Silo-Last-Segment` with the
+zero-based sequence number of the last segment with media for that audio
+track. The server omits the header for an empty run that established only an
+upper bound by seeking past the end. The `200` response bytes are unchanged,
+and native clients may ignore the header. The web player uses
+`X-Silo-Last-Segment` to identify the last real media segment for hls.js
+1.7.5, which does not consider trailing gaps an end. Playback finishes when
+buffered media plays out.
+
+To keep later plays off this path, the server that answers past the end also
+lowers the file's stored
 `media_files.duration` to where the run found the media ends, rounded up to a
 whole second (`playback.StreamEndRecorder`). It never lengthens a
 duration, applies only while the stored duration is still the one the transcode
@@ -1440,7 +1471,8 @@ A copy remux the server plans from the source's keyframe index serves one
 complete VOD playlist instead (`#EXT-X-PLAYLIST-TYPE:VOD`, every segment and
 `#EXT-X-ENDLIST` from the first fetch). Every MPEG-TS copy of H.264 or HEVC
 asks for a plan; an fMP4 copy asks when `playback.copy_keyframe_playlist`, off
-by default, is on ([transcode node API](../transcode-node-api.md)). Its segments are
+by default, is on ([transcode node API](../transcode-node-api.md)) or the
+client's hls delivery lists `hls_client_cache_v1`. Its segments are
 cut at fixed keyframes, so FFmpeg can restart anywhere and still write the
 listed bytes. Once the executor reports that it serves the plan, the timeline
 says so:
@@ -1451,6 +1483,12 @@ says so:
 | Resume (origin > 0) | `seek_window_start_seconds` the origin and `seek_window_end_seconds` the origin plus the playlist's length, `can_seek_anywhere: false`, `seek_restoration: source_position`: a seek inside the window is local, one before the origin reanchors |
 | From the start, but the playlist is more than one segment shorter than the source (audio starts early or ends late) | The resume shape, with the window from 0 to the playlist's length |
 | Not planned | The open window above |
+
+With `hls_client_cache_v1`, a resume is planned from the source's start and takes
+the first or third row: the session begins at
+the source's start and the player seeks to `player_start`, where the executor
+restarts FFmpeg. If the executor reports no plan, the server stops that
+transport and starts an ordinary resume at the requested position.
 
 Both shapes need the playlist's length, which a transcode node reports as
 `keyframe_plan_seconds`; a copy on a node that predates the field keeps the
@@ -2649,7 +2687,7 @@ buckets for the catalog's resolution label. Cropped and cinema-aspect encodes
 therefore keep their labelled class: a 1918x872 file is 1080p, and a 3840x1540
 UHD source retains its native dimensions on a 4K bitrate step instead of being
 upscaled to 2160 lines. An 8K source sits above every rung, so its 4K rungs
-scale it down to 2160 lines.
+scale it down into the 2160p 16:9 box.
 
 Compound rungs are strict resolution/bitrate selections. A bandwidth cap can
 clamp their bitrate but does not silently demote their resolution. Plain labels
@@ -2657,11 +2695,15 @@ remain accepted for stored/default preferences and size their output like
 `auto` below, except under a cap: a plain label keeps its resolution while
 `bandwidth_cap_kbps` reaches the lowest rung of that resolution and lowers only
 the bitrate to the cap, so `1080p` under a 3000 kbps cap encodes a 1920x1080
-source the same way as `1080p-low`. The plain label still fits a cropped source
-into its class's box as `auto` does (a 3840x1600 source is 1920x800), where the
-compound rung keeps 1080 lines. Below every rung of its resolution it steps down
-to the tallest resolution whose lowest rung the cap reaches, or to 480p at the
-cap when none does.
+source the same way as `1080p-low`. Below every rung of its resolution it steps
+down to the tallest resolution whose lowest rung the cap reaches, or to 480p at
+the cap when none does.
+
+Compound rungs and plain labels both fit a source into the resolution's 16:9
+box without enlarging it, as `auto` does: a 3840x1600 source at `1080p-high`
+or `1080p` is 1920x800, and a 2560x1080 source over a 1080p rung's bitrate is
+1920x810. On a compound rung, a source that fits the rung's class, bitrate,
+and any bandwidth cap keeps its own size, even when its codec must change.
 
 `auto` is best-effort direct play. It sends the source as-is unless the device
 rules it out, through a `max_resolution` below the source or decode
@@ -3004,12 +3046,35 @@ they receive a report.
 Dolby Vision compatibility IDs `1` through `6` resolve to their declared
 standards-compatible base layer: `1` and `6` are PQ, `2` is BT.709 SDR, `3` is
 legacy BT.709-gamut HLG, `4` is BT.2100 HLG, and `5` is BT.2020 SDR.
-Every executor converts that base layer, not the picture the stream's RPU
-describes. Left at their default, `tonemap_opencl` and `tonemap_cuda` reshape
-an HDR base through any single-layer RPU, `tonemap_opencl` only on some GPU
-models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same, so
-its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
+Every executor can convert that base layer, and for every source but Profile 8.1
+that is what it converts, not the picture the stream's RPU describes. Left at
+their default, the `silo_tonemap` filters, `tonemap_opencl` and `tonemap_cuda`
+reshape an HDR base through any single-layer RPU, `tonemap_opencl` only on some
+GPU models, so their graphs set `apply_dovi=0`, and `libplacebo` does the same,
+so its graph sets `apply_dolbyvision=0`; `tonemapx` reshapes only through a
 Profile 5 style RPU and keeps its default.
+
+Profile 8 with ID `1` (Profile 8.1) whose base is limited-range PQ also applies
+the RPU when the executor's filter is `silo_tonemap`, `silo_tonemap_opencl`,
+`silo_tonemap_cuda`, `silo_tonemap_vt` or `libplacebo`: their graphs set
+`apply_dovi=1` or `apply_dolbyvision=1`. A stream that turns out to carry no RPU
+converts as HDR10. When only some frames lack one, FFmpeg's HEVC decoder repeats
+the last RPU on them. A full-range base (`pq_full_range`) and the other filters
+keep converting the base layer, and so does a hardware or software executor
+whose filter has not passed the `dolby_vision` smoke, so 8.1 plays on every
+executor that converts HDR10. The executor decides this at each start from the
+track it probes just before running (§11.1) and the cached inventories that
+tested the device it runs on and have not expired. All of them must have passed;
+without one it probes that device first. Seeks and restarts keep the decision.
+The frozen source kind stays `pq` and the recipe version does not change, so a
+node that predates the rule accepts the recipe and converts the base layer. The
+`silo_tonemap` filters scale after the RPU. On AMD, VAAPI scales first, as it
+does for HDR10, and `libplacebo` applies the RPU at the output size: the base is
+already an HDR10 picture, and scaling after the RPU there took one 4K stream on
+a Radeon 780M from 103 to 68 fps. Profile 7 stays on its base layer because its
+RPU expects the enhancement layer, which the filters do not decode. Profile 8.4
+stays on its HLG base and AV1 Profile 10.1 on its HDR10 base.
+
 A plain HLG source resolves to BT.2100 HLG, or to the BT.709-gamut HLG kind
 when its primaries and matrix are both tagged BT.709.
 Profile 5 and ID `0` carry a base only the stream's RPU can map to PQ, so they

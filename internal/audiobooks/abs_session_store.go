@@ -1,6 +1,7 @@
 package audiobooks
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -27,11 +28,41 @@ const absTokenTouchThrottle = 5 * time.Minute
 // (migration 147). Each JTI is stored as a SHA-256 `token_hash`; revocation
 // sets `revoked_at`. The table stores integer user_id, so we parse the
 // string UserID from ABSToken back to int.
+//
+// Every token records the login session its sign-in opened (auth_session_id)
+// and is live only while that session is (absLoginLiveSQL), so whatever ends
+// the login session ends the app's access and refresh with it.
 type ABSSessionStore struct {
 	Pool *pgxpool.Pool
 
 	touchOnce sync.Once
 	touched   *cache.TTLCache[struct{}]
+}
+
+// absLoginIDSQL is the login session of the abs_sessions row aliased alias.
+// During a rolling upgrade a server older than the link stores a rotated
+// token without it but in its sign-in's family, whose other rows name the
+// session, and the migration linked only tokens still in use; only such a row
+// costs the second lookup. NULL when a sign-in was made on such a server, so
+// nothing recorded its session.
+func absLoginIDSQL(alias string) string {
+	return `COALESCE(` + alias + `.auth_session_id, (SELECT f.auth_session_id FROM abs_sessions f
+		WHERE f.user_id = ` + alias + `.user_id AND f.profile_id = ` + alias + `.profile_id
+		  AND f.family_id = ` + alias + `.family_id AND f.auth_session_id IS NOT NULL LIMIT 1))`
+}
+
+// absLoginLiveSQL is the condition that the login session of the abs_sessions
+// row aliased alias is live: auth.SessionRepository.IsValid's predicate. A
+// session row that is gone is not live. Of a sign-in with no known login
+// session only an unexpired access token passes: ending its session can't
+// reach it, so its sockets and playback must end with that token, and
+// IssueTokens refuses to renew it. Never NULL, so callers may negate it.
+func absLoginLiveSQL(alias string) string {
+	id := absLoginIDSQL(alias)
+	return `((` + id + ` IS NULL AND ` + alias + `.token_type = 'access' AND COALESCE(` + alias + `.expires_at > now(), FALSE))
+		OR EXISTS (SELECT 1 FROM auth_sessions login
+		WHERE login.id = ` + id + ` AND login.user_id = ` + alias + `.user_id
+		  AND login.revoked_at IS NULL AND login.expires_at > now()))`
 }
 
 // IssueTokens inserts newly minted JTIs into abs_sessions in one transaction
@@ -44,6 +75,10 @@ type ABSSessionStore struct {
 // password sign-in is the exception for a logout, which leaves its source,
 // the login session, live. A disabled account gets no new tokens. Duplicate
 // tokens are silently ignored (ON CONFLICT DO NOTHING).
+//
+// The tokens record the source's login session, which must be live and is
+// kept from expiring before they do: the app never refreshes that session
+// itself.
 func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource, tokens ...abs.ABSToken) error {
 	if len(tokens) == 0 {
 		return errors.New("abs_session_store: no tokens to issue")
@@ -70,20 +105,21 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 			return abs.ErrNotFound
 		}
 		successor := rotatedTo(tokens)
-		fallbackFamily := successor
-		if fallbackFamily == "" {
-			fallbackFamily = tokens[0].JTI
-		}
-		familyID, live, err := tokenSourceLive(ctx, tx, uid, from, successor, fallbackFamily)
+		familyID, loginSessionID, live, err := tokenSourceLive(ctx, tx, uid, from, successor)
 		if err != nil {
 			return err
 		}
 		if !live {
 			return abs.ErrNotFound
 		}
-		if familyID == "" {
-			familyID = fallbackFamily
+		if live, err = extendLoginSession(ctx, tx, uid, loginSessionID, tokens); err != nil {
+			return err
 		}
+		if !live {
+			return abs.ErrNotFound
+		}
+		// A new sign-in starts a family, named after its first refresh token.
+		familyID = cmp.Or(familyID, successor, tokens[0].JTI)
 		for _, tok := range tokens {
 			tokFamily := tok.FamilyID
 			if tokFamily == "" {
@@ -91,8 +127,8 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 			}
 			if _, err := tx.Exec(ctx, `
 				INSERT INTO abs_sessions
-				  (user_id, profile_id, token_hash, token_type, expires_at, device_id, device_name, client_name, client_version, last_seen_at, family_id)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), NULLIF($10, ''))
+				  (user_id, profile_id, token_hash, token_type, expires_at, device_id, device_name, client_name, client_version, last_seen_at, family_id, auth_session_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), NULLIF($10, ''), $11)
 				ON CONFLICT (token_hash) DO NOTHING`,
 				uid,
 				tok.ProfileID,
@@ -104,12 +140,33 @@ func (s *ABSSessionStore) IssueTokens(ctx context.Context, from abs.TokenSource,
 				"abs-compat",
 				"",
 				tokFamily,
+				loginSessionID,
 			); err != nil {
 				return fmt.Errorf("abs_session_store: insert token: %w", err)
 			}
 		}
 		return nil
 	})
+}
+
+// extendLoginSession moves the login session's expiry to the last of the
+// tokens' and reports whether the session is live. It never revives one that
+// was revoked or has expired, also while this transaction waited for a lock:
+// now() is when the transaction began.
+func extendLoginSession(ctx context.Context, tx pgx.Tx, uid int, id string, tokens []abs.ABSToken) (bool, error) {
+	var until time.Time
+	for _, tok := range tokens {
+		if tok.ExpiresAt.After(until) {
+			until = tok.ExpiresAt
+		}
+	}
+	tag, err := tx.Exec(ctx, `
+		UPDATE auth_sessions SET expires_at = GREATEST(expires_at, $3)
+		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > clock_timestamp()`, id, uid, until)
+	if err != nil {
+		return false, fmt.Errorf("abs_session_store: extend login session: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // rotatedTo is the JTI of the refresh token among tokens, which a rotation
@@ -124,71 +181,52 @@ func rotatedTo(tokens []abs.ABSToken) string {
 }
 
 // tokenSourceLive reports whether the credential new tokens for uid are
-// minted from is still live (returning its family_id when present), revoking
+// minted from is still live (returning its family_id when present, and the
+// login session it came from, whose own state the caller checks), revoking
 // from.JTI when from.Rotate is set and recording successor as the refresh
 // token that replaced it. Row-level locking on from.JTI serializes rotations
-// and grace reissues against EndSignIn. When a pre-upgrade row has no
-// family_id yet, fallbackFamily is stamped onto it and onto its legacy
-// sibling tokens issued in the same transaction (matching created_at) so
-// ending the rotated sign-in revokes the pre-upgrade access token as well.
-func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor, fallbackFamily string) (string, bool, error) {
-	var (
-		familyID string
-		live     bool
-		err      error
-	)
+// and grace reissues against EndSignIn.
+//
+// A token with no known login session (absLoginIDSQL) is not renewed: its
+// sign-in must be repeated.
+func tokenSourceLive(ctx context.Context, tx pgx.Tx, uid int, from abs.TokenSource, successor string) (familyID, loginSessionID string, live bool, err error) {
 	switch {
 	case from.JTI != "":
-		var (
-			profileID string
-			createdAt time.Time
-		)
 		hash := absTokenHash(from.JTI)
 		err = tx.QueryRow(ctx, `
-			SELECT profile_id, created_at, COALESCE(family_id, '')
-			FROM abs_sessions
-			WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL
-			FOR UPDATE`, hash, uid).Scan(&profileID, &createdAt, &familyID)
+			SELECT COALESCE(a.family_id, ''), COALESCE(`+absLoginIDSQL("a")+`, '')
+			FROM abs_sessions a
+			WHERE a.token_hash = $1 AND a.user_id = $2 AND a.revoked_at IS NULL
+			FOR UPDATE OF a`, hash, uid).Scan(&familyID, &loginSessionID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", false, nil
+			return "", "", false, nil
 		}
 		if err != nil {
-			return "", false, fmt.Errorf("abs_session_store: check token source: %w", err)
+			return "", "", false, fmt.Errorf("abs_session_store: check token source: %w", err)
 		}
-		if familyID == "" && fallbackFamily != "" {
-			familyID = fallbackFamily
-			if _, err = tx.Exec(ctx, `
-				UPDATE abs_sessions SET family_id = $4
-				WHERE user_id = $1 AND profile_id = $2 AND created_at = $3 AND family_id IS NULL`,
-				uid, profileID, createdAt, familyID); err != nil {
-				return "", false, fmt.Errorf("abs_session_store: backfill legacy token family: %w", err)
-			}
+		if loginSessionID == "" {
+			return "", "", false, nil
 		}
 		if from.Rotate {
 			if _, err = tx.Exec(ctx, `
 				UPDATE abs_sessions SET revoked_at = now(), replaced_by = NULLIF($3, '')
 				WHERE token_hash = $1 AND user_id = $2 AND revoked_at IS NULL`,
 				hash, uid, successor); err != nil {
-				return "", false, fmt.Errorf("abs_session_store: rotate token source: %w", err)
+				return "", "", false, fmt.Errorf("abs_session_store: rotate token source: %w", err)
 			}
 		}
 		live = true
 	case from.LoginSessionID != "":
-		// auth.SessionRepository.IsValid's predicate, read in this transaction.
-		err = tx.QueryRow(ctx, `
-			SELECT EXISTS (SELECT 1 FROM auth_sessions
-			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > NOW())`, from.LoginSessionID, uid).Scan(&live)
+		loginSessionID, live = from.LoginSessionID, true
 	default:
-		return "", false, errors.New("abs_session_store: tokens issued with no source credential")
+		return "", "", false, errors.New("abs_session_store: tokens issued with no source credential")
 	}
-	if err != nil {
-		return "", false, fmt.Errorf("abs_session_store: check token source: %w", err)
-	}
-	return familyID, live, nil
+	return familyID, loginSessionID, live, nil
 }
 
 // GetTokenByJTI looks up an abs_sessions row by the SHA-256 hash of its JTI.
-// Returns abs.ErrNotFound when the row doesn't exist.
+// Returns abs.ErrNotFound when the row doesn't exist. A token whose login
+// session has ended reads as revoked.
 func (s *ABSSessionStore) GetTokenByJTI(ctx context.Context, jti string) (abs.ABSToken, error) {
 	var (
 		uid       int
@@ -197,9 +235,11 @@ func (s *ABSSessionStore) GetTokenByJTI(ctx context.Context, jti string) (abs.AB
 		tok       abs.ABSToken
 	)
 	row := s.Pool.QueryRow(ctx, `
-		SELECT user_id, profile_id, token_type, expires_at, revoked_at, COALESCE(replaced_by, ''), COALESCE(family_id, '')
-		FROM abs_sessions
-		WHERE token_hash = $1`, absTokenHash(jti))
+		SELECT a.user_id, a.profile_id, a.token_type, a.expires_at,
+		       COALESCE(a.revoked_at, CASE WHEN NOT `+absLoginLiveSQL("a")+` THEN now() END),
+		       COALESCE(a.replaced_by, ''), COALESCE(a.family_id, '')
+		FROM abs_sessions a
+		WHERE a.token_hash = $1`, absTokenHash(jti))
 	err := row.Scan(&uid, &profileID, &tok.Type, &expiresAt, &tok.RevokedAt, &tok.ReplacedBy, &tok.FamilyID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return abs.ABSToken{}, abs.ErrNotFound
@@ -300,6 +340,7 @@ func (s *ABSSessionStore) ListSignIns(ctx context.Context, userID, profileID, cu
 		FROM abs_sessions r
 		WHERE r.user_id = $1 AND r.profile_id = $2 AND r.token_type = 'refresh'
 		  AND r.revoked_at IS NULL AND (r.expires_at IS NULL OR r.expires_at > now())
+		  AND `+absLoginLiveSQL("r")+`
 		ORDER BY used_at DESC, r.id DESC`, uid, profileID, absTokenHash(currentJTI))
 	if err != nil {
 		return nil, fmt.Errorf("abs_session_store: list sign-ins: %w", err)
@@ -502,7 +543,8 @@ func (s *ABSSessionStore) RevokeTokenFamilyByJTI(ctx context.Context, userID, pr
 }
 
 // IsSignInFamilyActive reports whether sign-in familyID still has at least one
-// unrevoked, unexpired token for (userID, profileID).
+// unrevoked, unexpired token for (userID, profileID) and its login session is
+// live.
 func (s *ABSSessionStore) IsSignInFamilyActive(ctx context.Context, userID, profileID, familyID string) (bool, error) {
 	uid, err := strconv.Atoi(userID)
 	if err != nil {
@@ -511,9 +553,10 @@ func (s *ABSSessionStore) IsSignInFamilyActive(ctx context.Context, userID, prof
 	var active bool
 	err = s.Pool.QueryRow(ctx, `
 		SELECT EXISTS (
-			SELECT 1 FROM abs_sessions
-			WHERE user_id = $1 AND profile_id = $2 AND family_id = $3
-			  AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+			SELECT 1 FROM abs_sessions a
+			WHERE a.user_id = $1 AND a.profile_id = $2 AND a.family_id = $3
+			  AND a.revoked_at IS NULL AND (a.expires_at IS NULL OR a.expires_at > now())
+			  AND `+absLoginLiveSQL("a")+`
 		)`, uid, profileID, familyID).Scan(&active)
 	if err != nil {
 		return false, fmt.Errorf("abs_session_store: check family active: %w", err)

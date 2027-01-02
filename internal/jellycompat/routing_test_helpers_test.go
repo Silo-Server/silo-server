@@ -27,3 +27,12 @@ func compatLocalVideoAPIRoutingAssignment() *playback.NodeRoutingAssignment {
 		Egress:    string(noderouting.EgressAPI),
 	}
 }
+
+func compatRemoteVideoAPIRoutingAssignment(nodeURL string) *playback.NodeRoutingAssignment {
+	return &playback.NodeRoutingAssignment{
+		Workload:         string(noderouting.WorkloadVideoTranscode),
+		Execution:        string(noderouting.ExecutionTranscode),
+		ExecutionNodeURL: nodeURL,
+		Egress:           string(noderouting.EgressAPI),
+	}
+}

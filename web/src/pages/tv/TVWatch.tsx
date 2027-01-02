@@ -807,11 +807,13 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
   );
   // The file's end reaches the tuner only when the stream got there. A stream
   // that stopped short is a play that failed: it starts again from where the
-  // channel is, and the program is not treated as over.
+  // channel is, and the program is not treated as over. A file can also be
+  // shorter than its stored duration, and then the server confirms the end.
   const handleEnded = useCallback(
-    (endedKey: string) => {
+    (endedKey: string, mediaEndConfirmed: boolean) => {
       const playback = playbackRef.current;
       const endedEarly =
+        !mediaEndConfirmed &&
         playback !== null &&
         playback.duration > 0 &&
         playback.position < playback.duration - EARLY_END_SECONDS;
@@ -1210,7 +1212,7 @@ function ChannelPlayer({ channelId }: { channelId: string }) {
           displayMode="foreground"
           // Channel mode: turns off everything that belongs to a library title.
           live={live}
-          onEnded={() => handleEnded(playedKey)}
+          onEnded={(state) => handleEnded(playedKey, state?.mediaEndConfirmed === true)}
           onExit={exitToGuide}
           onPlaybackStateChange={handlePlaybackState}
           onPlaybackTransportReady={(transport) => {
