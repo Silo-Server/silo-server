@@ -111,6 +111,7 @@ export function LiveAccessEditor({
   ];
   const targets = chosen ?? everySource;
   const [review, setReview] = useState<LiveAccessReview | null>(null);
+  const [reviewing, setReviewing] = useState(false);
   const [changed, setChanged] = useState(false);
   const [openUnrated, setOpenUnrated] = useState(false);
   const [error, setError] = useState("");
@@ -160,6 +161,7 @@ export function LiveAccessEditor({
   const preview = (open: boolean) =>
     run(async () => {
       setError("");
+      setReviewing(true);
       try {
         setReview(await previewLiveAccessSetting(subject, setting, body(open)));
         setOpenUnrated(open);
@@ -167,6 +169,8 @@ export function LiveAccessEditor({
         title.current?.focus();
       } catch (cause) {
         fail(cause);
+      } finally {
+        setReviewing(false);
       }
     });
   const save = () =>
@@ -305,7 +309,8 @@ export function LiveAccessEditor({
               ) : null}
             </>
           ) : (
-            <>
+            // What is ticked stays as it is while its review is worked out.
+            <fieldset disabled={reviewing} className="min-w-0 space-y-5">
               {profile ? (
                 <Automatic draft={draft.data} user={user ?? ""} />
               ) : (
@@ -335,7 +340,7 @@ export function LiveAccessEditor({
                   />
                 </>
               ) : null}
-            </>
+            </fieldset>
           )}
           {profile || mode === "chosen"
             ? stopped.map(({ target, label }) => (
@@ -659,7 +664,8 @@ function CollectionNote({
   const t = useT();
   const parts = [
     t(ticked ? "web.admin.tv.liveAccess.editor.accessTo" : "web.admin.tv.liveAccess.editor.adds", {
-      ready_text: numberText(collection.ready),
+      // Adding it gives no channel the profile already has through its limit.
+      ready_text: numberText(ticked ? collection.ready : collection.adds),
       total_text: numberText(collection.channels),
     }),
   ];

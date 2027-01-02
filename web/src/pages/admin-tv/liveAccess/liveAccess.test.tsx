@@ -337,6 +337,8 @@ it("saves against what was read when the draft began, and keeps what is ticked w
   void client.refetchQueries({ type: "active" });
   await screen.findByText("Cartoons · 2 channels");
   fireEvent.click(within(dialog).getByRole("button", { name: "Review changes" }));
+  // What is reviewed is what will be saved: nothing is ticked meanwhile.
+  expect(within(dialog).getByRole("checkbox", { name: "All virtual channels" })).toBeDisabled();
   // A grant that changes nothing today is still said.
   expect(await within(dialog).findByText(/can keep playing.*Sports One/)).toBeInTheDocument();
   expect(matches).toEqual(['"1"', ["virtual", "channel"]]);
