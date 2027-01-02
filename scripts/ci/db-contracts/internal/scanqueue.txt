@@ -1,3 +1,6 @@
+# Reporting a phase of a scan does not write it to the database at once.
+./internal/scanqueue TestScanProgressIsStoredByTheClockDB
+
 # A completed scan with all counters zero still reports a result.
 ./internal/scanqueue TestScanResultStoragePreservesZeroOutcomeDB
 
