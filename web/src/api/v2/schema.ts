@@ -132415,6 +132415,8 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
+        /** @description Whether a write that changes who has which TV channels was reviewed. Without it such a write changes nothing and answers 409 live_access_review_required with the review. Send the review's token to save exactly that, or preview to get the review of any write and store nothing. It counts only while getAdminTVLiveAccess reports active. */
+        "Silo-Live-Access-Review"?: string;
         /** @description Optional. When present, it must name the authenticated account's primary profile; an absent header is accepted. */
         "X-Profile-Id"?: string;
         /** @description Verification proof for a PIN-locked profile, issued by POST /api/v2/profiles/{id}/verify-pin; required only when the declared profile is locked */
@@ -132480,6 +132482,15 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["LiveAccessReviewProblem"];
         };
       };
       /** @description Unprocessable Entity */

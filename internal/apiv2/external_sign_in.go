@@ -590,6 +590,8 @@ func registerExternalSignIn(reg *Registry) {
 	del.DefaultStatus = http.StatusNoContent
 	del.RetrySafety = RetrySafetyNaturalIdempotent
 	del.Errors = append(del.Errors, http.StatusForbidden)
+	// An account its provider's rules placed moves to their fallback group.
+	del.ReviewsLiveAccess = true
 	Register(reg, del, func(ctx context.Context, in *AdminUserIdentityInput) (*struct{}, error) {
 		svc, p := reg.externalSignIn()
 		if p != nil {
