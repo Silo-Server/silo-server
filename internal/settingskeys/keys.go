@@ -9,7 +9,7 @@
 package settingskeys
 
 // Revision is the manifest revision these bindings were generated from.
-const Revision = 39
+const Revision = 40
 
 // Setting keys, one constant per definition.
 const (
@@ -77,6 +77,8 @@ const (
 	PlaybackSubtitleAppearance = "playback.subtitle_appearance"
 	// Subtitle brightness
 	PlaybackSubtitleBrightness = "playback.subtitle_brightness"
+	// Fallback subtitle language
+	PlaybackSubtitleFallbackLanguage = "playback.subtitle_fallback_language"
 	// Preferred subtitle language
 	PlaybackSubtitleLanguage = "playback.subtitle_language"
 	// Subtitles
@@ -216,6 +218,7 @@ var Remote = []string{
 	PlaybackShowMarkerSource,
 	PlaybackSubtitleAppearance,
 	PlaybackSubtitleBrightness,
+	PlaybackSubtitleFallbackLanguage,
 	PlaybackSubtitleLanguage,
 	PlaybackSubtitleMode,
 	PlayerAudioSyncMs,

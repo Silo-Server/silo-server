@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -460,12 +459,39 @@ func (s *TranscodeSession) subtitleSpanOrigin(ctx context.Context, file string, 
 	if first < 0 && fallback < 0 {
 		return span
 	}
+	// An on-demand subtitle request can beat the first video segment after
+	// a seek. Until FFmpeg publishes a segment we can probe, neither a
+	// missing segment nor a pending copy start is a failed observation.
+	if span.end < 0 {
+		pending := func(number int) bool {
+			if number < 0 {
+				return true
+			}
+			_, err := s.GetSegment(segmentFilename(number, opts))
+			return errors.Is(err, ErrSegmentNotFound)
+		}
+		if pending(first) && pending(fallback) {
+			return span
+		}
+	}
 	// A copy's mux shift needs the video start its generation recorded. It is
 	// read first, so a missing record costs no ffprobe run, and after
 	// subtitleVideoStartReads misses the origin is taken without a shift:
 	// cues may then show the lead early, but they are placed.
 	videoStart, shiftKnown := 0.0, false
 	if copyMuxShiftsVideo(opts) {
+		lead, leadKnown := span.lead, span.leadKnown
+		if s.copyGroups != nil && span.end < 0 {
+			lead, leadKnown = s.copyGroups.runLead()
+			if !leadKnown {
+				// The segment on disk is one an earlier run left: a planned
+				// copy keeps them across a backward seek. Its video plays
+				// already, so place its cues where the plan does, without the
+				// shift, and leave the origin for a later request to observe.
+				span.origin, span.originKnown = span.startTime, true
+				return span
+			}
+		}
 		var err error
 		videoStart, err = s.generationVideoStart(file)
 		shiftKnown = err == nil
@@ -475,12 +501,8 @@ func (s *TranscodeSession) subtitleSpanOrigin(ctx context.Context, file string, 
 		if shiftKnown && s.copyGroups != nil {
 			// A planned generation's first frame can be a keyframe before
 			// its first segment; measure the shift from the segment's start.
-			lead, ok := span.lead, span.leadKnown
-			if !ok && span.end < 0 {
-				lead, ok = s.copyGroups.runLead()
-			}
 			videoStart += lead
-			shiftKnown = ok
+			shiftKnown = leadKnown
 		}
 	}
 
@@ -540,44 +562,6 @@ func (s *TranscodeSession) generationVideoStart(cueFile string) (float64, error)
 		return 0, errors.New("generation video start not recorded")
 	}
 	return start, nil
-}
-
-// noteSubtitleVideoStartMiss counts a failed read of the video start of the
-// span starting at segment start that wrote cueFile. It reports whether the
-// origin should now be observed without a shift; until then the observation
-// waits subtitleOriginRetryAfter like a failed one.
-func (s *TranscodeSession) noteSubtitleVideoStartMiss(cueFile string, start int, err error) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	i := slices.IndexFunc(s.subtitleSpans, func(candidate subtitleCueSpan) bool {
-		return candidate.file == cueFile && candidate.start == start
-	})
-	if i < 0 {
-		return false
-	}
-	span := &s.subtitleSpans[i]
-	span.videoStartMisses++
-	if span.videoStartMisses < subtitleVideoStartReads {
-		span.originFailedAt = time.Now()
-		return false
-	}
-	if span.videoStartMisses == subtitleVideoStartReads {
-		slog.Warn("copy remux subtitle cues placed without the mux shift", "component", "playback",
-			"playback_session_id", s.opts.LogSessionID(), "cue_file", cueFile, "error", err)
-	}
-	return true
-}
-
-// subtitleSegmentRewrittenLocked reports whether a generation after span i
-// has replaced segment: a restart deletes its predecessors' output from its
-// own start onward. Callers hold s.mu.
-func (s *TranscodeSession) subtitleSegmentRewrittenLocked(i, segment int) bool {
-	for _, later := range s.subtitleSpans[i+1:] {
-		if later.start <= segment {
-			return true
-		}
-	}
-	return false
 }
 
 // readOutputFile reads a file the session's FFmpeg wrote, confined to its

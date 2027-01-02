@@ -11,10 +11,15 @@ import type {
   SubtitleMode,
   WatchPageProps,
 } from "@/player";
+import { audioPickIndexOn, isAudioTrackEligible } from "@/player/utils/audioChoicePersistence";
 import { resolveVersionAudioLanguage } from "@/player/utils/effectiveAudioLanguage";
 import { mayPlayAPart } from "@/player/utils/multipartTimeline";
 import { subtitleNeedsBurnIn } from "@/player/utils/subtitleCodecs";
-import { resolveSubtitleAutoSelect, UNTAGGED_SUBTITLE_LANGUAGE } from "@/player/utils/subtitleSort";
+import {
+  resolveSubtitleAutoSelect,
+  sameLanguageCode,
+  UNTAGGED_SUBTITLE_LANGUAGE,
+} from "@/player/utils/subtitleSort";
 import { selectedStartVersion } from "./ItemDetail/components/versionRankingUtils";
 
 export interface WatchRouteRequest {
@@ -247,16 +252,21 @@ function currentProfileQualityFallback(profile?: Profile | null): string | null 
 function buildInitialSubtitleTrackIndexes({
   item,
   audioTrackIndex,
+  audioFileId,
   subtitleMode,
   preferredSubtitleLanguage,
+  fallbackSubtitleLanguage,
   preferredSubtitleTrackSignature,
   pickedSubtitleTrack,
   showForcedSubtitles,
 }: {
   item: WatchDetail;
   audioTrackIndex?: number;
+  /** The file `audioTrackIndex` was picked on. */
+  audioFileId?: number;
   subtitleMode: SubtitleMode;
   preferredSubtitleLanguage: string | null;
+  fallbackSubtitleLanguage: string | null;
   preferredSubtitleTrackSignature: PlayerSubtitleTrackSignature | null;
   /** The track picked on the item page: its file and catalog index. */
   pickedSubtitleTrack?: { fileId?: number; index?: number };
@@ -279,6 +289,17 @@ function buildInitialSubtitleTrackIndexes({
     (pickedSubtitleTrack.fileId === undefined
       ? item.versions.length === 1
       : pickedSubtitleTrack.fileId === fileId);
+
+  const audioPick =
+    audioFileId !== undefined && audioTrackIndex !== undefined
+      ? { fileId: audioFileId, index: audioTrackIndex }
+      : null;
+  const pickedAudioTrack =
+    audioPick &&
+    item.versions.find((version) => version.file_id === audioPick.fileId)?.audio_tracks?.[
+      audioPick.index
+    ];
+  const pickedAudioLanguage = pickedAudioTrack?.language ?? null;
 
   for (const version of item.versions) {
     // Playback v3 assigns dense combined ordinals with sidecars first and
@@ -308,14 +329,29 @@ function buildInitialSubtitleTrackIndexes({
       hearing_impaired: track.hearing_impaired,
       url: "",
     }));
+    // The picked index names a track of one file. A switch to another version
+    // plays the picked language when it has it, and otherwise the server's
+    // choice, unless the pick keeps its position there.
+    const isPickedFile = audioFileId === undefined || audioFileId === version.file_id;
+    const playsPickedLanguage =
+      !isPickedFile &&
+      version.audio_tracks?.some(
+        (track, _index, tracks) =>
+          sameLanguageCode(track.language, pickedAudioLanguage) &&
+          isAudioTrackEligible(track, tracks),
+      );
+    const pickedAudioTrackIndex = isPickedFile
+      ? audioTrackIndex
+      : audioPickIndexOn(version.file_id, audioPick, item.versions);
     const selectedAudioTrackIndex =
-      audioTrackIndex ??
+      pickedAudioTrackIndex ??
       version.effective_audio_track_index ??
       (version.audio_tracks?.length ? 0 : null);
     const selectedSubtitleTrackIndex = resolveSubtitleAutoSelect({
       mode: subtitleMode,
       tracks,
       preferredLanguage: preferredSubtitleLanguage,
+      fallbackLanguage: fallbackSubtitleLanguage,
       preferredTrackSignature: preferredSubtitleTrackSignature,
       currentTrackIndex: pickedOn(version.file_id)
         ? tracks.find(
@@ -324,7 +360,9 @@ function buildInitialSubtitleTrackIndexes({
               orderedTracks[ordinal]?.index === pickedSubtitleTrack?.index,
           )?.index
         : undefined,
-      audioLanguage: resolveVersionAudioLanguage(version, selectedAudioTrackIndex),
+      audioLanguage: playsPickedLanguage
+        ? pickedAudioLanguage
+        : resolveVersionAudioLanguage(version, selectedAudioTrackIndex),
       showForcedSubtitles,
     });
     if (selectedSubtitleTrackIndex === null) {
@@ -368,6 +406,7 @@ export function buildWatchPageProps({
     item.effective_subtitle_language !== undefined
       ? item.effective_subtitle_language
       : currentProfile?.subtitle_language || null;
+  const fallbackSubtitleLanguage = item.effective_subtitle_fallback_language || null;
   const baseSubtitleMode = (item.effective_subtitle_mode ??
     currentProfile?.subtitle_mode ??
     "auto") as SubtitleMode;
@@ -432,8 +471,10 @@ export function buildWatchPageProps({
   const initialSubtitleTrackIndexes = buildInitialSubtitleTrackIndexes({
     item,
     audioTrackIndex: request.audioTrackIndex,
+    audioFileId: request.fileId,
     subtitleMode,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
     pickedSubtitleTrack:
       request.prePlaySubtitleMode === "explicit"
@@ -523,6 +564,7 @@ export function buildWatchPageProps({
     initialSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.start,
     initialBitmapSubtitleTrackIndexByFileId: initialSubtitleTrackIndexes.bitmap,
     preferredSubtitleLanguage,
+    fallbackSubtitleLanguage,
     preferredSubtitleTrackSignature: effectivePreferredSubtitleTrackSignature,
     subtitleMode,
     showForcedSubtitles,

@@ -73,7 +73,15 @@ func (a *arrivals) took(seconds float64, now time.Time) {
 }
 
 // settled reports whether the run has been measured for arrivalsSettle.
-func (a *arrivals) settled(now time.Time) bool { return now.Sub(a.began) >= arrivalsSettle }
+func (a *arrivals) settled(now time.Time) bool { return a.lasted(now) >= arrivalsSettle }
+
+// lasted is how long the run has been measured: not at all before its first segment came.
+func (a *arrivals) lasted(now time.Time) time.Duration {
+	if a.began.IsZero() {
+		return 0
+	}
+	return now.Sub(a.began)
+}
 
 // peak is the most the lead has been, in seconds.
 func (a *arrivals) peak() float64 {
@@ -103,7 +111,7 @@ func (a *arrivals) cushioned(target int, now time.Time) bool {
 	if holdBack(a.known, target) == 0 || peak >= a.known {
 		return true
 	}
-	return now.Sub(a.began) >= seconds(a.known-peak+float64(target))
+	return a.lasted(now) >= seconds(a.known-peak+float64(target))
 }
 
 // measured is the most the lead fell in this run, in seconds.

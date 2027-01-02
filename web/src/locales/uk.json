@@ -3043,6 +3043,18 @@
       "value": "Яскравість збережено лише на цьому пристрої. Інші пристрої використовують налаштування профілю."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Виберіть бажану мову субтитрів. Без неї можуть з’являтися лише примусові субтитри."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Виберіть мову субтитрів"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3587,6 +3599,24 @@
     {
       "type": 0,
       "value": "Яскравість субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Використовується, якщо для вмісту немає субтитрів бажаною мовою."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Резервна мова субтитрів"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Немає"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -59459,7 +59489,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Шукайте й відкривайте розділи адміністрування."
+      "value": "Введіть назву або запитання, щоб відкрити налаштування чи сторінку."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -59519,25 +59549,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Немає відповідних розділів адміністрування"
+      "value": "Немає відповідних налаштувань або сторінок"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Ваші налаштування"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Розділи адміністрування"
+      "value": "Налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування…"
+      "value": "Шукайте в налаштуваннях або поставте запитання…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -59597,7 +59633,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Пошук розділів адміністрування"
+      "value": "Пошук налаштувань і сторінок адміністрування"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -108306,13 +108342,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування"
+      "value": "Шукати налаштування й сторінки адміністрування"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Шукати розділи адміністрування ("
+      "value": "Шукати налаштування й сторінки адміністрування ("
     },
     {
       "type": 1,
@@ -115048,7 +115084,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Те, що йде зараз, після зміни все одно відтворюється до кінця."
+      "value": "Те, що йде зараз, відтворюється до кінця, якщо ви не заміните це під час збереження."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -115559,6 +115595,126 @@
       "value": "Новий канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Дати завершитися"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Зараз цей канал ніхто не дивиться."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "«"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "» триває до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Дайте передачі завершитися, перш ніж почнеться новий розклад, або замініть її зараз."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Замінити зараз"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Замінити передачу, яка йде зараз?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядача. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядачів. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядачів. Канал можна відкрити знову."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Якщо замінити її зараз, відтворення зупиниться для всіх "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " глядача. Канал можна відкрити знову."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -115685,6 +115841,12 @@
       "value": "Виберіть джерела, відфільтруйте їх правилами та виберіть порядок відтворення. Попередній перегляд оновлюється одразу."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Бібліотеки, з яких відтворюється цей канал, видалено. Виберіть, з яких бібліотек він має відтворювати вміст тепер."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -115695,6 +115857,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Одну з бібліотек, з яких відтворювався цей канал, видалено. Він і далі відтворює вміст з інших."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -116597,6 +116765,12 @@
     {
       "type": 0,
       "value": "Введіть правильну мінімальну тривалість у телепрограмі."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Зберегти ще не можна: виберіть бібліотеку."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -121594,6 +121768,48 @@
       "value": "Порядок каналів"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Фільтр бачать лише профілі з прямим дозволом. Інші профілі все одно можуть дивитися канали, до яких мають доступ."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Цей параметр також керує рядом «Зараз в ефірі» цієї колекції на екрані «Головна». Він не змінює доступ до каналів, яким ви керуєте в розділах «Користувачі» та «Групи доступу»."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Фільтр телепрограми лише для профілів із дозволом"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Показувати за замовчуванням"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Профілі бачать фільтр, якщо можуть дивитися хоча б один канал із колекції. Дитячим профілям завжди потрібен прямий дозвіл."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Фільтр телепрограми показано за замовчуванням"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Фільтр телепрограми"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -121938,6 +122154,12 @@
       "value": "Попередній перегляд"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ці дозволи також відображаються в розділі «Користувачі» у дозволах наживо кожного профілю. Дитячим профілям потрібен прямий дозвіл. Обмеження за віковим рейтингом і обмеження бібліотек усе одно діють."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -121950,6 +122172,34 @@
     {
       "type": 0,
       "value": " профілям. Вилучіть деякі профілі перед збереженням."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Дозволи профілів"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Змінити порядок: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Список колекцій змінився. Перегляньте поточний порядок і спробуйте ще раз."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Не вдалося зберегти порядок колекцій."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -131021,6 +131271,12 @@
     {
       "type": 0,
       "value": "Зупиниться першим"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Передачу, яка йде зараз, не замінено. Вона відтворюється до кінця."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -193228,6 +193484,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступна бібліотека"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступні бібліотеки"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступних бібліотек"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недоступної бібліотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Видалено або приховано"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -202499,7 +202819,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Спробуйте назву категорії, функції або параметра."
+      "value": "Спробуйте ввести назву параметра або опишіть, що хочете змінити."
     }
   ],
   "web.settings.interface.addLink": [
@@ -203072,6 +203392,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Резервні субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

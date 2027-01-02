@@ -71,11 +71,16 @@ metadata (NFO text and sidecar artwork), then remote providers (TMDB, TVDB,
   countries, keywords, cast and crew (cast and crew count separately, like
   their locks) are not extended by remote results; remote providers fill only
   the lists the NFO left empty. Remote cast and crew enrich the NFO's credits
-  that match by provider ID or by name and kind (IDs, photos, roles) and never
-  add people (`internal/metadata/local_precedence.go`). Credits match only
+  of the same person (IDs, photos, roles) and never add people
+  (`internal/metadata/local_precedence.go`). A credit is the same person when it
+  shares a provider ID, or when each side names exactly one person of that name
+  and role, and in both cases only if their IDs do not conflict. A pair of TMDB
+  IDs decides that first, then a pair of IMDb IDs; with neither pair, the TVDB
+  IDs and the Plex GUIDs must not differ (`internal/metadata/merge.go`).
+  Re-applying an NFO takes the stored credits' details by the same rule. Credits match only
   within their role, so a remote director credit fills an empty crew rather
   than folding into the same person's NFO actor credit. Lists from two remote
-  providers still accumulate. In fill-empty writes (scheduled refresh,
+  providers still accumulate, joined by the same rule. In fill-empty writes (scheduled refresh,
   initial match of a stored item) an NFO list, credits included, fills an
   empty stored list but is not added to or swapped for a stored one; a manual
   refresh replaces it. The bulk
@@ -225,7 +230,11 @@ it rejects silently counts as "no NFO".
   actor and director keeps both credits.
 - Episodes: `<uniqueid>`s become the episode's provider ids, unless the file
   describes several episodes, serves several (one NFO beside a
-  multi-episode video), or declares numbers other than the filename's. The
+  multi-episode video), or declares numbers other than the filename's. An
+  episode with no TMDB, TVDB or IMDb ID also counts as matched by another
+  `<uniqueid>` type when that type is a provider one of its libraries uses, or
+  its libraries use no other provider. Any other type, such as Sonarr's own
+  `sonarr` number, leaves the episode due for a refresh. The
   air date falls back from `<aired>` to `<premiered>` and `<releasedate>`. Episodes have
   no Rotten Tomatoes columns, so those ratings are read but not stored.
 - Seasons: a tvshow `<namedseason number="N">` titles season N when its
@@ -452,6 +461,16 @@ precedence order, each tried with `.jpg`, `.jpeg`, `.png`, `.webp`, `.tbn`,
   folder that is the series root itself (a flat series) is not searched for
   season names, so the series' own `poster.jpg` is not reused as every
   season's poster.
+- A library or subtree scan saves rows in `observed_media_locations` for folders
+  with new files before processing any file, from the full walk list. Match
+  workers run during the scan as soon as a file is stored. Without a row showing
+  the observed root holds one content group, a match skips sidecar generic names
+  (`poster.jpg`) and `movie.nfo`/`tvshow.nfo`. It takes provider images, and the
+  post-scan check replaces them. A match must never treat a title as alone
+  beside files the walk did not count. First the scan drops pre-walk rows with
+  no present file (as from an interrupted scan); rows written during this walk
+  stay. It saves multi-group rows even with unreadable paths, and one-group rows
+  only for fully read folders with no row. Post-scan reconcile settles the rest.
 - Files must be regular (symlinked leaves are rejected), non-empty, and at most
   25 MiB (`metadata.MaxArtworkSourceBytes`, which also caps provider
   downloads in `internal/imagecache`). Skips an admin can fix (symlink, oversize, unreadable) log at
@@ -871,8 +890,15 @@ refresh (`internal/metadata/local_sidecar.go`, `local_reapply.go`).
 
 The checks below skip unmatched items. A pending, unmatched or ambiguous item
 that no provider gives metadata still takes the sidecar poster, backdrop and
-logo beside it on each metadata run, which every library scan repeats for such
-items (`saveProvisionalLocalArtwork`, `internal/metadata/local_artwork_discovery.go`).
+logo beside it on each metadata run (`saveProvisionalLocalArtwork`,
+`internal/metadata/local_artwork_discovery.go`). An item whose title waits in
+a match queue gets a run from a library scan only when something changed (its
+files, NFO or sidecar images, its group override or the library's provider
+chain), or when a provider was unavailable at the last attempt and the next one
+is more than five minutes away. Otherwise the run comes with the queue's next
+attempt, or with a scan once the title has been parked for a week
+(`internal/metadata/match_queue_waiting.go`). An unmatched item not waiting in
+a match queue still gets a run from every library scan.
 The write touches only those artwork columns, and only while the row is still
 provisional and holds the sources and artwork locks of the slots it writes as the run read
 (`ItemRepository.UpdateProvisionalArtwork`), so a match, Identify or admin
@@ -931,7 +957,9 @@ unmatched (`match_ignored_at`) is not processed and takes none.
   values merge with `MergeReplaceUnlocked` through `mergeAndPersist`
   (`localReapply`), so field locks win and lists the NFO supplies replace the
   stored ones; credits keep the provider IDs and photos the stored cast
-  already has. Local artwork applies as on any refresh, so an image replaced
+  already has. A credit the NFO gives an ID takes no photo from a stored credit
+  without one: credits without an ID share one person per name, so that photo
+  may show a namesake. Local artwork applies as on any refresh, so an image replaced
   under the same name gets a new `?v=` source and is cached again; identity,
   videos and refresh bookkeeping are left alone. Seasons and episodes merge their local
   results with `MergeReplaceUnlocked` through `persistSeasonAndEpisodeRows`.

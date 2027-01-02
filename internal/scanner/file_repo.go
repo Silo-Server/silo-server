@@ -7,7 +7,6 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -3449,11 +3448,17 @@ func (r *FileRepository) GetByFolderAndPathPrefix(ctx context.Context, folderID 
 // pathPrefix. The range bounds let the (media_folder_id, file_path
 // text_pattern_ops) index narrow the subtree even under a generic plan, which
 // a parameterized LIKE cannot do.
+//
+// Rows come back in bytewise path order, the order a walk is sorted in. The
+// database's own collation compares paths by language rules, which makes sorting
+// a large library many times slower. The index could supply this order, but it
+// would then read the table a row at a time all over the disk, so the sort uses
+// COLLATE "C", which that index doesn't serve.
 func folderPathPrefixQuery(columns string, folderID int, pathPrefix string) (string, []any) {
 	clauses, args := pathscope.RangeCoverageClauses("file_path", []string{pathPrefix}, 2)
 	query := `SELECT ` + columns + ` FROM media_files
 		WHERE media_folder_id = $1 AND (` + strings.Join(clauses, " OR ") + `)
-		ORDER BY file_path ASC`
+		ORDER BY file_path COLLATE "C"`
 	return query, append([]any{folderID}, args...)
 }
 
@@ -3644,7 +3649,7 @@ const extraParentID = `COALESCE(e.series_id, CASE WHEN NOT EXISTS (
 	WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked')
 	  AND (lower(trim(mi.status)) = 'pending'
 	       OR (lower(trim(mi.status)) IN ('unmatched', 'ambiguous')
-	           AND NOT COALESCE($4 = ANY(q.deferred_extra_paths), false)))
+	           AND NOT COALESCE(x.extra_path = ANY(q.deferred_extra_paths), false)))
 ) THEN NULLIF(mf.content_id, '') END)`
 
 // The movie queue stops claiming a job beneath a root the matcher skipped as
@@ -3663,33 +3668,51 @@ type extraParent struct {
 const extraParentSelection = `CASE WHEN count(owner) = count(*) AND min(owner) = max(owner) THEN min(owner) ELSE '' END,
 		       COALESCE(min(owner) <> max(owner), false)`
 
-// Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
-// Within the winning group every primary must agree, including pending files.
-func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, dir, stem, extraPath string, excludePaths []string) (*extraParent, error) {
-	base := filepath.Join(dir, stem)
-	var parent extraParent
-	err := db.QueryRow(ctx, `
-		WITH candidates AS (
-			SELECT `+extraParentID+` AS owner,
-			       substr(mf.file_path, length($3::text) + 2) AS suffix
-			FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
-			WHERE mf.media_folder_id = $1 AND mf.file_path LIKE $2 ESCAPE '\'
-			  AND mf.extra_id IS NULL AND mf.file_path <> ALL($5::text[])
-			  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
-		)
-		SELECT `+extraParentSelection+`
-		FROM candidates WHERE strpos(suffix, '/') = 0
-		GROUP BY strpos(suffix, '.') = 0
-		ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1`, folderID, pathscope.EscapeLike(base)+".%", base, extraPath, stemExclusions(excludePaths, base)).Scan(&parent.id, &parent.ambiguous)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("finding parent by stem: %w", err)
-	}
-	return &parent, nil
+type rowsQueryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
+// findExtraParentsForStem looks up the owner of each extra by its base, the
+// path of the video it is named after without the extension. An extra whose
+// base no video has is absent from the result, which is keyed by extra path.
+//
+// Prefer an exact filename stem to dotted variants such as Movie.1080p.mkv.
+// Within the winning group every primary must agree, including pending files.
+//
+// The bounds are bytewise so that the path index serves each extra: a LIKE
+// pattern taken from a row cannot become an index condition.
+func findExtraParentsForStem(ctx context.Context, db rowsQueryer, folderID int, extraPaths, bases, excludePaths []string) (map[string]extraParent, error) {
+	lower, upper := make([]string, len(bases)), make([]string, len(bases))
+	for i, base := range bases {
+		lower[i], upper[i] = base+".", base+string('.'+1)
+	}
+	parents, err := queryExtraParents(ctx, db, `
+		SELECT x.extra_path, owners.*
+		FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS x(extra_path, base, lower_bound, upper_bound)
+		CROSS JOIN LATERAL (
+			WITH candidates AS (
+				SELECT `+extraParentID+` AS owner,
+				       substr(mf.file_path, length(x.base) + 2) AS suffix
+				FROM media_files mf LEFT JOIN episodes e ON e.content_id = mf.episode_id
+				WHERE mf.media_folder_id = $1
+				  AND mf.file_path ~>=~ x.lower_bound AND mf.file_path ~<~ x.upper_bound
+				  AND mf.extra_id IS NULL AND mf.file_path <> ALL($6::text[])
+				  AND (mf.missing_since IS NULL OR mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL)
+			)
+			SELECT `+extraParentSelection+`
+			FROM candidates WHERE strpos(suffix, '/') = 0
+			GROUP BY strpos(suffix, '.') = 0
+			ORDER BY (strpos(suffix, '.') = 0) DESC LIMIT 1
+		) owners`, folderID, extraPaths, bases, lower, upper, excludePaths)
+	if err != nil {
+		return nil, fmt.Errorf("finding extra parents by stem: %w", err)
+	}
+	return parents, nil
+}
+
+// findExtraParentsForDir looks up the owner of each extra by the title folder
+// it belongs to. The result is keyed by extra path.
+//
 // Rows marked missing still count: dropping them could leave a sibling as the sole
 // owner and bind the extra to the wrong item. A movie library queues each
 // movie file as it writes it, so there an unlinked file counts only while a
@@ -3699,33 +3722,53 @@ func findExtraParentForStem(ctx context.Context, db fileQueryer, folderID int, d
 // movie's own trailer waits for its match. Rows at excludePaths are ignored:
 // they are extras still carrying a primary link from before they were
 // classified.
-func findExtraParentForDir(ctx context.Context, db fileQueryer, folderID int, dir, extraPath string, excludePaths []string) (extraParent, error) {
-	if excludePaths == nil {
-		excludePaths = []string{}
+func findExtraParentsForDir(ctx context.Context, db rowsQueryer, folderID int, extraPaths, dirs, excludePaths []string) (map[string]extraParent, error) {
+	lower, upper := make([]string, len(dirs)), make([]string, len(dirs))
+	for i, dir := range dirs {
+		lower[i], upper[i] = pathscope.DescendantRange(dir)
 	}
 	// Three distinct rows suffice for two known owners plus a possible NULL.
-	var parent extraParent
-	err := db.QueryRow(ctx, `
-		WITH candidates AS (
-			SELECT DISTINCT `+extraParentID+` AS owner
-			FROM media_files mf
-			LEFT JOIN episodes e ON e.content_id = mf.episode_id
-			WHERE mf.media_folder_id = $1
-			  AND mf.file_path LIKE $2 ESCAPE '\'
-			  AND mf.file_path <> ALL($3::text[])
-			  AND mf.extra_id IS NULL
-			  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND (
-				NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
-				OR EXISTS (SELECT 1 FROM movie_match_queue q
-					WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked') AND `+notUnderSkippedSeries+`))))
-			LIMIT 3
-		)
-		SELECT `+extraParentSelection+`
-		FROM candidates`, folderID, pathPrefixLike(dir), excludePaths, extraPath).Scan(&parent.id, &parent.ambiguous)
+	parents, err := queryExtraParents(ctx, db, `
+		SELECT x.extra_path, owners.*
+		FROM unnest($2::text[], $3::text[], $4::text[]) AS x(extra_path, lower_bound, upper_bound)
+		CROSS JOIN LATERAL (
+			WITH candidates AS (
+				SELECT DISTINCT `+extraParentID+` AS owner
+				FROM media_files mf
+				LEFT JOIN episodes e ON e.content_id = mf.episode_id
+				WHERE mf.media_folder_id = $1
+				  AND mf.file_path ~>=~ x.lower_bound AND mf.file_path ~<~ x.upper_bound
+				  AND mf.file_path <> ALL($5::text[])
+				  AND mf.extra_id IS NULL
+				  AND (mf.content_id IS NOT NULL OR mf.episode_id IS NOT NULL OR (mf.missing_since IS NULL AND (
+					NOT EXISTS (SELECT 1 FROM media_folders f WHERE f.id = $1 AND lower(trim(f.type)) IN ('movie', 'movies'))
+					OR EXISTS (SELECT 1 FROM movie_match_queue q
+						WHERE q.media_file_id = mf.id AND q.state IN ('pending', 'parked') AND `+notUnderSkippedSeries+`))))
+				LIMIT 3
+			)
+			SELECT `+extraParentSelection+`
+			FROM candidates
+		) owners`, folderID, extraPaths, lower, upper, excludePaths)
 	if err != nil {
-		return extraParent{}, fmt.Errorf("finding parent by dir: %w", err)
+		return nil, fmt.Errorf("finding extra parents by dir: %w", err)
 	}
-	return parent, nil
+	return parents, nil
+}
+
+func queryExtraParents(ctx context.Context, db rowsQueryer, sql string, args ...any) (map[string]extraParent, error) {
+	//nolint:rowserrcheck // pgx.ForEachRow answers the rows' error
+	rows, err := db.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	parents := make(map[string]extraParent)
+	var path string
+	var parent extraParent
+	_, err = pgx.ForEachRow(rows, []any{&path, &parent.id, &parent.ambiguous}, func() error {
+		parents[path] = parent
+		return nil
+	})
+	return parents, err
 }
 
 // ListByContentIDs returns media files grouped by content ID for the given
@@ -3972,6 +4015,14 @@ func (r *FileRepository) ClearContentLinksByPathPrefix(ctx context.Context, fold
 // links. Lock files in the same order as Match Item. The snapshot also keeps
 // a newly scanned file out of the later UPDATE if it was not checked here.
 func (r *FileRepository) ClearSeriesForRefresh(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
+	// A concurrent membership restore can invalidate the snapshot. Check
+	// ownership again in the same transaction as each unlink attempt.
+	return catalog.RetryOnDeadlock(ctx, func() error {
+		return r.clearSeriesForRefreshOnce(ctx, folderID, pathPrefix, root, seriesID, jobID)
+	})
+}
+
+func (r *FileRepository) clearSeriesForRefreshOnce(ctx context.Context, folderID int, pathPrefix, root, seriesID, jobID string) error {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err

@@ -171,7 +171,7 @@ func ParsePlexGuids(guids PlexGuids, imdbID, tmdbID, tvdbID *string) {
 				continue
 			}
 		}
-		value = strings.TrimSpace(value)
+		value = usableProviderID(value)
 		switch provider {
 		case plexGuidIMDb:
 			if *imdbID == "" {

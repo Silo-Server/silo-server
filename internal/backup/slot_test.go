@@ -48,7 +48,7 @@ func TestNightlySlotBacksUpEveryNightAcrossDaylightSaving(t *testing.T) {
 }
 
 // triggerFires is when the daily trigger fires for hour:minute on day's date,
-// as triggers.wallClock computes it: time.Date's instant, or the clock jump
+// as taskmanager.WallClock computes it: time.Date's instant, or the clock jump
 // when time.Date moves a skipped time back (New York's 02:30 to 01:30 EST,
 // Havana's 00:30 to 23:30 the day before).
 func triggerFires(day time.Time, hour, minute int, loc *time.Location) time.Time {

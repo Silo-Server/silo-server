@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Silo-Server/silo-server/internal/database/readtx"
 	"github.com/Silo-Server/silo-server/internal/models"
 )
 
@@ -192,34 +193,52 @@ func buildUnplayedHighRatedQuery(f UnplayedFilter) (string, []any) {
 
 	AppendTMDBRatingFloor(&conditions, &args, &argIdx, f.MinRating, f.MinVotes)
 
-	// Items the viewer has watched more than MaxPlays times are excluded, a
-	// series by its episodes' plays together. MaxPlays 0 (the default) reduces
-	// to the strict "never started" check.
-	if f.MaxPlays > 0 {
-		conditions = append(conditions, fmt.Sprintf(`(
-			SELECT COUNT(*)
-			FROM user_watch_history uwh
-			WHERE uwh.user_id = $%d
-			  AND uwh.profile_id = $%d
+	// Probe history for each title reached in rating order. The first visible
+	// play past the limit rules the title out. A series counts its own plays
+	// and the combined plays of its episodes separately. As in
+	// fetchReturningShows, the episode plays come from the series' episode ID
+	// range plus idx_episodes_series_unanchored_id, so a show with thousands of
+	// episodes costs its plays, not its episodes. An ID in the range can belong
+	// to another series, so check the current parent.
+	//
+	// The profile comes from subqueries to hide its values from the planner. A
+	// large import the statistics do not cover yet looks like one row, every
+	// index on the profile then costs the same, and one that reads the whole
+	// history for each title can win.
+	conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
+			SELECT 1 FROM user_watch_history uwh
+			WHERE uwh.user_id = (SELECT $%[1]d::int) AND uwh.profile_id = (SELECT $%[2]d::text)
 			  AND uwh.media_item_id = mi.content_id
-			  AND %s
-		) <= $%d`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2),
-			seriesNotPlayedSQL(argIdx, argIdx+1, "", fmt.Sprintf("HAVING COUNT(*) > $%d", argIdx+2)))
-		args = append(args, f.UserID, f.ProfileID, f.MaxPlays)
-		argIdx += 3
-	} else {
-		conditions = append(conditions, fmt.Sprintf(`NOT EXISTS (
-			SELECT 1
-			FROM user_watch_history uwh
-			WHERE uwh.user_id = $%d
-			  AND uwh.profile_id = $%d
-			  AND uwh.media_item_id = mi.content_id
-			  AND %s
-		)`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh")),
-			seriesNotPlayedSQL(argIdx, argIdx+1, "", ""))
-		args = append(args, f.UserID, f.ProfileID)
-		argIdx += 2
-	}
+			  AND %[3]s
+			OFFSET $%[4]d
+		)`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2),
+		fmt.Sprintf(`(mi.type <> 'series' OR NOT EXISTS (
+			SELECT 1 FROM (
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				WHERE h.user_id = (SELECT $%[1]d::int) AND h.profile_id = (SELECT $%[2]d::text)
+				  AND h.media_item_id >= ('episode-' || substr(mi.content_id, 8) || '-') COLLATE "C"
+				  AND h.media_item_id <  ('episode-' || substr(mi.content_id, 8) || '.') COLLATE "C"
+				UNION ALL
+				SELECT h.user_id, h.profile_id, h.media_item_id, h.watched_at
+				FROM user_watch_history h
+				WHERE h.user_id = (SELECT $%[1]d::int) AND h.profile_id = (SELECT $%[2]d::text)
+				  AND h.media_item_id = ANY(ARRAY(
+					SELECT e.content_id FROM episodes e
+					WHERE e.series_id = mi.content_id
+					  AND NOT starts_with(e.content_id, 'episode-' || substr(e.series_id, 8) || '-')
+				  ))
+				OFFSET 0
+			) uwh
+			-- Look the parent up per play. As a join, PostgreSQL can start
+			-- from the show's episodes instead.
+			WHERE (SELECT ep.series_id FROM episodes ep WHERE ep.content_id = uwh.media_item_id) = mi.content_id
+			  AND %[3]s
+			OFFSET $%[4]d
+		))`, argIdx, argIdx+1, HistoryCountsAsWatchedSQL("uwh"), argIdx+2),
+	)
+	args = append(args, f.UserID, f.ProfileID, max(f.MaxPlays, 0))
+	argIdx += 3
 
 	if ok := appendDiscoveryLibraryScope(&conditions, &args, &argIdx, f.LibraryID, f.LibraryIDs, f.Filter); !ok {
 		return "", nil
@@ -262,13 +281,19 @@ func (r *DiscoveryRepository) ListUnplayedHighRated(ctx context.Context, f Unpla
 		return []*models.MediaItem{}, nil
 	}
 
-	rows, err := r.pool.Query(ctx, query, args...)
+	// A generic plan can check every rated title before finding out the
+	// selected library is empty. Plan for the actual scope and skip JIT:
+	// compiling the probes can take longer than the whole read.
+	var items []*models.MediaItem
+	err := readtx.Query(ctx, r.pool, query, args, func(rows pgx.Rows) error {
+		var err error
+		items, err = scanDiscoveryItems(rows)
+		return err
+	}, readtx.NoJIT, "SET LOCAL plan_cache_mode = force_custom_plan")
 	if err != nil {
 		return nil, fmt.Errorf("listing unplayed high-rated items: %w", err)
 	}
-	defer rows.Close()
-
-	return scanDiscoveryItems(rows)
+	return items, nil
 }
 
 // ForgottenFavoritesFilter controls the ListForgottenFavorites query.

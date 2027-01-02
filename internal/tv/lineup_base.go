@@ -497,7 +497,6 @@ const viewEntryBytes = 4 << 10
 func (l lineup) computeRevision() string {
 	type collection struct {
 		ID, Name       string
-		SortOrder      int
 		ChannelOrder   ChannelOrder
 		DefaultVisible bool
 		Channels       []string
@@ -524,8 +523,10 @@ func (l lineup) computeRevision() string {
 		DisabledLibraries: slices.Sorted(slices.Values(v.filter.DisabledLibraryIDs)),
 		Quality:           v.filter.MaxPlaybackQuality,
 	}
+	// Offered in order, so a collection's place is hashed without its stored
+	// position, which moves when a collection the profile is not offered does.
 	for _, c := range l.offered {
-		input.Collections = append(input.Collections, collection{c.ID, c.Name, c.SortOrder, c.ChannelOrder, c.DefaultVisible, c.ChannelIDs, c.Hidden, c.Groups})
+		input.Collections = append(input.Collections, collection{c.ID, c.Name, c.ChannelOrder, c.DefaultVisible, c.ChannelIDs, c.Hidden, c.Groups})
 	}
 	// Marshal cannot fail: the input holds only strings, numbers and booleans.
 	data, _ := json.Marshal(input)

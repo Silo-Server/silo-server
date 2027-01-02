@@ -1,6 +1,5 @@
 import { captureProfileRequestContext, isCapturedProfileAuthorityActive } from "@/api/client";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { AdminSectionCommandDialog } from "@/components/AdminSectionCommandDialog";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { DashboardGrid } from "@/components/admin/dashboard/DashboardGrid";
 import { useDashboardLayout } from "@/components/admin/dashboard/useDashboardLayout";
 import {
@@ -10,8 +9,6 @@ import {
   useAdminStats,
 } from "@/hooks/queries/admin/stats";
 import { markAdminInsightsRefresh } from "@/hooks/queries/admin/insights";
-import { useAdminPluginInstallations } from "@/hooks/queries/admin/plugins";
-import { usePolicyCapability } from "@/hooks/queries/admin/policy";
 import { useAdminUsers } from "@/hooks/queries/admin/users";
 import { useAdminLibraries, useScanAllLibraries } from "@/hooks/queries/admin/libraries";
 import { PageHeader } from "@/components/page/PageHeader";
@@ -20,7 +17,6 @@ import { LayoutDashboard, Plus, RefreshCw, ScanLine, TriangleAlert } from "lucid
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { adminKeys } from "@/hooks/queries/keys";
 import { usePageActivity } from "@/hooks/usePageActivity";
-import { buildAdminCommandNavSections } from "@/lib/adminNavigation";
 import { SettingsAttention } from "@/components/admin/SettingsAttention";
 import { useLiveTvAttention } from "@/hooks/admin/useLiveTvAttention";
 import { useSettingsAttentionDismissals } from "@/hooks/admin/useSettingsAttentionDismissals";
@@ -71,8 +67,6 @@ export default function AdminDashboard() {
   const sessionsQuery = useAdminSessions();
   const librariesQuery = useAdminLibraries();
   const usersQuery = useAdminUsers();
-  const { data: adminInstallations } = useAdminPluginInstallations();
-  const policyCapability = usePolicyCapability();
   const scanAll = useScanAllLibraries();
   const pageActivity = usePageActivity();
   const layout = useDashboardLayout();
@@ -105,13 +99,6 @@ export default function AdminDashboard() {
     : null;
   const settingsAttention = useSettingsAttentionDismissals();
   const liveTvAttention = useLiveTvAttention();
-  const adminSearchSections = useMemo(
-    () =>
-      buildAdminCommandNavSections(adminInstallations, {
-        policyEditorAvailable: policyCapability.data?.editor_available === true,
-      }),
-    [adminInstallations, policyCapability.data?.editor_available],
-  );
 
   useEffect(() => {
     if (!lastDashboardUpdatedAt) {
@@ -280,8 +267,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-6 lg:space-y-8">
-      <AdminSectionCommandDialog sections={adminSearchSections} />
-
       {/* Page header */}
       <PageHeader
         title={t("web.admin.dashboard.page.title")}
