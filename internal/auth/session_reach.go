@@ -14,7 +14,7 @@ import (
 
 // ErrSessionOutOfReach refuses a session limited to itself (LimitedToItself)
 // that tries to end another session of its account.
-var ErrSessionOutOfReach = errors.New("a session opened by device sign-in, by another app or by demo sign-in can end only itself")
+var ErrSessionOutOfReach = errors.New("a session opened by device sign-in, by another app, by demo sign-in or in a way this server does not know can end only itself")
 
 // tvDevicePlatforms are the X-Silo-Device-Platform and device sign-in
 // device_platform values the TV apps send, lower-cased: Apple TV, Android TV
@@ -33,12 +33,13 @@ type SessionDeviceKey struct {
 }
 
 // LimitedToItself reports whether a login session may see and end only
-// itself among its account's sessions. Three kinds of session are: one opened
+// itself among its account's sessions. Four kinds of session are: one opened
 // by device sign-in or Quick Connect, on a device the account holder may not
 // control, such as a shared TV; one opened by another app the person
-// allowed, whose device key was enrolled through a grant; and a demo session,
-// which a visitor holds. A session one of the person's own device keys opened
-// is not.
+// allowed, whose device key was enrolled through a grant; a demo session,
+// which a visitor holds; and one whose recorded origin this build doesn't
+// know, which a newer release wrote during a rolling deploy. A session one of
+// the person's own device keys opened is not.
 //
 // key decides first. A session whose key was enrolled through a grant is
 // limited. Revoking such a key ends its sessions, and the database deletes
@@ -48,7 +49,8 @@ type SessionDeviceKey struct {
 //
 // Otherwise openedVia, the stored auth_sessions.opened_via, the record of
 // how the session was opened, decides whenever it is recorded: limited when
-// it is models.SessionOpenedDeviceLogin or models.SessionOpenedDemo. A demo
+// it is models.SessionOpenedDeviceLogin, models.SessionOpenedDemo or an origin
+// this build doesn't know. A demo
 // session is limited because a visitor holds it, as demo mode limits a demo
 // visitor: whether demo mode is on or off, and also when a device collected
 // it after a demo session approved the device (its via_device_sign_in is
@@ -77,8 +79,12 @@ func LimitedToItself(openedVia string, viaDeviceSignIn *bool, devicePlatform str
 	case "":
 	case models.SessionOpenedDemo:
 		return true
+	case models.SessionOpenedPassword, models.SessionOpenedProvider, models.SessionOpenedAppKey, models.SessionOpenedImpersonation:
+		return false
 	default:
-		return openedVia == models.SessionOpenedDeviceLogin
+		// A device sign-in, and an origin this build doesn't know (a newer
+		// release's, during a rolling deploy): limited, failing closed.
+		return true
 	}
 	if viaDeviceSignIn != nil {
 		return *viaDeviceSignIn
