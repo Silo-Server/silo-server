@@ -130,10 +130,12 @@ var _ localArtworkReplayer = (*ImageCacheJobRepository)(nil)
 // succeeded.
 var _ imageCacheJobDiscarder = (*ImageCacheJobRepository)(nil)
 
-// ImageCacheBacklog is a point-in-time count of the jobs still outstanding:
-// queued and running. It deliberately carries no succeeded/failed/total
-// breakdown — those need an unindexed full-table aggregate, while both counts
-// here are served by the queue's partial status indexes.
+// ImageCacheBacklog is a point-in-time count of the jobs a run can work on now:
+// queued jobs that are due, and running ones. Queued jobs waiting for a later
+// next_attempt_at are left out, because a run does not claim them. It
+// deliberately carries no succeeded/failed/total breakdown — those need an
+// unindexed full-table aggregate, while both counts here are served by the
+// queue's partial status indexes.
 type ImageCacheBacklog struct {
 	Known   bool
 	Queued  int64
@@ -148,10 +150,10 @@ func NewImageCacheJobRepository(pool *pgxpool.Pool) *ImageCacheJobRepository {
 	return &ImageCacheJobRepository{pool: pool}
 }
 
-// GetBacklog counts the outstanding queue so a run can report progress against
-// the work it set out to do. Keeping this query on the repository ensures
-// callers do not duplicate queue status semantics or reach around the data
-// layer. Callers should sample it once per run, not per batch.
+// GetBacklog counts the due and running jobs so a run can report progress
+// against the work it set out to do. Keeping this query on the repository
+// ensures callers do not duplicate queue status semantics or reach around the
+// data layer. Callers should sample it once per run, not per batch.
 func (r *ImageCacheJobRepository) GetBacklog(ctx context.Context) (ImageCacheBacklog, error) {
 	var backlog ImageCacheBacklog
 	if r == nil || r.pool == nil {
@@ -159,7 +161,7 @@ func (r *ImageCacheJobRepository) GetBacklog(ctx context.Context) (ImageCacheBac
 	}
 	err := r.pool.QueryRow(ctx, `
 		SELECT
-			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'queued'),
+			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'queued' AND next_attempt_at <= NOW()),
 			(SELECT COUNT(*) FROM metadata_image_cache_jobs WHERE status = 'running')
 	`).Scan(&backlog.Queued, &backlog.Running)
 	if err != nil {
@@ -661,7 +663,7 @@ func (r *ImageCacheJobRepository) retryTargetNow(ctx context.Context, targetCont
 	// immediate retry, it does not reset the retry budget a background worker
 	// already spent on artwork that keeps failing. Failed rows are requeued
 	// regardless of their timer; queued rows are only pulled forward while
-	// they are still deferred, or carry a missing-storage or full-store
+	// they are still deferred, or carry a missing-storage or artwork-store
 	// deferral to start over, so the reset stays a small, one-off write.
 	// CacheTargetArtwork runs this once per refresh, not once per poll.
 	query := `
@@ -670,17 +672,17 @@ func (r *ImageCacheJobRepository) retryTargetNow(ctx context.Context, targetCont
 			next_attempt_at = NOW(),
 			locked_at = NULL,
 			locked_by = '',
-			-- A deferral for missing storage, or for a full artwork store,
-			-- starts over, so a refresh does not push it to the long repeat
-			-- delay.
-			last_error = CASE WHEN starts_with(last_error, $2) OR last_error = $3 THEN '' ELSE last_error END,
+			-- A deferral for missing storage, or for an artwork store that is
+			-- full or not answering, starts over, so a refresh does not push
+			-- it to the long repeat delay.
+			last_error = CASE WHEN starts_with(last_error, $2) OR last_error = ANY($3) THEN '' ELSE last_error END,
 			completed_at = NULL,
 			updated_at = NOW()
 		WHERE ` + imageCacheTargetScope("$1") + `
 		  AND status IN ('queued', 'failed')
-		  AND (status = 'failed' OR next_attempt_at > NOW() OR starts_with(last_error, $2) OR last_error = $3)
+		  AND (status = 'failed' OR next_attempt_at > NOW() OR starts_with(last_error, $2) OR last_error = ANY($3))
 		  AND NOT ` + heldLocalDiscoverySQL
-	_, err := r.pool.Exec(ctx, query, targetContentID, localImageStorageUnavailable, imageCacheStorageFullError)
+	_, err := r.pool.Exec(ctx, query, targetContentID, localImageStorageUnavailable, imageCacheStorageWaits)
 	if err != nil {
 		return fmt.Errorf("retrying target metadata image cache jobs: %w", err)
 	}
@@ -723,7 +725,7 @@ func (r *ImageCacheJobRepository) claimDue(ctx context.Context, workerID, target
 	}
 	args := []any{limit, workerID}
 	if targetContentID != "" {
-		args = append(args, targetContentID)
+		args = append(args, targetContentID, imageCacheStorageWaits)
 	}
 	rows, err := r.pool.Query(ctx, claimDueQuery(targetContentID != ""), args...)
 	if err != nil {
@@ -733,7 +735,7 @@ func (r *ImageCacheJobRepository) claimDue(ctx context.Context, workerID, target
 }
 
 // claimDueQuery claims up to $1 due jobs for worker $2, within target scope
-// $3 when targeted.
+// $3 when targeted, leaving out jobs whose last error is one of $4.
 func claimDueQuery(targeted bool) string {
 	due := "next_attempt_at <= NOW()"
 	if targeted {
@@ -748,7 +750,11 @@ func claimDueQuery(targeted bool) string {
 			  AND ` + due + `
 	`
 	if targeted {
-		query += " AND " + imageCacheTargetScope("$3")
+		// retryTargetNow cleared the waits of earlier attempts, so a job that
+		// waits for the artwork store has had its try in this refresh. Taking
+		// it again whenever it is due would keep the refresh going for as long
+		// as an outage lasts.
+		query += " AND " + imageCacheTargetScope("$3") + " AND last_error <> ALL($4)"
 	}
 	return query + `
 			ORDER BY next_attempt_at ASC, id ASC

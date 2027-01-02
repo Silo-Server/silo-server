@@ -194,7 +194,8 @@ export class ChannelTuner {
    *
    * A schedule rebuild keeps the slots that already started, the one on air
    * included, so while a program plays its answer cannot differ and nothing is
-   * asked: the tune at the end of the slot finds what follows. A change to
+   * asked: the tune at the end of the slot finds what follows. An administrator
+   * who replaces the program on air ends its plays, which closes the player. A change to
    * the lineup can take the channel itself away and is always asked about. It
    * can also bring back a channel that was gone, so it is asked about there too.
    */

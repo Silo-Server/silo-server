@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 )
 
 // plexMetadataSweep is the best-effort result of resolving many rating keys.
@@ -16,6 +17,12 @@ type plexMetadataSweep struct {
 	items    map[string]*PlexItem
 	firstErr error
 	aborted  bool
+}
+
+// keptMetadata reduces a looked-up item to what the records it completes read, at
+// a bounded size.
+func (item PlexItem) keptMetadata() *PlexItem {
+	return &PlexItem{RatingKey: item.RatingKey, Title: keptText(item.Title, maxKeptTitleBytes), Year: item.Year, Duration: item.Duration, Guid: overlayMissingPlexGuids(nil, item.Guid)}
 }
 
 // plexMetadataFailureStreakLimit ends a sweep after this many consecutive batch
@@ -34,8 +41,9 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 	sweep := plexMetadataSweep{items: make(map[string]*PlexItem, len(keys))}
 	pending := uniqueNonEmpty(keys)
 	noteErr := func(err error, keys []string) {
+		err = errors.New(keptText(err.Error(), maxKeptTextBytes)) // it can quote the whole response
 		slog.WarnContext(ctx, "plex history import: failed to fetch item metadata",
-			"component", "historyimport", "rating_keys", keys, "error", err)
+			"component", "historyimport", "rating_keys", keptText(strings.Join(keys, ","), maxKeptTextBytes), "error", err)
 		if sweep.firstErr == nil {
 			sweep.firstErr = err
 		}
@@ -47,7 +55,7 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 		if err == nil {
 			*streak = 0
 			for i := range metas {
-				sweep.items[metas[i].RatingKey] = &metas[i]
+				sweep.items[metas[i].RatingKey] = metas[i].keptMetadata()
 			}
 			continue
 		}
@@ -71,7 +79,7 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 				if sweep.aborted {
 					slog.WarnContext(ctx, "plex history import: giving up on item metadata after repeated failures",
 						"component", "historyimport", "consecutive_failures", *streak,
-						"resolved", len(sweep.items), "requested", len(pending), "error", err)
+						"resolved", len(sweep.items), "requested", len(pending), "error", keptText(err.Error(), maxKeptTextBytes))
 				}
 				return sweep, nil
 			}
@@ -96,7 +104,7 @@ func (c *PlexClient) fetchMetadataByKey(ctx context.Context, baseURL, token stri
 				continue
 			}
 			if meta != nil {
-				sweep.items[key] = meta
+				sweep.items[key] = meta.keptMetadata()
 			}
 		}
 	}
@@ -146,9 +154,6 @@ func (l *plexSeriesLookup) resolve(ctx context.Context, keys []string) (map[stri
 		meta, ok := sweep.items[key]
 		if !ok && sweep.firstErr != nil {
 			continue
-		}
-		if ok {
-			meta = &PlexItem{RatingKey: meta.RatingKey, Title: meta.Title, Year: meta.Year, Guid: meta.Guid}
 		}
 		l.cache.put(key, meta)
 		result[key] = meta

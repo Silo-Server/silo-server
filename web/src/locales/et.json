@@ -2919,6 +2919,18 @@
       "value": "Heledus salvestatakse ainult selles seadmes. Teised seadmed kasutavad profiili seadeid."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Valige eelistatud subtiitrite keel. Kui keelt pole valitud, saab kuvada ainult sunnitud subtiitreid."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Valige subtiitrite keel"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Subtiitrite heledus"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Kasutatakse, kui pealkirjal pole subtiitreid teie eelistatud keeles."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Subtiitrite varukeel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Puudub"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -49056,7 +49086,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Otsige ja avage halduse jaotisi."
+      "value": "Sisestage nimi või küsimus, et avada seadistus või leht."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -49094,25 +49124,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Sobivaid halduse jaotisi pole"
+      "value": "Sobivaid seadistusi ega lehti pole"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Teie seaded"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Halduse jaotised"
+      "value": "Seadistused ja halduse lehed"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi…"
+      "value": "Otsige seadistusi või sisestage küsimus…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -49150,7 +49186,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Otsi halduse jaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -93043,13 +93079,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Otsi haldusjaotisi"
+      "value": "Otsi seadistusi ja halduse lehti"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Otsi haldusjaotisi ("
+      "value": "Otsi seadistusi ja halduse lehti ("
     },
     {
       "type": 1,
@@ -98697,7 +98733,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Praegu eetris olev saade esitatakse ka pärast muudatust lõpuni."
+      "value": "Praegu eetris olev saade esitatakse lõpuni, kui te seda salvestamisel ei asenda."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -99184,6 +99220,94 @@
       "value": "Uus kanal"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Lase lõpuni esitada"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Seda kanalit ei vaata praegu keegi."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Saade „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ on eetris kuni "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Laske sel lõpuni minna enne uue ajakava algust või asendage see kohe."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Asenda kohe"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Kas asendada praegu eetris olev saade?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kui asendate selle kohe, peatub esitus "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " praegusel vaatajal. Vaataja saab kanali uuesti avada."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Kui asendate selle kohe, peatub esitus kõigil "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " praegusel vaatajal. Nad saavad kanali uuesti avada."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -99310,6 +99434,12 @@
       "value": "Valige allikad, filtreerige reeglitega ja valige esitusjärjekord. Eelvaade värskeneb kohe."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Meediakogud, millest see kanal esitab, on kustutatud. Valige, millistest meediakogudest see nüüd esitama peaks."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -99320,6 +99450,12 @@
     {
       "type": 0,
       "value": "Reeglid"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Üks meediakogu, millest see kanal esitas, on kustutatud. Kanal jätkab esitamist ülejäänud meediakogudest."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -100022,6 +100158,12 @@
     {
       "type": 0,
       "value": "Sisestage saatekava sobiv minimaalne kestus."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Salvestada ei saa veel: valige meediakogu."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -104043,6 +104185,48 @@
       "value": "Kanalite järjekord"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtrit näevad ainult profiilid, millel on otsene luba. Teised profiilid saavad endiselt vaadata kanaleid, millele neil on juurdepääs."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "See seadistus juhib ka kollektsiooni rida „Praegu eetris“ Avalehel. See ei muuda kanalite juurdepääsu, mida saate hallata jaotistes „Kasutajad“ ja „Juurdepääsurühmad“."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Saatekava filter ainult lubatud profiilidele"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Näita vaikimisi"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiilid näevad filtrit, kui nad saavad vaadata mõnda selle kollektsiooni kanalit. Lasteprofiilid vajavad alati otsest luba."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Saatekava filter on vaikimisi nähtav"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Saatekava filter"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -104331,6 +104515,12 @@
       "value": "Eelvaade"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Need load kuvatakse ka jaotises „Kasutajad“ iga profiili otse-TV õiguste all. Lasteprofiilid vajavad otsest luba. Vanusepiirangud ja meediakogu piirangud kehtivad endiselt."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -104343,6 +104533,38 @@
     {
       "type": 0,
       "value": " profiilile. Eemaldage enne salvestamist mõni profiil."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profiili õigused"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Muuda kollektsiooni "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " järjekorda"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Kollektsioonide loend on muutunud. Vaadake üle uusim järjekord ja proovige uuesti."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Kollektsioonide järjekorra salvestamine ebaõnnestus."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -111574,6 +111796,12 @@
     {
       "type": 0,
       "value": "Peatuks esimesena"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Praegu eetris olevat saadet ei asendatud. See esitatakse lõpuni."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -165098,6 +165326,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kättesaamatu meediakogu"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " kättesaamatut meediakogu"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Kustutatud või peidetud"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -173575,7 +173843,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Proovige kategooria, funktsiooni või seadistuse nime."
+      "value": "Proovige seadistuse nime või kirjeldage, mida soovite muuta."
     }
   ],
   "web.settings.interface.addLink": [
@@ -174148,6 +174416,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtiitrite varukeel: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -182436,6 +182714,44 @@
       "value": "AI-funktsioonid"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Käivitub kell 04:00 serveri ajavööndis, säilitab 7 koopiat ja teeb varukoopia enne versiooniuuendusi."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo varundab andmebaasi ning üleslaaditud pildid, avatarid ja subtiitrid, kuid mitte teie meediafaile. Ajakava saate hiljem muuta jaotises „Admin“."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Serveri varukoopiate seadete laadimine ebaõnnestus."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Kasutatakse ämbrit "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Varundage oma serverit regulaarselt"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -182488,6 +182804,12 @@
       "value": "Serveri seadete laadimine ebaõnnestus."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Sisestage täielik aadress ilma teeta, näiteks http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -182515,7 +182837,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "iOS-i ja Androidi rakendusteni jõudmiseks saadab Silo päringu Silo projekti tõuketeavituste vahendusserveri ning seejärel Apple’i või Google’i kaudu. Vahendusserver ei saa kunagi pealkirju, sõnumite teksti ega nimesid. Rakendus laadib sisu teie enda serverist."
+      "value": "Kasutab teenust Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -182527,7 +182849,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Kas lubada telefoni ja tahvelarvuti teavitused?"
+      "value": "Tõuketeavituste lubamine"
     }
   ],
   "web.setup.choices.reload": [
@@ -182978,10 +183300,40 @@
       "value": "Teie meediakogud"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Pealkirjad ja pildid"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Milliste teenusepakkujate poole Silo pöördub, mis järjekorras ja kas lugeda teie meedia kõrvale salvestatud faile."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Uus meediakogu"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Muudatusi ei saa jälgida"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Eelvaated ja vahelejäetavate osade tuvastamine"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Peatükkide pisipildid, kerimise eelvaated ja vahelejäetavate osade leidmine. Need töötavad taustal protsessoril."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -183048,6 +183400,12 @@
     {
       "type": 0,
       "value": "Lisage oma meedia"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Muudatusi jälgitakse"
     }
   ],
   "web.setup.media.addFailed": [
@@ -183158,6 +183516,18 @@
     {
       "type": 0,
       "value": "Meediakausta ei leitud"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Muud keeled"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Varukeel, kui pealkiri puudub, ja lisakeeled, mida esimesel skannimisel salvestada."
     }
   ],
   "web.setup.media.overlaps": [
@@ -183712,6 +184082,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Varukoopiad"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183904,6 +184280,24 @@
     {
       "type": 0,
       "value": "Teie pealkirjade otsimine…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Seadista Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Laske Sonarril, Radarril ja teistel rakendustel Silole teada anda, kui saabuvad uued failid"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Kinnita varukoopia võti"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -184724,6 +185118,180 @@
     {
       "type": 0,
       "value": "Salvestatud kasutajanime säilitamiseks jätke väli tühjaks."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Kontrollimine, kas Silo saab neid kaustu jälgida…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo värskendab seda meediakogu mõne sekundi jooksul, kui faile lisatakse, ümber nimetatakse või eemaldatakse."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo ei saa kausta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " jälgida."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Öine skannimine leiab uued failid siiski üles. Et need kiiremini kätte saada, seadistage pärast häälestust Autoscan, et Sonarr, Radarr ja teised rakendused annaksid Silole teada, kui failid saabuvad."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Selle serveri jälgitavate kaustade piirang on täis, seega ei saa Silo kausta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " jälgida."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Kaust "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " asub võrgukettal ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), mis ei teavita Silot muudatustest, seega ei saa Silo seda jälgida."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Möödus minut ja Silo ei näinud kaustas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " ühtegi muudatust."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Uusi faile leiavad ainult öine skannimine, Autoscan või nupp „Skanni kohe“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "See server lubab Silol neid kaustu jälgida. Testige, et olla kindel, et muudatused jõuavad kohale."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Muudatuste jälgimine"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Testi jälgimist"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Testi uuesti"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Arvesse läheb iga muudatus otse selles kaustas. Silo ootab ühe minuti ja värskendab siin olekut kohe, kui muudatust näeb."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo ei saanud testi käivitada."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Looge kausta "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " uus kaust"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Kaust "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " asub koond- või jagatud kettal ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Väljaspool seda ühenduspunkti tehtud muudatused ei pruugi Siloni jõuda, seega testige, et olla kindel."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo nägi muudatust kaustas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", seega jälgimine töötab. Kui lõite testkausta, võite selle nüüd kustutada."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

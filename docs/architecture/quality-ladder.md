@@ -35,15 +35,18 @@ ladder and Jellyfin's `ResolutionNormalizer`.
   takes the frame the encoder writes (an odd fit is evened first). A download
   answers `quality_unavailable` when no decoder takes even the smallest class.
   Streaming keeps H.264 as its universal output: an H.264 encode, scaled or a
-  same-size conversion, steps down until an attested H.264 decoder takes its
-  frame. If the smallest class is still too large, the frame shrinks further
-  within it. A decoder's highest H.264 level also bounds the frame, its
-  macroblock rate and the bitrate. An unknown or implausible source frame rate
-  never tightens a limit. As for downloads, a decoder takes a class only when its
-  bitrate limit earns that class, and hardware decoders are preferred only when
-  one takes the source's frame rate. A reported rate holds at the decoder's
-  largest size, so a smaller class may exceed it within the same pixel rate:
-  a 4K30 decoder takes 1080p60, and a 1080p30 decoder takes 720p60.
+  same-size conversion, steps down until an H.264 decoder the client lists on
+  any evidence tier takes its frame. If the smallest class is still too large,
+  the frame shrinks further within it. A client that lists no H.264 limits gets
+  no device bound. A decoder's highest H.264 level also bounds the frame, its
+  macroblock rate and the bitrate, except for `platform_attested` hardware. An
+  unknown or implausible source frame rate never tightens a limit. As for
+  downloads, a decoder takes a class only when its bitrate limit earns that
+  class, and hardware decoders (not distinguished from software on `declared`)
+  are preferred only when one takes the source's frame rate. A reported rate
+  holds at the decoder's largest size, so a smaller class may exceed it within
+  the same pixel rate: a 4K30 decoder takes 1080p60, and a 1080p30 decoder takes
+  720p60.
 - **Transcodes stop at 2160p.** A source taller than the top class that keeps
   its own frame on the original route is fitted into the 2160p box when it has
   to be re-encoded.
@@ -64,7 +67,8 @@ ladder and Jellyfin's `ResolutionNormalizer`.
   picks the tallest class whose encode bitrate fits within it
   (`capLadderClassV3`), not a class by floor. A plain resolution label under a
   cap keeps its class while the cap reaches that resolution's lowest menu rung
-  (`capRungClassV3`). Explicit menu rungs (`ladderRungsV3`) are user choices
-  and keep their own table.
+  (`capRungClassV3`). Explicit menu rungs (`ladderRungsV3`) are user choices:
+  they take their bitrates from their own table and fit the source into the
+  resolution's 16:9 box.
 - jellycompat: `compatTargetResolutionForBitrate` turns a Jellyfin client's
   maximum streaming bitrate into the encoder height.

@@ -214,15 +214,17 @@ func referencedBlobs(ctx context.Context, q queryer, includeSubtitles bool) ([]b
 		query{table: "user_profiles", source: "profile avatar", store: storeOperational, ladder: true,
 			sql: `SELECT DISTINCT substr(avatar, 8) FROM public.user_profiles WHERE avatar LIKE 'upload:%' AND avatar NOT LIKE 'upload:%://%' AND length(avatar) > 7`},
 	)
-	// Uploaded subtitles cannot be fetched again, so they are always kept;
-	// the setting covers only the ones a provider can download again.
+	// Uploads, transcriptions and translations cannot be fetched again.
+	// The setting covers only tracks from subtitle sites.
 	uploaded := fmt.Sprintf("provider = '%s'", subtitles.ProviderUpload)
 	queries = append(queries, query{table: tableDownloadedSubtitles, source: "uploaded subtitle", store: storeAssets,
 		sql: `SELECT DISTINCT s3_key FROM public.downloaded_subtitles WHERE ` + uploaded + ` AND ` + cached("s3_key")})
-	if includeSubtitles {
-		queries = append(queries, query{table: tableDownloadedSubtitles, source: "downloaded subtitle", store: storeAssets,
-			sql: `SELECT DISTINCT s3_key FROM public.downloaded_subtitles WHERE NOT (` + uploaded + `) AND ` + cached("s3_key")})
+	other := "NOT (" + uploaded + ")"
+	if !includeSubtitles {
+		other = fmt.Sprintf("provider IN ('%s', '%s')", subtitles.ProviderTranscribed, subtitles.ProviderTranslated)
 	}
+	queries = append(queries, query{table: tableDownloadedSubtitles, source: "downloaded subtitle", store: storeAssets,
+		sql: `SELECT DISTINCT s3_key FROM public.downloaded_subtitles WHERE ` + other + ` AND ` + cached("s3_key")})
 	for _, qy := range queries {
 		present, err := tableExists(ctx, q, qy.table)
 		if err != nil {

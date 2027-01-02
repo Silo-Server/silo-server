@@ -2919,6 +2919,18 @@
       "value": "Яркостта се запазва само на това устройство. Другите устройства използват настройките на профила."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Изберете предпочитан език на субтитрите. Без него могат да се показват само принудителни субтитри."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Изберете език на субтитрите"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3463,6 +3475,24 @@
     {
       "type": 0,
       "value": "Яркост на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Използва се, когато дадено заглавие няма субтитри на предпочитания от вас език."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Резервен език на субтитрите"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Няма"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -48672,7 +48702,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Търсете и отваряйте администраторски раздели."
+      "value": "Въведете име или въпрос, за да отворите настройка или страница."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -48710,25 +48740,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Няма съответстващи администраторски раздели"
+      "value": "Няма съответстващи настройки или страници"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Вашите настройки"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Администраторски раздели"
+      "value": "Настройки и страници за администриране"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Търсене в администраторските раздели"
+      "value": "Търсене в настройките и страниците за администриране"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Търсене в администраторските раздели…"
+      "value": "Търсете в настройките или въведете въпрос…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -48766,7 +48802,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Търсене в администраторските раздели"
+      "value": "Търсене в настройките и страниците за администриране"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -92615,13 +92651,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Търсене в разделите за администриране"
+      "value": "Търсене в настройките и страниците за администриране"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Търсене в разделите за администриране ("
+      "value": "Търсене в настройките и страниците за администриране ("
     },
     {
       "type": 1,
@@ -98309,7 +98345,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Текущото предаване продължава до края си и след промяна."
+      "value": "Текущото предаване продължава до края си, освен ако не го замените при запазване."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -98796,6 +98832,94 @@
       "value": "Нов канал"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Изчакване до края"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "В момента никой не гледа този канал."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Предаването „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ се излъчва до "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Оставете го да завърши, преди да започне новият график, или го заменете сега."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Замяна сега"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Да се замени ли предаването, което се излъчва сега?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако го замените сега, възпроизвеждането ще спре за "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущ зрител. Зрителят може да отвори канала отново."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Ако го замените сега, възпроизвеждането ще спре за всички "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " текущи зрители. Те могат да отворят канала отново."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -98922,6 +99046,12 @@
       "value": "Изберете източници, филтрирайте с правила и изберете ред на възпроизвеждане. Прегледът се обновява веднага."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Библиотеките, от които се излъчва този канал, са изтрити. Изберете от кои библиотеки да се излъчва отсега нататък."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -98932,6 +99062,12 @@
     {
       "type": 0,
       "value": "Правила"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Библиотека, от която се излъчваше този канал, е изтрита. Каналът продължава да се излъчва от останалите."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -99630,6 +99766,12 @@
     {
       "type": 0,
       "value": "Въведете валидна минимална продължителност в програмата."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Все още не може да се запази: изберете библиотека."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -103611,6 +103753,48 @@
       "value": "Ред на каналите"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Само профилите с пряко разрешение виждат филтъра. Другите профили продължават да могат да гледат каналите, до които имат достъп."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Тази настройка управлява и реда „Сега в ефир“ на колекцията в екрана „Начало“. Тя не променя достъпа до каналите, който управлявате в разделите „Потребители“ и „Групи за достъп“."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Филтър в програмата само за профили с пряко разрешение"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Показване по подразбиране"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Профилите виждат филтъра, ако могат да гледат канал от колекцията. Детските профили винаги се нуждаят от пряко разрешение."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Филтърът в програмата се показва по подразбиране"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Филтър в програмата"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -103899,6 +104083,12 @@
       "value": "Визуализация"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Тези разрешения се показват и в раздела „Потребители“, в разрешенията за Live на всеки профил. Детските профили се нуждаят от пряко разрешение. Възрастовите ограничения и ограниченията за библиотеки продължават да се прилагат."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -103911,6 +104101,34 @@
     {
       "type": 0,
       "value": ". Премахнете някои профили, преди да запазите."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Разрешения за профили"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Пренареждане на колекцията "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Списъкът с колекции е променен. Прегледайте най-новия ред и опитайте отново."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Не можа да се запази редът на колекциите."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -111100,6 +111318,12 @@
     {
       "type": 0,
       "value": "Ще спре първи"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Предаването, което се излъчва сега, не е заменено. То продължава до края си."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -164610,6 +164834,46 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недостъпна библиотека"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " недостъпни библиотеки"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Изтрити или скрити"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -173067,7 +173331,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Опитайте с име на категория, функция или настройка."
+      "value": "Опитайте с името на настройка или опишете какво искате да промените."
     }
   ],
   "web.settings.interface.addLink": [
@@ -173632,6 +173896,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Резервни субтитри: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -181920,6 +182194,44 @@
       "value": "Функции с ИИ"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Изпълнява се в 04:00 ч. в часовата зона на сървъра, пази 7 копия и прави резервно копие преди обновяване."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo прави резервно копие на базата данни и на качените изображения, аватари и субтитри, но не и на мултимедийните ви файлове. Можете да промените графика по-късно в администраторския панел."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Не можаха да се заредят настройките за резервни копия на сървъра."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Използва се кофата "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Поддържайте резервни копия на сървъра си"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -181972,6 +182284,12 @@
       "value": "Не можаха да се заредят настройките на сървъра."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Въведете пълен адрес без път, например http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -181999,7 +182317,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "За да достигне до приложенията за iOS и Android, Silo изпраща заявка през релейната услуга за push известия на проекта Silo, а след това през Apple или Google. Релейната услуга никога не получава заглавия, текст на съобщения или имена. Приложението изтегля съдържанието от вашия собствен сървър."
+      "value": "Използва услугата Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -182011,7 +182329,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Да се разрешат ли известията на телефони и таблети?"
+      "value": "Включване на push известията"
     }
   ],
   "web.setup.choices.reload": [
@@ -182462,10 +182780,40 @@
       "value": "Вашите библиотеки"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Заглавия и обложки"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Кои доставчици пита Silo, в какъв ред и дали да чете файловете, запазени до медията ви."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Нова библиотека"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Промените не могат да се следят"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Прегледи и откриване на части за прескачане"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Миниатюри на главите, прегледи при превъртане и откриване на части за прескачане. Те се изпълняват с процесора във фонов режим."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -182532,6 +182880,12 @@
     {
       "type": 0,
       "value": "Добавете медията си"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Промените се следят"
     }
   ],
   "web.setup.media.addFailed": [
@@ -182638,6 +182992,18 @@
     {
       "type": 0,
       "value": "Не е намерена папка с мултимедия"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Други езици"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Резервен език, когато липсва заглавие, и допълнителни езици, които да се запазят при първото сканиране."
     }
   ],
   "web.setup.media.overlaps": [
@@ -183188,6 +183554,12 @@
       "value": "ИИ"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Резервни копия"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -183380,6 +183752,24 @@
     {
       "type": 0,
       "value": "Търсят се заглавията ви…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Настройване на Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Позволете на Sonarr, Radarr и други приложения да известяват Silo, когато пристигнат нови файлове"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Потвърждаване на ключа за резервните копия"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -184200,6 +184590,176 @@
     {
       "type": 0,
       "value": "Оставете празно, за да запазите съхраненото потребителско име."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Проверява се дали Silo може да следи тези папки…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo обновява тази библиотека за секунди, когато файлове се добавят, преименуват или премахват."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo не може да следи папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Нощното сканиране пак ще открие новите файлове. За да бъдат открити по-рано, след като приключите с настройката, включете Autoscan, така че Sonarr, Radarr и други приложения да известяват Silo, когато пристигнат файлове."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Този сървър е достигнал ограничението си за следени папки, затова Silo не може да следи папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " е на мрежово устройство ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), което не известява Silo за промени, затова Silo не може да я следи."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Измина минута и Silo не забеляза промяна в папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Само нощното сканиране, Autoscan или бутонът „Сканиране сега“ ще откриват нови файлове."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Този сървър позволява на Silo да следи тези папки. Направете тест, за да се уверите, че промените достигат до Silo."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Следене на промените"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Тестване на следенето"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Нов тест"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Брои се всяка промяна директно в тази папка. Silo ще чака една минута и ще покаже резултата тук веднага щом забележи промяна."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo не можа да изпълни теста."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Създайте нова папка в папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " е на обединено или споделено устройство ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Промени, направени извън тази точка на монтиране, може да не достигнат до Silo, затова направете тест, за да се уверите."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo забеляза промяната в папката "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", така че следенето работи. Ако сте създали тестова папка, вече можете да я изтриете."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

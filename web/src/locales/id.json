@@ -2879,6 +2879,18 @@
       "value": "Kecerahan hanya disimpan di perangkat ini. Perangkat lain menggunakan pengaturan profil."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa subtitel pilihan. Tanpa bahasa pilihan, hanya subtitel paksa yang dapat muncul."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Pilih bahasa subtitel"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3423,6 +3435,24 @@
     {
       "type": 0,
       "value": "Kecerahan subtitel"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Digunakan jika judul tidak memiliki subtitel dalam bahasa pilihan Anda."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Bahasa subtitel cadangan"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Tidak ada"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -43275,7 +43305,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Cari dan buka bagian admin."
+      "value": "Ketik nama atau pertanyaan untuk membuka pengaturan atau halaman."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43302,25 +43332,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Tidak ada bagian admin yang cocok"
+      "value": "Tidak ada pengaturan atau halaman yang cocok"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Pengaturan Anda"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Bagian admin"
+      "value": "Pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Cari bagian admin…"
+      "value": "Cari pengaturan atau ketik pertanyaan…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43347,7 +43383,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -84501,13 +84537,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Cari bagian admin"
+      "value": "Cari pengaturan dan halaman admin"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Cari bagian admin ("
+      "value": "Cari pengaturan dan halaman admin ("
     },
     {
       "type": 1,
@@ -89605,7 +89641,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Acara yang sedang tayang tetap diputar sampai selesai setelah ada perubahan."
+      "value": "Acara yang sedang tayang tetap diputar sampai selesai, kecuali Anda menggantinya saat menyimpan."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90072,6 +90108,78 @@
       "value": "Saluran baru"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Biarkan selesai"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Saat ini tidak ada yang menonton saluran ini."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” tayang sampai pukul "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Biarkan selesai sebelum jadwal baru dimulai, atau ganti sekarang."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Ganti sekarang"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Ganti acara yang sedang tayang?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Mengganti acara sekarang akan menghentikan pemutaran untuk "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " penonton saat ini. Mereka dapat membuka saluran ini lagi."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90198,6 +90306,12 @@
       "value": "Pilih sumber, filter dengan aturan, dan pilih urutan pemutaran. Pratinjau diperbarui secara real-time."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Perpustakaan yang menjadi sumber saluran ini telah dihapus. Pilih perpustakaan yang menjadi sumber saluran ini mulai sekarang."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90208,6 +90322,12 @@
     {
       "type": 0,
       "value": "Aturan"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Salah satu perpustakaan yang menjadi sumber saluran ini telah dihapus. Saluran ini tetap memutar dari perpustakaan lainnya."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -90806,6 +90926,12 @@
     {
       "type": 0,
       "value": "Masukkan durasi minimum panduan acara yang valid."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Belum dapat menyimpan: pilih perpustakaan."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -94277,6 +94403,48 @@
       "value": "Urutan saluran"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Hanya profil dengan izin langsung yang melihat filter ini. Profil lain tetap dapat menonton saluran yang dapat mereka akses."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Pengaturan ini juga mengontrol baris Sedang tayang untuk koleksi ini di Beranda. Pengaturan ini tidak mengubah akses saluran, yang Anda kelola di Pengguna dan Grup akses."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filter panduan acara hanya untuk profil dengan izin langsung"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Tampilkan secara default"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profil melihat filter ini jika dapat menonton saluran dalam koleksi. Profil anak selalu memerlukan izin langsung."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filter panduan acara ditampilkan secara default"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filter panduan acara"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -94537,6 +94705,12 @@
       "value": "Pratinjau"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Izin ini juga muncul di Pengguna, pada izin siaran langsung setiap profil. Profil anak memerlukan izin langsung. Batas rating usia dan perpustakaan tetap berlaku."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -94549,6 +94723,34 @@
     {
       "type": 0,
       "value": " profil dapat diberi akses. Keluarkan beberapa profil sebelum menyimpan."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Izin profil"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Ubah urutan "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Daftar koleksi telah berubah. Tinjau urutan terbaru, lalu coba lagi."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat menyimpan urutan koleksi."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -100745,6 +100947,12 @@
     {
       "type": 0,
       "value": "Akan berhenti lebih dulu"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Acara yang sedang tayang tidak diganti. Acara itu tetap diputar sampai selesai."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -149662,6 +149870,34 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " perpustakaan tidak tersedia"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Dihapus atau disembunyikan"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -157629,7 +157865,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Coba nama kategori, fitur, atau pengaturan."
+      "value": "Coba nama pengaturan atau jelaskan apa yang ingin Anda ubah."
     }
   ],
   "web.settings.interface.addLink": [
@@ -158202,6 +158438,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Subtitel cadangan: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -166145,6 +166391,44 @@
       "value": "Fitur AI"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Berjalan pukul 04.00 menurut zona waktu server, menyimpan 7 salinan, dan membuat cadangan sebelum upgrade."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "Silo mencadangkan database serta gambar, avatar, dan subtitel yang diunggah, bukan file media Anda. Ubah jadwal nanti di Admin."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memuat pengaturan cadangan server."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Menggunakan bucket "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Selalu cadangkan server Anda"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -166197,6 +166481,12 @@
       "value": "Tidak dapat memuat pengaturan server."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Masukkan alamat lengkap seperti http://192.168.1.20:8080, tanpa path."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -166224,7 +166514,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Untuk menjangkau aplikasi iOS dan Android, Silo mengirim permintaan melalui relay push proyek Silo, lalu melalui Apple atau Google. Relay tidak pernah menerima judul, teks pesan, atau nama. Aplikasi mengambil konten dari server Anda sendiri."
+      "value": "Menggunakan layanan Silo Push Relay"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -166236,7 +166526,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Izinkan notifikasi ponsel dan tablet?"
+      "value": "Notifikasi push"
     }
   ],
   "web.setup.choices.reload": [
@@ -166687,10 +166977,40 @@
       "value": "Perpustakaan Anda"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Judul dan gambar"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Penyedia mana yang ditanyai Silo, dalam urutan apa, dan apakah file yang disimpan di samping media Anda ikut dibaca."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Perpustakaan baru"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Tidak dapat memantau perubahan"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Pratinjau dan deteksi bagian yang dapat dilewati"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Thumbnail bab, pratinjau posisi, dan penemuan bagian yang dapat dilewati. Proses ini berjalan di prosesor di latar belakang."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -166745,6 +167065,12 @@
     {
       "type": 0,
       "value": "Tambahkan media Anda"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Memantau perubahan"
     }
   ],
   "web.setup.media.addFailed": [
@@ -166851,6 +167177,18 @@
     {
       "type": 0,
       "value": "Folder media tidak ditemukan"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Bahasa lain"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Bahasa cadangan saat judul tidak tersedia, dan bahasa tambahan yang disimpan selama pemindaian pertama."
     }
   ],
   "web.setup.media.overlaps": [
@@ -167405,6 +167743,12 @@
       "value": "AI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Cadangan"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -167597,6 +167941,24 @@
     {
       "type": 0,
       "value": "Mencari judul Anda…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Siapkan Autoscan"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Biarkan Sonarr, Radarr, dan aplikasi lain memberi tahu Silo saat ada file baru"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Konfirmasi kunci cadangan Anda"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -168405,6 +168767,176 @@
     {
       "type": 0,
       "value": "Biarkan kosong untuk mempertahankan nama pengguna yang disimpan."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Memeriksa apakah Silo dapat memantau folder ini…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "Silo memperbarui perpustakaan ini dalam hitungan detik saat file ditambahkan, diganti namanya, atau dihapus."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat memantau folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Pemindaian malam tetap akan menemukan file baru. Agar file terdeteksi lebih cepat, siapkan Autoscan setelah penyiapan selesai agar Sonarr, Radarr, dan aplikasi lain memberi tahu Silo saat file masuk."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Server ini telah mencapai batas folder yang dipantau, sehingga Silo tidak dapat memantau folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada di drive jaringan ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": ") yang tidak memberi tahu Silo tentang perubahan, sehingga Silo tidak dapat memantaunya."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Satu menit telah berlalu dan Silo tidak melihat perubahan apa pun di folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Hanya pemindaian malam, Autoscan, atau “Pindai sekarang” yang akan menemukan file baru."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Server ini mengizinkan Silo memantau folder ini. Uji untuk memastikan perubahan terdeteksi."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Pemantauan perubahan"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Uji pemantauan"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Uji lagi"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Perubahan apa pun langsung di folder itu dihitung. Silo akan menunggu satu menit dan memperbarui di sini segera setelah melihat perubahan."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "Silo tidak dapat menjalankan pengujian."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Buat folder baru di "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " berada di drive gabungan atau bersama ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Perubahan yang dibuat di luar mount ini mungkin tidak sampai ke Silo, jadi uji untuk memastikan."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "Silo melihat perubahan di folder "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", jadi pemantauan berfungsi. Jika Anda membuat folder uji, Anda dapat menghapusnya sekarang."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

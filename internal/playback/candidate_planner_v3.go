@@ -2,6 +2,7 @@ package playback
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -132,6 +133,60 @@ type candidatePlannerV3 struct {
 // PlanPlaybackV3 chooses a playable protocol-v3 route for one file from
 // source and client facts.
 func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
+	if input.Now.IsZero() {
+		input.Now = time.Now()
+	}
+	result := planPlaybackV3(input)
+	if cacheable, ok := cacheableHLSCopyV3(input, result); ok {
+		return cacheable
+	}
+	return result
+}
+
+// cacheableHLSCopyV3 is the HLS copy a client that keeps HLS segments
+// (FeatureHLSClientCacheV3) plays instead of the original or progressive
+// remux planned for it, whose bytes it cannot keep. The copy must present the
+// same video, audio and subtitles: repackaging is worth a cache, a conversion
+// the other route does without is not. One the attempt already tried is out of the running like any route,
+// so a client that failed on it, or a server that cannot run it
+// (PlannerResultV3.ClientCacheCopy), gets the original.
+func cacheableHLSCopyV3(input PlannerInputV3, planned PlannerResultV3) (PlannerResultV3, bool) {
+	if planned.Plan == nil || input.IgnoreClientCache || !HLSClientCacheV3(input.Request) ||
+		planned.Plan.Delivery != DeliveryOriginalHTTPV3 && planned.Plan.Delivery != DeliveryRemuxProgressiveV3 {
+		return PlannerResultV3{}, false
+	}
+	deliveries := maps.Clone(input.Request.ClientPlaybackContext.Deliveries)
+	delete(deliveries, DeliveryClassOriginalHTTPV3)
+	delete(deliveries, DeliveryClassProgressiveV3)
+	input.Request.ClientPlaybackContext.Deliveries = deliveries
+	hls := planPlaybackV3(input)
+	if hls.Plan == nil || hls.Plan.Delivery != DeliveryRemuxHLSV3 ||
+		!sameConversionsV3(hls, planned) || hls.SubtitleBurnIn != planned.SubtitleBurnIn ||
+		hls.Plan.EffectiveRecipe.DynamicRange != planned.Plan.EffectiveRecipe.DynamicRange ||
+		hls.Plan.EffectiveRecipe.AudioCodec != planned.Plan.EffectiveRecipe.AudioCodec {
+		return PlannerResultV3{}, false
+	}
+	hls.ClientCacheCopy = true
+	return hls, true
+}
+
+// sameConversionsV3 reports whether two routes convert the same things to the
+// same formats, usually nothing.
+func sameConversionsV3(a, b PlannerResultV3) bool {
+	names := func(result PlannerResultV3) []string {
+		var names []string
+		for _, transformation := range result.Plan.Transformations {
+			names = append(names, transformation.Name)
+		}
+		slices.Sort(names)
+		return names
+	}
+	return a.TranscodeAudio == b.TranscodeAudio && slices.Equal(names(a), names(b)) &&
+		(!a.TranscodeAudio || a.TargetAudioCodec == b.TargetAudioCodec &&
+			a.TargetAudioChannels == b.TargetAudioChannels && a.TargetAudioBitrateKbps == b.TargetAudioBitrateKbps)
+}
+
+func planPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 	if input.RequestedFile == nil {
 		return terminalPlannerResultV3("source_unavailable", "The requested media source is unavailable.", false)
 	}
@@ -149,9 +204,6 @@ func PlanPlaybackV3(input PlannerInputV3) PlannerResultV3 {
 			message = TerminalNoDecodableAudioMessageV3
 		}
 		return terminalPlannerResultV3(TerminalAudioConversionUnsupportedV3, message, false)
-	}
-	if input.Now.IsZero() {
-		input.Now = time.Now()
 	}
 	p := &candidatePlannerV3{input: memoizeLookupsV3(input), file: file}
 	p.source = SourceDescriptorFromFileV3(file, input.AudioTrackIndex)

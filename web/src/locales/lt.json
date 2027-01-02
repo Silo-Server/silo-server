@@ -3023,6 +3023,18 @@
       "value": "Ryškumas išsaugomas tik šiame įrenginyje. Kituose įrenginiuose naudojami profilio nustatymai."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "Pasirinkite pageidaujamą subtitrų kalbą. Jei jos nepasirinksite, gali būti rodomi tik priverstiniai subtitrai."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "Pasirinkite subtitrų kalbą"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3567,6 +3579,24 @@
     {
       "type": 0,
       "value": "Subtitrų ryškumas"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "Naudojama, kai kūrinyje nėra subtitrų jūsų pageidaujama kalba."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "Atsarginė subtitrų kalba"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "Nėra"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -60191,7 +60221,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "Ieškokite ir atidarykite administravimo skiltis."
+      "value": "Įveskite pavadinimą arba klausimą, kad atidarytumėte nustatymą arba puslapį."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -60251,25 +60281,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "Nėra atitinkančių administravimo skilčių"
+      "value": "Nėra atitinkančių nustatymų ar puslapių"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "Jūsų nustatymai"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "Administravimo skiltys"
+      "value": "Nustatymai ir administravimo puslapiai"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių"
+      "value": "Ieškoti nustatymų ir administravimo puslapių"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių…"
+      "value": "Ieškokite nustatymų arba užduokite klausimą…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -60329,7 +60365,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių"
+      "value": "Ieškoti nustatymų ir administravimo puslapių"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -109322,13 +109358,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių"
+      "value": "Ieškoti nustatymų ir administravimo puslapių"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "Ieškoti administravimo skilčių ("
+      "value": "Ieškoti nustatymų ir administravimo puslapių ("
     },
     {
       "type": 1,
@@ -116164,7 +116200,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "Po pakeitimo tai, kas rodoma dabar, vis tiek rodoma iki pabaigos."
+      "value": "Dabar rodoma laida bus rodoma iki pabaigos, nebent išsaugodami ją pakeisite."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -116679,6 +116715,126 @@
       "value": "Naujas kanalas"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "Leisti pasibaigti"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "Šiuo metu šio kanalo niekas nežiūri."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "Laida „"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "“ rodoma iki "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": ". Leiskite jai pasibaigti prieš prasidedant naujam tvarkaraščiui arba pakeiskite ją dabar."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "Pakeisti dabar"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "Pakeisti dabar rodomą laidą?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šį kanalą dabar žiūri "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " žiūrovas. Pakeitus laidą dabar, atkūrimas bus sustabdytas. Kanalą galima vėl atidaryti."
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šį kanalą dabar žiūri "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " žiūrovai. Pakeitus laidą dabar, atkūrimas bus sustabdytas visiems. Kanalą galima vėl atidaryti."
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šį kanalą dabar žiūri "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " žiūrovo. Pakeitus laidą dabar, atkūrimas bus sustabdytas visiems. Kanalą galima vėl atidaryti."
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "Šį kanalą dabar žiūri "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " žiūrovų. Pakeitus laidą dabar, atkūrimas bus sustabdytas visiems. Kanalą galima vėl atidaryti."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -116805,6 +116961,12 @@
       "value": "Pasirinkite šaltinius, filtruokite juos taisyklėmis ir pasirinkite atkūrimo tvarką. Peržiūra atnaujinama iš karto."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "Bibliotekos, iš kurių šis kanalas leido turinį, buvo ištrintos. Pasirinkite, iš kurių bibliotekų jis turi leisti turinį dabar."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -116815,6 +116977,12 @@
     {
       "type": 0,
       "value": "Taisyklės"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "Viena iš bibliotekų, iš kurių šis kanalas leido turinį, buvo ištrinta. Kanalas toliau leidžia turinį iš kitų."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -117729,6 +117897,12 @@
     {
       "type": 0,
       "value": "Įveskite tinkamą mažiausią TV programos trukmę."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "Dar negalima išsaugoti: pasirinkite biblioteką."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -122774,6 +122948,48 @@
       "value": "Kanalų tvarka"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtrą mato tik profiliai, kuriems prieiga suteikta tiesiogiai. Kiti profiliai vis tiek gali žiūrėti kanalus, prie kurių turi prieigą."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Šis nustatymas taip pat valdo kolekcijos eilutę „Dabar rodoma“ ekrane „Pagrindinis“. Jis nekeičia prieigos prie kanalų, kurią tvarkote skiltyse „Naudotojai“ ir „Prieigos grupės“."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "TV programos filtras tik profiliams, kuriems prieiga suteikta tiesiogiai"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Rodyti pagal numatytuosius nustatymus"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profiliai mato filtrą, jei gali žiūrėti bent vieną šios kolekcijos kanalą. Vaikų profiliams prieiga visada turi būti suteikta tiesiogiai."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "TV programos filtras rodomas pagal numatytuosius nustatymus"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "TV programos filtras"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -123118,6 +123334,12 @@
       "value": "Peržiūra"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Šie leidimai taip pat rodomi skiltyje „Naudotojai“, prie kiekvieno profilio tiesioginės TV leidimų. Vaikų profiliams prieiga turi būti suteikta tiesiogiai. Amžiaus cenzo ir bibliotekų apribojimai vis tiek taikomi."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -123130,6 +123352,38 @@
     {
       "type": 0,
       "value": " profilių. Prieš išsaugant pašalinkite kai kuriuos profilius."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profilių leidimai"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Pertvarkyti kolekciją „"
+    },
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": "“"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Kolekcijų sąrašas pasikeitė. Peržiūrėkite naujausią tvarką ir bandykite dar kartą."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko išsaugoti kolekcijų tvarkos."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -132417,6 +132671,12 @@
     {
       "type": 0,
       "value": "Būtų sustabdytas pirmas"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "Dabar rodoma laida nebuvo pakeista. Ji bus rodoma iki pabaigos."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -195371,6 +195631,70 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepasiekiama biblioteka"
+            }
+          ]
+        },
+        "few": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepasiekiamos bibliotekos"
+            }
+          ]
+        },
+        "many": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepasiekiamos bibliotekos"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": " nepasiekiamų bibliotekų"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "Ištrinta arba paslėpta"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -204888,7 +205212,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "Pabandykite įvesti kategorijos, funkcijos arba nustatymo pavadinimą."
+      "value": "Pabandykite įvesti nustatymo pavadinimą arba aprašyti, ką norite pakeisti."
     }
   ],
   "web.settings.interface.addLink": [
@@ -205465,6 +205789,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "Atsarginiai subtitrai: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [
@@ -214419,6 +214753,44 @@
       "value": "DI funkcijos"
     }
   ],
+  "web.setup.backups.enabledDescription": [
+    {
+      "type": 0,
+      "value": "Vykdoma 04:00 serverio laiko juostoje, saugomos 7 kopijos, o prieš naujinimus sukuriama atsarginė kopija."
+    }
+  ],
+  "web.setup.backups.lede": [
+    {
+      "type": 0,
+      "value": "„Silo“ sukuria duomenų bazės ir įkeltų paveikslėlių, avatarų bei subtitrų atsargines kopijas, bet ne jūsų medijos failų. Tvarkaraštį vėliau galėsite pakeisti skiltyje „Administravimas“."
+    }
+  ],
+  "web.setup.backups.loadFailed": [
+    {
+      "type": 0,
+      "value": "Nepavyko įkelti serverio atsarginių kopijų nustatymų."
+    }
+  ],
+  "web.setup.backups.s3Summary": [
+    {
+      "type": 0,
+      "value": "Naudojama saugykla "
+    },
+    {
+      "type": 1,
+      "value": "bucket"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.backups.title": [
+    {
+      "type": 0,
+      "value": "Kurkite serverio atsargines kopijas"
+    }
+  ],
   "web.setup.choices.addressHint": [
     {
       "type": 0,
@@ -214471,6 +214843,12 @@
       "value": "Nepavyko įkelti serverio nustatymų."
     }
   ],
+  "web.setup.choices.localAddressInvalid": [
+    {
+      "type": 0,
+      "value": "Įveskite visą adresą be kelio, pvz., http://192.168.1.20:8080."
+    }
+  ],
   "web.setup.choices.onlineDescription": [
     {
       "type": 0,
@@ -214498,7 +214876,7 @@
   "web.setup.choices.pushDescription": [
     {
       "type": 0,
-      "value": "Kad pasiektų „iOS“ ir „Android“ programas, „Silo“ siunčia užklausą per „Silo“ projekto pranešimų perdavimo paslaugą, o tada per „Apple“ arba „Google“. Perdavimo paslauga niekada negauna kūrinių pavadinimų, pranešimų teksto ar vardų. Programa turinį gauna iš jūsų serverio."
+      "value": "Naudojama paslauga „Silo Push Relay“"
     }
   ],
   "web.setup.choices.pushRequired": [
@@ -214510,7 +214888,7 @@
   "web.setup.choices.pushTitle": [
     {
       "type": 0,
-      "value": "Leisti pranešimus telefone ir planšetėje?"
+      "value": "Įjungti tiesioginius pranešimus"
     }
   ],
   "web.setup.choices.reload": [
@@ -214969,10 +215347,40 @@
       "value": "Jūsų bibliotekos"
     }
   ],
+  "web.setup.library.metadata": [
+    {
+      "type": 0,
+      "value": "Pavadinimai ir iliustracijos"
+    }
+  ],
+  "web.setup.library.metadataHint": [
+    {
+      "type": 0,
+      "value": "Kuriuos teikėjus „Silo“ klausia, kokia tvarka ir ar skaityti failus, išsaugotus šalia jūsų medijos."
+    }
+  ],
   "web.setup.library.newTitle": [
     {
       "type": 0,
       "value": "Nauja biblioteka"
+    }
+  ],
+  "web.setup.library.notWatched": [
+    {
+      "type": 0,
+      "value": "Negalima stebėti pakeitimų"
+    }
+  ],
+  "web.setup.library.previews": [
+    {
+      "type": 0,
+      "value": "Peržiūros ir praleidžiamų dalių aptikimas"
+    }
+  ],
+  "web.setup.library.previewsHint": [
+    {
+      "type": 0,
+      "value": "Skyrių miniatiūros, persukimo peržiūros ir praleidžiamų dalių aptikimas. Tai vykdoma procesoriumi fone."
     }
   ],
   "web.setup.library.rowDetail": [
@@ -215063,6 +215471,12 @@
     {
       "type": 0,
       "value": "Pridėkite savo mediją"
+    }
+  ],
+  "web.setup.library.watched": [
+    {
+      "type": 0,
+      "value": "Stebimi pakeitimai"
     }
   ],
   "web.setup.media.addFailed": [
@@ -215173,6 +215587,18 @@
     {
       "type": 0,
       "value": "Medijos aplankas nerastas"
+    }
+  ],
+  "web.setup.media.otherLanguages": [
+    {
+      "type": 0,
+      "value": "Kitos kalbos"
+    }
+  ],
+  "web.setup.media.otherLanguagesHint": [
+    {
+      "type": 0,
+      "value": "Atsarginė kalba, kai trūksta pavadinimo, ir papildomos kalbos, kurios bus išsaugotos per pirmąjį nuskaitymą."
     }
   ],
   "web.setup.media.overlaps": [
@@ -215727,6 +216153,12 @@
       "value": "DI"
     }
   ],
+  "web.setup.progress.backups": [
+    {
+      "type": 0,
+      "value": "Atsarginės kopijos"
+    }
+  ],
   "web.setup.progress.choices": [
     {
       "type": 0,
@@ -215919,6 +216351,24 @@
     {
       "type": 0,
       "value": "Ieškoma jūsų kūrinių…"
+    }
+  ],
+  "web.setup.ready.nextAutoscan": [
+    {
+      "type": 0,
+      "value": "Nustatyti „Autoscan“"
+    }
+  ],
+  "web.setup.ready.nextAutoscanDetail": [
+    {
+      "type": 0,
+      "value": "Leiskite „Sonarr“, „Radarr“ ir kitoms programoms pranešti „Silo“, kai atsiranda naujų failų"
+    }
+  ],
+  "web.setup.ready.nextBackupsKey": [
+    {
+      "type": 0,
+      "value": "Patvirtinti atsarginių kopijų raktą"
     }
   ],
   "web.setup.ready.nextDownloads": [
@@ -216767,6 +217217,176 @@
     {
       "type": 0,
       "value": "Palikite tuščią, kad liktų išsaugotas naudotojo vardas."
+    }
+  ],
+  "web.setup.watch.checking": [
+    {
+      "type": 0,
+      "value": "Tikrinama, ar „Silo“ gali stebėti šiuos aplankus…"
+    }
+  ],
+  "web.setup.watch.description": [
+    {
+      "type": 0,
+      "value": "„Silo“ atnaujina šią biblioteką per kelias sekundes, kai failai pridedami, pervadinami ar pašalinami."
+    }
+  ],
+  "web.setup.watch.failed": [
+    {
+      "type": 0,
+      "value": "„Silo“ negali stebėti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.fallback": [
+    {
+      "type": 0,
+      "value": "Naktinis nuskaitymas vis tiek ras naujus failus. Kad jie būtų aptikti greičiau, po sąrankos nustatykite „Autoscan“ – tada „Sonarr“, „Radarr“ ir kitos programos praneš „Silo“, kai atsiras failų."
+    }
+  ],
+  "web.setup.watch.limit": [
+    {
+      "type": 0,
+      "value": "Šis serveris pasiekė stebimų aplankų ribą, todėl „Silo“ negali stebėti aplanko "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.network": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " yra tinklo diske ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "), kuris nepraneša „Silo“ apie pakeitimus, todėl „Silo“ negali jo stebėti."
+    }
+  ],
+  "web.setup.watch.noChange": [
+    {
+      "type": 0,
+      "value": "Praėjo minutė, bet „Silo“ nepastebėjo jokių pakeitimų aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": "."
+    }
+  ],
+  "web.setup.watch.off": [
+    {
+      "type": 0,
+      "value": "Naujus failus ras tik naktinis nuskaitymas, „Autoscan“ arba mygtukas „Nuskaityti dabar“."
+    }
+  ],
+  "web.setup.watch.ready": [
+    {
+      "type": 0,
+      "value": "Šis serveris leidžia „Silo“ stebėti šiuos aplankus. Išbandykite, kad įsitikintumėte, jog pakeitimai aptinkami."
+    }
+  ],
+  "web.setup.watch.title": [
+    {
+      "type": 0,
+      "value": "Stebėti pakeitimus"
+    }
+  ],
+  "web.setup.watch.try": [
+    {
+      "type": 0,
+      "value": "Išbandyti stebėjimą"
+    }
+  ],
+  "web.setup.watch.tryAgain": [
+    {
+      "type": 0,
+      "value": "Išbandyti dar kartą"
+    }
+  ],
+  "web.setup.watch.tryBody": [
+    {
+      "type": 0,
+      "value": "Tinka bet koks pakeitimas tiesiai tame aplanke. „Silo“ lauks vieną minutę ir čia atnaujins būseną, vos jį pastebės."
+    }
+  ],
+  "web.setup.watch.tryFailed": [
+    {
+      "type": 0,
+      "value": "„Silo“ nepavyko atlikti bandymo."
+    }
+  ],
+  "web.setup.watch.tryTitle": [
+    {
+      "type": 0,
+      "value": "Sukurkite naują poaplankį aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    }
+  ],
+  "web.setup.watch.unsure": [
+    {
+      "type": 0,
+      "value": "Aplankas "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": " yra sujungtame arba bendrinamame diske ("
+    },
+    {
+      "type": 1,
+      "value": "filesystem"
+    },
+    {
+      "type": 0,
+      "value": "). Už šio prijungimo taško ribų atlikti pakeitimai gali nepasiekti „Silo“, todėl išbandykite, kad įsitikintumėte."
+    }
+  ],
+  "web.setup.watch.works": [
+    {
+      "type": 0,
+      "value": "„Silo“ pastebėjo pakeitimą aplanke "
+    },
+    {
+      "type": 1,
+      "value": "path"
+    },
+    {
+      "type": 0,
+      "value": ", todėl stebėjimas veikia. Jei sukūrėte bandomąjį aplanką, dabar galite jį ištrinti."
     }
   ],
   "web.setup.wizard.brandSubtitle": [

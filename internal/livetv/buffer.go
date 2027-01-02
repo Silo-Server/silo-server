@@ -36,13 +36,29 @@ type StartDelay struct {
 const targetTag, durationTag = "#EXT-X-TARGETDURATION:", "#EXTINF:"
 
 // Playlist is the media playlist of an epoch as this session is given it: in
-// its window, with its own start position.
-func (s Session) Playlist(ctx context.Context, r Rendition, epoch int64) (Playlist, error) {
-	playlist, err := r.Playlist(ctx, epoch, s.Timeshift)
+// its window, with its own start position. One given in parts is held until it
+// has what at asks for.
+func (s Session) Playlist(ctx context.Context, r Rendition, epoch int64, at Await) (Playlist, error) {
+	playlist, err := s.listing(ctx, r, epoch, at)
 	if err != nil {
 		return Playlist{}, err
 	}
 	return playlist.Delayed(s.Delay, s.Timeshift), nil
+}
+
+// Listing is a playlist that lists what the session's does. Where the player starts is not
+// put in, so that each segment that is asked for can be looked up in one the rendition keeps.
+func (s Session) Listing(ctx context.Context, r Rendition, epoch int64) (Playlist, error) {
+	return s.listing(ctx, r, epoch, Await{})
+}
+
+// listing is a playlist without the session's start position. A player that takes parts has
+// its own also where there are none: what others are told is not settled by it.
+func (s Session) listing(ctx context.Context, r Rendition, epoch int64, at Await) (Playlist, error) {
+	if quick, ok := r.(QuickRendition); ok && s.Quick {
+		return quick.QuickPlaylist(ctx, epoch, s.Timeshift, at)
+	}
+	return r.Playlist(ctx, epoch, s.Timeshift)
 }
 
 // Delayed is the playlist with the start position a session with this window

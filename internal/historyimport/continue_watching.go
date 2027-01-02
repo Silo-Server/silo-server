@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Silo-Server/silo-server/internal/catalog"
@@ -110,9 +111,14 @@ func (a *importedShows) add(ctx context.Context, drops SeriesDropStore, episodes
 				a.failed = errors.New("too many shows to track")
 				return
 			}
+			if len(episode.sourceSeriesID) > maxSourceIDBytes {
+				a.failed = errors.New("source series id too long to track")
+				return
+			}
 			a.links++
-			a.bySource[episode.sourceSeriesID] = append(a.bySource[episode.sourceSeriesID], seriesID)
-			a.sourcesOf[seriesID] = append(a.sourcesOf[seriesID], episode.sourceSeriesID)
+			sourceID := strings.Clone(episode.sourceSeriesID) // it may be trimmed from a longer string
+			a.bySource[sourceID] = append(a.bySource[sourceID], seriesID)
+			a.sourcesOf[seriesID] = append(a.sourcesOf[seriesID], sourceID)
 		}
 		show := a.shows[seriesID]
 		if show == nil {

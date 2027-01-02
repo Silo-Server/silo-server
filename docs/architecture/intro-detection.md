@@ -685,6 +685,10 @@ CPU instead of 87, audio included; a 1080p H.264 episode took 5 seconds
 instead of 12. Tails are cached under the same key whichever decoder read
 them.
 
+Keyframes are sorted by time before classification. ffmpeg's HEVC decoder can
+return them out of order when reading only keyframes, and stored tails keep the
+order it gave. Each frame's own time is right.
+
 Each keyframe is classified against the tail's black level, the 1st
 percentile of its 10th-percentile luma, capped at 30:
 
@@ -887,8 +891,9 @@ long as they take. Run summaries count
 `movies_considered` (the movies the run listed) and
 `movie_credits_markers_written`; the credits tail counters include movies.
 
-Playback analysis of a movie without credits analyzes that file alone, with
-playback priority. Admin refresh of a movie analyzes each of its files.
+Playback analysis of a movie without credits analyzes that file alone, using
+the ffmpeg slot reserved for playback. Admin refresh of a movie
+analyzes each of its files.
 
 ## Contribution
 
@@ -898,9 +903,10 @@ and the daily "Share detected markers" task (`contribute_markers`) sends the
 scanner intros and credits of episodes and movies to providers with automatic
 sharing on. It includes only markers at or above each provider's minimum
 confidence and skips specials; its queries also leave out single parts of a
-split movie or episode, including for resends and corrections. `Claim` refuses a
-single part of a split movie or episode for every caller, covering automatic
-sharing, manual saves, and `POST /api/v2/admin/files/{fileId}/contribute`.
+split movie or episode and files that combine several episodes, including for
+resends and corrections. `Claim` refuses both for every caller, covering
+automatic sharing, manual saves, and
+`POST /api/v2/admin/files/{fileId}/contribute`.
 Automatic sharing excludes intro chapters following a leading recap,
 including silence refinements, and all version copies of intros, which
 lack the source file's chapters. The candidate query and submission check

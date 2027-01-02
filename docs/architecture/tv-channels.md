@@ -240,6 +240,14 @@ files, the slots already stored and the time: the same inputs give the same
 timeline on every replica. Slots that have started are kept as they are, and
 the order continues after the last of them, so a change to the rule or the
 library never moves the slot on air and a viewer mid-episode is not moved. The
+one exception is an administrator's: a rule saved with `replace_program_id` ends
+that slot, if it is still on air, at that moment, starts the new rule's first program in its place in
+the same transaction (`Materializer.ReplaceOnAir`), and then ends the plays of
+the old one as an administrator's terminate does, on whichever server holds
+them. Ending them is what moves the viewers: a player does not tune again
+during a program. A play names no channel, so it is matched by its `tv` origin
+and title, and by position when two channels have the title on. A rule that
+matches nothing, or a build that fails, leaves the slot on. The
 anchor is read only for a channel with no slot in the window: the order begins
 at the anchor and repeats.
 
@@ -493,7 +501,10 @@ before editing a versioned resource and send it in `If-Match`. The
 preconditions, including bulk changes, access and collection membership.
 The [live source operations](tv-live-contract.md#admin) cover tuners,
 playlists, XMLTV, jobs and streams. An API key with only
-`admin:tv:refresh` can request a source or guide refresh and read the job.
+`admin:tv:refresh` can request a source or guide refresh and read the job. A
+key with `admin:monitor:read` reads viewers, live history and channel
+performance, and one with `admin:sessions:control` can stop a stream. Neither
+reads a source, a guide or the TV settings.
 
 ### Live sessions
 
@@ -526,7 +537,9 @@ and cloud metadata addresses. It rejects this server's own addresses too,
 except that a manual tuner, or a URL playlist or guide with `allow_private`,
 may use its configured host and explicit port across all fetches, excluding
 Silo listeners and local database or cache ports. File sources have no such
-exception. See `internal/livetv/address.go`.
+exception. Only a playlist's channels (`livetv.StreamClient`) follow a redirect
+from HTTPS to HTTP, after which they reach public addresses only. See
+`internal/livetv/address.go`.
 
 - **Tuner.** The adapter reads `discover.json` and `lineup.json` without
   opening a stream. A manual base URL keeps its optional path prefix, such as
@@ -586,9 +599,11 @@ fails before the first segment, the packager retries in software.
 
 `hls.Planner` sets video bitrate ceilings of 2.5 Mbit/s through 576 lines,
 5 Mbit/s through 720 lines and 8 Mbit/s above that or with size unknown.
-A late join can miss the sequence header during the bounded probe. FFmpeg
-then scales using the decoded dimensions. The master playlist reports the
-size read from the epoch's first output segment.
+The probe reads up to 16 MiB of H.264 or HEVC for the sequence header, H.264 for at
+most six seconds, and 1 MiB of other video, which is converted anyway. If the header
+does not appear within that limit, the video
+is converted and FFmpeg scales using the decoded dimensions. The master playlist
+reports the size read from the epoch's first output segment.
 
 ATSC 3.0 channels with AC-4 audio remain unsupported, whatever their video. A
 tuner can flag a channel in the lineup. A refusal found while opening or
@@ -610,20 +625,23 @@ Each ingest has a 32 MiB packet ring, about 14 seconds of a 19.39 Mbit/s
 broadcast multiplex. A new reader starts at the newest decodable picture
 with its current tables. The packager launches FFmpeg with
 `fspath.CommandContext` and reads the ring through standard input. The key
-muxer options in `internal/livetv/hls/args.go` are
+options in `internal/livetv/hls/args.go` are
 
 ```text
 -protocol_whitelist pipe -fflags +genpts+discardcorrupt -f mpegts -i pipe:0
-... -f hls -hls_segment_type mpegts -hls_time 2 -hls_list_size 10
--hls_flags temp_file+omit_endlist
+... -f mpegts -flush_packets 1 -pes_payload_size 0 pipe:1
 ```
 
-FFmpeg's short playlist tells the packager which segments are complete.
-The packager maintains its own rolling index for viewers. A transcode
-forces a keyframe every two seconds. A copy cuts at source keyframes and
-learns a target duration for each epoch, up to six seconds. Keyframes too
-far apart can force a transcode. The first rendition becomes ready after
-two segments.
+The packager cuts FFmpeg's output into segments itself and splits each
+unfinished segment into parts of a quarter to half a second (`hls/cutter.go`). It
+maintains a rolling index for viewers. A transcode forces a keyframe every two
+seconds. A copy cuts at source keyframes and learns a target duration for each
+epoch, up to six seconds. Keyframes too far apart can force a transcode. The
+HEVC output is the exception: FFmpeg's HLS muxer writes it in whole segments.
+
+A channel is ready after two segments, or after its first part for a player that
+declares `quick_start`. See
+[Starting on parts](tv-live-contract.md#starting-on-parts).
 
 - **Epochs.** A process restart, as after a source drop, continues the
   same playlist after a discontinuity while the output keeps its codecs,
