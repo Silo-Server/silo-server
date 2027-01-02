@@ -70,10 +70,16 @@ func (t *mkvProbeTrack) checkAC3(r io.ReaderAt, block byteSpan) {
 	t.ac3Changes = t.ac3Changes || !ok || s.ChannelLayout != t.ac3.ChannelLayout || s.BitRate != t.ac3.BitRate || s.SampleRate != t.ac3.SampleRate
 }
 
+// eac3AtmosProfile is FFprobe's name for E-AC-3 that carries Dolby Atmos.
+const eac3AtmosProfile = "Dolby Digital Plus + Dolby Atmos"
+
+// eac3AtmosMinBitrate is the lowest bitrate Dolby encodes Atmos at. FFprobe
+// reports no Atmos for a frame too short to hold its sound.
+const eac3AtmosMinBitrate = 384000
+
 // eac3Sample parses a standard independent 6-block E-AC-3 syncframe header
-// (ETSI TS 102 366 section E.1.2.2). Any stream carrying dependent substreams,
-// custom channel maps, or additional bitstream info (addbsie=1, where Dolby
-// Atmos JOC extension flags live) returns false so FFprobe settles its profile.
+// (ETSI TS 102 366 section E.1.2.2). Any stream carrying dependent substreams
+// or custom channel maps returns false, so FFprobe describes it.
 func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if sample.size() < 12 || sample.size() > 65536 {
 		return Stream{}, false
@@ -106,15 +112,35 @@ func eac3Sample(r io.ReaderAt, sample byteSpan) (Stream, bool) {
 	if !skipEAC3InfoMetadata(&b, acmod) {
 		return Stream{}, false
 	}
-	if b.bits(1) == 1 || b.bad { // addbsie (carries Dolby Atmos JOC extension flags)
+	var profile string
+	if b.bits(1) == 1 { // addbsie
+		// The last bit of the first additional byte marks Dolby Atmos, which
+		// says how many objects it mixes in the byte after it. Trust that only
+		// in an intact frame that holds all the bytes it announces. FFprobe
+		// settles any other use of these bytes.
+		size := int64(b.bits(6)) + 1 //nolint:gosec // A 6-bit field.
+		end := int64(b.pos) + 8*size
+		b.bits(7)
+		atmos := b.bits(1) == 1
+		frame := make([]byte, sample.size())
+		if !atmos || size < 2 || end > 8*(sample.size()-2) || !readAt(r, frame, sample.start) || !validEAC3CRC(frame) {
+			return Stream{}, false
+		}
+		profile = eac3AtmosProfile
+	}
+	if b.bad {
 		return Stream{}, false
 	}
 	rate := ac3Rates[fscod]
 	bitrate := int(sample.size()) * 8 * rate / 1536
+	if profile != "" && bitrate < eac3AtmosMinBitrate {
+		return Stream{}, false
+	}
 	return Stream{
 		CodecType:     streamAudio,
 		CodecName:     "eac3",
 		CodecLongName: "ATSC A/52B (AC-3, E-AC-3)",
+		Profile:       profile,
 		SampleRate:    strconv.Itoa(rate),
 		BitRate:       strconv.Itoa(bitrate),
 		ChannelLayout: ac3Layout(acmod, lfeon),

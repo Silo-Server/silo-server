@@ -574,6 +574,28 @@ func (f *fakeAdminTV) ListAdminTVCollections(_ context.Context, after *tv.Collec
 	return page, from+len(page) < len(f.collections), nil
 }
 
+func (f *fakeAdminTV) AdminTVCollectionOrder(context.Context) ([]string, error) {
+	ids := make([]string, len(f.collections))
+	for i, c := range f.collections {
+		ids[i] = c.ID
+	}
+	return ids, nil
+}
+
+func (f *fakeAdminTV) ReplaceAdminTVCollectionOrder(_ context.Context, _ []string, ids []string) error {
+	f.writes = append(f.writes, "order")
+	ordered := make([]tv.AdminCollection, len(ids))
+	for i, id := range ids {
+		c, err := f.collection(id)
+		if err != nil {
+			return err
+		}
+		ordered[i] = *c
+	}
+	f.collections = ordered
+	return nil
+}
+
 func (f *fakeAdminTV) GetAdminTVCollection(_ context.Context, id string) (tv.AdminCollection, error) {
 	collection, err := f.collection(id)
 	if err != nil {
@@ -758,8 +780,8 @@ func TestAdminTVRoutesRefuseNonAdministrators(t *testing.T) {
 	}
 	// An operation removed from the declaration table would otherwise
 	// also disappear from this check. Includes source group lookup.
-	if walked != 75 {
-		t.Errorf("walked %d admin TV operations, want 75", walked)
+	if walked != 77 {
+		t.Errorf("walked %d admin TV operations, want 77", walked)
 	}
 	if after, _ := json.Marshal(lineup.channels); string(after) != string(before) || len(lineup.writes) != 0 {
 		t.Errorf("a refused request reached the lineup: writes %q", lineup.writes)
@@ -1756,4 +1778,15 @@ func TestAdminTVChannelNumbering(t *testing.T) {
 		fmt.Fprintf(&many, `,{"channel_id":"no-such-channel-of-a-large-lineup-%d","number":"%d","from":"%d","follows_source":true}`, i, i, i+1)
 	}
 	requireProblem(t, send(`{"restore":[`+many.String()[1:]+`]}`), TypeConflict)
+}
+
+func adminTVCollectionOrderFixtureCases() []fixtureCase {
+	c := adminTVFixtureCase
+	star := with(actingRequestAdmin, "If-Match", "*")
+	return []fixtureCase{
+		c("admin_tv_collection_order", "getAdminTVCollectionOrder", http.MethodGet, "/tv/collection-order", "", actingRequestAdmin, http.StatusOK, "AdminTVCollectionOrder",
+			"The whole collection order and its validator."),
+		c("admin_tv_collection_order_replaced", "replaceAdminTVCollectionOrder", http.MethodPut, "/tv/collection-order", `{"collection_ids":["col-1"]}`, star, http.StatusOK, "AdminTVCollectionOrder",
+			"Saving the full order keeps the channels of each collection in place."),
+	}
 }

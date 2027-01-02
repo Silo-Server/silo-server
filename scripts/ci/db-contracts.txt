@@ -829,6 +829,7 @@
 ./internal/playback/planstore TestExpirePausedAttemptDB
 ./internal/playback/planstore TestExpirePausedAttemptExemptionsDB
 ./internal/playback/planstore TestLatePlaybackProgressCannotOverwriteFinalStopDB
+./internal/playback/planstore TestAdminStopMarksPerCommandDB
 ./internal/playback/planstore TestPlaybackStopCommitsResumeAndEpisodeSpanOnceDB
 
 # Remote playback across replicas, including interrupted moves and changes of writer.

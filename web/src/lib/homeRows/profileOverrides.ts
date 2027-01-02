@@ -4,7 +4,7 @@
  * test build it the same way.
  */
 import type { SectionOverride, SettingsSectionEntry } from "@/api/types";
-import { V2ProblemError } from "@/api/v2/request";
+import { problemDisplayText, V2ProblemError } from "@/api/v2/request";
 import { t } from "@/i18n";
 import { randomUUID } from "@/lib/uuid";
 import { stableJson } from "./stableJson";
@@ -258,14 +258,21 @@ export function canMutateSectionSettings(
 }
 
 /**
- * A permission denial carries its cause in the detail: the custom-sections
- * refusal and the demo-mode gate both answer 403 permission_denied.
+ * Why the server refused a save. A permission denial carries its cause in the
+ * detail: the custom-sections refusal and the demo-mode gate both answer 403
+ * permission_denied. A row the server can't run, such as one with a blank
+ * rule, carries it in the first field error.
  */
+function saveRefusalReason(error: unknown): string | undefined {
+  if (!(error instanceof V2ProblemError)) return undefined;
+  if (error.problemType === "permission_denied") return error.problem.detail?.trim();
+  if (error.problemType !== "validation_failed") return undefined;
+  const reason = error.problem.errors?.[0]?.detail?.trim();
+  return reason && problemDisplayText(error.problem, reason);
+}
+
 export function sectionSaveErrorMessage(error: unknown): string {
-  const detail =
-    error instanceof V2ProblemError && error.problemType === "permission_denied"
-      ? error.problem.detail?.trim()
-      : undefined;
+  const detail = saveRefusalReason(error);
   return detail
     ? t("web.home.rows.draft.saveFailedDetail", { detail })
     : t("web.home.rows.draft.saveFailed");

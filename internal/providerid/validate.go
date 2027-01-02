@@ -32,3 +32,20 @@ func IsIMDbID(value string) bool {
 	digits, ok := strings.CutPrefix(value, "tt")
 	return ok && len(digits) >= 7 && len(digits) <= 10 && IsPositiveDecimal(digits)
 }
+
+// IsCustomEpisodeID accepts an opaque episode ID, excluding the dedicated
+// catalog columns, internal hints, and common placeholders.
+func IsCustomEpisodeID(provider, id string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "", "imdb", "tmdb", "tvdb", "unknown":
+		return false
+	}
+	if strings.HasPrefix(provider, "_") || strings.ContainsRune(provider, 0) || strings.ContainsRune(id, 0) {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "", "n/a", "unknown", "null", "none", "-1":
+		return false
+	}
+	return strings.Trim(id, "0") != ""
+}

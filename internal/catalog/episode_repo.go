@@ -53,7 +53,7 @@ const episodeColumns = `content_id, series_id, season_id, season_number, episode
 	metadata_s3_path, metadata_etag, metadata_source,
 	created_at, updated_at, locked_fields,
 	sort_title, original_title, tagline,
-	provider_season_number, provider_episode_number, unlisted, overview_language`
+	provider_season_number, provider_episode_number, unlisted, overview_language, custom_provider_ids`
 
 // refreshSeriesAirDatesSQL maintains the denormalized media_items columns
 // last_air_date_at (newest regular episode aired on or before today) and
@@ -278,6 +278,7 @@ func scanEpisode(row pgx.Row) (*models.Episode, error) {
 		&ep.ProviderEpisodeNumber,
 		&ep.Unlisted,
 		&ep.OverviewLanguage,
+		&ep.CustomProviderIDs,
 	)
 	if seasonID != nil {
 		ep.SeasonID = *seasonID
@@ -369,6 +370,7 @@ func scanEpisodes(rows pgx.Rows) ([]*models.Episode, error) {
 			&ep.ProviderEpisodeNumber,
 			&ep.Unlisted,
 			&ep.OverviewLanguage,
+			&ep.CustomProviderIDs,
 		)
 		if seasonID != nil {
 			ep.SeasonID = *seasonID
@@ -436,6 +438,9 @@ var episodeConflictAssignments = func() []childConflictAssignment {
 		keepStoredWhenEmpty("imdb_id"),
 		keepStoredWhenEmpty("tmdb_id"),
 		keepStoredWhenEmpty("tvdb_id"),
+		childConflictAssignment{"custom_provider_ids", `CASE WHEN EXCLUDED.custom_provider_ids IS NULL
+			THEN episodes.custom_provider_ids
+			ELSE COALESCE(episodes.custom_provider_ids, '{}'::jsonb) || EXCLUDED.custom_provider_ids END`},
 	)
 	artwork := childSlotLockedSQL(episodesTable, fieldStillLocked)
 	for _, column := range []string{"still_path", "still_source_path", "still_thumbhash"} {
@@ -565,14 +570,14 @@ func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(
 			rating_imdb, rating_tmdb,
 			imdb_id, tmdb_id, tvdb_id,
 			still_path, still_source_path, still_thumbhash,
-			metadata_s3_path, metadata_etag, metadata_source, overview_language
+			metadata_s3_path, metadata_etag, metadata_source, overview_language, custom_provider_ids
 		) VALUES (
 			$1, $2, $3, $4, $5,
 			$6, $7, $8, $9, $10,
 			$11, $12,
 			$13, $14, $15,
 			$16, $17, $18,
-			$19, $20, $21, $22
+			$19, $20, $21, $22, $23
 		)
 		ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 		RETURNING content_id, xmax = 0`
@@ -624,6 +629,7 @@ func upsertEpisode(ctx context.Context, ep *models.Episode, inAttempt func(func(
 				ep.MetadataEtag,
 				ep.MetadataSource,
 				ep.OverviewLanguage,
+				ep.CustomProviderIDs,
 			).Scan(&storedContentID, &inserted)
 			if errors.Is(err, pgx.ErrNoRows) {
 				// The conflict update skipped a row that already holds these
@@ -822,6 +828,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 	metaEtags := make([]string, len(episodes))
 	metaSources := make([]string, len(episodes))
 	overviewLanguages := make([]string, len(episodes))
+	customIDs := make([]models.EpisodeProviderIDs, len(episodes))
 
 	for i, ep := range episodes {
 		contentIDs[i] = ep.ContentID
@@ -848,6 +855,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		metaEtags[i] = ep.MetadataEtag
 		metaSources[i] = ep.MetadataSource
 		overviewLanguages[i] = ep.OverviewLanguage
+		customIDs[i] = ep.CustomProviderIDs
 	}
 
 	query := `
@@ -857,7 +865,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		rating_imdb, rating_tmdb,
 		imdb_id, tmdb_id, tvdb_id,
 		still_path, still_source_path, still_thumbhash,
-		metadata_s3_path, metadata_etag, metadata_source, overview_language
+		metadata_s3_path, metadata_etag, metadata_source, overview_language, custom_provider_ids
 	)
 	SELECT * FROM UNNEST(
 		$1::text[], $2::text[], $3::text[], $4::int[], $5::int[],
@@ -865,7 +873,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		$11::float8[], $12::float8[],
 		$13::text[], $14::text[], $15::text[],
 		$16::text[], $17::text[], $18::text[],
-		$19::text[], $20::text[], $21::text[], $22::text[]
+		$19::text[], $20::text[], $21::text[], $22::text[], $23::jsonb[]
 	)
 	ON CONFLICT (series_id, season_number, episode_number) ` + episodeConflictUpdate + `
 	RETURNING content_id, season_number, episode_number, xmax = 0`
@@ -896,7 +904,7 @@ func (r *EpisodeRepository) bulkUpsertOnce(ctx context.Context, seriesID string,
 		ratingsIMDB, ratingsTMDB,
 		epImdbIDs, epTmdbIDs, epTvdbIDs,
 		stillPaths, stillSourcePaths, stillThumbs,
-		metaS3Paths, metaEtags, metaSources, overviewLanguages,
+		metaS3Paths, metaEtags, metaSources, overviewLanguages, customIDs,
 	)
 	if err != nil {
 		return fmt.Errorf("bulk upserting episodes: %w", err)
@@ -1194,6 +1202,25 @@ func (r *EpisodeRepository) ListBySeries(ctx context.Context, seriesID string) (
 	rows, err := r.pool.Query(ctx, query, seriesID)
 	if err != nil {
 		return nil, fmt.Errorf("listing episodes by series: %w", err)
+	}
+	defer rows.Close()
+
+	return scanEpisodes(rows)
+}
+
+// ListAllBySeries returns every episode row of a series, with a file or not.
+// Like ListBySeriesAndAirDates it does not apply episodeAvailabilityPredicate:
+// the episode linker matches files to provider episodes before their
+// episode_libraries rows exist.
+func (r *EpisodeRepository) ListAllBySeries(ctx context.Context, seriesID string) ([]*models.Episode, error) {
+	query := `SELECT ` + episodeColumns + `
+		FROM episodes
+		WHERE series_id = $1
+		ORDER BY season_number ASC, episode_number ASC`
+
+	rows, err := r.pool.Query(ctx, query, seriesID)
+	if err != nil {
+		return nil, fmt.Errorf("listing all episodes by series: %w", err)
 	}
 	defer rows.Close()
 
@@ -2034,4 +2061,96 @@ func (r *EpisodeRepository) ListAvailableIDsBySeriesPage(ctx context.Context, se
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// episodeMatchSource is one provider in the episode chain of a library that
+// holds some of the episodes.
+type episodeMatchSource struct {
+	Episodes     []string
+	Installation int
+	Slug         string
+	Builtin      bool
+	Fallback     bool
+	Manifest     []byte
+	Enabled      bool
+}
+
+// LoadCustomMatches sets CustomMatch on the episodes that a plugin's or an
+// NFO's own ID matches. A series can span libraries with different episode
+// chains, and a match counts only in a library holding the episode. eligible
+// tells from its manifest whether a default provider serves episodes.
+//
+// Only the checks for missing metadata need this, so ordinary reads leave it
+// out. An episode with a standard catalog ID is matched by that, even when an
+// NFO names another ID too, and costs no query.
+func (r *EpisodeRepository) LoadCustomMatches(ctx context.Context, episodes []*models.Episode, eligible func(manifest []byte) bool) error {
+	var ids []string
+	byID := make(map[string]*models.Episode)
+	for _, ep := range episodes {
+		if ep != nil && len(ep.CustomProviderIDs) != 0 && !ep.HasCatalogID() {
+			ids = append(ids, ep.ContentID)
+			byID[ep.ContentID] = ep
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := r.pool.Query(ctx, `
+		WITH folders AS (
+			SELECT f.id, array_agg(el.episode_id) AS episodes
+			FROM episode_libraries el JOIN media_folders f ON f.id = el.media_folder_id
+			WHERE el.episode_id = ANY($1::text[]) AND f.enabled
+			GROUP BY f.id
+		), installations AS (
+			-- Disabling an installation stops calls, not recognition of
+			-- its existing IDs in a library that still allows it.
+			SELECT id, kind FROM plugin_installations
+		), `+episodeProviderCandidates+`
+		SELECT f.episodes, c.installation, c.slug, c.builtin, c.fallback, c.metadata, pi.enabled
+		FROM candidates c JOIN folders f ON f.id = c.folder
+		JOIN plugin_installations pi ON pi.id = c.installation`, ids)
+	if err != nil {
+		return fmt.Errorf("reading episode match sources: %w", err)
+	}
+	sources, err := pgx.CollectRows(rows, pgx.RowToStructByPos[episodeMatchSource])
+	if err != nil {
+		return fmt.Errorf("reading episode match sources: %w", err)
+	}
+	sources = slices.DeleteFunc(sources, func(source episodeMatchSource) bool {
+		return source.Fallback && !eligible(source.Manifest)
+	})
+	// A scheduled refresh asks the providers of every library holding the
+	// episode, so all of them can still supply it.
+	remote := make(map[string][]string)
+	for _, source := range sources {
+		if source.Builtin || !source.Enabled {
+			continue
+		}
+		for _, id := range source.Episodes {
+			remote[id] = append(remote[id], strings.ToLower(source.Slug))
+		}
+	}
+	for _, source := range sources {
+		installation := source.Installation
+		if source.Builtin {
+			installation = 0
+		}
+		key := models.EpisodeProviderKey(installation, source.Slug)
+		for _, id := range source.Episodes {
+			ep := byID[id]
+			supplied := ep.CustomProviderIDs[key]
+			if len(supplied) > 0 && (!source.Builtin || localIDSettles(supplied, remote[id])) {
+				ep.CustomMatch = true
+			}
+		}
+	}
+	return nil
+}
+
+// localIDSettles reports whether the IDs an NFO names leave the plugins a
+// refresh would ask nothing to add. An ID of one of them does, and so does any
+// ID when there are none. Sonarr writes its own row number into every episode NFO,
+// which says nothing about whether TMDB can still supply the episode.
+func localIDSettles(supplied map[string]string, remote []string) bool {
+	return len(remote) == 0 || slices.ContainsFunc(remote, func(slug string) bool { return supplied[slug] != "" })
 }

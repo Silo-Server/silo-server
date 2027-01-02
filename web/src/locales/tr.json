@@ -102489,6 +102489,48 @@
       "value": "Kanal sırası"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtreyi yalnızca doğrudan izni olan profiller görür. Diğer profiller, erişimleri olan kanalları yine izleyebilir."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Bu ayar, koleksiyonun Ana sayfadaki “Şimdi yayında” satırını da kontrol eder. Kanal erişimini değiştirmez; kanal erişimini Kullanıcılar ve Erişim grupları kısımlarında yönetirsiniz."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Rehber filtresi yalnızca izin verilen profillerde"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Varsayılan olarak göster"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Koleksiyondaki bir kanalı izleyebilen profiller filtreyi görür. Çocuk profilleri her zaman doğrudan izin gerektirir."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Rehber filtresi varsayılan olarak gösterilir"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Rehber filtresi"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -102757,6 +102799,12 @@
       "value": "Önizleme"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Bu izinler, Kullanıcılar kısmında her profilin Canlı izinleri altında da görünür. Çocuk profilleri doğrudan izin gerektirir. Yaş sınırı ve kitaplık sınırları yine geçerlidir."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -102769,6 +102817,34 @@
     {
       "type": 0,
       "value": " profile erişim verilebilir. Kaydetmeden önce bazı profilleri kaldırın."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Profil izinleri"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Yeniden sırala: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Koleksiyon listesi değişti. En son sıralamayı inceleyip tekrar deneyin."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Koleksiyon sıralaması kaydedilemedi."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

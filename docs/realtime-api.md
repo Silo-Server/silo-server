@@ -243,6 +243,11 @@ listing (`listAdminCatalogItems`, see
 {"type":"event","channel":"catalog","event":"catalog.item.changed","event_id":"01J…","timestamp":"2026-10-27T20:00:00Z","data":{"library_id":"3","content_id":"movie-tmdb-949","change":"added"}}
 ```
 
+When a library metadata refresh ends, including after a failure or cancel,
+clients receive one `metadata_updated` change with the library's `library_id`
+and an empty `content_id`. Any item in the library may have changed, so reload
+what is shown from it.
+
 `library_id` is a string, like every native API identifier, on this event and on the
 other `catalog` events (`catalog.library.changed`, `library.changed`,
 `library.item_added`, `metadata.updated`). A `metadata_updated` change made

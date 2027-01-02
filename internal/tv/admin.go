@@ -462,7 +462,7 @@ func (r *Repository) CreateCollectionWithinLimit(ctx context.Context, in Collect
 	var out Collection
 	err := r.inTx(ctx, func(tx *Repository) error {
 		// One creation at a time, so two cannot both see the last free place.
-		if err := exec(ctx, tx.db, `SELECT pg_advisory_xact_lock(hashtextextended('tv_collections:create', 0))`); err != nil {
+		if err := tx.lockCollectionCreation(ctx); err != nil {
 			return err
 		}
 		count, err := queryOne(ctx, tx.db, pgx.RowTo[int], `SELECT count(*)::int FROM tv_collections`)

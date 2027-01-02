@@ -112642,6 +112642,48 @@
       "value": "Redoslijed kanala"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "Filtar vide samo profili s izravnim dopuštenjem. Ostali profili i dalje mogu gledati kanale kojima imaju pristup."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "Ova postavka upravlja i retkom „Sada na programu“ ove kolekcije na Početnoj. Ne mijenja pristup kanalima, kojim upravljate u odjeljcima Korisnici i Grupe za pristup."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "Filtar vodiča samo za profile s dopuštenjem"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "Prikaži prema zadanim postavkama"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "Profili vide filtar ako mogu gledati neki kanal u kolekciji. Dječji profili uvijek trebaju izravno dopuštenje."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "Filtar vodiča prikazan prema zadanim postavkama"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "Filtar vodiča"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -112958,6 +113000,12 @@
       "value": "Pregled"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "Ova se dopuštenja prikazuju i u odjeljku Korisnici, pod dopuštenjima uživo svakog profila. Dječji profili trebaju izravno dopuštenje. Ograničenja dobne oznake i medijateke i dalje vrijede."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -112970,6 +113018,34 @@
     {
       "type": 0,
       "value": ". Prije spremanja uklonite neke profile."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "Dopuštenja profila"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 0,
+      "value": "Promijeni redoslijed: "
+    },
+    {
+      "type": 1,
+      "value": "name"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "Popis kolekcija se promijenio. Pregledajte najnoviji redoslijed i pokušajte ponovno."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "Nije moguće spremiti redoslijed kolekcija."
     }
   ],
   "web.admin.tv.collections.saveDetails": [

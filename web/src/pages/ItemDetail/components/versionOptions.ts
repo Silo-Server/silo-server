@@ -1,5 +1,6 @@
 import type { FileVersion, PlaybackVariant } from "@/api/types";
 import type { Translate } from "@/i18n";
+import { editionName } from "@/lib/editionName";
 import { playbackEditions, selectDefaultVersion } from "./versionRankingUtils";
 
 /** One edition the version picker offers, with its versions in server order. */
@@ -26,31 +27,16 @@ export function buildEditionOptions(
       {
         id: edition.key,
         label:
-          edition.raw?.trim() ||
-          (edition.key
-            ? humanizeEditionKey(edition.key)
-            : t(
-                hasNamedEditions
-                  ? "web.detail.versions.standardEdition"
-                  : "web.detail.versions.editionFallback",
-              )),
+          editionName(edition.raw, edition.key) ||
+          t(
+            hasNamedEditions
+              ? "web.detail.versions.standardEdition"
+              : "web.detail.versions.editionFallback",
+          ),
         defaultVersion,
         versions: edition.versions,
         allVersions: edition.allVersions,
       },
     ];
   });
-}
-
-function humanizeEditionKey(value: string): string {
-  return value
-    .split(/[_-]+/)
-    .filter(Boolean)
-    .map((part) => {
-      if (part.toLowerCase() === "imax") {
-        return "IMAX";
-      }
-      return `${part.charAt(0).toUpperCase()}${part.slice(1)}`;
-    })
-    .join(" ");
 }

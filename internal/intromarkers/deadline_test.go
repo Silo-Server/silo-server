@@ -99,7 +99,7 @@ func TestRunAnalysisDeadlineCoversEveryAttempt(t *testing.T) {
 			return errors.New("exit status 1")
 		}}
 	candidate := Candidate{FileID: 7, FilePath: "/media/show/e1.mkv", DurationSeconds: 1500, CodecVideo: "h264", CodecAudio: "aac"}
-	req := creditsTailRequest(t.Context(), candidate, fingerprintWindow{Start: 1200, End: 1500}, false)
+	req := creditsTailRequest(candidate, fingerprintWindow{Start: 1200, End: 1500}, false)
 	req.Attempts = hardwareAttempts("videotoolbox")
 	if _, err := runAnalysis(t.Context(), DefaultConfig("ffmpeg"), runner, req); err == nil {
 		t.Fatal("runAnalysis succeeded, want the fake's failure")

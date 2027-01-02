@@ -71,7 +71,7 @@ type TranscodeOpts struct {
 	SourceVideoProfile   string
 	SourceVideoBitDepth  int
 	VideoBitstreamFilter string // validated copy-mode BSF: DV7ToHDR10BitstreamFilter
-	VideoSampleEntry     string // allowlisted copy-HLS sample entry: dvh1 or hvc1
+	VideoSampleEntry     string // allowlisted copy-HLS sample entry: dvh1, dav1, av01, or hvc1
 	// SourceVideoProgressive reports that the catalog has a video track for
 	// the source and that track is not flagged interlaced. The flag needs an
 	// interlaced field order from the probe, so a track whose field order is
@@ -354,11 +354,19 @@ const CopyFMP4RecipeVersion = "2"
 
 const (
 	VideoSampleEntryDVH1 = "dvh1"
+	// Dolby Vision AV1 (profile 10) copies that keep their dvvC record. FFmpeg
+	// writes the record for a base layer without a compatible signal (10.0)
+	// only into a dav1 entry, and for 10.1 and 10.4 into av01 too. av01 is
+	// preferred where it works: FFmpeg's own demuxer (6.1 to 8.1) has no codec
+	// for a dav1 entry, while Media3 selects Dolby Vision from the record in
+	// either entry.
+	VideoSampleEntryDAV1 = "dav1"
+	VideoSampleEntryAV01 = "av01"
 	VideoSampleEntryHVC1 = "hvc1"
 )
 
 func validVideoSampleEntry(value string) bool {
-	return value == "" || value == VideoSampleEntryDVH1 || value == VideoSampleEntryHVC1
+	return value == "" || value == VideoSampleEntryDVH1 || value == VideoSampleEntryDAV1 || value == VideoSampleEntryAV01 || value == VideoSampleEntryHVC1
 }
 
 // VideoSampleEntryForDVCopy returns the sample entry a copy-video HLS session
@@ -1498,10 +1506,12 @@ func buildFFmpegArgs(opts TranscodeOpts) []string {
 	}
 	// Chrome and Edge require HEVC fMP4 tracks to be hvc1-tagged so parameter
 	// sets are carried in the initialization box. hvc1 is valid for copied
-	// HEVC and for server-encoded HEVC; dvh1 remains copy-only.
+	// HEVC and for server-encoded HEVC; the Dolby Vision entries remain
+	// copy-only. FFmpeg writes a Dolby Vision configuration record (dvcC/dvvC)
+	// for any codec only under -strict unofficial.
 	switch opts.VideoSampleEntry {
-	case VideoSampleEntryDVH1:
-		args = append(args, "-tag:v", VideoSampleEntryDVH1, "-strict", "unofficial")
+	case VideoSampleEntryDVH1, VideoSampleEntryDAV1, VideoSampleEntryAV01:
+		args = append(args, "-tag:v", opts.VideoSampleEntry, "-strict", "unofficial")
 	case VideoSampleEntryHVC1:
 		args = append(args, "-tag:v", VideoSampleEntryHVC1)
 	}
@@ -5638,7 +5648,7 @@ func (s *TranscodeSession) SegmentRecoveryDecision(segNum int, now time.Time) Se
 	}
 
 	switch {
-	case s.pastEndOfStream(segNum):
+	case s.pastEndOfStream(segNum) != nil:
 		// The container outlasts its streams (a subtitle track or a bad
 		// duration tag): no generation, the one a restart in flight is
 		// starting included, writes this segment, and a restart there
@@ -5770,13 +5780,16 @@ func (s *TranscodeSession) learnEndBeforeLocked(opts TranscodeOpts) {
 	s.streamEnd = learnedStreamEnd{known: true, segment: bound, audioTrack: opts.AudioTrackIndex}
 }
 
-// pastEndOfStream reports whether segNum lies after the media's last
-// segment for the selected audio track.
-func (s *TranscodeSession) pastEndOfStream(segNum int) bool {
+// pastEndOfStream returns ErrPastEndOfStream for segments beyond the
+// selected audio track's learned end.
+func (s *TranscodeSession) pastEndOfStream(segNum int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	end := s.streamEnd
-	return end.known && end.audioTrack == s.opts.AudioTrackIndex && segNum > end.segment
+	if !end.known || end.audioTrack != s.opts.AudioTrackIndex || segNum <= end.segment {
+		return nil
+	}
+	return pastEndError{segment: segNum, last: end.segment, exact: end.seconds > 0}
 }
 
 // LearnedStreamEnd returns where the media ends, when a run of this session
@@ -6390,8 +6403,8 @@ func (s *TranscodeSession) RestartSegmentSince(ctx context.Context, segNum int, 
 	}
 	// The restart this request waited behind may have found the end: a
 	// restart past it writes nothing.
-	if s.pastEndOfStream(segNum) {
-		return SegmentRecoveryTarget{}, false, pastEndOfStreamError(segNum)
+	if err := s.pastEndOfStream(segNum); err != nil {
+		return SegmentRecoveryTarget{}, false, err
 	}
 	restartAt := segNum
 	if !s.IsCopyVideo() {

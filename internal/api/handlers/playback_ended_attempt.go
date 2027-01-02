@@ -72,6 +72,17 @@ func endReasonForStop(sessionID, stopID string) PlaybackEndReason {
 	}
 }
 
+// receiptEndReason is endReasonForStop for the stop that won the attempt. A
+// client stop that won while an administrator's stop was pending is the player
+// carrying that stop out, so it records the administrator's end.
+func receiptEndReason(sessionID string, receipt playback.StopReceiptV3) PlaybackEndReason {
+	reason := endReasonForStop(sessionID, receipt.StopID)
+	if reason == PlaybackEndStopped && receipt.AdminStopRequested {
+		return PlaybackEndTerminated
+	}
+	return reason
+}
+
 // serverStopID reports whether stopID is one the server mints for an end it
 // makes itself.
 func serverStopID(sessionID, stopID string) bool {

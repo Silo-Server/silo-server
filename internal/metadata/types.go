@@ -693,6 +693,8 @@ type EpisodeResult struct {
 	ProviderSeasonNumber  int
 	ProviderEpisodeNumber int
 
+	// These matches retain the source of each ID through the provider merge.
+	customIDs models.EpisodeProviderIDs
 	// Providers with the same slug share a result list. Keep each answer's
 	// installation until the numbering provider's date has been selected.
 	installationID int

@@ -144,7 +144,8 @@ function notificationDescription(t: Translate, notification: AppNotification): s
 /** The episodes a series entry announces, from first to last: "S5E2 – S5E4 ·
  * latest “Valentine’s Day”". */
 function episodeRange(t: Translate, notifications: AppNotification[]): string {
-  const order = (n: AppNotification) => (n.season_number ?? 0) * 100_000 + (n.episode_number ?? 0);
+  const order = (n: AppNotification) =>
+    (n.season_number ?? 0) * 1_000_000 + (n.episode_number ?? 0);
   const sorted = [...notifications].sort((a, b) => order(a) - order(b));
   const [earliest] = sorted;
   const last = sorted.at(-1);

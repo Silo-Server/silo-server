@@ -90,6 +90,15 @@ server to move to.
   sessions for that account, and one that misses `node_pool_changed` keeps its
   old node list until it restarts or a node change is made through it. The
   scoping itself had this effect on installs on a non-zero database number.
+- A publish gives up at its caller's deadline, or after 20 seconds at most. The
+  bus client's sockets honor context deadlines, and `RedisEventBus.Publish` adds
+  the 20 second limit for background jobs, whose context can run for hours.
+  Without both, a Redis that stops answering holds a publish for the read
+  timeout in `redis.url`, which can be unlimited. With the default timeouts,
+  go-redis's retries take up to about 20 seconds.
+- A publish that gave up may still be delivered. Once Redis answers again, it
+  runs any command it had already received. An event is lost when the connection
+  breaks first, or when the publisher had no open connection to send it on.
 - Catalog events also end stale serving of the shared Home rows. Each node
   keeps its own catalog revision, so a node that misses another server's
   catalog event serves its cached rows for up to an hour after they were
@@ -99,6 +108,9 @@ server to move to.
   title has left, so See All never mistakes a shortened page for the end
   of the list. Collection rows, rows containing episodes and rows for
   profiles with maturity limits expire at 15 minutes.
+  `metadata_updated`, sent when a library metadata refresh ends, drops every
+  cached Home row on each node at once. Do not send it for a single item;
+  `catalog_item_changed` handles that.
 - Keep every Redis channel name under `silo:`. A Redis ACL user can be granted
   channels by pattern (`&silo:*`), and the Redis connection check refuses a
   user who is not granted every channel
