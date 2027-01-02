@@ -142,11 +142,12 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- unlink("") }()
-	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
-		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+	for waiting, deadline := false, time.Now().Add(30*time.Second); !waiting; {
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')
+			FROM pg_sleep(0.005)`).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
-		if ctx.Err() != nil {
+		if time.Now().After(deadline) {
 			t.Fatal("the unlink never waited for the account")
 		}
 	}
