@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -73,6 +74,54 @@ const metadataRefreshDebtEnabledAccessPredicate = `(
 			  AND folders.enabled = TRUE
 		))
 	)`
+
+// metadataRefreshDebtProvidersPredicate leaves out a target whose refresh has no
+// provider to find it, because every library holding it has them all switched
+// off, and would only record a failure. The row stays, so the target is due
+// again once a provider is switched on. A trailer request is claimed anyway:
+// settling it ends the viewer's cooldown. The first check keeps a server with
+// nothing switched off from looking at each target.
+var metadataRefreshDebtProvidersPredicate = `(
+		NOT EXISTS (
+			SELECT 1 FROM ` + refreshDebtLibraryLevels + ` WHERE NOT asks
+		)
+		OR (d.reason_mask & ` + strconv.FormatInt(RefreshDebtReasonTrailersRequested, 10) + `) <> 0
+		OR (d.target_type = 'item' AND EXISTS (
+			SELECT 1
+			FROM media_items mi
+			JOIN media_item_libraries mil ON mil.content_id = mi.content_id
+			WHERE mi.content_id = d.content_id
+			  AND mil.media_folder_id = COALESCE(d.match_folder_id, mil.media_folder_id)
+			  AND (mi.type NOT IN ('movie', 'series') OR (mil.media_folder_id, mi.type) IN (
+				SELECT id, level FROM ` + refreshDebtLibraryLevels + ` WHERE enabled AND asks
+			  ))
+		))
+		-- A season's or an episode's refresh asks both levels' providers, of
+		-- every library that holds the series.
+		OR (d.target_type <> 'item' AND EXISTS (
+			SELECT 1
+			FROM media_item_libraries mil
+			WHERE mil.content_id = CASE d.target_type
+				WHEN 'season' THEN (SELECT series_id FROM seasons WHERE content_id = d.content_id)
+				ELSE (SELECT series_id FROM episodes WHERE content_id = d.content_id)
+			  END
+			  AND mil.media_folder_id IN (
+				SELECT id FROM ` + refreshDebtLibraryLevels + ` WHERE enabled AND asks AND level IN ('season', 'episode')
+			  )
+		))
+	)`
+
+// refreshDebtLibraryLevels tells for each library and video level whether
+// ResolveChain asks anyone there: the level's own entries decide, then the
+// legacy flat ones, and a library with neither uses the default providers. An
+// entry of a disabled plugin is still an entry, but asks nobody.
+const refreshDebtLibraryLevels = `(
+				SELECT f.id, f.enabled, l.level, COALESCE(
+					(SELECT bool_or(c.enabled AND pi.enabled) FROM library_provider_chains c JOIN plugin_installations pi ON pi.id = c.plugin_installation_id WHERE c.media_folder_id = f.id AND c.content_level = l.level),
+					(SELECT bool_or(c.enabled AND pi.enabled) FROM library_provider_chains c JOIN plugin_installations pi ON pi.id = c.plugin_installation_id WHERE c.media_folder_id = f.id AND c.content_level = ''),
+					TRUE) AS asks
+				FROM media_folders f, (VALUES ('movie'), ('series'), ('season'), ('episode')) AS l(level)
+			) library_levels`
 
 const matchFolderAvailable = `(d.match_folder_id IS NULL OR EXISTS (
 	SELECT 1 FROM media_item_libraries l JOIN media_folders f ON f.id=l.media_folder_id
@@ -304,6 +353,7 @@ func (r *RefreshDebtRepository) ClaimDue(ctx context.Context, limit int) ([]*mod
 			WHERE d.next_refresh_at <= NOW()
 			  AND (d.lease_expires_at IS NULL OR d.lease_expires_at < NOW())
 			  AND `+metadataRefreshDebtEnabledAccessPredicate+`
+			  AND `+metadataRefreshDebtProvidersPredicate+`
 			  AND `+matchFolderAvailable+`
 			ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
 			LIMIT $1
@@ -823,11 +873,16 @@ func (r *RefreshDebtRepository) GetMetrics(ctx context.Context, sampleLimit int)
 	}
 
 	if err := r.pool.QueryRow(ctx, `
+		WITH due AS (
+			SELECT COUNT(*) AS due, MIN(d.next_refresh_at) AS oldest_due_at
+			FROM metadata_refresh_debt d
+			WHERE d.next_refresh_at <= NOW() AND `+metadataRefreshDebtProvidersPredicate+`
+		)
 		SELECT
 			COUNT(*) AS total,
-			COUNT(*) FILTER (WHERE next_refresh_at <= NOW()) AS due,
+			(SELECT due FROM due),
 			COUNT(*) FILTER (WHERE lease_expires_at IS NOT NULL AND lease_expires_at >= NOW()) AS leased,
-			MIN(next_refresh_at) FILTER (WHERE next_refresh_at <= NOW()) AS oldest_due_at,
+			(SELECT oldest_due_at FROM due),
 			MIN(lease_expires_at) FILTER (WHERE lease_expires_at IS NOT NULL AND lease_expires_at >= NOW()) AS oldest_lease_expires_at
 		FROM metadata_refresh_debt
 	`).Scan(
@@ -881,6 +936,7 @@ func (r *RefreshDebtRepository) GetMetrics(ctx context.Context, sampleLimit int)
 
 	dueSamples, err := r.querySamples(ctx, metadataRefreshDebtSampleSelect+`
 		WHERE d.next_refresh_at <= NOW()
+		  AND `+metadataRefreshDebtProvidersPredicate+`
 		ORDER BY d.priority DESC, d.next_refresh_at ASC, d.updated_at ASC
 		LIMIT $1
 	`, sampleLimit)

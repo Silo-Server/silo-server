@@ -407,6 +407,9 @@ type ItemRefreshMetadataRefresher interface {
 	RefreshTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	ResetTargetForLibrary(ctx context.Context, targetType, contentID string, folderID int) error
 	RebuildItemForLibrary(ctx context.Context, contentID string, folderID int) error
+	// CheckCompleteRefresh fails when the library has no provider on at the
+	// level that matches itemType.
+	CheckCompleteRefresh(ctx context.Context, itemType string, folderID int) error
 }
 
 // ItemRefreshAudiobookEnricher refreshes and resets an audiobook's provider
@@ -587,6 +590,12 @@ func (e *ItemRefreshExecutor) Execute(ctx context.Context, req ItemRefreshReques
 	if req.Mode == ItemRefreshModeComplete {
 		if e.fileRepo == nil || e.rootClaimRepo == nil || e.groupClaimRepo == nil {
 			return nil, fmt.Errorf("resolve scan scope: complete item refresh requires file, root claim, and group claim repositories")
+		}
+		// A podcast keeps its links, and books and manga have their own rules.
+		if (req.RequestedType == "movie" || isSeriesTarget(req.RequestedType)) && !librarykind.IsPodcast(folder.Type) {
+			if err := e.refresher.CheckCompleteRefresh(ctx, req.RequestedType, req.ScanFolderID); err != nil {
+				return nil, fmt.Errorf("prepare complete refresh: %w", err)
+			}
 		}
 		if err := e.prepareCompleteRefresh(ctx, folder, req); err != nil {
 			return nil, fmt.Errorf("prepare complete refresh: %w", err)

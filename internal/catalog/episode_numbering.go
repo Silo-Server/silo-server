@@ -81,7 +81,7 @@ const episodeProviderCandidatesSQL = `
 			  ) THEN 'episode' ELSE '' END
 		), fallback AS (
 			SELECT id FROM folders f WHERE NOT EXISTS (
-				SELECT 1 FROM entries e WHERE e.media_folder_id = f.id AND e.enabled)
+				SELECT 1 FROM entries e WHERE e.media_folder_id = f.id)
 		), candidates AS (
 			SELECT e.media_folder_id AS folder, pi.id AS installation, e.capability_id AS slug,
 			       pi.kind = 'builtin' AS builtin, e.priority, false AS fallback, NULL::jsonb AS metadata
@@ -92,9 +92,6 @@ const episodeProviderCandidatesSQL = `
 			FROM fallback f CROSS JOIN plugin_capabilities pc
 			JOIN plugin_installations pi ON pi.id = pc.plugin_installation_id
 			WHERE pc.capability_type = 'metadata_provider.v1' AND pi.enabled
-			  AND NOT (pi.kind = 'builtin' AND EXISTS (
-			    SELECT 1 FROM entries e WHERE e.media_folder_id = f.id
-			      AND e.plugin_installation_id = pi.id AND e.capability_id = pc.capability_id))
 		)`
 
 const episodeProviderChainSQL = `COALESCE((SELECT json_agg(c ORDER BY folder, priority, installation, slug)::text

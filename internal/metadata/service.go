@@ -667,6 +667,7 @@ type MetadataService struct {
 	// redundant DB queries per batch.
 	chainCacheMu    sync.RWMutex
 	chainCache      map[string]chainCacheEntry
+	chainCacheGen   uint64 // InvalidateChainCache calls so far
 	chainCacheTTL   time.Duration
 	staticProviders []Provider
 }
@@ -862,6 +863,7 @@ func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, 
 		s.chainCacheMu.RUnlock()
 		return entry.providers, nil
 	}
+	generation := s.chainCacheGen
 	s.chainCacheMu.RUnlock()
 
 	providers, err := ResolveChainWithChecker(ctx, folderID, contentLevel, s.chainRepo, s.pluginResolver, s.enabledChecker)
@@ -870,9 +872,12 @@ func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, 
 	}
 
 	s.chainCacheMu.Lock()
-	s.chainCache[key] = chainCacheEntry{
-		providers: providers,
-		expiresAt: time.Now().Add(s.chainCacheTTL),
+	// A chain read before an invalidation may be the one it dropped.
+	if s.chainCacheGen == generation {
+		s.chainCache[key] = chainCacheEntry{
+			providers: providers,
+			expiresAt: time.Now().Add(s.chainCacheTTL),
+		}
 	}
 	s.chainCacheMu.Unlock()
 
@@ -884,6 +889,7 @@ func (s *MetadataService) resolveChainCached(ctx context.Context, folderID int, 
 func (s *MetadataService) InvalidateChainCache() {
 	s.chainCacheMu.Lock()
 	s.chainCache = make(map[string]chainCacheEntry)
+	s.chainCacheGen++
 	s.chainCacheMu.Unlock()
 }
 
@@ -4670,7 +4676,11 @@ func (s *MetadataService) refreshItem(ctx context.Context, req ProcessRequest, i
 		return nil
 	}
 	if result == nil || !result.Updated {
-		s.recordRefreshFailure(ctx, contentID, ErrMetadataNotFound, incrementDebtAttempt)
+		item, itemErr := s.itemRepo.GetByID(ctx, contentID)
+		if itemErr != nil || item == nil ||
+			!s.refreshAskedNobody(ctx, RefreshTargetItem, contentID, contentID, item.Type, parseProcessFolderID(req.FolderID)) {
+			s.recordRefreshFailure(ctx, contentID, ErrMetadataNotFound, incrementDebtAttempt)
+		}
 		return ErrMetadataNotFound
 	}
 	return nil
@@ -4802,14 +4812,14 @@ func (s *MetadataService) refreshTarget(ctx context.Context, targetType, content
 			return nil
 		}
 		if err != nil {
-			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
+			s.recordChildRefreshFailure(ctx, targetType, contentID, seriesID, folderID, err, incrementDebtAttempt)
 			return err
 		}
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
 	case RefreshTargetEpisode:
 		seriesID, err := s.refreshEpisodeTarget(ctx, contentID, folderID, mode, reset)
 		if err != nil {
-			s.recordRefreshTargetFailure(ctx, targetType, contentID, err, incrementDebtAttempt)
+			s.recordChildRefreshFailure(ctx, targetType, contentID, seriesID, folderID, err, incrementDebtAttempt)
 			return err
 		}
 		return s.syncRefreshDebtForTargetOrDefer(ctx, targetType, contentID, seriesID)
@@ -5458,6 +5468,40 @@ func refreshFailureLeavesNoDebt(ctx context.Context, err error) bool {
 		return false
 	}
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// refreshAskedNobody reports that a refresh found nothing because the item (the
+// series, for a season or episode) has no provider on at any level the refresh
+// asks. That is not a failure to record. A refresh serving a claimed attempt
+// still records it, or the queue would hand the row out again when its claim
+// expires.
+func (s *MetadataService) refreshAskedNobody(ctx context.Context, targetType, contentID, itemID, itemType string, folderID int) bool {
+	if s.chainRepo == nil || refreshAttemptCounted(ctx, targetType, contentID) {
+		return false
+	}
+	ctx, err := s.withItemChainScope(ctx, itemID, folderID)
+	if err != nil {
+		return false
+	}
+	levels := []string{itemType}
+	if itemType == matchContentTypeSeries {
+		// A refresh of any part of a series asks all three.
+		levels = append(levels, "season", "episode")
+	}
+	for _, level := range levels {
+		if chain, err := s.resolveChainCached(ctx, folderID, level); err != nil || len(chain) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *MetadataService) recordChildRefreshFailure(ctx context.Context, targetType, contentID, seriesID string, folderID int, refreshErr error, incrementDebtAttempt bool) {
+	if errors.Is(refreshErr, ErrMetadataNotFound) && seriesID != "" &&
+		s.refreshAskedNobody(ctx, targetType, contentID, seriesID, matchContentTypeSeries, folderID) {
+		return
+	}
+	s.recordRefreshTargetFailure(ctx, targetType, contentID, refreshErr, incrementDebtAttempt)
 }
 
 func (s *MetadataService) recordRefreshFailure(ctx context.Context, contentID string, refreshErr error, incrementDebtAttempt bool) {

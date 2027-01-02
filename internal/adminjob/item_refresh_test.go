@@ -282,6 +282,10 @@ func (r *itemRefreshTestRefresher) RebuildItemForLibrary(ctx context.Context, co
 	return r.RefreshTargetForLibrary(ctx, "item", contentID, folderID)
 }
 
+func (r *itemRefreshTestRefresher) CheckCompleteRefresh(context.Context, string, int) error {
+	return nil
+}
+
 // newItemRefreshTestExecutor builds an executor over enabled folder 3 with
 // empty claim, file and skipped-root fakes.
 func newItemRefreshTestExecutor(ingester *itemRefreshTestIngester, scanRuns *itemRefreshTestScanRuns, refresher *itemRefreshTestRefresher, eventBus cache.EventBus) *ItemRefreshExecutor {

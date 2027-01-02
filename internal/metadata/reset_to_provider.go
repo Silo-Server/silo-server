@@ -117,6 +117,24 @@ type unansweredLookupError struct{ err error }
 func (e unansweredLookupError) Error() string { return e.err.Error() }
 func (e unansweredLookupError) Unwrap() error { return e.err }
 
+// CheckCompleteRefresh answers ErrMetadataNotFound when the library has no
+// provider on at the level that matches itemType. A Complete Refresh clears the
+// match before it asks, so there it could lose the match for good. A season or
+// episode is matched through its series: providers on for seasons or episodes
+// only don't search for one. The chain is read again, as another node may have
+// changed it.
+func (s *MetadataService) CheckCompleteRefresh(ctx context.Context, itemType string, folderID int) error {
+	s.InvalidateChainCache()
+	chain, err := s.resolveChainCached(ctx, folderID, providerChainContentLevel(itemType))
+	if err != nil {
+		return err
+	}
+	if len(chain) == 0 {
+		return ErrMetadataNotFound
+	}
+	return nil
+}
+
 // RebuildItemForLibrary is the metadata refresh that ends a Complete Refresh
 // of a movie or series. The rebuild can merge onto the existing item that
 // holds one of its provider IDs, and that item's stored values may come from a
