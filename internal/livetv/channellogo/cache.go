@@ -38,10 +38,12 @@ const RefreshAfter = 7 * 24 * time.Hour
 // opens, and evicts the least recently used logos when it holds more than
 // max bytes.
 type diskCache struct {
-	root  *os.Root
-	max   int64
-	now   func() time.Time
-	sizes []int
+	root         *os.Root
+	dir          string
+	ephemeralDir string
+	max          int64
+	now          func() time.Time
+	sizes        []int
 
 	mu      sync.Mutex
 	entries map[string]*cacheEntry
@@ -77,7 +79,7 @@ func openDiskCacheFor(dir string, maxBytes int64, now func() time.Time, sizes []
 	if err != nil {
 		return nil, fmt.Errorf("channel logo cache: %w", err)
 	}
-	c := &diskCache{root: root, max: maxBytes, now: now, sizes: sizes, entries: map[string]*cacheEntry{}}
+	c := &diskCache{root: root, dir: dir, max: maxBytes, now: now, sizes: sizes, entries: map[string]*cacheEntry{}}
 	c.load()
 	c.evict()
 	return c, nil
