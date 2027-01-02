@@ -19,6 +19,7 @@ import type { PROGRAM_KINDS } from "@/lib/tv/programKind";
 type Schemas = components["schemas"];
 
 export type AdminTvSettings = Schemas["AdminTVSettings"];
+export type AdminTvProgramImages = Schemas["AdminTVProgramImages"];
 export type AdminTvChannel = Schemas["AdminTVChannel"];
 export type AdminTvScheduleRule = Schemas["AdminTVScheduleRule"];
 export type AdminTvScheduleRuleBody = Schemas["AdminTVScheduleRuleBody"];
@@ -127,6 +128,30 @@ export async function getAdminTvSettings(
   const { body, etag } = await withETag("GET /api/v2/admin/tv/settings", { profileContext });
   requireAdminAuthority(profileContext);
   return { value: body, etag, profileContext };
+}
+
+/** How the server that answers saves the pictures guides name for programs. */
+export async function getAdminTvProgramImages(
+  profileContext: AdminAuthority,
+  signal?: AbortSignal,
+): Promise<AdminTvProgramImages> {
+  requireAdminAuthority(profileContext);
+  const body = await v2("GET /api/v2/admin/tv/program-images", { profileContext, signal });
+  requireAdminAuthority(profileContext);
+  return body;
+}
+
+/** Removes every saved guide picture; each is saved again when it is next seen. */
+export async function clearAdminTvProgramImages(
+  profileContext: AdminAuthority,
+): Promise<AdminTvProgramImages> {
+  requireAdminAuthority(profileContext);
+  const body = await v2("POST /api/v2/admin/tv/program-images/clear", {
+    profileContext,
+    retryAuthentication: false,
+  });
+  requireAdminAuthority(profileContext);
+  return body;
 }
 
 // --- Channels ---------------------------------------------------------------

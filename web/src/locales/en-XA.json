@@ -118743,6 +118743,216 @@
       "value": " çĥåññéļ~~~~~~~~~~⟧"
     }
   ],
+  "web.admin.tv.pictures.clear": [
+    {
+      "type": 0,
+      "value": "⟦Çļéåŕ šåṽéđ þîçţûŕéš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.clearDescription": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö šåṽéš éåçĥ þîçţûŕé åĝåîñ ţĥé ñéẋţ ţîɱé šöɱéöñé šééš îţ.~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.clearFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ çļéåŕ ţĥé šåṽéđ þîçţûŕéš.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.clearTitle": [
+    {
+      "type": 0,
+      "value": "⟦Çļéåŕ šåṽéđ þîçţûŕéš?~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.cleared": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽéđ þîçţûŕéš çļéåŕéđ.~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.folder": [
+    {
+      "type": 0,
+      "value": "⟦Ƒöļđéŕ~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.folderHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ļéåṽé ƀļåñķ ƒöŕ ţĥé đéƒåûļţ. Îñ Đöçķéŕ, ûšé å ƒöļđéŕ öñ å ɱåþþéđ ṽöļûɱé ţö ķééþ þîçţûŕéš ŵĥéñ ţĥé çöñţåîñéŕ îš ŕéçŕéåţéđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.folderTemporary": [
+    {
+      "type": 0,
+      "value": "⟦Šîļö çöûļđñ’ţ öþéñ ţĥé ƒöļđéŕ. Þîçţûŕéš åŕé îñ å ţéɱþöŕåŕý ƒöļđéŕ åñđ ŵîļļ ƀé ļöšţ ŵĥéñ Šîļö ŕéšţåŕţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.heading": [
+    {
+      "type": 0,
+      "value": "⟦Ĝûîđé þîçţûŕéš~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.headingDescription": [
+    {
+      "type": 0,
+      "value": "⟦Þŕöĝŕåɱ þîçţûŕéš ƒŕöɱ ýöûŕ ŢṼ ĝûîđéš. Ṽîŕţûåļ çĥåññéļš ûšé ļîƀŕåŕý åŕţŵöŕķ îñšţéåđ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.limit": [
+    {
+      "type": 0,
+      "value": "⟦Šţöŕåĝé ļîɱîţ~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.limitHelp": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥé ļéåšţ ŕéçéñţļý ûšéđ þîçţûŕéš åŕé ŕéɱöṽéđ ƒîŕšţ.~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.loadFailed": [
+    {
+      "type": 0,
+      "value": "⟦Çöûļđ ñöţ ļöåđ ţĥé šåṽéđ þîçţûŕéš.~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.notRunning": [
+    {
+      "type": 0,
+      "value": "⟦Ţĥîš šéŕṽéŕ îšñ’ţ šåṽîñĝ ĝûîđé þîçţûŕéš. Îţ ĥåš ñö ļîṽé çĥåññéļš, öŕ çöûļđñ’ţ öþéñ å ƒöļđéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.restartNeeded": [
+    {
+      "type": 0,
+      "value": "⟦Ŕéšţåŕţ Šîļö ţö šţåŕţ ûšîñĝ ţĥé ñéŵ ļöçåţîöñ.~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.saving": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé ĝûîđé þîçţûŕéš~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.savingAhead": [
+    {
+      "type": 0,
+      "value": "⟦Åĥéåđ öƒ ţîɱé~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.savingBucketHelp": [
+    {
+      "type": 0,
+      "value": "⟦Þîçţûŕéš îñ å šţöŕåĝé ƀûçķéţ åŕé šåṽéđ öñļý ŵĥéñ ṽîéŵéđ, ţö ķééþ ŕéǫûéšţš ļöŵ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.savingHelp": [
+    {
+      "type": 0,
+      "value": "⟦Åĥéåđ öƒ ţîɱé åļšö šåṽéš þîçţûŕéš ƒöŕ þŕöĝŕåɱš îñ ţĥé ñéẋţ 24 ĥöûŕš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.savingViewed": [
+    {
+      "type": 0,
+      "value": "⟦Ŵĥéñ ṽîéŵéđ~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.storage": [
+    {
+      "type": 0,
+      "value": "⟦Šåṽé þîçţûŕéš ţö~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.storageBucket": [
+    {
+      "type": 0,
+      "value": "⟦Šţöŕåĝé ƀûçķéţ~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.storageBucketGone": [
+    {
+      "type": 0,
+      "value": "⟦Åŕţŵöŕķ îš ñö ļöñĝéŕ îñ å šţöŕåĝé ƀûçķéţ, šö ĝûîđé þîçţûŕéš åŕé šåṽéđ öñ ţĥîš šéŕṽéŕ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.storageHelp": [
+    {
+      "type": 0,
+      "value": "⟦Å šţöŕåĝé ƀûçķéţ îš ɱéåñţ ƒöŕ šéţûþš ŵîţĥ šéṽéŕåļ šéŕṽéŕš. Ýöûŕ šţöŕåĝé þŕöṽîđéŕ ɱåý çĥåŕĝé ƒöŕ ŕéǫûéšţš.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.storageNoBucket": [
+    {
+      "type": 0,
+      "value": "⟦Šéţ ûþ å šţöŕåĝé ƀûçķéţ ƒöŕ åŕţŵöŕķ ţö šåṽé ĝûîđé þîçţûŕéš ţĥéŕé ţöö.~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.storageServer": [
+    {
+      "type": 0,
+      "value": "⟦Öñ ţĥîš šéŕṽéŕ~~~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.used": [
+    {
+      "type": 0,
+      "value": "⟦Šþåçé ûšéđ~~~~⟧"
+    }
+  ],
+  "web.admin.tv.pictures.usedValue": [
+    {
+      "type": 0,
+      "value": "⟦"
+    },
+    {
+      "type": 1,
+      "value": "size"
+    },
+    {
+      "type": 0,
+      "value": " îñ "
+    },
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "one": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " þîçţûŕé"
+            }
+          ]
+        },
+        "other": {
+          "value": [
+            {
+              "type": 7
+            },
+            {
+              "type": 0,
+              "value": " þîçţûŕéš"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    },
+    {
+      "type": 0,
+      "value": "~~~~~~⟧"
+    }
+  ],
   "web.admin.tv.rule.collection.help": [
     {
       "type": 0,

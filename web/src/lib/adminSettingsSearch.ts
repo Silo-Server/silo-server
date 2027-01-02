@@ -924,6 +924,7 @@ export const ADMIN_SETTINGS_NAV: AdminSettingsSearchItem[] = [
       "web.admin.tv.streamLimits.window",
       "web.admin.tv.liveBuffer.label",
       "web.admin.tv.tieBreak.heading",
+      "web.admin.tv.pictures.heading",
     ],
     icon: Tv,
   }),
