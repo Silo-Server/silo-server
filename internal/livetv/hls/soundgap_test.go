@@ -58,7 +58,7 @@ func (s *silences) send(packets ...[]byte) {
 			ev = s.w.pass()
 		}
 		if ev == tsSoundLeftOut {
-			s.left = append(s.left, float64(pesTime(pkt[4:]))/pcrHz)
+			s.left = append(s.left, float64(mpegts.PESTime(pkt[4:]))/pcrHz)
 			ev = s.w.pass()
 		}
 		if ev == tsDiscontinuity {
@@ -91,7 +91,7 @@ func (s *silences) took(pkt []byte) {
 		es = es[size:]
 	}
 	s.each = float64(frames) * aacFrame / float64(facts.rate)
-	s.from = append(s.from, float64(pesTime(pes))/pcrHz)
+	s.from = append(s.from, float64(mpegts.PESTime(pes))/pcrHz)
 }
 
 const tick = pcrHz / 10

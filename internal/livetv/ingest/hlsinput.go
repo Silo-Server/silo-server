@@ -186,15 +186,14 @@ func (d segmentData) held() int64 {
 type hlsInput struct {
 	client *http.Client
 	src    *hlsSource
-	// listed is the media playlist's address as it was listed: the
-	// channel's own, or a master's variant. playlist is where the last
-	// load ended up after redirects, which is reloaded, so that a provider
-	// that redirects to a session of its own keeps it; a reload there
-	// that fails is tried at listed next. Segments resolve against where
-	// each load ended up.
-	listed, playlist *url.URL
-	out              *io.PipeWriter
-	pace             pacer
+	// address is the media playlist's: the channel's own, or a master's
+	// variant.
+	address hlsAddress
+	// sound reads the variant's sound when that has a playlist of its own,
+	// nil otherwise.
+	sound *hlsSound
+	out   *io.PipeWriter
+	pace  pacer
 
 	// The fetcher's state.
 	next    int64
@@ -236,7 +235,7 @@ type hlsInput struct {
 // open's. The request for the master or the media playlist resp answered
 // is read and closed here.
 func (s *hlsSource) openHLS(ctx context.Context, client *http.Client, resp *http.Response, body *bufio.Reader) (*hlsReader, error) {
-	in := &hlsInput{client: client, src: s, listed: s.origin, playlist: resp.Request.URL,
+	in := &hlsInput{client: client, src: s, address: hlsAddress{first: s.origin, playlist: resp.Request.URL},
 		recent: newRecentSet(recentSegments), seen: newRecentSet(2 * recentSegments),
 		queue: make(chan fetched, hlsKeptSegments), drained: make(chan struct{}, 1), done: make(chan struct{})}
 	in.downgraded.Store(livetv.Downgraded(resp.Request))
@@ -245,6 +244,7 @@ func (s *hlsSource) openHLS(ctx context.Context, client *http.Client, resp *http
 	if err != nil {
 		return nil, err
 	}
+	p.stamp(in.now())
 	if p, err = in.follow(ctx, p); err != nil {
 		return nil, err
 	}
@@ -271,27 +271,41 @@ func unreadVariants(p *hlsPlaylist) error {
 }
 
 // follow is the media playlist p leads to: p itself, or the variant to read
-// of a master.
+// of a master, with the playlist of its sound.
 func (in *hlsInput) follow(ctx context.Context, p *hlsPlaylist) (*hlsPlaylist, error) {
 	if p.media != nil {
+		in.sound = nil
 		return p, nil
 	}
 	variant, ok := chooseVariant(p)
 	if !ok {
 		return nil, unreadVariants(p)
 	}
-	in.listed, in.playlist = variant.uri, variant.uri
-	return in.load(ctx)
+	in.address = addressOf(variant.uri)
+	p, err := in.load(ctx)
+	if variant.sound == nil {
+		in.sound = nil
+		return p, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	if in.sound == nil {
+		in.sound = &hlsSound{}
+	}
+	in.sound.hlsAddress, in.sound.media = addressOf(variant.sound), nil
+	in.sound.lose()
+	return p, in.sound.load(ctx, in)
 }
 
 // renew fetches the media playlist from the channel's own address, as the
 // open did: a new session, where the last one ran out.
 func (in *hlsInput) renew(ctx context.Context) (*hlsPlaylist, error) {
-	in.listed, in.playlist = in.src.origin, in.src.origin
+	in.address = addressOf(in.src.origin)
 	// Nothing of the last session is fetched from here on: until a renewal
 	// succeeds, the loop asks for no segment.
 	in.downgraded.Store(false)
-	p, err := in.fetch(ctx)
+	p, err := in.fetch(ctx, &in.address)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +314,7 @@ func (in *hlsInput) renew(ctx context.Context) (*hlsPlaylist, error) {
 
 // load fetches the media playlist.
 func (in *hlsInput) load(ctx context.Context) (*hlsPlaylist, error) {
-	p, err := in.fetch(ctx)
+	p, err := in.fetch(ctx, &in.address)
 	if err == nil && p.media == nil {
 		// A master that leads to another master.
 		return nil, livetv.ErrStreamUnreadable
@@ -308,12 +322,12 @@ func (in *hlsInput) load(ctx context.Context) (*hlsPlaylist, error) {
 	return p, err
 }
 
-// fetch fetches the playlist. One that fails is tried at the listed address
-// next time.
-func (in *hlsInput) fetch(ctx context.Context) (*hlsPlaylist, error) {
-	resp, cancel, err := in.request(ctx, in.playlist, hlsPlaylistTimeout)
+// fetch fetches the playlist at an address. One that fails is tried as it was
+// listed next time.
+func (in *hlsInput) fetch(ctx context.Context, from *hlsAddress) (*hlsPlaylist, error) {
+	resp, cancel, err := in.request(ctx, from.playlist, hlsPlaylistTimeout)
 	if err != nil {
-		in.playlist = in.listed
+		from.playlist = from.first
 		return nil, err
 	}
 	defer cancel()
@@ -330,15 +344,16 @@ func (in *hlsInput) fetch(ctx context.Context) (*hlsPlaylist, error) {
 	final := resp.Request.URL
 	body := bufio.NewReaderSize(resp.Body, manifestSniffBytes)
 	if err := sniffPlaylist(body); err != nil {
-		in.playlist = in.listed
+		from.playlist = from.first
 		return nil, err
 	}
 	p, err := parseHLS(body, final)
 	if err != nil {
-		in.playlist = in.listed
+		from.playlist = from.first
 		return nil, err
 	}
-	in.playlist = final
+	from.playlist = final
+	p.stamp(in.now())
 	return p, nil
 }
 
@@ -572,7 +587,7 @@ func (in *hlsInput) loop(ctx context.Context, media *hlsMedia) error {
 				skipped, passed, in.renewable = 0, true, true
 			case errors.Is(err, errReaderGone), ctx.Err() != nil:
 				return errReaderGone
-			case errors.Is(err, livetv.ErrBlockedAddress), stopsHLSRequests(err):
+			case endsReading(err), errors.As(err, new(*lostSoundError)):
 				// A blocked address or pause also stops segment and key requests.
 				return err
 			default:
@@ -609,7 +624,7 @@ func (in *hlsInput) loop(ctx context.Context, media *hlsMedia) error {
 			in.renewing = true
 			reloadAt = in.now().Add(minReloadGap)
 			continue
-		case errors.Is(err, livetv.ErrBlockedAddress), errors.Is(err, livetv.ErrUnsupportedSource), stopsHLSRequests(err):
+		case endsReading(err):
 			// A redirect the rule refuses, or segments now encrypted or
 			// fragmented: no reload cures either.
 			return err
@@ -639,10 +654,21 @@ func stopsHLSRequests(err error) bool {
 	return wait > 0
 }
 
+// startSegments is how far from the live edge reading starts: liveStartSegments,
+// or more where the sound comes in longer segments of its own. The picture waits
+// for each of those, and what it has in hand has to last meanwhile.
+func (in *hlsInput) startSegments(m *hlsMedia) int64 {
+	if in.sound == nil {
+		return liveStartSegments
+	}
+	lasts := (liveStartSegments*in.sound.target() + m.target - 1) / m.target
+	return min(max(int64(lasts), liveStartSegments), maxBehindSegments-1)
+}
+
 // pending is the segments of a window to pass on, in order, from in.next,
 // after placing in.next in the window:
 //
-//   - at the start, liveStartSegments from the live edge;
+//   - at the start, startSegments from the live edge;
 //   - when the window has left in.next behind (segments lost), or is more
 //     than maxBehindSegments ahead of it, at the same place: near the edge
 //     rather than replaying the window;
@@ -664,7 +690,7 @@ func (in *hlsInput) pending(m *hlsMedia) []hlsSegment {
 		}
 	}()
 	kept := m.segments[0].seq
-	edge := max(kept, m.last()+1-liveStartSegments)
+	edge := max(kept, m.last()+1-in.startSegments(m))
 	renumbered := false
 	switch {
 	case !in.started:
@@ -694,9 +720,9 @@ func (in *hlsInput) pending(m *hlsMedia) []hlsSegment {
 	return out
 }
 
-// segment fetches one segment whole and queues it for the writer, once
-// the queue has room. A segment cut off or too large is skipped by the
-// caller; what was read of it is not passed on.
+// segment fetches one segment whole, with its sound when that is apart, and
+// queues it for the writer, once the queue has room. A segment cut off or too
+// large is skipped by the caller; what was read of it is not passed on.
 func (in *hlsInput) segment(ctx context.Context, seg hlsSegment, target time.Duration) error {
 	for in.queued.Load() >= maxQueuedBytes {
 		select {
@@ -705,28 +731,14 @@ func (in *hlsInput) segment(ctx context.Context, seg hlsSegment, target time.Dur
 			return errReaderGone
 		}
 	}
+	data, err := in.get(ctx, seg, target)
+	if err == nil && in.sound != nil {
+		data, err = in.sound.mix(ctx, in, seg, target, data)
+	}
+	if err != nil {
+		return err
+	}
 	duration := segmentDuration(seg, target)
-	resp, cancel, err := in.request(ctx, seg.uri, min(max(2*duration, minSegmentTimeout), maxSegmentTimeout))
-	if err != nil {
-		return err
-	}
-	data, err := readSegment(resp.Body, resp.ContentLength)
-	_ = resp.Body.Close()
-	cancel()
-	if err != nil {
-		return err
-	}
-	if seg.key != nil {
-		// A page answered for an encrypted segment (a channel off the air)
-		// is an outage, as it is for a clear one, which the stream's
-		// validation finds: ciphertext is never text.
-		if len(data.parts) > 0 && isDocument(data.parts[0]) {
-			return errDocument
-		}
-		if data, err = in.decrypt(ctx, seg, data); err != nil {
-			return err
-		}
-	}
 	in.queued.Add(data.held())
 	select {
 	case in.queue <- fetched{data: data, duration: duration}:
@@ -735,6 +747,31 @@ func (in *hlsInput) segment(ctx context.Context, seg hlsSegment, target time.Dur
 		in.queued.Add(-data.held())
 		return errReaderGone
 	}
+}
+
+// get fetches one segment whole and decrypts it.
+func (in *hlsInput) get(ctx context.Context, seg hlsSegment, target time.Duration) (segmentData, error) {
+	duration := segmentDuration(seg, target)
+	resp, cancel, err := in.request(ctx, seg.uri, min(max(2*duration, minSegmentTimeout), maxSegmentTimeout))
+	if err != nil {
+		return segmentData{}, err
+	}
+	data, err := readSegment(resp.Body, resp.ContentLength)
+	_ = resp.Body.Close()
+	cancel()
+	if err != nil {
+		return segmentData{}, err
+	}
+	if seg.key != nil {
+		// A page answered for an encrypted segment (a channel off the air)
+		// is an outage, as it is for a clear one, which the stream's
+		// validation finds: ciphertext is never text.
+		if len(data.parts) > 0 && isDocument(data.parts[0]) {
+			return segmentData{}, errDocument
+		}
+		return in.decrypt(ctx, seg, data)
+	}
+	return data, nil
 }
 
 // decrypt decrypts a segment encrypted with AES-128 in CBC mode, in place:

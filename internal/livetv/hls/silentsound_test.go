@@ -681,7 +681,7 @@ func inPacketsOf(stream []byte, size int) (out []byte) {
 		}
 		if pkt[1]&0x40 != 0 {
 			if first < 0 {
-				first = pesTime(payload)
+				first = mpegts.PESTime(payload)
 			}
 			payload = payload[9+payload[8]:]
 		}
@@ -732,7 +732,7 @@ func TestSilenceIsSplitOverPackets(t *testing.T) {
 			}
 			pes = append(pes, pkt[at:]...)
 		}
-		if pesTime(pes) != pts || int(pes[4])<<8|int(pes[5]) != len(pes)-6 || !bytes.Equal(pes[9+int(pes[8]):], s.frame) {
+		if mpegts.PESTime(pes) != pts || int(pes[4])<<8|int(pes[5]) != len(pes)-6 || !bytes.Equal(pes[9+int(pes[8]):], s.frame) {
 			t.Fatalf("%d bytes: a PES packet of %d, % x", size, len(pes), pes[:14])
 		}
 	}

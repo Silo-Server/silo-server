@@ -559,6 +559,14 @@ func TestChooseVariant(t *testing.T) {
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3\na.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=3\nb.m3u8\n", "a.m3u8"},
 		// An audio group without its own playlist is in the variant's segments.
 		{"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"x\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\nin.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n", "in.m3u8"},
+		// Audio with a playlist of its own only where no variant carries its own, and
+		// never audio that is listed nowhere.
+		{"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\napart.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n", "low.m3u8"},
+		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\nv.m3u8?aac\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"avc1.64001f,ec-3\",AUDIO=\"none\"\nw.m3u8\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n", "v.m3u8?aac"},
+		// The best picture's AAC, whatever is listed between the two.
+		{"#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"a.m3u8\"\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"b\",URI=\"b.m3u8\"\n" +
+			"#EXT-X-STREAM-INF:BANDWIDTH=79,CODECS=\"avc1.64001f,mp4a.40.5\",AUDIO=\"b\"\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=80,CODECS=\"avc1.64001f,mp4a.40.2\",AUDIO=\"a\"\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=81,CODECS=\"avc1.64001f,ac-3\",AUDIO=\"b\"\nlow.m3u8\n" +
+			"#EXT-X-STREAM-INF:BANDWIDTH=84,CODECS=\"avc1.64001f,ac-3\",AUDIO=\"b\"\nhigh.m3u8\n", "high.m3u8 a.m3u8"},
 		// H.265 only where nothing else has a picture: every player shows the others as they are.
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"hvc1.2.4.L150.B0\"\nhevc.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.64001f\"\navc.m3u8\n", "avc.m3u8"},
 		{"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.64001f\"\navc.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=9,CODECS=\"hev1.1.6.L93.B0\"\nhevc.m3u8\n", "avc.m3u8"},
@@ -567,7 +575,8 @@ func TestChooseVariant(t *testing.T) {
 		{"#EXTM3U\n#EXT-X-STREAM-INF:CODECS=\"avc1.64001f,ac-3\",BANDWIDTH=5\nac3.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=7,CODECS=\"xyz1\"\nunknown.m3u8\n", "unknown.m3u8"},
 	} {
 		v, ok := chooseVariant(parse(tc.doc))
-		if !ok || v.uri.String() != "http://h.example/m/"+tc.want {
+		want, sound, _ := strings.Cut(tc.want, " ")
+		if !ok || v.uri.String() != "http://h.example/m/"+want || sound != "" && v.sound.String() != "http://h.example/m/"+sound {
 			t.Errorf("chose %v (%v) of %q, want %s", v.uri, ok, tc.doc, tc.want)
 		}
 	}
@@ -618,7 +627,7 @@ func TestHLSRefusals(t *testing.T) {
 	clock := newFakeClock()
 	l := newLiveHLS(t, clock)
 	// What the server has read of a live channel and cannot play.
-	lasting := []string{"fmp4", "drm", "key-scheme", "sample", "byterange", "ac4"}
+	lasting := []string{"fmp4", "drm", "key-scheme", "sample", "byterange", "ac4", "sound-fmp4"}
 	docs := map[string]string{
 		"fmp4":       "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2,\n/seg/1.m4s\n",
 		"drm":        "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\",KEYFORMAT=\"com.example.drm\"\n#EXTINF:2,\n/seg/1.ts\n",
@@ -633,7 +642,9 @@ func TestHLSRefusals(t *testing.T) {
 		"ended-fmp4": "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:2,\n/seg/1.m4s\n#EXT-X-ENDLIST\n",
 		"ended-drm":  "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\"\n#EXTINF:2,\n/seg/1.ts\n#EXT-X-ENDLIST\n",
 		"channels":   "#EXTM3U\n#EXTINF:-1,One\nhttp://h.example/1.ts\n",
-		"separate":   "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"x.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\n/live/media.m3u8\n",
+		// Audio that is listed nowhere, and audio in segments the server cannot play.
+		"no-sound":   "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\n/live/media.m3u8\n",
+		"sound-fmp4": "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"fmp4\"\n#EXT-X-STREAM-INF:BANDWIDTH=9,AUDIO=\"a\"\n/live/media.m3u8\n",
 		"no-video":   "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"mp4a.40.2\"\n/live/media.m3u8\n",
 		"ac4":        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.64001f,ac-4.02.01.01\"\n/live/media.m3u8\n",
 		"nested":     "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n/doc/no-video\n",
