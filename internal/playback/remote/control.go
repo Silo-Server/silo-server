@@ -336,16 +336,26 @@ func (r *room) operate(self string, req OperationRequest, now int64) error {
 			return err
 		}
 	}
-	if len(r.Operations) >= maxReceipts {
-		old := slices.IndexFunc(r.Operations, func(o *operation) bool { return o.State.Status != statusPending })
-		if old < 0 {
-			return ErrConflict
-		}
-		r.Operations = slices.Delete(r.Operations, old, old+1)
+	if !r.record(op) {
+		return ErrConflict
 	}
-	r.Operations = append(r.Operations, op)
 	r.Revision++
 	return nil
+}
+
+// record adds an operation in place of the oldest finished ones, and reports
+// whether that kept the limit. Callers may be going through the old list.
+func (r *room) record(op *operation) bool {
+	ops := slices.Clone(r.Operations)
+	for len(ops) >= maxReceipts {
+		old := slices.IndexFunc(ops, func(o *operation) bool { return o.State.Status != statusPending })
+		if old < 0 {
+			break
+		}
+		ops = slices.Delete(ops, old, old+1)
+	}
+	r.Operations = append(ops, op)
+	return len(r.Operations) <= maxReceipts
 }
 
 func (r *room) begin(op *operation, now int64) error {
@@ -992,7 +1002,7 @@ func (r *room) matchTransport(joined *operation, d *device, now int64) {
 		Replies:  make(map[string]answer),
 	}
 	r.dispatch(op, action, op.Members, now)
-	r.Operations = append(r.Operations, op)
+	r.record(op)
 }
 
 // launch starts one screen of a group where its source is now.

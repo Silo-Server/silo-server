@@ -220,6 +220,16 @@ func TestMoveOfAChannelSurvivesLostReplies(t *testing.T) {
 			r.idles("bed")
 			r.ended(statusFailed, reasonTimeout)
 		},
+		"the destination only reported before it had the start": func(r *rooms) {
+			before := r.heard["den"]
+			viewing := starting(r)
+			r.overtaken("den", "other", "ch-9", before)
+			r.after(startupMS)
+			r.idles("bed")
+			if stop := r.command("den", commandStop); stop.SessionID != viewing {
+				r.Fatalf("the den may still open the channel, and is told %+v", stop)
+			}
+		},
 		"the destination plays something else": func(r *rooms) {
 			starting(r)
 			r.report("den", uuid.NewString(), "ch-9")
@@ -365,6 +375,44 @@ func TestSyncFromBeforeAnAnswerChangesNothing(t *testing.T) {
 	if r.Devices["den"].ChannelID != "ch-9" {
 		t.Fatal("the den's own channel is ignored")
 	}
+}
+
+func TestSyncFromBeforeAPauseDoesNotUndoIt(t *testing.T) {
+	r := newChannelRooms(t)
+	before := r.heard["bed"]
+	r.must(r.ask(actionPause, "bed"))
+	r.answer("bed", actionPause, resultApplied)
+	r.overtaken("bed", "bed", "ch-5", before)
+	if !r.Devices["bed"].Paused {
+		t.Fatal("the bedroom is shown playing")
+	}
+	r.receive("bed")
+	r.report("bed", "bed", "ch-5") // Its viewer resumed.
+	if r.Devices["bed"].Paused {
+		t.Fatal("the bedroom is shown paused")
+	}
+}
+
+// The server's own commands leave receipts as well.
+func TestReceiptsStayWithinTheirLimit(t *testing.T) {
+	r := newChannelRooms(t)
+	for range maxReceipts {
+		r.must(r.operate("phone", OperationRequest{ID: uuid.NewString(), Action: actionSaveGroup, Name: "Evening", GroupID: groupOf(r), TargetIDs: []string{"bed"}}, r.now))
+	}
+	r.must(r.ask(actionAdd, "bed", "den", "attic"))
+	r.after(startupMS, "den", "attic")
+	r.command("den", commandStop)
+	r.command("attic", commandStop)
+	if n := len(r.Operations); n > maxReceipts {
+		t.Fatalf("%d receipts, at most %d", n, maxReceipts)
+	}
+}
+
+func groupOf(r *rooms) string {
+	if len(r.Groups) == 0 {
+		return ""
+	}
+	return r.Groups[0].ID
 }
 
 // Whoever left a group for a channel has nothing to do with its next episode.

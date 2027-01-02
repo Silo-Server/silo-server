@@ -162,7 +162,7 @@ func (r *room) settleChannels(now int64) {
 				case d.reports(cmd.PlaybackAttemptID, cmd.ChannelID):
 					r.assume(id, ResponseRequest{CommandID: cmd.ID, Result: resultStarted, SessionID: cmd.PlaybackAttemptID}, now)
 				case cmd.Action == commandRestore: // The source may have its channel back, however late.
-				case d.Seen == nil, d.reports("", ""):
+				case !d.heard(), d.reports("", ""):
 					r.withdraw(op, id, now)
 				case op.Request.Action == actionMove:
 					// It plays something else, so the source can have the channel back.
@@ -199,6 +199,6 @@ func (r *room) withdraw(op *operation, id string, now int64) {
 		Replies:  make(map[string]answer),
 	}
 	r.dispatch(closing, commandStop, closing.Members, now)
-	r.Operations = append(r.Operations, closing)
+	r.record(closing)
 	op.settle(now)
 }
