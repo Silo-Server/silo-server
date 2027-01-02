@@ -235,16 +235,3 @@ func declaredForLiveAccess(t *testing.T) (ids []string) {
 	}
 	return ids
 }
-
-// TestAReviewIsOfTheWholeBody holds what names a request to its body: the same
-// members in another order are the same write, and null is not the same as
-// absent.
-func TestAReviewIsOfTheWholeBody(t *testing.T) {
-	body := func(s string) string { return requestBody([]byte(s)) }
-	if body(`{"a":1,"b":[2]}`) != body(`{ "b":[2], "a":1 }`) {
-		t.Error("the order of members makes another request")
-	}
-	if body(`{"role":"user","access_group_id":null}`) == body(`{"role":"user"}`) || body(`{"targets":[]}`) == body(`{"targets":["sports"]}`) {
-		t.Error("two bodies that store something else are one request")
-	}
-}

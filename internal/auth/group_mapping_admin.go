@@ -655,10 +655,15 @@ func (r *AccountResolver) SetAccessGroupPinned(ctx context.Context, userID int, 
 		if err := review.Lock(ctx, tx); err != nil {
 			return err
 		}
+		// Before the review reads who has what: a sign-in or the sweep can be
+		// moving the account.
+		if err := lockAccessGroups(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := lockUser(ctx, tx, userID); err != nil {
+			return err
+		}
 		return review.Run(ctx, tx, func() error {
-			if err := lockAccessGroups(ctx, tx); err != nil {
-				return err
-			}
 			tag, err := tx.Exec(ctx, `UPDATE users SET access_group_pinned = $2, updated_at = NOW()
 				WHERE id = $1 AND access_group_pinned <> $2`, userID, pinned)
 			if err != nil {

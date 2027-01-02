@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -127,6 +128,33 @@ func TestWritesElsewhereAreReviewedForLiveAccessDB(t *testing.T) {
 	}
 	if _, group := placed(); group != int64(closed) {
 		t.Fatalf("a refused unlink moved the account to group %d", group)
+	}
+	// What it moves the account from is read once nobody else is moving it: it
+	// is in the fallback group here until the provider's rules take it out.
+	f.exec(`UPDATE users SET access_group_id = $2 WHERE id = $1`, account, picks)
+	sweep, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sweep.Rollback(context.Background()) }()
+	if _, err := sweep.Exec(ctx, `UPDATE users SET access_group_id = $2 WHERE id = $1`, account, closed); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- unlink("") }()
+	for waiting := false; !waiting; time.Sleep(5 * time.Millisecond) {
+		if err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if ctx.Err() != nil {
+			t.Fatal("the unlink never waited for the account")
+		}
+	}
+	if err := sweep.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := errors.AsType[*tv.AccessReviewError](<-done); !ok {
+		t.Error("unlinked without a review after the account was moved meanwhile")
 	}
 	if err := unlink(refused.Review.Token); err != nil {
 		t.Fatalf("unlinking with the review's token: %v", err)
