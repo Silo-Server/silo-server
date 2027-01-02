@@ -554,7 +554,8 @@ func episodeOrdinal(ep *models.Episode) int {
 	if ep == nil {
 		return 0
 	}
-	return ep.SeasonNumber*100000 + ep.EpisodeNumber
+	// Episode numbers built from a date run to nine digits.
+	return ep.SeasonNumber*1_000_000_000 + ep.EpisodeNumber
 }
 
 func memberKey(m MemberSummary) string { return buildMemberKey(m.UserID, m.ProfileID) }

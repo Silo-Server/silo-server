@@ -572,7 +572,9 @@ func (f *fetcher) get(ctx context.Context, j *job) error {
 		}
 		return errSourceOff
 	}
-	if f.load != nil {
+	// Foreground requests already checked the store before queueing.
+	// Only warming needs a lookup here. A refresh asks the source.
+	if j.warm && f.load != nil {
 		if data, from, ok := f.load(ctx, j); ok {
 			if variants, err := f.render(ctx, data); err == nil {
 				j.from = from

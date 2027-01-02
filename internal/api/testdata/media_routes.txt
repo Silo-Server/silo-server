@@ -596,9 +596,12 @@ PUT /api/v2/admin/tv/channels/{channel_id}/guide	non-media
 GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/logo	non-media
+GET /api/v2/admin/tv/channels/{channel_id}/on-air	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule	non-media
+GET /api/v2/admin/tv/collection-order	non-media
+PUT /api/v2/admin/tv/collection-order	non-media
 GET /api/v2/admin/tv/collections	non-media
 POST /api/v2/admin/tv/collections	non-media
 DELETE /api/v2/admin/tv/collections/{collection_id}	non-media
@@ -2004,9 +2007,12 @@ PUT /api/v2/admin/tv/channels/{channel_id}/guide	non-media
 GET /api/v2/admin/tv/channels/{channel_id}/guide-suggestions	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/logo	non-media
+GET /api/v2/admin/tv/channels/{channel_id}/on-air	non-media
 DELETE /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/on-screen-logo	non-media
 PUT /api/v2/admin/tv/channels/{channel_id}/schedule-rule	non-media
+GET /api/v2/admin/tv/collection-order	non-media
+PUT /api/v2/admin/tv/collection-order	non-media
 GET /api/v2/admin/tv/collections	non-media
 POST /api/v2/admin/tv/collections	non-media
 DELETE /api/v2/admin/tv/collections/{collection_id}	non-media

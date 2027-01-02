@@ -3050,6 +3050,27 @@
       "body_file": "admin_person_refreshed.json"
     },
     {
+      "name": "admin_person_update_conflict",
+      "operation_id": "updateAdminPerson",
+      "scenario": "An external ID another person holds is refused, naming the holder.",
+      "request": {
+        "method": "PATCH",
+        "path": "/api/v2/admin/people/7",
+        "headers": {
+          "Authorization": "Bearer tok-admin"
+        },
+        "body": "{\"tmdb_id\":\"16828\"}"
+      },
+      "expected_status": 409,
+      "response_headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "application/problem+json"
+      },
+      "response_media_type": "application/problem+json",
+      "schema": "#/components/schemas/Problem",
+      "body_file": "admin_person_update_conflict.json"
+    },
+    {
       "name": "admin_person_updated",
       "operation_id": "updateAdminPerson",
       "scenario": "Partial update returns after persistence; empty dates clear.",
@@ -4739,6 +4760,26 @@
       "body_file": "admin_tv_channel_numbers.json"
     },
     {
+      "name": "admin_tv_channel_on_air",
+      "operation_id": "getAdminTVChannelOnAir",
+      "scenario": "What a scheduled channel has on now and how many are watching it, read before a rule is saved with replace_program_id.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/channels/ch-1/on-air",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVChannelOnAir",
+      "body_file": "admin_tv_channel_on_air.json"
+    },
+    {
       "name": "admin_tv_channel_read",
       "operation_id": "getAdminTVChannel",
       "scenario": "One channel with its schedule rule; the ETag header and the etag member are the same validator.",
@@ -5118,6 +5159,48 @@
       "response_media_type": "application/json",
       "schema": "#/components/schemas/AdminTVCollection",
       "body_file": "admin_tv_collection_following_created.json"
+    },
+    {
+      "name": "admin_tv_collection_order",
+      "operation_id": "getAdminTVCollectionOrder",
+      "scenario": "The whole collection order and its validator.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v2/admin/tv/collection-order",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "X-Profile-Id": "p-primary"
+        }
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionOrder",
+      "body_file": "admin_tv_collection_order.json"
+    },
+    {
+      "name": "admin_tv_collection_order_replaced",
+      "operation_id": "replaceAdminTVCollectionOrder",
+      "scenario": "Saving the full order keeps the channels of each collection in place.",
+      "request": {
+        "method": "PUT",
+        "path": "/api/v2/admin/tv/collection-order",
+        "headers": {
+          "Authorization": "Bearer tok-admin",
+          "If-Match": "*",
+          "X-Profile-Id": "p-primary"
+        },
+        "body": "{\"collection_ids\":[\"col-1\"]}"
+      },
+      "expected_status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_media_type": "application/json",
+      "schema": "#/components/schemas/AdminTVCollectionOrder",
+      "body_file": "admin_tv_collection_order_replaced.json"
     },
     {
       "name": "admin_tv_collection_profiles_read",

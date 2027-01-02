@@ -51,6 +51,7 @@
 
 # A live TV image missing from storage is fetched again.
 ./internal/metadata TestArtworkReconcileClearsAMissingTVImageDB
-
+# A canceled library scan takes connections meant for the people browsing.
+./internal/metadata TestCanceledScanReleasesLeasesWithinItsShareDB
 # Matching after a scan reads titles on a hung mount and never finishes.
 ./internal/metadata TestScopedMatchingLeavesOutOfflineTitlesDB

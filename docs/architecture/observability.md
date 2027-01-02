@@ -452,8 +452,9 @@ application listener; the API process serves it only on `SILO_METRICS_LISTEN`.
 [The workload catalog](workload-metrics.md) identifies each queue
 and execution boundary. Attempt counters belong to the executing process and
 are summed across replicas. Shared database queue gauges are sampled by each API
-process and use `max by (cluster, queue, state)`, never a replica sum. Queue age
-includes retry backoff; it is not the age of the oldest immediately runnable job.
+process and use `max by (cluster, queue, state)`, never a replica sum. Queue depth
+and age include retry backoff for most queues, not only immediately runnable work;
+the `images` queue is the exception (see [the workload catalog](workload-metrics.md)).
 A recent aggregate progress update cannot establish progress for every concurrent
 job. Use the administrator job state when investigating a specific stall.
 
@@ -531,6 +532,7 @@ Their duration is the client's connection, viewing or transfer time, or a
 deliberate wait, not how long the server took to answer; timing them would push
 p95 to the 10 s ceiling. Besides WebSockets, the untimed operations are
 `getDirectConnectionNetmap` (a long poll held up to 25 s while nothing has
+changed), `syncRemotePlayback` (a long poll held up to 15 s while nothing has
 changed), `getTVLiveSession` and live channel playlists (both can be held while
 the channel starts or writes the next segment or part), and GETs for original
 media streams, HLS segments, playback subtitles,

@@ -249,7 +249,7 @@ func (r Runner) prepareSheets(ctx context.Context, req Request, attempt Attempt,
 		if !out.AllowSoftware {
 			return "", &AttemptError{Reason: ReasonUnsupported, Err: errors.New("software HDR tone mapping is disabled")}
 		}
-		software, failure := resolver.source(ctx, r, out.Source)
+		software, failure := resolver.source(ctx, r, out.Source, out.Profile81RPU)
 		if failure != nil {
 			return "", failure
 		}

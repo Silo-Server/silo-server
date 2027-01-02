@@ -2883,6 +2883,18 @@
       "value": "밝기는 이 기기에만 저장돼요. 다른 기기에서는 프로필 설정을 사용해요."
     }
   ],
+  "settings.subtitles.chooseLanguageNote": [
+    {
+      "type": 0,
+      "value": "선호하는 자막 언어를 선택하세요. 선택하지 않으면 강제 자막만 표시될 수 있어요."
+    }
+  ],
+  "settings.subtitles.chooseLanguageTitle": [
+    {
+      "type": 0,
+      "value": "자막 언어 선택"
+    }
+  ],
   "settingsManifest.catalog.hide_unwatched_episode_images.description": [
     {
       "type": 0,
@@ -3427,6 +3439,24 @@
     {
       "type": 0,
       "value": "자막 밝기"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.description": [
+    {
+      "type": 0,
+      "value": "작품에 선호 언어로 된 자막이 없을 때 사용돼요."
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.label": [
+    {
+      "type": 0,
+      "value": "대체 자막 언어"
+    }
+  ],
+  "settingsManifest.playback.subtitle_fallback_language.unsetLabel": [
+    {
+      "type": 0,
+      "value": "없음"
     }
   ],
   "settingsManifest.playback.subtitle_language.description": [
@@ -43643,7 +43673,7 @@
   "web.admin.homeRows.commandDialog.description": [
     {
       "type": 0,
-      "value": "관리 섹션을 검색하고 열어요."
+      "value": "이름이나 질문을 입력해 설정이나 페이지를 여세요."
     }
   ],
   "web.admin.homeRows.commandDialog.matchCount": [
@@ -43670,25 +43700,31 @@
   "web.admin.homeRows.commandDialog.noMatches": [
     {
       "type": 0,
-      "value": "일치하는 관리 섹션이 없어요"
+      "value": "일치하는 설정이나 페이지가 없어요"
+    }
+  ],
+  "web.admin.homeRows.commandDialog.personalSettings": [
+    {
+      "type": 0,
+      "value": "내 설정"
     }
   ],
   "web.admin.homeRows.commandDialog.resultsLabel": [
     {
       "type": 0,
-      "value": "관리 섹션"
+      "value": "설정 및 관리 페이지"
     }
   ],
   "web.admin.homeRows.commandDialog.searchLabel": [
     {
       "type": 0,
-      "value": "관리 섹션 검색"
+      "value": "설정 및 관리 페이지 검색"
     }
   ],
   "web.admin.homeRows.commandDialog.searchPlaceholder": [
     {
       "type": 0,
-      "value": "관리 섹션 검색…"
+      "value": "설정을 검색하거나 질문을 입력하세요…"
     }
   ],
   "web.admin.homeRows.commandDialog.sectionCount": [
@@ -43719,7 +43755,7 @@
   "web.admin.homeRows.commandDialog.title": [
     {
       "type": 0,
-      "value": "관리 섹션 검색"
+      "value": "설정 및 관리 페이지 검색"
     }
   ],
   "web.admin.homeRows.delete.failed": [
@@ -85157,13 +85193,13 @@
   "web.admin.shell.search.label": [
     {
       "type": 0,
-      "value": "관리자 섹션 검색"
+      "value": "설정 및 관리 페이지 검색"
     }
   ],
   "web.admin.shell.search.title": [
     {
       "type": 0,
-      "value": "관리자 섹션 검색 ("
+      "value": "설정 및 관리 페이지 검색 ("
     },
     {
       "type": 1,
@@ -90229,7 +90265,7 @@
   "web.admin.tv.builder.how.help": [
     {
       "type": 0,
-      "value": "변경 후에도 지금 방송 중인 프로그램은 끝까지 재생돼요."
+      "value": "저장할 때 교체하지 않으면 지금 방송 중인 프로그램은 끝까지 재생돼요."
     }
   ],
   "web.admin.tv.builder.how.moviesOnlyHelp": [
@@ -90696,6 +90732,78 @@
       "value": "새 채널"
     }
   ],
+  "web.admin.tv.builder.onAir.keep": [
+    {
+      "type": 0,
+      "value": "끝까지 재생"
+    }
+  ],
+  "web.admin.tv.builder.onAir.noViewers": [
+    {
+      "type": 0,
+      "value": "지금 이 채널을 시청 중인 사용자가 없어요."
+    }
+  ],
+  "web.admin.tv.builder.onAir.playing": [
+    {
+      "type": 0,
+      "value": "“"
+    },
+    {
+      "type": 1,
+      "value": "title"
+    },
+    {
+      "type": 0,
+      "value": "” 프로그램은 "
+    },
+    {
+      "type": 1,
+      "value": "time"
+    },
+    {
+      "type": 0,
+      "value": "까지 방송돼요. 새 일정이 시작되기 전에 끝까지 재생하거나 지금 교체하세요."
+    }
+  ],
+  "web.admin.tv.builder.onAir.replace": [
+    {
+      "type": 0,
+      "value": "지금 교체"
+    }
+  ],
+  "web.admin.tv.builder.onAir.title": [
+    {
+      "type": 0,
+      "value": "지금 방송 중인 프로그램을 교체할까요?"
+    }
+  ],
+  "web.admin.tv.builder.onAir.viewers": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "지금 교체하면 현재 시청자 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "명 모두의 재생이 중지돼요. 시청자는 채널을 다시 열 수 있어요."
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
   "web.admin.tv.builder.opensNewTab": [
     {
       "type": 0,
@@ -90822,6 +90930,12 @@
       "value": "소스를 선택하고 규칙으로 필터링한 다음 재생 순서를 선택하세요. 미리보기는 실시간으로 업데이트돼요."
     }
   ],
+  "web.admin.tv.builder.plays.librariesGone": [
+    {
+      "type": 0,
+      "value": "이 채널이 재생하던 라이브러리가 삭제됐어요. 이제 재생할 라이브러리를 선택하세요."
+    }
+  ],
   "web.admin.tv.builder.plays.needsResave": [
     {
       "type": 0,
@@ -90832,6 +90946,12 @@
     {
       "type": 0,
       "value": "규칙"
+    }
+  ],
+  "web.admin.tv.builder.plays.someLibrariesGone": [
+    {
+      "type": 0,
+      "value": "이 채널이 재생하던 라이브러리 중 하나가 삭제됐어요. 나머지 라이브러리에서 계속 재생돼요."
     }
   ],
   "web.admin.tv.builder.plays.unfinished": [
@@ -91458,6 +91578,12 @@
     {
       "type": 0,
       "value": "올바른 최소 편성표 시간을 입력하세요."
+    }
+  ],
+  "web.admin.tv.builder.save.needsLibrary": [
+    {
+      "type": 0,
+      "value": "아직 저장할 수 없어요. 라이브러리를 선택하세요."
     }
   ],
   "web.admin.tv.builder.save.needsName": [
@@ -94977,6 +95103,48 @@
       "value": "채널 순서"
     }
   ],
+  "web.admin.tv.collections.filter.grantedHelp": [
+    {
+      "type": 0,
+      "value": "직접 허용받은 프로필만 필터를 볼 수 있어요. 다른 프로필도 접근 권한이 있는 채널은 계속 시청할 수 있어요."
+    }
+  ],
+  "web.admin.tv.collections.filter.help": [
+    {
+      "type": 0,
+      "value": "이 설정은 홈에 있는 이 컬렉션의 “지금 방송 중” 행에도 적용돼요. 채널 접근 권한은 바뀌지 않아요. 채널 접근 권한은 사용자 및 접근 그룹에서 관리하세요."
+    }
+  ],
+  "web.admin.tv.collections.filter.limited": [
+    {
+      "type": 0,
+      "value": "직접 허용된 프로필에만 편성표 필터 표시"
+    }
+  ],
+  "web.admin.tv.collections.filter.show": [
+    {
+      "type": 0,
+      "value": "기본으로 표시"
+    }
+  ],
+  "web.admin.tv.collections.filter.showHelp": [
+    {
+      "type": 0,
+      "value": "컬렉션의 채널을 시청할 수 있는 프로필에는 필터가 표시돼요. 어린이 프로필은 항상 직접 허용이 필요해요."
+    }
+  ],
+  "web.admin.tv.collections.filter.shown": [
+    {
+      "type": 0,
+      "value": "편성표 필터 기본 표시"
+    }
+  ],
+  "web.admin.tv.collections.filter.title": [
+    {
+      "type": 0,
+      "value": "편성표 필터"
+    }
+  ],
   "web.admin.tv.collections.granted.account": [
     {
       "type": 0,
@@ -95229,6 +95397,12 @@
       "value": "미리보기"
     }
   ],
+  "web.admin.tv.collections.profileHelp": [
+    {
+      "type": 0,
+      "value": "이 허용 항목은 사용자에서 각 프로필의 라이브 권한에도 표시돼요. 어린이 프로필은 직접 허용이 필요해요. 관람 등급 및 라이브러리 제한은 계속 적용돼요."
+    }
+  ],
   "web.admin.tv.collections.profileLimit": [
     {
       "type": 0,
@@ -95241,6 +95415,34 @@
     {
       "type": 0,
       "value": "개까지 부여할 수 있어요. 저장하기 전에 일부 프로필을 제거하세요."
+    }
+  ],
+  "web.admin.tv.collections.profilePermissions": [
+    {
+      "type": 0,
+      "value": "프로필 권한"
+    }
+  ],
+  "web.admin.tv.collections.reorder.drag": [
+    {
+      "type": 1,
+      "value": "name"
+    },
+    {
+      "type": 0,
+      "value": " 순서 변경"
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderChanged": [
+    {
+      "type": 0,
+      "value": "컬렉션 목록이 변경됐어요. 최신 순서를 확인하고 다시 시도해 주세요."
+    }
+  ],
+  "web.admin.tv.collections.reorder.orderFailed": [
+    {
+      "type": 0,
+      "value": "컬렉션 순서를 저장할 수 없어요."
     }
   ],
   "web.admin.tv.collections.saveDetails": [
@@ -101555,6 +101757,12 @@
     {
       "type": 0,
       "value": "먼저 중지됨"
+    }
+  ],
+  "web.admin.tv.warning.onAirKept": [
+    {
+      "type": 0,
+      "value": "지금 방송 중인 프로그램을 교체하지 못했어요. 끝까지 재생돼요."
     }
   ],
   "web.admin.tv.warning.scheduleCapped": [
@@ -150644,6 +150852,38 @@
       "value": ": "
     }
   ],
+  "web.profiles.librarySelect.unavailable": [
+    {
+      "type": 6,
+      "value": "count",
+      "options": {
+        "other": {
+          "value": [
+            {
+              "type": 0,
+              "value": "사용할 수 없는 라이브러리 "
+            },
+            {
+              "type": 1,
+              "value": "count_text"
+            },
+            {
+              "type": 0,
+              "value": "개"
+            }
+          ]
+        }
+      },
+      "offset": 0,
+      "pluralType": "cardinal"
+    }
+  ],
+  "web.profiles.librarySelect.unavailableHelp": [
+    {
+      "type": 0,
+      "value": "삭제됐거나 숨겨짐"
+    }
+  ],
   "web.profiles.noLibraries": [
     {
       "type": 0,
@@ -158575,7 +158815,7 @@
   "web.settings.index.noMatchesHint": [
     {
       "type": 0,
-      "value": "카테고리, 기능 또는 설정 이름으로 검색해 보세요."
+      "value": "설정 이름을 입력하거나 바꾸려는 내용을 설명해 보세요."
     }
   ],
   "web.settings.interface.addLink": [
@@ -159140,6 +159380,16 @@
     {
       "type": 1,
       "value": "mode"
+    }
+  ],
+  "web.settings.library.summary.fallbackSubtitles": [
+    {
+      "type": 0,
+      "value": "대체 자막: "
+    },
+    {
+      "type": 1,
+      "value": "language"
     }
   ],
   "web.settings.library.summary.forcedSubtitles": [

@@ -120,7 +120,8 @@ func TestImportedWritesAfterSameSecondRemovalDB(t *testing.T) {
 			t.Fatalf("seed: created %v, err %v", created, err)
 		}
 		svc := watchstate.NewService(storetest.SingleStoreProvider{Store: store})
-		if err := svc.RecordImportedMarkUnplayed(ctx, userID, "p1", mediaItemID, removedAt); err != nil {
+		clearAll := func(*userstore.WatchProgress) (bool, error) { return false, nil }
+		if _, err := svc.RecordImportedMarkUnplayed(ctx, userID, "p1", mediaItemID, removedAt, clearAll); err != nil {
 			t.Fatal(err)
 		}
 		kept, err := store.ListCompletedHistory(ctx, userstore.CompletedHistoryQuery{ProfileID: "p1", MediaItemIDs: []string{mediaItemID}})

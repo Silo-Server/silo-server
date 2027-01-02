@@ -23,7 +23,10 @@ only the playback control relay's addressed requests and replies
 A server also uses `silo:playback:remote` to wake devices waiting on another
 node when their viewer's roster changes. It names the viewer and carries no
 state. A Redis user without access to it still starts, and those devices notice
-changes within a second.
+changes within a second. Once a server subscribes, those devices check the
+database every five seconds instead, and the interval stays at five seconds if
+Redis drops. A wake lost while Redis is down or reconnecting can delay a change
+from another node by up to five seconds.
 
 Redis scopes keys by database number but not pub/sub. A published message
 reaches every subscriber of the channel on that server, whichever database

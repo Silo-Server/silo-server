@@ -11,8 +11,10 @@ import {
   resolveInheritedValue,
   type InheritedValue,
 } from "@/lib/inheritedSettingValue";
-import { SETTING_DEFINITIONS, type SettingKey } from "@/lib/settingsContract";
+import { SETTING_DEFINITIONS, SETTING_KEYS, type SettingKey } from "@/lib/settingsContract";
 import { settingDescription, settingLabel } from "@/lib/settingsText";
+import { lacksSubtitleLanguage } from "@/lib/subtitleBehavior";
+import { isSubtitleSettingUnused, withSubtitleSettingsInOrder } from "@/lib/subtitleSettings";
 
 /**
  * The Preferences tab's "levels": the places a setting can be stored for an
@@ -35,7 +37,7 @@ export interface PreferenceLevel {
   profileName: string;
   /** The level's own name: "All devices", "Shield TV", "TV Shows library". */
   name: string;
-  /** Settings stored at exactly this identity, in manifest order. */
+  /** Settings stored at exactly this identity, in display order. */
   entries: AdminUserSettingEntry[];
   /** Device levels only. */
   device?: { id: string; platform: string; lastSeenAt: string | null };
@@ -58,16 +60,19 @@ export function profileLevelId(profileId: string): string {
   return `profile.${profileId}`;
 }
 
-const MANIFEST_ORDER = new Map(
-  (Object.keys(SETTING_DEFINITIONS) as SettingKey[]).map((key, index) => [key as string, index]),
+/** Manifest order, with the settings that choose a subtitle track in their shared order. */
+const SETTING_ORDER = withSubtitleSettingsInOrder(
+  Object.keys(SETTING_DEFINITIONS) as SettingKey[],
+  (key) => key,
 );
+const SETTING_RANK = new Map<string, number>(SETTING_ORDER.map((key, index) => [key, index]));
 
-function manifestRank(key: string): number {
-  return MANIFEST_ORDER.get(key) ?? Number.MAX_SAFE_INTEGER;
+function settingRank(key: string): number {
+  return SETTING_RANK.get(key) ?? Number.MAX_SAFE_INTEGER;
 }
 
-function byManifestOrder(a: AdminUserSettingEntry, b: AdminUserSettingEntry): number {
-  return manifestRank(a.key) - manifestRank(b.key) || a.key.localeCompare(b.key);
+function bySettingOrder(a: AdminUserSettingEntry, b: AdminUserSettingEntry): number {
+  return settingRank(a.key) - settingRank(b.key) || a.key.localeCompare(b.key);
 }
 
 const CATEGORY_TITLES: Record<string, MessageKey> = {
@@ -187,7 +192,7 @@ export function buildPreferenceLevels({
           identity: { scope: "account" },
           profileName: "",
           name: t("web.admin.users.detail.preferences.levels.accountWide"),
-          entries: account.sort(byManifestOrder),
+          entries: account.sort(bySettingOrder),
         },
       ],
     });
@@ -213,7 +218,7 @@ export function buildPreferenceLevels({
         kind: "profile",
         identity: { scope: "profile", profileId: profile.id },
         name: t("web.admin.users.detail.preferences.levels.allDevices"),
-        entries: rows.profile.sort(byManifestOrder),
+        entries: rows.profile.sort(bySettingOrder),
       },
     ];
 
@@ -226,7 +231,7 @@ export function buildPreferenceLevels({
       kind: "device",
       identity: { scope: "profile_device", profileId: profile.id, deviceId },
       name: meta.name,
-      entries: (rows.devices.get(deviceId) ?? []).sort(byManifestOrder),
+      entries: (rows.devices.get(deviceId) ?? []).sort(bySettingOrder),
       device: { id: deviceId, platform: meta.platform, lastSeenAt: meta.lastSeenAt },
     });
     const registered = new Set<string>();
@@ -266,7 +271,7 @@ export function buildPreferenceLevels({
         kind: "client",
         identity: { scope: "profile_client", profileId: profile.id, clientFamily: family },
         name: t("web.admin.users.detail.preferences.levels.clientApps", { family }),
-        entries: familyRows.sort(byManifestOrder),
+        entries: familyRows.sort(bySettingOrder),
       });
     }
 
@@ -284,7 +289,7 @@ export function buildPreferenceLevels({
         name: t("web.admin.users.detail.preferences.levels.library", {
           library: libraryName(libraryId),
         }),
-        entries: libraryRows.sort(byManifestOrder),
+        entries: libraryRows.sort(bySettingOrder),
       });
     }
 
@@ -295,7 +300,7 @@ export function buildPreferenceLevels({
         kind: "series",
         identity: { scope: "profile_series", profileId: profile.id, seriesId },
         name: t("web.admin.users.detail.preferences.levels.series", { id: seriesId }),
-        entries: seriesRows.sort(byManifestOrder),
+        entries: seriesRows.sort(bySettingOrder),
       });
     }
 
@@ -360,6 +365,59 @@ export function replacedValue(
   });
 }
 
+/**
+ * Every value [key] may have on this level: its own, or else the inherited one
+ * and those stored between the two, which the page can't tell apart.
+ */
+function possibleValues(
+  level: PreferenceLevel,
+  key: SettingKey,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+): string[] {
+  const storedHere = level.entries.find((entry) => entry.key === key);
+  if (storedHere) return [storedHere.value];
+  const order = resolutionOrderFor(key);
+  const between = order.slice(order.indexOf(LEVEL_SCOPE[level.kind]) + 1, order.indexOf("profile"));
+  return [
+    replacedValue(level, key, profileEntries, profileAllEntries).raw,
+    ...profileAllEntries
+      .filter((entry) => entry.key === key && between.includes(entry.scope))
+      .map((entry) => entry.value),
+  ];
+}
+
+/** Whether [holds] is true for every behavior and preferred language this level may have. */
+function alwaysHolds(
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+  holds: (mode: string, language: string) => boolean,
+): boolean {
+  const valuesOf = (key: SettingKey) =>
+    possibleValues(level, key, profileEntries, profileAllEntries);
+  const languages = valuesOf(SETTING_KEYS.PLAYBACK_SUBTITLE_LANGUAGE);
+  return valuesOf(SETTING_KEYS.PLAYBACK_SUBTITLE_MODE).every((mode) =>
+    languages.every((language) => holds(mode, language)),
+  );
+}
+
+/**
+ * Whether a level needs a preferred subtitle language and has none. False when
+ * the page can't know: a device's own language or Off can apply instead of an
+ * inherited value, and a series can store a track that plays without a language.
+ */
+export function levelLacksSubtitleLanguage(
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[],
+): boolean {
+  return (
+    level.kind !== "series" &&
+    alwaysHolds(level, profileEntries, profileAllEntries, lacksSubtitleLanguage)
+  );
+}
+
 /** The `scope` select value of a varying layer ("appFamily" for an app family). */
 function variesScope(orVaries: NonNullable<ReplacedValue["orVaries"]>): string {
   return orVaries === "app family" ? "appFamily" : orVaries;
@@ -405,6 +463,22 @@ export function replacedShort(replaced: ReplacedValue): string {
     : t("web.admin.users.detail.preferences.short.appDefaultValue", { value });
 }
 
+/**
+ * Whether nothing on this level would use the subtitle setting [key]. A level
+ * may inherit from others the page can't tell apart (a series from any library),
+ * so the setting counts as unused only if that holds for every one of them.
+ */
+export function isUnusedSubtitleSetting(
+  key: string,
+  level: PreferenceLevel,
+  profileEntries: readonly AdminUserSettingEntry[],
+  profileAllEntries: readonly AdminUserSettingEntry[] = profileEntries,
+): boolean {
+  return alwaysHolds(level, profileEntries, profileAllEntries, (mode, language) =>
+    isSubtitleSettingUnused(key, { mode, language }),
+  );
+}
+
 export interface AddableSetting {
   key: string;
   label: string;
@@ -412,6 +486,8 @@ export interface AddableSetting {
   category: string;
   /** Already stored on this level; listed but not selectable. */
   setHere: boolean;
+  /** Would do nothing on this level; listed but not selectable. */
+  unused: boolean;
   replaced: ReplacedValue;
 }
 
@@ -421,7 +497,7 @@ export interface AddableCategory {
 }
 
 /**
- * Settings a level can hold, by category in manifest order: remote,
+ * Settings a level can hold, by category in display order: remote,
  * non-deprecated definitions whose scopes include the level's scope.
  */
 export function addableSettings(
@@ -432,7 +508,7 @@ export function addableSettings(
   const scope = LEVEL_SCOPE[level.kind];
   const stored = new Set(level.entries.map((entry) => entry.key));
   const categories = new Map<string, AddableSetting[]>();
-  for (const key of Object.keys(SETTING_DEFINITIONS) as SettingKey[]) {
+  for (const key of SETTING_ORDER) {
     const definition = SETTING_DEFINITIONS[key];
     if (
       definition.persistence !== "remote" ||
@@ -449,6 +525,7 @@ export function addableSettings(
       description: settingDescription(definition),
       category,
       setHere: stored.has(key),
+      unused: isUnusedSubtitleSetting(key, level, profileEntries, profileAllEntries),
       replaced: replacedValue(level, key, profileEntries, profileAllEntries),
     });
     categories.set(category, list);

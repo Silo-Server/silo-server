@@ -1,5 +1,12 @@
+# Searching for a box set misses one that matches, or lists one because of a
+# movie the viewer may not see.
+./internal/catalog TestBoxSetSearchDB
+# A box set search comes back empty while TMDB names change.
+./internal/catalog TestBoxSetSearchReadsOneSnapshotDB
 # A question about the story reads every episode shown before the playing one, from every season, with specials and unlisted rows included and no episode that no library holds.
 ./internal/catalog TestEarlierSeriesEpisodes
+# A person's filter lists and author search must count only titles the viewer can see.
+./internal/catalog TestCatalogPeopleFacetsDB
 # Removing the last file or library must leave playback history with a title.
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
 # Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.
@@ -13,6 +20,10 @@
 ./internal/catalog TestFileWorkIDOutranksProviderDB
 # Deleting the last library to scan a shared movie loses its playable file and subtitles.
 ./internal/catalog TestFolderDeleteKeepsOverlappingLibraryFilesDB
+# History reads years of plays for a viewer who binges a few titles.
+./internal/catalog TestHistoryCursorWidensForBingesDB
+# Hidden Gems reads every episode of each long-running show it considers.
+./internal/catalog TestHiddenGemsSkipsLongShowEpisodesDB
 # The History page loses removed titles or shows them to a restricted profile.
 ./internal/catalog TestHistoryWithoutLibraryDB
 # A matching refresh stops scheduling localized artwork or a corrected
@@ -27,14 +38,23 @@
 # A Jellyfin app reading a library page by page misses or repeats titles, or
 # reads on from another viewer's or an earlier reading's place.
 ./internal/catalog TestPageBookmarksReadTheListDB
+# A misspelled or unaccented name finds nobody, or finds someone the viewer may
+# not see.
+./internal/catalog TestPersonSearchForgivesAccentsAndTyposPostgres
 # The Watch Companion's catalog reads for a recap: the episodes of the playing season and the nearest earlier one, with specials, unlisted and unheld episodes left out, and the episodes each file serves, a file that holds two episodes serving both and a missing file serving none.
 ./internal/catalog TestRecapEpisodeQueriesDB
 # While a long scan adds people faster than they are looked up, older cast
 # members never get their bio and portrait, and failed lookups never retry.
 ./internal/catalog TestPeopleRefreshReachesWaitingPeopleUnderSteadyArrivalsDB
+# Two scans saving new people at once deadlock, or store one person twice.
+./internal/catalog TestPersonBatchConcurrentNameLockedPostgres
 # A title's cast, ratings and episode edits stop saving because a credit names
 # an ID that another stored person holds.
 ./internal/catalog TestPersonEnrichmentSkipsHeldProviderIDsPostgres
+# Two different people who share a name are joined into one, or an admin's
+# typed ID is silently merged or dropped.
+./internal/catalog TestPersonSaveKeepsConflictingPeopleApartPostgres
+./internal/catalog TestPersonUpdateRefusesHeldExternalIDsPostgres
 # A refresh must preserve manual translations and recognize a provider's
 # overview even when it matches an earlier AI translation.
 ./internal/catalog TestProviderLocalizationRefreshDB
@@ -60,6 +80,8 @@
 # Semantic search turns on while most titles have no embedding, so results miss
 # them.
 ./internal/catalog TestSemanticCoverageKeepsTitlesWithoutEmbeddingDB
+# A library page lists titles of another library.
+./internal/catalog TestSingleLibraryCursorPagesStayInLibraryDB
 # Viewers see a title from a wrong match, lose a translated description, or
 # can't search for a title they see.
 ./internal/catalog TestUpsertDescriptionsForIdentityDB

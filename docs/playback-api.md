@@ -1009,6 +1009,13 @@ an end whose server died before finishing it, and whose claim has lapsed,
 finishes it as that end, with its provider events; an expiry of a copy on
 another server does the same. The admin log records the reason of the stop
 that won the row.
+A client stop that wins within 30 seconds of an administrator's stop being sent
+to the player, while that stop is still pending, records `terminated`. The
+30-second window is an attribution rule: a viewer who stops on their own during
+that window is also recorded as `terminated`. A stop the player refused, or one
+that could not be sent (including to a player with no control socket), is not
+pending. This changes only the recorded reason: a later progress report or
+replan for that session still answers as after the client's own stop.
 
 A session an administrator ends without the player confirming it (a stop,
 pause or resume the player did not answer before its deadline, or a
@@ -1057,6 +1064,14 @@ recorded as `expired`. Its progress, replan and media requests answer
 replan), so the player leaves playback as it does after an administrator's end,
 instead of starting a new attempt that would stall the same way. §2.5 of the [protocol](architecture/playback-protocol-v3.md) defines
 what counts.
+
+A paused session whose client stopped reporting can end before the idle expiry.
+When the iOS, tvOS, Android, Android TV or Roku app has been silent for two
+minutes and the same account, device and client has started another session
+since, the server stops the first one under a sixth server-minted `stop_id` and
+records it as `expired`. Its requests answer `404`, as after the idle expiry.
+Watch Together members, Cast receivers and audio-only files are exempt
+([playback lifecycle](architecture/playback-lifecycle.md#sessions-a-device-left-behind)).
 
 ## Replan and route events
 
@@ -1280,7 +1295,7 @@ next, as progress and replan do:
 | How the session ended | API answer |
 | --- | --- |
 | An administrator ended it, the paused timeout did, or it made no playback progress for 30 minutes | `410 playback_session_ended`: leave playback |
-| Anything else (idle expiry, the client's own stop, an abort) | `404`: start a new attempt at the saved position if the viewer is still watching |
+| Anything else (idle expiry, a paused session its device left behind, the client's own stop, an abort) | `404`: start a new attempt at the saved position if the viewer is still watching |
 
 Only the session's account (and profile, when the request selects one) gets
 the `410`; anyone else gets the `404`. When the server can't read how the
