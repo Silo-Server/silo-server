@@ -109,9 +109,9 @@ func lowerFirstScanEnd(ctx context.Context, tx pgx.Tx, libraryID int, kinds []st
 				DELETE FROM `+k.AvailabilityTable+` a USING media_items mi
 				WHERE a.library_id = $1 AND mi.content_id = a.item_id AND mi.type = $2
 				  AND NOT EXISTS (SELECT 1 FROM release_events e WHERE e.library_id = $1 AND e.kind = $3 AND e.item_id = a.item_id)
-				  AND a.item_id IN (SELECT content_id FROM media_files
-					WHERE media_folder_id = $1 AND content_id IS NOT NULL AND episode_id IS NULL
-					GROUP BY content_id HAVING min(created_at) >= $4)`, libraryID, k.ItemType, kind, ended)
+				  AND a.item_id IN (SELECT mf.content_id FROM media_files mf
+					WHERE `+catalog.FileInLibrariesSQL("mf", "ARRAY[$1]::int[]")+` AND mf.content_id IS NOT NULL AND mf.episode_id IS NULL
+					GROUP BY mf.content_id HAVING min(mf.created_at) >= $4)`, libraryID, k.ItemType, kind, ended)
 		} else {
 			_, err = tx.Exec(ctx, `
 				DELETE FROM episode_availability a USING episode_libraries el

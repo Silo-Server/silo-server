@@ -26,16 +26,17 @@ type PendingFramePoster struct {
 // artwork reconciler cleared keeps its frame source, so it is listed again. A
 // movie waits while it is pending its first match, while its images are
 // locked, and while none of its files in an enabled library qualifies. A
-// movie with live main files in more than one library is never listed,
-// whatever state those files are in: its poster is shown in every library
-// the movie is in, and a frame from one library's file would show a viewer
-// of another library a file they may not see. A failure blocks a file while the file is unchanged: for good when it cannot
+// movie whose live main files are not all in the same libraries is never
+// listed, whatever state those files are in: its poster is shown in every
+// library the movie is in, and a frame from one library's file would show a
+// viewer of another library a file they may not see. A failure blocks a file while the file is unchanged: for good when it cannot
 // be decoded, otherwise until its retry time, whichever server recorded it.
 //
 // The empty poster_path is an equality probe on idx_media_items_poster_path_gc,
 // so the scan reads only the items with no poster. For each item, a single
-// LATERAL pass over its live main files checks that all of them belong to one
-// library (MIN = MAX over media_folder_id, which is NOT NULL) and picks the
+// LATERAL pass over its live main files checks that all of them belong to the
+// same libraries (MIN = MAX over the owner and the sharing libraries, which are
+// NOT NULL) and picks the
 // lowest-id eligible, unblocked file, avoiding a self-join on media_files and
 // letting ORDER BY mi.content_id LIMIT stop once the batch is filled.
 func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures mediaartifact.Key, limit int) ([]PendingFramePoster, error) {
@@ -47,7 +48,9 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 			FROM (
 				SELECT mf.id, mf.duration, mf.file_hash, mf.file_size, mf.file_modified_at, mf.media_folder_id,
 					MIN(mf.media_folder_id) OVER () AS min_folder_id,
-					MAX(mf.media_folder_id) OVER () AS max_folder_id
+					MAX(mf.media_folder_id) OVER () AS max_folder_id,
+					MIN(mf.shared_library_ids) OVER () AS min_shared_ids,
+					MAX(mf.shared_library_ids) OVER () AS max_shared_ids
 				FROM media_files mf
 				WHERE mf.content_id = mi.content_id
 					AND mf.episode_id IS NULL AND mf.extra_id IS NULL AND mf.missing_since IS NULL
@@ -58,7 +61,7 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 				AND art.algorithm_version = $2
 				AND art.config_hash = $3
 				AND art.kind = $4
-			WHERE mf.min_folder_id = mf.max_folder_id
+			WHERE mf.min_folder_id = mf.max_folder_id AND mf.min_shared_ids = mf.max_shared_ids
 				AND mf.duration > 0 AND mf.file_size IS NOT NULL
 				AND NOT COALESCE(
 					art.file_hash = COALESCE(mf.file_hash, '')
@@ -99,7 +102,7 @@ func (r *ItemRepository) ListPendingFramePosters(ctx context.Context, failures m
 // SetFramePosterIfSource records a poster taken from the item's video. It
 // applies only while the poster slot is still empty with expectedSource as
 // its source, the poster is unlocked, and the item's live main files are
-// still in one library, so a sidecar, provider image, upload or admin pick
+// still in the same libraries, so a sidecar, provider image, upload or admin pick
 // that landed meanwhile is never overwritten, and a movie that gained a file
 // in another library meanwhile gets no frame; the frame is then left to the
 // artwork revision GC. It reports whether it wrote.
@@ -123,12 +126,12 @@ func (r *ItemRepository) SetFramePosterIfSource(ctx context.Context, contentID, 
 // frame, or waits to take one again, when the frame may no longer be shown:
 // the file it was taken from is no longer a live main file of the item
 // (missing, deleted, moved to another item, or a source that names no file),
-// or the item's live main files are now in more than one library. The poster
+// or the item's live main files are no longer in the same libraries. The poster
 // is shown in every library the item is in, and the frame came from one
 // library's file. That access rule outranks the images lock: a frame was
 // never anyone's choice. It returns how many it cleared. The cleared slot has
 // no source, so the pending list takes the item again, with a file it has
-// now, while it is in one library. The stored frame is left to the artwork
+// now, while they are all in the same libraries. The stored frame is left to the artwork
 // revision GC.
 //
 // The prefix test is the predicate of the partial index
@@ -168,12 +171,12 @@ const frameFileGoneSQL = `NOT EXISTS (
 const frameSourcePatternSQL = `'frame:%'`
 
 // spansLibrariesSQL holds when the item whose content_id is contentID has
-// live main files in more than one library, enabled or not, whatever state
-// the files are in. It probes idx_media_files_active_content_folder once per
+// live main files that are not all in the same libraries, enabled or not,
+// whatever state the files are in. It probes idx_media_files_active_content_folder once per
 // item (avoiding a correlated self-join that can plan quadratically before
 // ANALYZE).
 func spansLibrariesSQL(contentID string) string {
-	return `(SELECT COUNT(DISTINCT mf.media_folder_id) > 1
+	return `(SELECT COUNT(DISTINCT (mf.media_folder_id, mf.shared_library_ids)) > 1
 				FROM media_files mf
 				WHERE mf.content_id = ` + contentID + `
 					AND mf.missing_since IS NULL AND mf.episode_id IS NULL AND mf.extra_id IS NULL)`

@@ -1,11 +1,15 @@
 package catalog
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/Silo-Server/silo-server/internal/mediaartifact"
 )
 
 // A library's claim on a file another library owns ends only when the file is
@@ -71,5 +75,42 @@ func TestDropExcludedSharedFilesNeedsProofDB(t *testing.T) {
 	}
 	if claimed() {
 		t.Fatal("a file gone from a healthy root kept its claim")
+	}
+}
+
+// A poster is shown in every library its movie is in. A movie with a copy that
+// an overlapping library cannot open must not take its poster from that copy.
+func TestFramePosterSkipsPartlySharedMovieDB(t *testing.T) {
+	ctx := t.Context()
+	pool := newTestPool(t)
+	prefix := fmt.Sprintf("frame-shared-%d", time.Now().UnixNano())
+	libraries, _ := seedLibrariesWithOneItemEach(t, pool, prefix)
+	owner, sharing := libraries[0], libraries[1]
+	batchEquivExec(t, pool, `INSERT INTO media_items (content_id, type, title, status, genres, poster_path, poster_source_path) VALUES ($1, 'movie', $1, 'matched', '{}', '', '')`, prefix)
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM media_items WHERE content_id = $1`, prefix)
+	})
+	batchEquivExec(t, pool, `INSERT INTO media_files (media_folder_id, content_id, file_path, file_size, duration, shared_library_ids)
+		VALUES ($1, $2, $2 || '/private.mkv', 1, 100, '{}'), ($1, $2, $2 || '/shared.mkv', 2, 100, ARRAY[$3::int])`, owner, prefix, sharing)
+	repo := NewItemRepository(pool)
+	takesFrame := func() (listed, saved bool) {
+		t.Helper()
+		pending, err := repo.ListPendingFramePosters(ctx, mediaartifact.Key{Kind: "frame-test"}, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed = slices.ContainsFunc(pending, func(p PendingFramePoster) bool { return p.ContentID == prefix })
+		saved, err = repo.SetFramePosterIfSource(ctx, prefix, "", "frame.webp", "frame:1?test", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return listed, saved
+	}
+	if listed, saved := takesFrame(); listed || saved {
+		t.Fatalf("one copy is private: listed for a frame = %v, frame saved = %v, want neither", listed, saved)
+	}
+	batchEquivExec(t, pool, `UPDATE media_files SET shared_library_ids = ARRAY[$2::int] WHERE content_id = $1`, prefix, sharing)
+	if listed, saved := takesFrame(); !listed || !saved {
+		t.Fatalf("both libraries hold both copies: listed for a frame = %v, frame saved = %v, want both", listed, saved)
 	}
 }

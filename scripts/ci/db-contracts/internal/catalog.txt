@@ -11,6 +11,8 @@
 ./internal/catalog TestCleanupKeepsPlaybackTitlesDB
 # A dropped mount or a moved file takes titles away from an overlapping library.
 ./internal/catalog TestDropExcludedSharedFilesNeedsProofDB
+# A movie's poster shows a frame of a file some of its viewers may not open.
+./internal/catalog TestFramePosterSkipsPartlySharedMovieDB
 # Restoring an episode can deadlock a file edit or leave the episode in the wrong sort order.
 ./internal/catalog TestEpisodeFileSortConcurrentFirstLinkPostgres
 ./internal/catalog TestEpisodeFileSortDuringMembershipRestorePostgres
