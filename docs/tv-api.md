@@ -2465,8 +2465,8 @@ administrator reviewed it. Without a review it changes nothing and answers
 `409 live_access_review_required`, with the result in `live_access_review`: for each
 profile the channels added, removed, kept through something else and waiting,
 and changes to which programs play. To save it, repeat the request with the
-review's `token` in `Silo-Live-Access-Review`. If the result is another one by
-then, the answer is `409` with the new review. Send `preview` instead of a token
+review's `token` in `Silo-Live-Access-Review`. The token saves that request only:
+another path or body, or another result by then, answers `409` with a new review. Send `preview` instead of a token
 for the review of any write without saving it. Lists are cut short at 50
 channels and 200 profiles. The counts and the token cover everything.
 
@@ -2477,8 +2477,10 @@ changing its role, or handing it to its sign-in provider's group rules; and to a
 administrator's change to a profile's limits, clearing an override of one
 included. It does
 not apply to creating channels, switching anything on or off, deleting channels by
-filter, saving a sign-in provider's group rules or giving them accounts, or a
-household's own changes.
+filter, saving a sign-in provider's group rules or giving them accounts, creating
+or deleting an account or a profile, or a household's own changes. An account
+whose provider has yet to report its groups is placed by the rules later, without
+a review.
 
 **Lists.** `listAdminTVLiveAccessPeople` takes one of `source_id` (`scheduled` for the
 virtual channels), `collection_id` and `channel_id`, and lists every profile with
