@@ -66,6 +66,8 @@ const LEGACY_AI_KEYS = ["subtitle_ai.chat_model"] as const;
 const AI_FEATURE_KEYS = [
   "subtitle_ai.enabled",
   "subtitle_ai.transcribe_enabled",
+  "subtitle_ai.transcribe_quota_jobs",
+  "subtitle_ai.transcribe_quota_period",
   "metadata_ai.enabled",
   "metadata_ai.on_view",
   "understory.enabled",
@@ -77,8 +79,6 @@ const AI_ADVANCED_KEYS = [
   "subtitle_ai.batch_size",
   "subtitle_ai.context_neighbors",
   "subtitle_ai.asr_chunk_seconds",
-  "subtitle_ai.transcribe_quota_jobs",
-  "subtitle_ai.transcribe_quota_period",
 ];
 
 const KEYS: string[] = Array.from(
@@ -205,15 +205,7 @@ function ModelPanelActions({
   );
 }
 
-/**
- * A labelled cluster inside the Advanced disclosure. The tuning fields mix two
- * scopes — server-wide dispatch/batching and a per-login-account quota — and
- * nothing on the row itself says which is which, so the scope is stated once
- * per cluster instead of being repeated (or omitted) field by field.
- *
- * One element per cluster also means the disclosure's child rule draws a single
- * hairline between the two, with the rows keeping their own inside each.
- */
+/** Groups settings that share a scope, so the caption states it once for all of them. */
 function TuningScope({
   label,
   caption,
@@ -1060,6 +1052,34 @@ export default function AISettings() {
           }
           restartRequired={restartKeys.has("subtitle_ai.transcribe_enabled")}
         />
+        <TuningScope
+          label={t("web.admin.settings.ai.tuning.perAccount")}
+          caption={t("web.admin.settings.ai.tuning.perAccountCaption")}
+        >
+          <LimitField
+            label={t("web.admin.settings.ai.tuning.transcriptions")}
+            value={value("subtitle_ai.transcribe_quota_jobs")}
+            onChange={(next) => setValue("subtitle_ai.transcribe_quota_jobs", next)}
+            fallbackValue="10"
+            hint={t("web.admin.settings.ai.tuning.transcriptionsHint")}
+            restartRequired={restartKeys.has("subtitle_ai.transcribe_quota_jobs")}
+          />
+          <SettingField
+            label={t("web.admin.settings.ai.tuning.allowanceResets")}
+            type="select"
+            value={value("subtitle_ai.transcribe_quota_period", "day")}
+            onChange={(next) => setValue("subtitle_ai.transcribe_quota_period", next)}
+            options={QUOTA_PERIODS.map((period) => ({
+              value: period,
+              label: t("web.admin.settings.ai.tuning.quotaPeriodOption", {
+                period,
+                window: quotaPeriodWindowLabel(period) ?? period,
+              }),
+            }))}
+            description={t("web.admin.settings.ai.tuning.allowanceDescription")}
+            restartRequired={restartKeys.has("subtitle_ai.transcribe_quota_period")}
+          />
+        </TuningScope>
         <SettingField
           label={t("web.admin.settings.ai.features.translateDescriptions")}
           type="toggle"
@@ -1158,34 +1178,6 @@ export default function AISettings() {
               onChange={(next) => setValue("subtitle_ai.asr_chunk_seconds", next)}
               description={t("web.admin.settings.ai.tuning.audioPerRequestRange")}
               restartRequired={restartKeys.has("subtitle_ai.asr_chunk_seconds")}
-            />
-          </TuningScope>
-          <TuningScope
-            label={t("web.admin.settings.ai.tuning.perAccount")}
-            caption={t("web.admin.settings.ai.tuning.perAccountCaption")}
-          >
-            <LimitField
-              label={t("web.admin.settings.ai.tuning.transcriptions")}
-              value={value("subtitle_ai.transcribe_quota_jobs")}
-              onChange={(next) => setValue("subtitle_ai.transcribe_quota_jobs", next)}
-              fallbackValue="10"
-              hint={t("web.admin.settings.ai.tuning.transcriptionsHint")}
-              restartRequired={restartKeys.has("subtitle_ai.transcribe_quota_jobs")}
-            />
-            <SettingField
-              label={t("web.admin.settings.ai.tuning.allowanceResets")}
-              type="select"
-              value={value("subtitle_ai.transcribe_quota_period", "day")}
-              onChange={(next) => setValue("subtitle_ai.transcribe_quota_period", next)}
-              options={QUOTA_PERIODS.map((period) => ({
-                value: period,
-                label: t("web.admin.settings.ai.tuning.quotaPeriodOption", {
-                  period,
-                  window: quotaPeriodWindowLabel(period) ?? period,
-                }),
-              }))}
-              description={t("web.admin.settings.ai.tuning.allowanceDescription")}
-              restartRequired={restartKeys.has("subtitle_ai.transcribe_quota_period")}
             />
           </TuningScope>
         </AdvancedSection>
