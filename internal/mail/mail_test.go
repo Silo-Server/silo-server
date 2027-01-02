@@ -5,8 +5,12 @@ import (
 	"errors"
 	"net"
 	"net/textproto"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Silo-Server/silo-server/internal/config"
 )
 
 type mapSettings map[string]string
@@ -106,6 +110,49 @@ func TestSendReportsWhetherTheServerAcceptedTheMessage(t *testing.T) {
 			}
 			if !tt.accepted && (err == nil || errors.Is(err, ErrNotSent)) {
 				t.Fatalf("Send = %v, want an error that leaves delivery uncertain", err)
+			}
+		})
+	}
+}
+
+// Spaces around the password in a password file are part of it, and line
+// breaks are not. The other settings are still trimmed.
+func TestLoadConfigKeepsSpacesInThePassword(t *testing.T) {
+	for name, tt := range map[string]struct{ file, want string }{
+		"LF":          {" synthetic  value \n", " synthetic  value "},
+		"CRLF":        {" synthetic  value \r\n", " synthetic  value "},
+		"blank lines": {"\r\n synthetic  value \r\n\r\n", " synthetic  value "},
+		"none":        {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := map[string]string{}
+			if tt.file != "" {
+				path := filepath.Join(t.TempDir(), "smtp-password")
+				if err := os.WriteFile(path, []byte(tt.file), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				env["SILO_SMTP_PASSWORD_FILE"] = path
+			}
+			fromEnv, err := config.ReadEnvSettings(func(name string) string { return env[name] },
+				map[string]bool{SettingSMTPPassword: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings := mapSettings(fromEnv.All())
+			settings[SettingEnabled] = " true "
+			settings[SettingSMTPHost] = " smtp.example.com "
+			settings[SettingSMTPPort] = " 2525 "
+			settings[SettingFromAddress] = "silo@example.com"
+
+			cfg, err := NewSMTPSender(settings).loadConfig(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.password != tt.want {
+				t.Errorf("password differs from the file: %d bytes, want %d", len(cfg.password), len(tt.want))
+			}
+			if cfg.host != "smtp.example.com" || cfg.port != 2525 {
+				t.Errorf("host and port = %q, %d, want them trimmed", cfg.host, cfg.port)
 			}
 		})
 	}

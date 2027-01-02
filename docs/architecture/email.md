@@ -39,7 +39,7 @@ low):
 | `email.smtp_port` | `587` | |
 | `email.smtp_security` | `starttls` | `starttls` \| `tls` (implicit, port 465) \| `none` |
 | `email.smtp_username` | — | empty = no auth |
-| `email.smtp_password` | — | encrypted at rest (`SensitiveSettingKeys`) |
+| `email.smtp_password` | — | encrypted at rest (`SensitiveSettingKeys`); sent with leading and trailing spaces kept and surrounding CR/LF line breaks removed |
 | `email.from_address` | — | required |
 | `email.from_name` | `Silo` | |
 

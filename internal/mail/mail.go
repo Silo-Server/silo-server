@@ -151,13 +151,14 @@ func (s *SMTPSender) loadConfig(ctx context.Context) (*smtpConfig, error) {
 	// for "email is not configured" — that would silently hide real backend
 	// problems behind a graceful-degradation path.
 	var readErr error
-	get := func(key string) string {
+	read := func(key string) string {
 		value, err := s.settings.Get(ctx, key)
 		if err != nil && readErr == nil {
 			readErr = fmt.Errorf("read setting %s: %w", key, err)
 		}
-		return strings.TrimSpace(value)
+		return value
 	}
+	get := func(key string) string { return strings.TrimSpace(read(key)) }
 	enabled := truthy(get(SettingEnabled))
 	if readErr != nil {
 		return nil, readErr
@@ -165,12 +166,14 @@ func (s *SMTPSender) loadConfig(ctx context.Context) (*smtpConfig, error) {
 	if !enabled {
 		return nil, ErrNotConfigured
 	}
+	// Spaces can be part of the password. Line breaks around it can't be: they
+	// come from a password file with a blank line.
 	cfg := &smtpConfig{
 		host:        get(SettingSMTPHost),
 		port:        587,
 		security:    strings.ToLower(get(SettingSMTPSecurity)),
 		username:    get(SettingSMTPUsername),
-		password:    get(SettingSMTPPassword),
+		password:    strings.Trim(read(SettingSMTPPassword), "\r\n"),
 		fromAddress: get(SettingFromAddress),
 		fromName:    get(SettingFromName),
 	}
