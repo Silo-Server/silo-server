@@ -18,7 +18,7 @@ import { useT } from "@/i18n";
 import { hostLabel, providerOptions } from "@/lib/aiProviders";
 import { ModelField } from "@/pages/admin-settings/AIModelField";
 import { AddAIProviderDialog, CapabilityChips } from "@/pages/admin-settings/AIProviders";
-import { ChatGPTConnection } from "@/pages/admin-settings/ChatGPTConnection";
+import { ChatGPTConnection, ChatGPTModelField } from "@/pages/admin-settings/ChatGPTConnection";
 import { SETTINGS_BUTTON, SettingField } from "@/pages/admin-settings/SettingField";
 
 import {
@@ -406,12 +406,14 @@ function JobModel({
         />
       ) : null}
       {job.plan ? (
-        <ChatGPTConnection
-          model={job.model}
-          onModelChange={job.setModel}
-          onConnectionConfirmed={() => void form.retryLoad()}
-          onSettingsTransitionStarted={form.beginSettingsTransition}
-        />
+        <>
+          <ChatGPTConnection
+            inUse
+            onConnectionConfirmed={() => void form.retryLoad()}
+            onSettingsTransitionStarted={form.beginSettingsTransition}
+          />
+          <ChatGPTModelField model={job.model} onModelChange={job.setModel} besideConnection />
+        </>
       ) : (
         <ModelField
           label={t(job.label)}
