@@ -17,8 +17,13 @@ Compose files. It is not point-in-time recovery; deployments that need that
 archive WAL at the PostgreSQL layer.
 
 Backups refuse to run on the SQLite user store (`userdb.backend=sqlite`): a
-backup must never claim to be complete without user data. The message is
-"Backups need the PostgreSQL user store. Import your SQLite user store first."
+backup must never claim to be complete without user data. No command or page
+imports that store into PostgreSQL yet (see
+[sqlite-bridge-preflight.md](sqlite-bridge-preflight.md)), so the message tells
+the admin to back up by hand, with Silo stopped: the PostgreSQL database,
+`/var/lib/silo/userdb`, and the assets and operational stores, which are the
+artwork folder and any S3 buckets. It also says to keep `SECRET_KEY`, without
+which Silo can't start on the database.
 
 ## Layout
 
