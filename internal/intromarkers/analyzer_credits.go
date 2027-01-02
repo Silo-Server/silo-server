@@ -85,11 +85,26 @@ var chapterCreditsAlgorithms = []string{CreditsChapterAlgorithm, CreditsVersionC
 // chapter title rules or a remux, and reports whether it did. A chapter
 // result outranks every audio and video result, so left in place it would
 // keep its stale range for good.
+//
+// It first drops the credits analyses that keep any run, with or without tail
+// passes, off the file's season group. The run that withdraws compares the
+// group again (unsettledFileIDs), but when it stops before that comparison, as
+// on a failed Chromaprint preflight, the next run no longer sees the withdrawn
+// credits and would otherwise skip the season while an analysis stands,
+// leaving the file without credits. A movie has no season analysis to drop.
 func (a *Analyzer) withdrawChapterCredits(ctx context.Context, candidate Candidate, summary *RunSummary) bool {
 	stored := candidate.marker(kindCredits)
 	if !stored.present() || stored.Algorithm == nil || !slices.Contains(chapterCreditsAlgorithms, *stored.Algorithm) ||
 		candidate.effectiveSource(kindCredits) != models.MarkerSourceScanner {
 		return false
+	}
+	group := SeasonState{SeasonID: candidate.SeasonID, MediaFolderID: candidate.MediaFolderID, AnalysisGroupKey: candidate.AnalysisGroupKey()}
+	for _, hash := range creditsSettledHashes(false) {
+		if err := a.repo.UnsettleSeasonState(ctx, group, hash); err != nil {
+			summary.addFileError(candidate, err)
+			a.logger.WarnContext(ctx, "credits season analysis reset failed; chapter credits kept", "file_id", candidate.FileID, "algorithm", *stored.Algorithm, "error", err)
+			return false
+		}
 	}
 	withdrawn, err := a.repo.WithdrawMarker(ctx, MarkerWithdrawal{
 		Kind:         kindCredits,

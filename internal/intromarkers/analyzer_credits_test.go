@@ -2,7 +2,9 @@ package intromarkers
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/Silo-Server/silo-server/internal/models"
@@ -81,5 +83,35 @@ func TestRunWritesAudioCreditsAndSeasonState(t *testing.T) {
 	}
 	if complete != 1 {
 		t.Fatalf("season states %+v, want one complete credits state", repo.upsertedStates)
+	}
+}
+
+// A run that withdraws stale chapter credits and stops before comparing the
+// season leaves the comparison to the next run, which no longer sees them. The
+// season was settled by a run with tail passes, which a run without them
+// otherwise keeps off.
+func TestCreditsComparedAfterARunThatWithdrewThemStopped(t *testing.T) {
+	repo := &fakeIntroRepository{enabledLibraries: 1}
+	extractor := &fakeFingerprintExtractor{preflightErr: errors.New("chromaprint muxer unavailable")}
+	analyzer := &Analyzer{repo: repo, extractor: extractor, config: DefaultConfig("ffmpeg"), logger: slog.New(slog.DiscardHandler)}
+	season := cachedCreditsSeason(t, analyzer, repo, 3)
+	repo.seasonStateHash = CreditsAnalysisConfigHash(true)
+	repo.seasonState = &SeasonState{SeasonID: "season1", MediaFolderID: 7, AnalysisGroupKey: season[0].AnalysisGroupKey(),
+		Status: seasonStatusComplete, InputSignature: creditsInputSignature(season)}
+	stale := season[0]
+	stale.CreditsStart, stale.CreditsEnd = floatPtr(1480), floatPtr(stale.DurationSeconds)
+	stale.CreditsMarkersSource, stale.CreditsMarkersAlgorithm = strPtr(models.MarkerSourceScanner), strPtr(CreditsChapterAlgorithm)
+
+	repo.eligibleCandidates = []Candidate{stale, season[1], season[2]}
+	if _, err := analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Credits: true}, nil); err != nil || len(repo.withdrawals) != 1 {
+		t.Fatalf("run without Chromaprint withdrew %d markers, err %v; want the stale one", len(repo.withdrawals), err)
+	}
+	extractor.preflightErr = nil
+	repo.eligibleCandidates = season
+	if _, err := analyzer.RunEpisodes(t.Context(), EpisodeMarkerKinds{Credits: true}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(repo.patches, func(p MarkerPatch) bool { return p.FileID == stale.FileID }) {
+		t.Fatalf("patches %+v, want the withdrawn credits replaced from the season's audio", repo.patches)
 	}
 }
